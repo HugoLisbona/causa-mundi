@@ -3125,7 +3125,7 @@ function itemMissing(c, kind, key) {
 function itemName(c, kind, key) { return kind === 'wealth' ? 'Riqueza' : kind === 'unit' ? UNITS[key].n : bName(c, key); }
 
 // Recomendaciones: cada asesor propone una obra con una razón
-function advisorRecs(c) {
+function cityAdvisorRecs(c) {
   const f = c.owner, recs = [], F = FACTIONS[f];
   const here = unitsAt(gi(c.x, c.y));
   const def = here.filter(u => UNITS[u.type].kind === 'land' && UNITS[u.type].a > 0).length;
@@ -3170,7 +3170,7 @@ function canBuildBase(c, kind, key) { // como canBuild, sin exigir recursos
 }
 // la mejor obra realmente construible
 function defaultBuild(c) {
-  const recs = advisorRecs(c).filter(r => !r.missing.length).sort((a, b) => b.score - a.score);
+  const recs = cityAdvisorRecs(c).filter(r => !r.missing.length).sort((a, b) => b.score - a.score);
   const r = recs[0];
   return r ? { kind: r.kind, key: r.key } : { kind: 'wealth', key: 'riqueza' };
 }
@@ -5638,7 +5638,7 @@ function openCityView(c) {
       $('q-cap').onclick = () => { const cap = capitalOf(c.owner); if (!cap) { sfx('error'); return; }
         if (cap === c) { const src0 = (c.build && !c.autoQ ? [c.build] : []).concat(c.queue || []).map(q => ({ kind: q.kind, key: q.key })); if (!src0.length) { sfx('error'); setStatus('La capital no tiene cola que enviar: configúrala primero.'); return; } let n = 0, sk = 0; for (const o of G.cities) { if (o.owner !== c.owner || o === c) continue; let its = src0.filter(it => canBuild(o, it.kind, it.key) && !(o.build && !o.autoQ && o.build.kind === it.kind && o.build.key === it.key)); its = its.filter((it, i) => its.findIndex(z => z.kind === it.kind && z.key === it.key) === i); if (!its.length) { sk++; continue; } if (!o.build || o.autoQ) { const f0 = its.shift(); o.build = { kind: f0.kind, key: f0.key }; o.autoQ = false; } o.queue = its.slice(0, 8); n++; } sfx(n ? 'click' : 'error'); setStatus(n ? `Cola enviada a ${n} ciudades` + (sk ? ` (${sk} no pueden construir nada de ella).` : '.') : 'Ninguna ciudad puede construir lo que tiene la cola de la capital.'); done(); return; }
         const src = (cap.build && !cap.autoQ ? [cap.build] : []).concat(cap.queue || []); if (give(src.map(q => ({ kind: q.kind, key: q.key })))) { sfx('click'); done(); } else { sfx('error'); setStatus('La capital no tiene una cola que esta ciudad pueda construir.'); } };
-      $('q-auto').onclick = () => { const recs = advisorRecs(c).filter(r => !r.missing.length).sort((a, b) => b.score - a.score).slice(0, 4).map(r => ({ kind: r.kind, key: r.key })); if (recs.length < 3) { const have = new Set(recs.map(r => r.key)), extra = BUILDING_ORDER.filter(k => !have.has(k) && !BUILDINGS[k].wonder && canBuildBase(c, 'building', k) && !itemMissing(c, 'building', k).length).sort((p, q) => cityItemCost(c, 'building', p) - cityItemCost(c, 'building', q)); for (const k of extra) { if (recs.length >= 4) break; recs.push({ kind: 'building', key: k }); } }
+      $('q-auto').onclick = () => { const recs = cityAdvisorRecs(c).filter(r => !r.missing.length).sort((a, b) => b.score - a.score).slice(0, 4).map(r => ({ kind: r.kind, key: r.key })); if (recs.length < 3) { const have = new Set(recs.map(r => r.key)), extra = BUILDING_ORDER.filter(k => !have.has(k) && !BUILDINGS[k].wonder && canBuildBase(c, 'building', k) && !itemMissing(c, 'building', k).length).sort((p, q) => cityItemCost(c, 'building', p) - cityItemCost(c, 'building', q)); for (const k of extra) { if (recs.length >= 4) break; recs.push({ kind: 'building', key: k }); } }
         if (!recs.length) recs.push({ kind: 'wealth', key: 'riqueza' }); give(recs); c.autoQ = false; sfx('click'); done(); };
     }
     const box = $('cv-prod'); if (!box) return;
@@ -6243,7 +6243,7 @@ function showAdvice() {
 }
 function openAdvice(c, a, more) {
   const f = G.human;
-  const recs = advisorRecs(c).sort((x, y) => y.score - x.score);
+  const recs = cityAdvisorRecs(c).sort((x, y) => y.score - x.score);
   // un consejo por asesor (el mejor de cada campo), máximo 4 + riqueza opcional
   const seen = new Set(), pick = [];
   for (const r of recs) { if (seen.has(r.field)) continue; if (pick.some(p => p.kind === r.kind && p.key === r.key)) continue; seen.add(r.field); pick.push(r); }
@@ -19239,7 +19239,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24d";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19271,7 +19271,7 @@ window.IMP_VERSION="24";window.IMP_FORM={"action": "https://docs.google.com/form
     '#sug-box h3{margin:0 0 6px;font-family:Georgia,serif;color:var(--gold2,#f2cf7a)}#sug-box p{margin:0 0 10px;color:var(--dim,#aeb9c7);font-size:13px}' +
     '#sug-box textarea{width:100%;min-height:130px;resize:vertical;background:#0b1118;color:inherit;border:1px solid var(--line,#2c3f54);border-radius:6px;padding:8px;font:14px/1.4 inherit;user-select:text}' +
     '#sug-box details{margin:8px 0;font-size:12px;color:var(--dim,#aeb9c7)}#sug-box pre{white-space:pre-wrap;margin:6px 0 0;font-size:11px}' +
-    '#sug-box .row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}#sug-msg{flex:1;align-self:center;font-size:13px}';
+    'body.movil #btn-sug .sug-t{display:none}#sug-box .row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}#sug-msg{flex:1;align-self:center;font-size:13px}';
   document.head.appendChild(css);
   function abrir() {
     if (document.getElementById('sug-ov')) return;
@@ -19307,8 +19307,229 @@ window.IMP_VERSION="24";window.IMP_FORM={"action": "https://docs.google.com/form
   function boton() {
     if (document.getElementById('btn-sug')) return;
     var menu = document.getElementById('btn-menu'); if (!menu) return;
-    var b = document.createElement('button'); b.className = 'btn'; b.id = 'btn-sug'; b.textContent = '💡 Sugerir'; b.title = 'Sugerir una mejora o avisar de un fallo';
+    var b = document.createElement('button'); b.className = 'btn'; b.id = 'btn-sug'; b.innerHTML = '💡<span class="sug-t"> Sugerir</span>'; b.title = 'Sugerir una mejora o avisar de un fallo';
     b.onclick = abrir; menu.parentNode.insertBefore(b, menu);
   }
   boton(); window.addEventListener('load', boton);
+})();
+
+/* ===== Móvil: interfaz adaptada a pantallas pequeñas y controles táctiles ===== */
+(function () {
+  'use strict';
+  var mq = matchMedia('(max-width: 900px), (max-height: 560px)');
+  var coarse = matchMedia('(pointer: coarse)').matches;
+  function mob() { return mq.matches; }
+
+  // viewport sin zoom del navegador (el zoom lo hace el juego con el pellizco)
+  var vp = document.querySelector('meta[name=viewport]');
+  if (vp && coarse) vp.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+  // en móviles con pantalla muy densa, dibujar a 2x como mucho: va más fluido
+  if (coarse && (window.devicePixelRatio || 1) > 2) { try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return 2; }, configurable: true }); } catch (e) { } }
+
+  var CSS = [
+    'body.movil{touch-action:manipulation;-webkit-text-size-adjust:100%;overscroll-behavior:none}',
+    'body.movil #app{height:100vh!important;height:100dvh!important;grid-template-rows:42px 1fr!important}',
+    'body.movil #topbar{height:42px!important;gap:8px!important;padding:0 6px!important;padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max(6px,env(safe-area-inset-right))!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;font-size:13px!important;-webkit-overflow-scrolling:touch}',
+    'body.movil #topbar::-webkit-scrollbar{display:none}',
+    'body.movil #topbar>*{flex-shrink:0!important}',
+    'body.movil #topbar .spacer{flex:0 0 4px!important}',
+    'body.movil #tb-score{display:none!important}',
+    'body.movil #tb-turn{font-size:13px!important}',
+    'body.movil #topbar .btn{min-height:34px;min-width:34px}',
+    'body.movil main{grid-template-columns:1fr!important}',
+    'body.movil #status{right:0!important;font-size:12px!important}',
+    'body.movil #side{position:absolute!important;z-index:20;top:0;right:0;bottom:0;width:min(330px,86vw);transition:transform .22s ease;box-shadow:-8px 0 24px #000b;overflow-y:auto;-webkit-overflow-scrolling:touch}',
+    'body.movil.side-off #side{transform:translateX(106%);box-shadow:none}',
+    'body.movil #panel{padding-bottom:24px!important}',
+    '@media (orientation:portrait){body.movil #side{top:auto;left:0;width:auto;height:min(48dvh,440px);border-left:0!important;border-top:1px solid #4a4230;border-radius:12px 12px 0 0;box-shadow:0 -8px 24px #000b}body.movil.side-off #side{transform:translateY(106%)}body.movil #mini{display:none!important}}',
+    'body.movil #log{top:6px;bottom:auto!important;left:6px!important;max-width:min(66vw,340px)!important}',
+    'body.movil #log .logrow{font-size:11.5px!important;padding:2px 6px!important;line-height:1.3}',
+    'body.movil #log>*:nth-last-child(n+4){display:none!important}',
+    'body.movil #btn-end{position:fixed!important;right:calc(10px + env(safe-area-inset-right))!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;z-index:45!important;margin:0!important;width:64px!important;height:64px!important}',
+    'body.movil #btn-end .eic{width:44px!important;height:44px!important}',
+    '#mv-side{display:none}',
+    'body.movil.mv-game #mv-side{display:flex;position:fixed;z-index:46;right:calc(17px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));width:50px;height:50px;border-radius:50%;align-items:center;justify-content:center;background:#17191ee6;border:2px solid #d9a93f;color:#f2cf7a;font:22px/1 Georgia,serif;box-shadow:0 4px 14px #000a;padding:0}',
+    'body.movil:not(.side-off) #mv-side{background:#d9a93f;color:#17191e}',
+    '@media (orientation:portrait){body.movil:not(.side-off) #mv-side,body.movil:not(.side-off) #btn-end{bottom:calc(min(48dvh,440px) + 10px)!important}}',
+    'body.movil #modal{padding:0!important;z-index:50!important}',
+    'body.movil .st-act{background:#121418f2!important;border-top:1px solid #4a4230;padding-top:10px!important;padding-bottom:10px!important;bottom:-28px!important;z-index:3;flex-wrap:wrap;gap:8px!important;justify-content:center}',
+    'body.movil #mm-diff{flex-wrap:wrap;justify-content:center;max-width:100%}body.movil #mm-diff button{padding:6px 8px!important;font-size:11px!important}',
+    'body.movil.mv-modal #btn-end,body.movil.mv-modal #mv-side,body.movil.mv-modal #mv-rot{display:none!important}',
+    'body.movil #modal-box{min-width:0!important;max-width:100vw!important;max-height:100vh!important;max-height:100dvh!important;overflow-y:auto!important;overflow-x:hidden!important;padding:14px 14px 28px!important;padding-left:max(14px,env(safe-area-inset-left))!important;padding-right:max(14px,env(safe-area-inset-right))!important;-webkit-overflow-scrolling:touch;box-sizing:border-box}',
+    'body.movil #modal-box.wide{width:100vw!important}',
+    'body.movil #modal-box img,body.movil #modal-box canvas,body.movil #modal-box table{max-width:100%}',
+    'body.movil #modal-box h2{font-size:21px!important}',
+    'body.movil #modal-box .mrow:last-child{position:static!important}',
+    'body.movil .st2,body.movil .cv-body2,body.movil .adv-cards{grid-template-columns:1fr!important}',
+    'body.movil .evt{flex-direction:column!important}',
+    'body.movil #modal-box .cv-head{flex-wrap:wrap!important;gap:6px!important}',
+    '@media (orientation:portrait){body.movil #modal-box .cvx-body{grid-template-columns:1fr!important}body.movil #modal-box .cv-tiles4{grid-template-columns:repeat(4,1fr)!important}}',
+    '#mv-rot{position:fixed;left:8px;right:8px;top:50px;z-index:60;display:none;align-items:center;gap:10px;background:#17191ef2;border:1px solid #d9a93f;border-radius:10px;padding:10px 12px;color:#e9e3d2;font-size:14px;box-shadow:0 6px 20px #000b}',
+    '#mv-rot b{color:#f2cf7a}#mv-rot button{margin-left:auto;background:none;border:0;color:#aeb9c7;font-size:20px;padding:4px 8px}',
+    '@media (orientation:portrait){body.movil.mv-game.mv-rot-on #mv-rot{display:flex}}'
+  ].join('\n');
+
+  var style = document.createElement('style'); style.id = 'movil-css'; style.textContent = CSS;
+  function putCSS() { if (document.head.lastElementChild !== style) document.head.appendChild(style); }   // siempre la última hoja: gana a las anteriores
+  new MutationObserver(putCSS).observe(document.head, { childList: true });
+
+  function G_() { try { return G; } catch (e) { return null; } }
+  function UI_() { try { return UI; } catch (e) { return null; } }
+
+  // ---------- panel lateral como cajón ----------
+  var tog, rot, lastSel = null;
+  function setSide(open) { document.body.classList.toggle('side-off', !open); }
+  function setup() {
+    putCSS();
+    if (!document.getElementById('mv-side')) {
+      tog = document.createElement('button'); tog.id = 'mv-side'; tog.title = 'Mostrar u ocultar el panel'; tog.textContent = '☰';
+      tog.onclick = function () { setSide(document.body.classList.contains('side-off')); };
+      document.body.appendChild(tog);
+      rot = document.createElement('div'); rot.id = 'mv-rot';
+      rot.innerHTML = '<span>📱↻</span><span>Se juega mejor con el móvil <b>en horizontal</b>.</span><button aria-label="Cerrar">✕</button>';
+      rot.querySelector('button').onclick = function () { document.body.classList.remove('mv-rot-on'); try { localStorage.mvRot = 1; } catch (e) { } };
+      document.body.appendChild(rot);
+      if (!(function () { try { return localStorage.mvRot; } catch (e) { return 0; } })()) document.body.classList.add('mv-rot-on');
+    }
+    apply();
+  }
+  var moved = false;
+  function apply() {
+    var on = mob();
+    document.body.classList.toggle('movil', on);
+    var be = document.getElementById('btn-end');
+    if (be) {
+      if (on && be.parentNode !== document.body) { be.__home = be.parentNode; document.body.appendChild(be); moved = true; }
+      else if (!on && moved && be.__home) { be.__home.appendChild(be); moved = false; }
+    }
+    if (on && !document.body.classList.contains('side-init')) { document.body.classList.add('side-init', 'side-off'); }
+    setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 260);
+  }
+  if (mq.addEventListener) mq.addEventListener('change', apply); else mq.addListener(apply);
+  window.addEventListener('orientationchange', function () { setTimeout(apply, 300); });
+
+  // abrir el panel al seleccionar una unidad o ciudad; marcar cuándo hay partida en marcha
+  setInterval(function () {
+    var g = G_(), ui = UI_();
+    document.body.classList.toggle('mv-game', !!(g && g.turn != null));
+    document.body.classList.toggle('mv-modal', !!(ui && ui.modal) || !!document.getElementById('sug-ov'));
+    if (!mob() || !ui) return;
+    if (ui.sel !== lastSel) { if (ui.sel && !ui.modal) setSide(true); lastSel = ui.sel; }
+  }, 250);
+
+  // ---------- táctil: tocar, arrastrar, mantener pulsado y pellizcar ----------
+  function mouse(type, x, y, button, target) {
+    var ev = new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: button || 0, buttons: type === 'mouseup' ? 0 : (button === 2 ? 2 : 1) });
+    (target || document.elementFromPoint(x, y) || document.body).dispatchEvent(ev);
+  }
+  function wheel(el, x, y, dy) { el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: dy, deltaMode: 0 })); }
+  function bridge(el, isMap) {
+    var st = null, pinch = null, lastTap = null, lp = null;
+    el.style.touchAction = 'none';
+    el.addEventListener('touchstart', function (e) {
+      e.preventDefault();
+      if (e.touches.length === 1 && !pinch) {
+        var t = e.touches[0];
+        st = { x: t.clientX, y: t.clientY, lx: t.clientX, ly: t.clientY, moved: false, long: false };
+        mouse('mousedown', t.clientX, t.clientY, 0, el);
+        if (isMap) lp = setTimeout(function () {
+          if (!st || st.moved) return;
+          st.long = true; var ui = UI_(); if (ui) ui.drag = null;
+          try { navigator.vibrate && navigator.vibrate(18); } catch (er) { }
+          mouse('mousedown', st.x, st.y, 2, el); mouse('mouseup', st.x, st.y, 2, el);   // como el clic derecho: mover hasta aquí
+        }, 550);
+      } else if (e.touches.length === 2) {
+        clearTimeout(lp);
+        if (st && !st.long) { var ui = UI_(); if (isMap && ui) { ui.drag = null; ui.dragPath = null; ui.dirty = true; } }
+        st = null;
+        var a = e.touches[0], b = e.touches[1];
+        pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+      }
+    }, { passive: false });
+    el.addEventListener('touchmove', function (e) {
+      e.preventDefault();
+      if (pinch && e.touches.length >= 2) {
+        var a = e.touches[0], b = e.touches[1], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        var mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+        while (d / pinch.d > 1.12) { wheel(el, mx, my, -100); pinch.d *= 1.12; }
+        while (d / pinch.d < 1 / 1.12) { wheel(el, mx, my, 100); pinch.d /= 1.12; }
+        return;
+      }
+      if (!st || e.touches.length !== 1) return;
+      var t = e.touches[0];
+      if (Math.abs(t.clientX - st.x) + Math.abs(t.clientY - st.y) > 8) { st.moved = true; clearTimeout(lp); }
+      st.lx = t.clientX; st.ly = t.clientY;
+      if (!st.long) mouse('mousemove', t.clientX, t.clientY, 0, el);
+    }, { passive: false });
+    function end(e) {
+      e.preventDefault(); clearTimeout(lp);
+      if (pinch) { if (e.touches.length === 0) pinch = null; return; }
+      if (!st) return;
+      var s = st; st = null;
+      if (s.long) return;
+      mouse('mouseup', s.lx, s.ly, 0, el);
+      if (isMap && !s.moved) {
+        var now = Date.now();
+        if (lastTap && now - lastTap.t < 380 && Math.abs(lastTap.x - s.x) + Math.abs(lastTap.y - s.y) < 30) {
+          el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window, clientX: s.x, clientY: s.y })); lastTap = null;
+        } else lastTap = { t: now, x: s.x, y: s.y };
+      }
+    }
+    el.addEventListener('touchend', end, { passive: false });
+    el.addEventListener('touchcancel', end, { passive: false });
+  }
+  function start() {
+    setup();
+    var map = document.getElementById('map'), mini = document.getElementById('mini');
+    if (map && !map.__mv) { map.__mv = 1; bridge(map, true); }
+    if (mini && !mini.__mv) { mini.__mv = 1; bridge(mini, false); }
+    setTimeout(putCSS, 1500); setTimeout(putCSS, 5000);
+  }
+  if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
+  start();
+})();
+/* Imperios · parches de la versión web (se añaden al final de juego.js) */
+(function () {
+  // 1) Guardar: los obreros guardan en u._dj un mapa de rutas (varios MB cada uno) que acababa dentro de la partida
+  //    guardada (hasta ~200 MB) y desbordaba el almacenamiento del navegador. Las claves que empiezan por «_» son
+  //    cachés internas que el juego vuelve a calcular: no se guardan.
+  if (typeof serializeGame === 'function') {
+    const _ser = serializeGame;
+    const strip = (o) => { const r = {}; for (const k in o) if (k[0] !== '_') r[k] = o[k]; return r; };
+    serializeGame = function () {
+      const keepU = G.units, keepF = G.fac;
+      G.units = keepU.map(strip);
+      // fac[].siteCache: lista de sitios para fundar ciudades (~700 KB); la IA la recalcula sola si falta
+      G.fac = keepF.map(x => { if (!x || !x.siteCache) return x; const r = Object.assign({}, x); delete r.siteCache; delete r.siteTurn; return r; });
+      try { return _ser.apply(this, arguments); } finally { G.units = keepU; G.fac = keepF; }
+    };
+  }
+
+  // 2) Ventana «Objetivo»: añade los objetivos propios (★) de la civilización con su estado actual
+  if (typeof showGoal === 'function' && typeof civGoals === 'function') {
+    const _sg = showGoal;
+    const KIND = { W: 'Maravilla', C: 'Gran obra', S: 'Expedición marítima', L: 'Expedición por tierra', B: 'Obra' };
+    showGoal = function () {
+      _sg.apply(this, arguments);
+      try {
+        if (!UI.modal || G.rand) return;
+        const f = G.human, ids = civGoals(f).filter(id => PRJ_BY[id]); if (!ids.length) return;
+        const act = typeof prjActive === 'function' ? prjActive(f) : [];
+        const row = (id) => {
+          const p = PRJ_BY[id], s = prjState(id); let st, cls = '';
+          if (s.st === 'done' && s.owner === f) { st = 'cumplido'; cls = 'ok'; }
+          else if (s.st === 'done') st = 'perdido: lo terminó ' + ((FACTIONS[s.owner] || {}).name || 'otra civilización');
+          else if (act.includes(id)) st = 'en marcha';
+          else if (prjAvailable(f, p)) st = 'disponible: empiézalo desde ' + (p.kind === 'S' || p.kind === 'L' ? 'Exploración' : 'Obras');
+          else st = 'aún no disponible (época o tecnología)';
+          return `<li class="${cls}"><b>★</b> ${p.n} <span class="dim">· ${KIND[p.kind] || ''} · ${st}</span></li>`;
+        };
+        const stars = typeof campStars === 'function' ? campStars(FACTIONS[f].key, G.startEra | 0) : 0;
+        const html = `<h3>Objetivos propios de ${FACTIONS[f].name} <span class="dim">(★ ${stars}/3 en esta campaña)</span></h3><ul class="fd-goal big">${ids.map(row).join('')}</ul>`;
+        const h3 = [...document.querySelectorAll('#modal-box h3')].find(h => /Línea de acontecimientos/.test(h.textContent));
+        if (h3) h3.insertAdjacentHTML('beforebegin', html);
+        if (typeof fitModal === 'function') fitModal();
+      } catch (e) { console.error('objetivos', e); }
+    };
+  }
 })();

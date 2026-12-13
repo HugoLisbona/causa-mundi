@@ -578,7 +578,7 @@ addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('k
 <div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1118;color:#f2cf7a;font:28px Georgia,serif;letter-spacing:.2em">IMPERIOS<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
 <script>
 (function () {
-  var V = '24b', SW = navigator.serviceWorker, started = false;
+  var V = '24d', SW = navigator.serviceWorker, started = false;
   function msg(t) { var e = document.getElementById('imp-load-t'); if (e) e.textContent = t; }
   function go() {
     if (started) return; started = true;
