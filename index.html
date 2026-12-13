@@ -556,16 +556,44 @@ body.modal-on #polar-chip{display:none!important}
   </main>
   <div id="modal" class="hidden"><div id="modal-box"></div></div>
 </div>
+<script>
+/* Sonidos incrustados: el juego ya no necesita la carpeta «sonidos/» junto al HTML. */
+(function(){
+var B={}, U={};
+function url(n){ if(U[n]) return U[n]; var s=atob(B[n]), a=new Uint8Array(s.length); for(var i=0;i<s.length;i++) a[i]=s.charCodeAt(i);
+  return U[n]=URL.createObjectURL(new Blob([a],{type:'audio/ogg'})); }
+function map(src){ if(typeof src!=='string') return src; var m=src.match(/(?:^|\/)sonidos\/([^?#]+)$/); if(m){ var n=decodeURIComponent(m[1]); if(B[n]) return url(n); } return src; }
+window.__sndURL=map;
+var A=window.Audio;
+function Au(src){ var a = arguments.length? new A(map(src)) : new A(); return a; }
+Au.prototype=A.prototype; window.Audio=Au;
+var d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
+Object.defineProperty(HTMLMediaElement.prototype,'src',{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});
+// desbloqueo de audio con el primer gesto del usuario (política de autoplay)
+var un=function(){ try{ var C=window.AudioContext||window.webkitAudioContext; if(C){ var c=new C(); c.resume(); } }catch(e){} };
+addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('keydown',un,{once:true,capture:true});
+})();
+</script>
 
-<script src="sonidos-1.js?v=24"></script>
-<script src="sonidos-2.js?v=24"></script>
-<script src="sonidos-3.js?v=24"></script>
-<script>(function(){var k="__IMP_sonidos",s=document.createElement("script");s.text=window[k].join("");window[k]=null;document.body.appendChild(s);})();</script>
-<script src="juego-1.js?v=24"></script>
-<script src="juego-2.js?v=24"></script>
-<script src="juego-3.js?v=24"></script>
-<script src="juego-4.js?v=24"></script>
-<script src="juego-5.js?v=24"></script>
-<script>(function(){var k="__IMP_juego",s=document.createElement("script");s.text=window[k].join("");window[k]=null;document.body.appendChild(s);})();</script>
+<div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1118;color:#f2cf7a;font:28px Georgia,serif;letter-spacing:.2em">IMPERIOS<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
+<script>
+(function () {
+  var V = '24b', SW = navigator.serviceWorker, started = false;
+  function msg(t) { var e = document.getElementById('imp-load-t'); if (e) e.textContent = t; }
+  function go() {
+    if (started) return; started = true;
+    var s = document.createElement('script'); s.src = 'juego.js?v=' + V;
+    s.onload = function () { var l = document.getElementById('imp-load'); if (l) l.remove(); if (document.readyState === 'complete') window.dispatchEvent(new Event('load')); };
+    s.onerror = function () { msg('No se pudo cargar el juego. Recarga la página.'); };
+    document.body.appendChild(s);
+  }
+  if (!SW) { msg('Este navegador no puede cargar el juego. Usa Chrome, Edge, Firefox o Safari actualizados, fuera del modo privado.'); return; }
+  function ok() { var c = SW.controller; return !!c && c.scriptURL.indexOf('sw.js?v=' + V) >= 0; }
+  SW.addEventListener('controllerchange', function () { if (ok()) go(); });
+  SW.register('sw.js?v=' + V).then(function () { if (ok()) go(); }, function (e) { msg('No se pudo preparar el juego: ' + e.message); });
+  setTimeout(function () { if (!started) { if (!sessionStorage.impReload) { sessionStorage.impReload = 1; location.reload(); } else msg('Está tardando más de lo normal. Recarga la página.'); } }, 15000);
+})();
+</script>
+
 </body>
 </html>
