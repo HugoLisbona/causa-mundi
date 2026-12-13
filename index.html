@@ -578,20 +578,26 @@ addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('k
 <div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1118;color:#f2cf7a;font:28px Georgia,serif;letter-spacing:.2em">IMPERIOS<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
 <script>
 (function () {
-  var V = '24d', SW = navigator.serviceWorker, started = false;
+  var V = '24e', SW = navigator.serviceWorker, started = false, LANG = 'es';
+  try { var q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'es') localStorage.setItem('imp.lang', q); LANG = localStorage.getItem('imp.lang') || ((navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { LANG = (navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'; }
+  var EN = LANG === 'en';
+  if (EN) { document.documentElement.lang = 'en'; document.title = 'Imperios · Chronicle of Humanity'; }
+  var TX = EN ? ['Loading…', 'The game could not be loaded. Reload the page.', 'This browser cannot load the game. Use an up-to-date Chrome, Edge, Firefox or Safari, outside private mode.', 'The game could not be prepared: ', 'This is taking longer than usual. Reload the page.']
+              : ['Cargando…', 'No se pudo cargar el juego. Recarga la página.', 'Este navegador no puede cargar el juego. Usa Chrome, Edge, Firefox o Safari actualizados, fuera del modo privado.', 'No se pudo preparar el juego: ', 'Está tardando más de lo normal. Recarga la página.'];
   function msg(t) { var e = document.getElementById('imp-load-t'); if (e) e.textContent = t; }
+  msg(TX[0]);
   function go() {
     if (started) return; started = true;
-    var s = document.createElement('script'); s.src = 'juego.js?v=' + V;
+    var s = document.createElement('script'); s.src = (EN ? 'juego-en.js' : 'juego.js') + '?v=' + V;
     s.onload = function () { var l = document.getElementById('imp-load'); if (l) l.remove(); if (document.readyState === 'complete') window.dispatchEvent(new Event('load')); };
-    s.onerror = function () { msg('No se pudo cargar el juego. Recarga la página.'); };
+    s.onerror = function () { if (EN && !go.fb) { go.fb = 1; started = false; EN = false; try { localStorage.setItem('imp.lang', 'es'); } catch (e) { } document.documentElement.lang = 'es'; s.remove(); go(); return; } msg(TX[1]); };
     document.body.appendChild(s);
   }
-  if (!SW) { msg('Este navegador no puede cargar el juego. Usa Chrome, Edge, Firefox o Safari actualizados, fuera del modo privado.'); return; }
+  if (!SW) { msg(TX[2]); return; }
   function ok() { var c = SW.controller; return !!c && c.scriptURL.indexOf('sw.js?v=' + V) >= 0; }
   SW.addEventListener('controllerchange', function () { if (ok()) go(); });
-  SW.register('sw.js?v=' + V).then(function () { if (ok()) go(); }, function (e) { msg('No se pudo preparar el juego: ' + e.message); });
-  setTimeout(function () { if (!started) { if (!sessionStorage.impReload) { sessionStorage.impReload = 1; location.reload(); } else msg('Está tardando más de lo normal. Recarga la página.'); } }, 15000);
+  SW.register('sw.js?v=' + V).then(function () { if (ok()) go(); }, function (e) { msg(TX[3] + e.message); });
+  setTimeout(function () { if (!started) { if (!sessionStorage.impReload) { sessionStorage.impReload = 1; location.reload(); } else msg(TX[4]); } }, 15000);
 })();
 </script>
 

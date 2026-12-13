@@ -19533,3 +19533,40 @@ window.IMP_VERSION="24d";window.IMP_FORM={"action": "https://docs.google.com/for
     };
   }
 })();
+
+/* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
+(function () {
+  const EN = window.IMP_LANG === 'en';
+  const T = EN
+    ? { chip: 'ES', menu: '🌐 Jugar en español', tip: 'Cambiar a español', q: 'Switch the game to Spanish? Your game is saved first in “Autosave”, so you can load it again.', yes: 'Español' }
+    : { chip: 'EN', menu: '🌐 Play in English', tip: 'Play in English', q: '¿Pasar el juego a inglés? Antes se guarda la partida en «Autoguardado» para que puedas cargarla.', yes: 'English' };
+  function setLang() {
+    try { localStorage.setItem('imp.lang', EN ? 'es' : 'en'); } catch (e) { }
+    const u = new URL(location.href); u.searchParams.delete('lang'); location.replace(u.toString());
+  }
+  function inGame() { try { return typeof G !== 'undefined' && G && G.started; } catch (e) { return false; } }
+  function ask() {
+    if (inGame() && typeof confirmBox === 'function') confirmBox(T.q, T.yes, () => { try { if (typeof doSave === 'function') doSave('A'); } catch (e) { } setLang(); }, typeof showMenu === 'function' ? showMenu : null);
+    else setLang();
+  }
+  try {
+    const _mn = showMenu; showMenu = function () {
+      const r = _mn.apply(this, arguments);
+      try {
+        const col = document.querySelector('#modal-box .mcol');
+        if (col && !document.getElementById('mm-lang')) {
+          const b = document.createElement('button'); b.className = 'btn'; b.id = 'mm-lang'; b.textContent = T.menu; b.onclick = ask;
+          col.insertBefore(b, document.getElementById('mm-close'));
+        }
+      } catch (e) { }
+      return r;
+    };
+  } catch (e) { }
+  const chip = document.createElement('button');
+  chip.id = 'imp-lang'; chip.textContent = T.chip; chip.title = T.tip; chip.setAttribute('aria-label', T.tip);
+  chip.style.cssText = 'position:fixed;z-index:9600;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));padding:6px 12px;font:700 14px Georgia,serif;letter-spacing:.08em;color:#f3d88f;background:rgba(10,8,6,.72);border:1px solid #d9b45d;border-radius:18px;cursor:pointer;display:none';
+  chip.addEventListener('click', e => { e.stopPropagation(); setLang(); });
+  chip.addEventListener('pointerdown', e => e.stopPropagation());
+  document.body.appendChild(chip);
+  setInterval(() => { const show = !inGame() && !document.querySelector('#modal:not(.hidden) #mm-close'); chip.style.display = show ? '' : 'none'; }, 700);
+})();
