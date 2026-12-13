@@ -3446,7 +3446,7 @@ const TECHS = {
   equitacion: { n: 'Equitación',         c: 0, r: 2, cost: 48,  req: [], ico: '', unl: ['u:caballero'], desc: 'Permite criar y montar caballería pesada.' },
   metalurgia: { n: 'Metalurgia',         c: 0, r: 3, cost: 66,  req: [], ico: '', unl: ['b:taller'], desc: 'Talleres y forjas: +25 % de producción.' },
   construccion:{ n: 'Construcción',      c: 0, r: 4, cost: 60,  req: [], ico: '', unl: [], fx: 'Los edificios cuestan un 10 % menos.', desc: 'Cantería, bóvedas y andamiajes.' },
-  navegacion: { n: 'Navegación',         c: 0, r: 5, cost: 66,  req: [], ico: '', unl: ['u:carabela', 'b:puerto'], desc: 'Brújula y velas latinas: carabelas y puertos.' },
+  navegacion: { n: 'Navegación',         c: 0, r: 5, cost: 66,  req: [], ico: '', unl: ['u:carabela', 'b:puerto'], desc: 'Brújula y velas latinas: puertos y comercio por mar. Las carabelas llegan con Geografía.' },
   // ---- columna 1 ----
   comercio:   { n: 'Comercio',           c: 1, r: 0, cost: 40,  req: ['escritura'], ico: '', unl: ['b:mercado'], desc: 'Mercados y rutas: más oro.' },
   filosofia:  { n: 'Filosofía',          c: 1, r: 1, cost: 84,  req: ['escritura'], ico: '', unl: [], fx: 'Los templos aportan +1 ciudadano contento.', desc: 'El pensamiento ordena el espíritu del pueblo.' },
@@ -15940,7 +15940,7 @@ const capOf = f => G.cities.find(c => c.owner === f) || null;
 
 // ---- edificios: textos nuevos y permisos
 Object.assign(BUILDINGS.mercado, { desc: '+50 % de oro en la ciudad; +1 contento por cada lujo distinto (hasta 4); exportaciones por carretera de la ciudad +25 %. Necesario para comerciar recursos por carretera' });
-Object.assign(BUILDINGS.puerto, { desc: '+1 comida y +1 oro en casillas de mar; exportaciones por mar de la ciudad +25 %. Permite Galeones y el comercio por mar' });
+Object.assign(BUILDINGS.puerto, { desc: '+1 comida y +1 oro en casillas de mar; exportaciones por mar de la ciudad +25 %. Permite Galeones (con Artillería de campaña) y el comercio por mar' });
 Object.assign(BUILDINGS.granero, { desc: BUILDINGS.granero.desc + '; la hambruna y los desastres quitan la mitad de población' });
 Object.assign(BUILDINGS.murallas, { desc: BUILDINGS.murallas.desc + '; los bombardeos hacen la mitad de daño' });
 Object.assign(BUILDINGS.banco, { desc: BUILDINGS.banco.desc + '; el tesoro rinde un 1 % de interés por turno y permite pedir préstamos de guerra (desde Hacienda)' });
@@ -17312,6 +17312,7 @@ Object.assign(HIST_IMG, {
   if (T_('construccion_naval')) T_('construccion_naval').unl = (T_('construccion_naval').unl || []).filter(s => s !== 'u:galeon');
   if (T_('artilleria_pesada') && !T_('artilleria_pesada').req.includes('artilleria_rayada')) T_('artilleria_pesada').req.push('artilleria_rayada');
   UNITS.carabela.tech = 'geografia'; UNITS.galeon.tech = 'artilleria';
+  unl('geografia', 'u:carabela'); unl('artilleria', 'u:galeon'); // barcos: que el árbol diga qué los desbloquea
   // ---- grandes obras que cambian de tecnología
   for (const [id, t] of [['san_pedro', 'humanismo'], ['escorial', 'reforma'], ['greenwich', 'metodo'], ['cern', 'fisica'], ['centro_espacial', 'satelites'], ['tres_gargantas', 'renovables']]) if (PRJ_BY[id] && TECHS[t]) { PRJ_BY[id].tech = t; unl(t, 'o:' + id); }
   // ---- edificios
