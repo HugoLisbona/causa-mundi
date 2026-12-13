@@ -182,6 +182,7 @@ const famKey = (k) => FAM[k] || k;
     mk("por", "Portugal", "portuguesa", "#b23a48", "#e8a0a8", "Iglesia", "Ruta de las Indias: barcos +1 de movimiento y Puertos un 20 % más baratos.", "Lisboa", [["Lisboa", -9.14, 38.72], ["Oporto", -8.61, 41.15], ["Coímbra", -8.43, 40.21]], ["Évora", "Braga", "Faro", "Setúbal", "Lagos", "Sagres", "Santarém", "Guimarães", "Viseu", "Funchal", "Luanda", "Goa", "Macao", "Maputo", "Bisáu", "Praia"], [3, 4, 5, 6, 7]),
     mk("ned", "Países Bajos", "neerlandesa", "#ec7a2c", "#f6c28f", "Iglesia", "Compañías mercantes: +10 % de oro y Puertos un 20 % más baratos.", "Ámsterdam", [["Ámsterdam", 4.9, 52.37], ["Róterdam", 4.48, 51.92], ["La Haya", 4.31, 52.08]], ["Utrecht", "Haarlem", "Leiden", "Delft", "Groninga", "Nimega", "Breda", "Maastricht", "Middelburgo", "Eindhoven", "Arnhem", "Zwolle", "Paramaribo", "Willemstad"], [4, 5, 6, 7]),
     mk("pol", "Polonia", "polaca", "#ad2f5f", "#e3a0bc", "Iglesia", "Nobleza y caballería: Caballeros un 20 % más baratos y +10 % de oro.", "Cracovia", [["Cracovia", 19.94, 50.06], ["Varsovia", 21.01, 52.23], ["Poznań", 16.93, 52.41]], ["Dánzig", "Lublin", "Toruń", "Łódź", "Katowice", "Szczecin", "Białystok", "Gniezno", "Kielce", "Rzeszów", "Olsztyn", "Opole", "Wrocław", "Zamość"], [3, 4, 5, 6, 7]),
+    /* [civ_cartago] */ mk('car', "Marruecos", "marroquí", '#7b1f5e', '#e1a8cf', "Mezquita", "Mercaderes del Mediterráneo: +10 % de oro y Puertos un 20 % más baratos.", "Fez", [["Fez",-5,34.03],["Marrakech",-8,31.63],["Tánger",-5.8,35.77]], ["Rabat","Mequinez","Tetuán","Agadir","Uchda","Esauira","Safí","Larache","Arcila","Chauen","Uarzazat","Siyilmasa","Taza","Casablanca","Salé"], [0, 1, 2]),
   ];
   FACTIONS.splice(FACTIONS.findIndex(f => f.neutral), 0, ...NEW);
   const by = (k) => FACTIONS.find(f => f.key === k);
@@ -413,6 +414,11 @@ function civSpecial(f) { const F = FACTIONS[f]; if (!F || F.neutral || typeof G 
 const SKIN_BASE = {};
 for (const F of FACTIONS) if (!F.neutral) SKIN_BASE[F.key] = { name: F.name, adj: F.adj, color: F.color, light: F.light, temple: F.temple, start: F.start.map(x => x[0]), leader: '' };
 for (const k of ['usa', 'bra', 'rus', 'kor', 'por', 'ned', 'pol']) SKINS[k] = [0, 1, 2].map(() => Object.assign({}, SKIN_BASE[k]));
+/* [civ_cartago] */ FAM.car = 'isl';
+SKINS.car = [{"name":"Fenicios de Occidente","adj":"fenicia","color":"#8e2470","light":"#e8b0d4","temple":"Santuario","start":["Útica","Motya","Lixus"],"leader":"Elisa (Dido)"},{"name":"Cartago","adj":"cartaginesa","color":"#6d1b52","light":"#dba3c6","temple":"Templo","start":["Cartago","Lilibeo","Cartago Nova"],"leader":"Aníbal Barca"},{"name":"Califato de Córdoba","adj":"andalusí","color":"#0f6b5c","light":"#9fd8cc","temple":"Mezquita","start":["Córdoba","Kairuán","Almería"],"leader":"Abderramán III"}];
+SKIN_TXT.car = {"1":"Cartago, hija de Tiro, se adueña del Mediterráneo occidental y desafía a Roma con Aníbal.","2":"Sobre las tierras de Cartago se alza el islam de Occidente: Abderramán III proclama el Califato de Córdoba, la ciudad más culta de Europa.","3":"Caída Granada, los andalusíes cruzan el estrecho: los sultanes de Fez y los saadíes gobiernan Marruecos.","4":"Mulay Ismaíl levanta Mequinez y hace de Marruecos un reino temido.","5":"El sultanato de Marruecos se moderniza entre las presiones de Europa.","6":"Marruecos, bajo protectorado, resiste con Abd el-Krim en el Rif.","7":"Marruecos independiente, puente entre África y Europa."};
+SPECIAL.car = [{"t":"Mercaderes de Tiro: +10 % de oro.","gold":1.1},{"t":"Flota y elefantes de Aníbal: Puertos y Caballeros un 20 % más baratos.","bld":{"puerto":0.8},"unit":{"caballero":0.8}},{"t":"Esplendor de Córdoba: +10 % de ciencia y Bibliotecas un 25 % más baratas.","sci":1.1,"bld":{"biblioteca":0.75}},{"t":"Oro del Sudán: +10 % de oro.","gold":1.1},{"t":"Guardia negra de Mulay Ismaíl: Mosqueteros un 20 % más baratos.","unit":{"mosquetero":0.8}},{"t":"Puertos del Atlántico: +10 % de oro y Puertos un 20 % más baratos.","gold":1.1,"bld":{"puerto":0.8}},{"t":"Resistencia del Rif: Murallas un 20 % más baratas.","bld":{"murallas":0.8}},{"t":"Fosfatos y turismo: +10 % de oro y +5 % de producción.","gold":1.1,"prod":1.05}];
+FACTIONS.find(f => f.key === 'isl').names = FACTIONS.find(f => f.key === 'isl').names.filter(n => !['Fez', 'Marrakech'].includes(n));
 
 // Épocas 3-6: cada civilización toma el nombre de la potencia histórica que la encarna (mismas ciudades iniciales y colores)
 const LATE = {
@@ -450,6 +456,7 @@ Object.assign(LATE, {
   ned: [["Países Bajos de los Habsburgo", "neerlandesa", "Margarita de Austria"], ["República Holandesa", "holandesa", "Johan de Witt"], ["República Bátava", "neerlandesa", "Guillermo V"], ["Reino de los Países Bajos", "neerlandesa", "Guillermo III"], ["Países Bajos", "neerlandesa", "Juliana"]],
   pol: [["Reino de Polonia", "polaca", "Segismundo I el Viejo"], ["República de las Dos Naciones", "polaca", "Juan II Casimiro"], ["República de las Dos Naciones", "polaca", "Estanislao Poniatowski"], ["Polonia renacida", "polaca", "Józef Piłsudski"], ["Polonia", "polaca", "Władysław Gomułka"]],
 });
+/* [civ_cartago] */ LATE.car = [["Marruecos saadí","saadí","Ahmad al-Mansur"],["Marruecos alauí","alauí","Mulay Ismaíl"],["Sultanato de Marruecos","marroquí","Mulay Hassan I"],["Marruecos","marroquí","Abd el-Krim"],["Marruecos","marroquí","Hassan II"]];
 for (const k of Object.keys(LATE)) LATE[k].forEach((q, i) => { SKINS[k][3 + i] = Object.assign({}, SKIN_BASE[k], { name: q[0], adj: q[1], leader: q[2] }); });
 for (const k of Object.keys(SKINS)) if (SKINS[k][6] && !SKINS[k][7]) SKINS[k][7] = SKINS[k][6];
 // aplica la civilización que corresponde a la época; devuelve la anterior para anunciar el cambio
@@ -465,6 +472,15 @@ function applySkin(f, era) {
   return prev;
 }
 
+/* [civ_cartago] */ {
+  const _as = applySkin, REN = {"1":{"Útica":"Cartago","Motya":"Lilibeo"},"2":{"Cartago":"Kairuán","Lilibeo":"Marsala","Cartago Nova":"Qartayanna"}};
+  applySkin = function (f, era) {
+    const F = FACTIONS[f]; if (!F || F.key !== 'car') return _as.apply(this, arguments);
+    F.curStart = []; const r = _as.apply(this, arguments), m = REN[Math.min(7, era | 0)];
+    if (m && typeof G !== 'undefined' && G && G.cities) for (const c of G.cities) if (c.owner === f && m[c.name] && !G.cities.some(d => d.name === m[c.name])) c.name = m[c.name];
+    return r;
+  };
+}
 // ---- Polígonos de los continentes (lon, lat). Se rasterizan a la rejilla.
 const LAND_POLYS = {
   norteamerica: [[-130,70],[-100,70],[-85,70],[-80,66],[-64,60],[-60,55],[-56,52],[-60,47],[-66,44],[-70,42],[-74,40],[-76,35],[-81,31],[-80,26],[-82,26],[-84,30],[-90,29],[-94,29],[-97,26],[-97,22],[-95,19],[-91,19],[-90,21],[-87,21],[-88,16],[-84,15],[-83,10],[-79,9],[-78,8],[-80,7],[-85,10],[-92,14],[-97,16],[-105,20],[-112,28],[-117,32],[-121,35],[-124,40],[-124,47],[-125,49],[-128,51],[-130,54],[-133,56],[-137,58.5],[-141,59.8],[-146,60.8],[-150,59.5],[-152,58.5],[-157,56.8],[-162,55],[-165,54.7],[-160,58.5],[-162,60],[-165,61.5],[-165.5,63],[-161,64.5],[-167.5,65.6],[-166,68],[-162,70.5],[-156,71.3],[-150,70.3],[-141,69.7]],
@@ -662,6 +678,8 @@ Object.assign(ERA_STARTS, {
   mal: { startE: [[['Jenné-Jeno', -4.55, 13.9], ['Dhar Tichitt', -7.3, 18.4], ['Niani', -9.2, 11.4]], [['Koumbi Saleh', -7.97, 15.77], ['Awdaghust', -10.0, 18.3], ['Walata', -6.9, 17.3]], [['Niani', -9.2, 11.4], ['Tombuctú', -3.0, 16.77], ['Djenné', -4.55, 13.9]]],
     namesE: ['Gao', 'Kangaba', 'Walata', 'Segú', 'Bamako', 'Koumbi Saleh', 'Kayes', 'Mopti', 'Sikasso', 'Awdaghust', 'Agadez', 'Zinder', 'Kita'] },
 });
+/* [civ_cartago] */ ERA_STARTS.car = { startE: [[["Útica",10.06,37.06],["Motya",12.47,37.87],["Lixus",-6.11,35.2]],[["Cartago",10.32,36.85],["Lilibeo",12.44,37.8],["Cartago Nova",-0.98,37.6]],[["Córdoba",-4.78,37.88],["Kairuán",10.1,35.68],["Almería",-2.46,36.84]]], namesE: ["Hipona","Hadrumeto","Leptis Magna","Sabratha","Tingis","Ebusus","Sexi","Abdera","Baria","Caralis","Tharros","Panormo","Thapsus","Cirta","Medina Azahara","Isbiliya","Mayurqa","Balansiya","Saraqusta","Tulaytula","Malaqa","Siyilmasa","Ceuta"] };
+ERA_STARTS.isl.namesE = ERA_STARTS.isl.namesE.filter(n => n !== 'Córdoba');
 for (const F of FACTIONS) { const E = ERA_STARTS[F.key]; if (E) { F.startE = E.startE; F.namesE = E.namesE; const sk = SKINS[F.key]; if (sk) for (let e = 0; e < 3; e++) if (sk[e]) { const nn = E.startE[e].map(x => x[0]); while (nn.length < 3) nn.push(sk[e].start[nn.length]); sk[e].start = nn.slice(0, 3); } } }
 
 const REAL_CITIES = {
@@ -702,6 +720,8 @@ const REAL_CITIES = {
     mal: [['Tombuctú', -3.0, 16.77], ['Gao', 0.0, 16.3], ['Djenné', -4.55, 13.9], ['Bamako', -8.0, 12.65], ['Segú', -6.27, 13.43], ['Mopti', -4.2, 14.5], ['Kayes', -11.44, 14.45], ['Sikasso', -5.67, 11.32], ['Kangaba', -8.4, 11.93], ['Walata', -6.9, 17.3], ['Kidal', 1.4, 18.44]],
   });
 }
+/* [civ_cartago] */ REAL_CITIES.car = [["Fez",-5,34.03],["Marrakech",-8,31.63],["Tánger",-5.8,35.77],["Rabat",-6.84,34.02],["Mequinez",-5.55,33.9],["Tetuán",-5.37,35.57],["Agadir",-9.6,30.42],["Uchda",-1.91,34.68],["Esauira",-9.77,31.51],["Safí",-9.24,32.3],["Larache",-6.16,35.19],["Taza",-4.01,34.21],["Siyilmasa",-4.27,31.28],["Casablanca",-7.59,33.57,6]];
+REAL_CITIES.isl = REAL_CITIES.isl.filter(c => !['Fez', 'Marrakech'].includes(c[0]));
 // edificios con puesto de trabajo: un ciudadano asignado (en vez de trabajar un campo) añade su producción especializada
 const STAFF = { taller: { p: 2 }, fabrica: { p: 3 }, mercado: { g: 2 }, templo: { g: 1, fth: 1 }, biblioteca: { s: 2 }, universidad: { s: 3 }, granero: { f: 1 }, puerto: { f: 1, g: 1 }, hospital: { f: 1 }, acueducto: { f: 1 }, banco: { g: 3 }, observatorio: { s: 2 }, cuartel: { p: 1 }, astillero: { p: 2 }, central: { p: 3 } };
 for (const k in STAFF) for (const q of ['f', 'p', 'g', 's']) if (STAFF[k][q]) STAFF[k][q] = Math.round(STAFF[k][q] * 2);   // un edificio con trabajador rinde bastante más que una casilla de campo
@@ -7187,6 +7207,7 @@ const SCRIPTS = {
   glifico: { n: 'Glifos mesoamericanos', d: 'Glifos mayas y códices del altiplano.' },
 };
 const SCRIPT_OF = { cat: 'alfabetico', ita: 'alfabetico', gre: 'alfabetico', fra: 'alfabetico', ing: 'alfabetico', pro: 'alfabetico', isl: 'arabe', per: 'cuneiforme', mso: 'cuneiforme', egy: 'jeroglifico', afr: 'jeroglifico', bud: 'logografico', jap: 'logografico', sea: 'brahmi', ind: 'brahmi', mes: 'glifico', vie: 'logografico', mal: 'arabe', kor: 'hangul', rus: 'cirilico', usa: 'alfabetico', bra: 'alfabetico', por: 'alfabetico', ned: 'alfabetico', pol: 'alfabetico' };
+/* [civ_cartago] */ SCRIPT_OF.car = 'alfabetico';
 const ENV_COST = (E) => 40 + 12 * E, ENV_TURNS = 3;
 // el viaje cuesta más cuanto más lejos esté la corte de destino (sin límite de época: hasta 6 veces el coste base)
 function envoyCost(a, b) {
@@ -7380,6 +7401,9 @@ const PRJ_RAW = [
   ['chrysler', 'Edificio Chrysler', 6, 'W', -73.98, 40.75, 'motor', 'Aguja de acero inoxidable en Manhattan.', { gold: 1.03 }],
   ['golden_gate', 'Puente Golden Gate', 6, 'W', -122.48, 37.82, 'motor', 'Puente colgante a la entrada de la bahía de San Francisco.', { prod: 1.03 }],
   ['sydney_bridge', 'Puente de la Bahía de Sídney', 6, 'W', 151.21, -33.85, 'electricidad', 'Arco de acero sobre el puerto de Sídney.', { prod: 1.03 }],
+  ["puerto_cartago","Puertos circulares de Cartago",1,"W",10.33,36.85,"navegacion","Un puerto mercante y otro militar en anillo, con hangares para 220 naves de guerra.",{"gold":1.03,"score":8}],
+  ["anibal_alpes","Aníbal cruza los Alpes",1,"L",-0.98,37.6,"equitacion","De Cartago Nova a Italia con 37 elefantes: Pirineos, Ródano y los Alpes en invierno.",{"score":20,"prod":1.02},{"wp":[["Cartago Nova",-0.98,37.6],["Sagunto",-0.27,39.68],["Pirineos",2.8,42.4],["Ródano",4.6,43.9],["Paso de los Alpes",6.9,45.2],["Río Trebia",9.6,45]]}],
+  ["mezquita_cordoba","Mezquita de Córdoba",2,"W",-4.78,37.88,"arquitectura","Bosque de columnas y arcos bicolores, ampliado por emires y califas durante dos siglos.",{"sci":1.03,"score":10}],
   ['opera_sidney', 'Ópera de Sídney', 7, 'W', 151.21, -33.86, 'electronica', 'Velas de hormigón junto a la bahía.', { score: 12 }],
 ];
 const PRJ = PRJ_RAW.map(r => { const E = r[2], k = r[3], x = r[9] || {}; const w = (k === 'C' || k === 'B') ? 120 + 20 * E : k === 'W' ? 120 + 45 * E : 0; return { id: r[0], n: r[1], era: E, kind: k, lon: r[4], lat: r[5], tech: r[6], d: r[7], fx: r[8], bld: x.bld, canal: x.canal, link: x.link, opens: x.opens, wp: x.wp, work: w, gold: (k === 'C' || k === 'B') ? 600 + 200 * E : k === 'W' ? 380 + 220 * E : 60 + 40 * E, upk: k === 'S' || k === 'L' ? 0 : k === 'W' ? 2 + E : 1 + Math.floor(E * 0.8) }; });
@@ -9169,6 +9193,7 @@ Music.combatEnd = function (ev) {
 /* Civilizaciones separadas (Italia, Grecia, Persia, Egipto, Mesopotamia, Vietnam): líderes, asesores, campañas y música propios */
 'use strict';
 const NEW_CIVS = ['ita', 'gre', 'per', 'egy', 'mso', 'vie', 'mal'];
+/* [civ_cartago] */ NEW_CIVS.push('car'); LEADERS.car = {"k":[],"n":"Aníbal Barca","t":"general de Cartago"};
 Object.assign(LEADERS, {
   ita: { k: ['medici', 'venecia'], n: 'León X (Médici)', t: 'papa y príncipe de Florencia' },
   gre: { k: [], n: 'Patriarca de Constantinopla', t: 'guía de los griegos' },
@@ -9275,6 +9300,8 @@ Object.assign(ADV_IMG, { 'Leonardo da Vinci': 'leonardo', 'Lorenzo de Médici': 
 }
 // música: variantes propias sobre la familia
 for (const [k, base, d] of [['ita', 'cat', { root: 164.81, tempo: 68 }], ['gre', 'cat', { root: 146.83, tempo: 74, scale: [0, 1, 4, 5, 7, 8, 11] }], ['per', 'isl', { root: 164.81 }], ['egy', 'isl', { root: 138.59, tempo: 72 }], ['mso', 'isl', { root: 130.81, tempo: 66 }], ['mal', 'isl', { root: 146.83, tempo: 80 }], ['vie', 'bud', { root: 174.61, tempo: 62 }], ['usa', 'ing', { root: 196, tempo: 84 }], ['bra', 'cat', { root: 174.61, tempo: 96 }]]) MUSIC_STYLES[k] = Object.assign({}, MUSIC_STYLES[base], d);
+/* [civ_cartago] */ ADVISORS.car = {"mil":{"name":"Amílcar Barca","title":"general de Sicilia e Hispania","years":"275–228 a. C.","bio":"Fundó el poder de los Barca en Hispania.","look":{"skin":"#c99a6e","hair":"#1e1610","beard":"full","hat":"morion","robe":"#6d1b52","accent":"#d4af37"}},"eco":{"name":"Magón","title":"agrónomo de Cartago","years":"s. III a. C.","bio":"Escribió un tratado de agricultura en 28 libros que Roma mandó traducir.","look":{"skin":"#c99a6e","hair":"#2a1e14","beard":"full","hat":"none","robe":"#e8e0c8","accent":"#8e2470"}},"nav":{"name":"Hanón el Navegante","title":"explorador del Atlántico","years":"s. V a. C.","bio":"Recorrió la costa atlántica de África hasta el golfo de Guinea.","look":{"skin":"#c99a6e","hair":"#1e1610","beard":"full","hat":"sailor","robe":"#1a3a5a","accent":"#caa66a"}},"obr":{"name":"Al-Hakam II","title":"califa constructor","years":"915–976","bio":"Amplió la Mezquita de Córdoba con su mihrab de mosaicos.","look":{"skin":"#d4a77c","hair":"#2a1e14","beard":"full","hat":"turban","robe":"#f1ece0","accent":"#0f6b5c"}},"fe":{"name":"Averroes","title":"filósofo y cadí de Córdoba","years":"1126–1198","bio":"Comentó a Aristóteles y defendió la armonía entre fe y razón.","look":{"skin":"#d4a77c","hair":"#cfcfcf","beard":"full","hat":"turban","robe":"#f1ece0","accent":"#c9a227"}},"cie":{"name":"Abulcasis","title":"cirujano de Córdoba","years":"936–1013","bio":"Escribió una enciclopedia de cirugía usada en Europa durante siglos.","look":{"skin":"#d4a77c","hair":"#2a1e14","beard":"full","hat":"scholar","robe":"#2a2a30","accent":"#bdbdbd"}}}; DIP_ADV.car = {"name":"Hasdai ibn Shaprut","title":"médico y diplomático del califa","years":"915–970","bio":"Recibió en Córdoba a las embajadas de Bizancio y del Sacro Imperio.","look":{"skin":"#d4a77c","hair":"#2a1e14","beard":"full","hat":"turban","robe":"#2a5a8a","accent":"#d4af37"}};
+MUSIC_STYLES.car = Object.assign({}, MUSIC_STYLES.isl, { root: 155.56, tempo: 70 });
 // campañas: una por época para cada civilización nueva (estructura de etapas compartida; textos propios)
 {
   const TITLES = {
@@ -9288,6 +9315,7 @@ for (const [k, base, d] of [['ita', 'cat', { root: 164.81, tempo: 68 }], ['gre',
     mal: ['Jenné-Jeno y el Sahel', 'Ghana, tierra del oro', 'El imperio de Malí', 'Songhai y Tombuctú', 'Segú y los reinos del Níger', 'La resistencia ante Francia', 'El Sudán Francés', 'Malí independiente'],
     vie: ['Dong Son', 'Âu Lạc y Nam Việt', 'La independencia de Đại Việt', 'La marcha hacia el sur', 'Trịnh y Nguyễn', 'El imperio de Gia Long', 'La lucha por la independencia', 'Đổi Mới'],
   };
+  /* [civ_cartago] */ TITLES.car = ["Fenicios de Occidente","Cartago contra Roma","El Califato de Córdoba","Los sultanes de Fez","Marruecos alauí","El sultanato ante Europa","Protectorado y resistencia","Marruecos independiente"];
   for (const key of NEW_CIVS) {
     ERA_CAMP[key] = []; const F = FACTIONS.find(f => f.key === key);
     for (let e = 0; e < 8; e++) {
@@ -9306,6 +9334,11 @@ for (const [k, base, d] of [['ita', 'cat', { root: 164.81, tempo: 68 }], ['gre',
   }
 }
 
+/* [civ_cartago] */ {
+  const D = [["Colonias de Tiro","Funda factorías en las costas de África, Sicilia e Iberia y abre las rutas del metal y la púrpura.","ev_colon","La púrpura de Tiro","Tus tintoreros sacan del múrex un tinte que solo pueden pagar los reyes.",["Vendérsela a los reyes","+60 de oro",{"gold":60}],["Ofrendarla en los templos","+8 de influencia",{"score":8}]],["Señora del Mediterráneo","Domina el mar con tus puertos y flotas, extiende Cartago por Iberia y resiste a Roma.","ev_torneo","Aníbal jura odio a Roma","Ante el altar de Baal, el niño Aníbal promete a su padre Amílcar que nunca será amigo de Roma.",["Preparar la guerra","+12 de influencia",{"score":12}],["Comerciar en paz","+70 de oro",{"gold":70}]],["La perla del mundo","Haz de Córdoba la ciudad más culta de Occidente: mezquitas, bibliotecas, mercados y la ciudad palatina de Medina Azahara.","ev_concilio","Medina Azahara","Abderramán III manda levantar una ciudad palatina de mármol al pie de Sierra Morena.",["Construir la ciudad","+12 de influencia",{"score":12}],["Cobrar tributos","+80 de oro",{"gold":80}]]];
+  D.forEach((d, e) => { const c = ERA_CAMP.car && ERA_CAMP.car[e]; if (!c) return; c.goalName = d[0]; c.goal = d[1]; if (c.stages) c.stages.forEach(s => { s.text = d[1]; });
+    if (c.events && c.events[0]) Object.assign(c.events[0], { img: d[2], title: d[3], text: d[4], opts: [{ n: d[5][0], d: d[5][1], fx: d[5][2] }, { n: d[6][0], d: d[6][1], fx: d[6][2] }] }); });
+}
 // Retratos de dominio público de Wikimedia Commons que se cargan al abrir el juego (si no hay red se queda el retrato dibujado)
 (function () {
   const WC = (f) => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f) + '?width=320';
@@ -10085,7 +10118,7 @@ function drawPass(shift) {
     let ctop = py;
     if (ts >= 8) ctop = drawMapCity(ctx, c, px, py, ts, col);
     else { ctx.fillStyle = '#f3ead2'; ctx.fillRect(px, py, ts, ts); ctx.fillStyle = col; ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2); }
-    if (ts >= 8) {   // rótulo bajo la ciudad: placa sobria con fe mayoritaria, nombre y tamaño
+    if (ts >= 8) (window.__bbLabel || ((g, ax, ay, f) => f(g)))(ctx, px + ts / 2, py + ts * .75, (ctx) => {   // rótulo bajo la ciudad: placa sobria con fe mayoritaria, nombre y tamaño
       if (!G.rel && typeof relInit === 'function') relInit(); const fs = Math.max(10, Math.min(19, ts * 0.46)), rel = typeof relOfCity === 'function' ? relOfCity(c) : null, RL = rel && RELIGIONS[rel];
       ctx.save(); ctx.font = `600 ${fs}px Georgia, "Times New Roman", serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       const nm = c.name, sz = String(c.size), tw = ctx.measureText(nm).width, h = fs * 1.5, r = fs * .5, dot = RL ? h * .62 : 0, pad = fs * .5, szw = fs * 1.3;
@@ -10098,7 +10131,7 @@ function drawPass(shift) {
       ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(cx - fs * .28, y0p + h * .2, 1, h * .6);
       ctx.fillStyle = '#d9b45a'; ctx.textAlign = 'center'; ctx.fillText(sz, cx + szw / 2 - fs * .1, y0p + h / 2 + 1);
       ctx.restore();
-    }
+    });
   }
   // unidades
   for (const [i, us0] of G.umap) {
@@ -10714,6 +10747,7 @@ const DIFF_TXT = [
 const DIFF_NAMES = ['Fácil', 'Normal', 'Difícil', 'Maestro', 'Emperador', 'Aprendiz'], DIFF_SHOW = [5, 0, 1, 2, 3, 4];
 const ERA_NAMES = ['Antigüedad', 'Clásica', 'Edad Media', 'Descubrimientos', 'Luces', 'Industrial', 'Moderna', 'Contemporánea'];
 const CIV_REGION = { cat: 'Europa', pro: 'Europa', fra: 'Europa', ing: 'Europa', ita: 'Europa', gre: 'Europa', isl: 'Oriente Próximo', per: 'Oriente Próximo', egy: 'África', afr: 'África', mso: 'Oriente Próximo', bud: 'Asia', jap: 'Asia', ind: 'Asia', sea: 'Asia', vie: 'Asia', mal: 'África', mes: 'América', usa: 'América', bra: 'América', rus: 'Europa', kor: 'Asia', por: 'Europa', ned: 'Europa', pol: 'Europa' };
+/* [civ_cartago] */ CIV_REGION.car = "África";
 const REGIONS = ['Todas', 'Europa', 'Oriente Próximo', 'África', 'Asia', 'América'];
 function civEras(f) { return [0, 1, 2, 3, 4, 5, 6, 7].filter(e => !f.eras || f.eras.includes(e)); }
 function showStart() {
@@ -11459,6 +11493,7 @@ function progSave() { try { localStorage.setItem(PROG_KEY, JSON.stringify([...pr
 // Todas las civilizaciones se pueden elegir en cualquiera de sus épocas desde el principio; ganar campañas ya no es requisito.
 // Época de su esplendor histórico (se ofrece por defecto y se marca con ★):
 const PEAK_ERA = { cat: 3, isl: 3, bud: 3, pro: 4, mes: 3, afr: 1, ind: 3, fra: 4, ing: 5, jap: 4, sea: 2, ita: 1, gre: 1, per: 1, egy: 0, mso: 0, vie: 3, mal: 2, usa: 6, bra: 6, rus: 6, kor: 5, por: 3, ned: 4, pol: 4 };
+/* [civ_cartago] */ PEAK_ERA.car = 1;
 function peakEra(i) { const F = FACTIONS[i], es = civEras(F), p = PEAK_ERA[F.key]; return es.includes(p) ? p : es[Math.floor(es.length / 2)]; }
 function progOpen(i, e) { return civEras(FACTIONS[i]).includes(e); }
 function progAnyOpen(i) { return civEras(FACTIONS[i]).length > 0; }
@@ -12244,6 +12279,7 @@ const P1492 = {
   per: { name: 'Persia de los Aq Qoyunlu', adj: 'persa', L: ['Los Aq Qoyunlu', 'dinastía turcomana de Persia'] }, vie: { L: ['Lê Thánh Tông', 'emperador de Đại Việt'] }, mal: { name: 'Imperio Songhai', adj: 'songhai', L: () => G.turn <= PRE_T + 2 ? ['Sonni Alí', 'sonni del Imperio Songhai'] : ['Askia Mohamed', 'askia del Imperio Songhai'] }, rus: { L: ['Iván III el Grande', 'gran príncipe de Moscú'] },
   kor: { L: ['Seongjong', 'rey de Joseon'] }, por: { name: 'Reino de Portugal', L: ['Juan II el Príncipe Perfecto', 'rey de Portugal'] }, pol: { L: () => G.turn <= PRE_T + 2 ? ['Casimiro IV Jagellón', 'rey de Polonia'] : ['Juan I Alberto', 'rey de Polonia'] }
 };
+/* [civ_cartago] */ P1492.car = {"name":"Sultanato de Fez","adj":"wattasí","L":["Muhammad al-Shaykh","sultán wattasí de Fez"]};
 function is1492() { return typeof G !== 'undefined' && G && G.startEra === 3 && G.turn > PRE_T && G.turn <= ANC_T && !G.rand; }
 function leaderOf(key) {
   const base = LEADERS[key] || { k: [], n: key, t: '' }, o = is1492() && P1492[key];
@@ -13448,6 +13484,7 @@ const BLD3 = {"antig": {"templo": "img/5a4dfad6f5cfabc0.webp", "granero": "img/4
 // Vista de ciudad en grabado: la lámina ocupa el centro; alrededor, las casillas de campo. Murallas solo si se han construido.
 const CITY_IMG = {}; for (const k in CITYENG) { const im = new Image(); im.src = CITYENG[k]; CITY_IMG[k] = im; }
 const CITY_CULT = { bud: 'asia', jap: 'asia', kor: 'asia', vie: 'asia', mal: 'arab', sea: 'asia', isl: 'arab', per: 'arab', mso: 'arab', egy: 'arab', afr: 'arab', mes: 'maya', gre: 'greek', ita: 'roman' };
+/* [civ_cartago] */ CITY_CULT.car = 'arab';
 const CITY_WALLED = new Set(['inca_ciudad', 'inca_gran', 'eslava_ciudad', 'eslava_gran', 'africa_ciudad', 'africa_gran', 'nordica_ciudad', 'nordica_gran', 'nativa_ciudad', 'nativa_gran', 'euro_ciudad', 'euro_gran', 'roman_pueblo', 'roman_ciudad', 'roman_gran', 'greek_ciudad', 'arab_ciudad', 'asia_ciudad', 'industrial_gran']);
 function cityArtFor(c) {
   const f = FACTIONS[c.owner]; if (!f) return null; const e = eraOf(c.owner), walls = !!c.bld.murallas;
@@ -13521,6 +13558,7 @@ function bld3Img(c, key) {
     afr: ['África bajo colonia', 'África independiente', 'Prepara el camino a la independencia y levanta un Estado capaz de gobernarse.', 'Preparar la independencia', 'Los primeros sindicatos', 'Los obreros de las minas y los puertos empiezan a organizarse.'],
     sea: ['Un sudeste colonizado', 'Un sudeste soberano', 'Sobrevive a la ocupación y gana la independencia para construir un Estado nuevo.', 'Resistir la ocupación', 'Guerrillas y selvas', 'Los movimientos de liberación se forman bajo la invasión.']
   };
+  /* [civ_cartago] */ C7.car = ["El protectorado","Marruecos independiente","Recupera la independencia, une el reino y haz de Marruecos el puente entre África y Europa.","Recuperar la independencia","El Manifiesto de la Independencia","Los nacionalistas reclaman al sultán la soberanía del país."];
   for (const k in C7) { const c = ERA_CAMP[k] && ERA_CAMP[k][7]; if (!c) continue; const [t, g, goal, s1, evT, evX] = C7[k];
     c.title = t; c.goalName = g; c.goal = goal;
     if (c.stages) { const nm = [s1, 'Reconstruir el mundo', g], yr = ['1946', '1991', '2100']; c.stages.forEach((s, i) => { s.name = nm[i]; s.text = goal; s.year = yr[i]; }); }
@@ -13968,7 +14006,7 @@ function wonderTurn2() {
       const s = G.proj[id], p = PRJ_BY[id]; if (s.st !== 'done' || !p || p.kind !== 'W') continue;
       const [x, y] = prjTile(p); if (!G.explored[gi(x, y)]) continue;
       const cx = sx(x) + ts / 2, cy = sy(y) + ts / 2; if (cx < -40 || cy < -40 || cx > ctx.canvas.width + 40 || cy > ctx.canvas.height + 40) continue;
-      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const w = Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth; WH.push({ id, cx, cy: cy - h * .22, r: Math.max(14, w * .45) }); ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 5; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, cx - w / 2, cy - h * .72, w, h); ctx.shadowBlur = 0; ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
+      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const w = Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth; WH.push({ id, cx, cy: cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2, cy - h * .72, w, h); g.restore(); }; if (!(window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
       const r = Math.max(10, Math.min(60, ts * .62)); WH.push({ id, cx, cy, r: r + 4 }); const ini = p.n.replace(/^(La |El |Los |Las )/, '').split(/\s+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || p.n[0];
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#17191e'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
       ctx.lineWidth = 2; ctx.strokeStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = '#d9a93f'; ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, 7); ctx.stroke();
@@ -14264,6 +14302,7 @@ const SKIN_BY = { cat: 1, ita: 1, gre: 1, por: 1, fra: 0, ing: 0, pro: 0, ned: 0
   jap: 2, kor: 2, vie: 2, bud: 2, sea: 2,
   isl: 3, per: 3, mso: 3, egy: 3, ind: 3, mes: 3, bra: 3,
   afr: 4, mal: 4 };
+/* [civ_cartago] */ SKIN_BY.car = 1;
 const SKIN_ADJ = { 1: [.95, 1.08, 0], 2: [.97, 1.06, 6], 3: [.70, 1.22, -3], 4: [.47, 1.28, -6] };   // v, s, desplazamiento de matiz (°)
 const _skinC = new WeakMap();
 function skinTone(owner) { if (owner == null || !FACTIONS[owner]) return 0; return SKIN_BY[FACTIONS[owner].key] || 0; }
@@ -16200,6 +16239,7 @@ const ERA_COL = {
 };
 // mundo conocido por cultura en 1492 [lon0, lon1, lat0, lat1]
 const ERA_CULT = { cat: 'eur', pro: 'eur', fra: 'eur', ing: 'eur', ita: 'eur', gre: 'eur', por: 'eur', ned: 'eur', pol: 'eur', rus: 'eur', isl: 'isl', per: 'isl', egy: 'isl', mso: 'isl', bud: 'chi', jap: 'eas', kor: 'eas', vie: 'sea', sea: 'sea', ind: 'ind', afr: 'afr', mal: 'mal', mes: 'ame', usa: 'nam', bra: 'bra' };
+/* [civ_cartago] */ ERA_CULT.car = 'isl';
 const ERA_BOX = {
   eur: [[-30, 75, 3, 66]], isl: [[-18, 80, 0, 46], [40, 80, -10, 25]], chi: [[70, 150, -12, 55], [38, 110, -35, 25]], eas: [[95, 150, 0, 50]], sea: [[88, 125, -12, 30]],
   ind: [[50, 105, -5, 40]], afr: [[22, 60, -12, 35]], mal: [[-20, 20, 5, 38]], ame: [[-120, -60, 0, 35]], nam: [[-130, -50, 10, 55], [-12, 30, 35, 60]], bra: [[-80, -30, -40, 12], [-20, 15, 30, 55]],
@@ -16214,6 +16254,7 @@ const ERA_DIPLO = {
   6: { war: [], ally: [['pro', 'ita'], ['fra', 'rus']], deal: [['ing', 'ind']] },
   7: { war: [['jap', 'bud']], ally: [['pro', 'ita'], ['pro', 'jap']], deal: [['usa', 'ing'], ['pro', 'ita']] },
 };
+/* [civ_cartago] */ ERA_DIPLO[1].war.push(['ita', 'car']); ERA_DIPLO[2].war.push(['cat', 'car']);
 const facK = k => { const i = FACTIONS.findIndex(F => F.key === k); return i >= 0 && G.fac[i] && G.fac[i].alive ? i : -1; };
 function eraLine(f, x0, y0, x1, y1, put) { if (x1 - x0 > MAP_W / 2) x1 -= MAP_W; else if (x0 - x1 > MAP_W / 2) x1 += MAP_W; const n = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))); for (let q = 0; q <= n; q++) { const x = nrmX(Math.round(x0 + (x1 - x0) * q / n)), y = Math.round(y0 + (y1 - y0) * q / n); if (inB(x, y)) put(gi(x, y)); } }
 
@@ -16357,6 +16398,7 @@ const GOAL_DEF = {   // [obras propias], [[civ, época] que abre cada una]
   mso: [['zigurat_ur', 'jardines', 'gobekli'], [['mso', 1], null, ['egy', 1]]],
 };
 // objetivos propios: sustituyen a la lista anterior (Polonia conserva las 3 obras más cercanas)
+/* [civ_cartago] */ GOAL_DEF.car = [['puerto_cartago', 'anibal_alpes', 'mezquita_cordoba'], [['car', 2], ['car', 0], ['ita', 1]]];
 for (const k in GOAL_DEF) { const L = GOAL_DEF[k][0]; if (L) CIV_GOALS[k] = L.filter(id => PRJ_BY[id]); else delete CIV_GOALS[k]; }
 const STAR_KEY = 'imperios.stars.v1', STAR_REW = [[5, 'Mundo aleatorio'], [15, 'Dificultad Maestro'], [25, 'Dificultad Emperador'], [50, 'Una civilización a tu elección en todas sus épocas'], [100, 'Todas las civilizaciones en todas sus épocas']];
 const STARS = { d: null };
@@ -18166,12 +18208,12 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
   window.UNIT_SIZE = SIZE;
   const _dm = drawMapUnit; drawMapUnit = function (ctx, u, cx, by, ts, col, sel, scale) {
     const k = SIZE[u.type] || 1;
-    if (!was) return _dm.call(this, ctx, u, cx, by, ts, col, sel, (scale || 1) * k);
+    if (!was || window.__bbFlat) return _dm.call(this, ctx, u, cx, by, ts, col, sel, (scale || 1) * k);
     ctx.save(); ctx.translate(cx, by); ctx.scale(1, 1 / Math.cos(A) * 1.06); ctx.translate(-cx, -by);
     try { return _dm.call(this, ctx, u, cx, by, ts, col, sel, (scale || 1) * k); } finally { ctx.restore(); }
   };
   const _dc = drawMapCity; drawMapCity = function (ctx, c, px, py, ts, col) {
-    if (!was) return _dc.apply(this, arguments);
+    if (!was || window.__bbFlat) return _dc.apply(this, arguments);
     const ax = px + ts / 2, ay = py + ts * .75; ctx.save(); ctx.translate(ax, ay); ctx.scale(1, 1 / Math.cos(A) * 1.04); ctx.translate(-ax, -ay);
     try { return _dc.apply(this, arguments); } finally { ctx.restore(); }
   };
@@ -19240,7 +19282,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24d";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24g";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19533,6 +19575,133 @@ window.IMP_VERSION="24d";window.IMP_FORM={"action": "https://docs.google.com/for
       } catch (e) { console.error('objetivos', e); }
     };
   }
+})();
+
+/* 24f · Vista de campo con figuras «de pie» (3D falso, como cartas de un tablero).
+   En cuanto el mapa se inclina, ciudades, maravillas y unidades dejan de pintarse sobre el suelo inclinado:
+   se apuntan en una cola y se dibujan en una capa encima (#map-bb), sin inclinar, en el punto de la pantalla
+   donde cae su base y a la escala de la perspectiva en ese punto (más pequeñas al fondo, más grandes delante).
+   Se ordenan de atrás adelante, el fondo se funde igual que el suelo y durante el giro de la cámara la capa se
+   redibuja cada fotograma, así que las figuras se van «levantando» a la vez que el suelo se tumba.
+   Los clics sobre la figura levantada seleccionan su casilla. */
+(function () {
+  const BB = { on: false, Q: [], hits: [], cv: null, g: null, sig: '', lastOn: false };
+  window.__BB = BB;
+  const mapEl = () => document.getElementById('map');
+  function layer() {
+    if (BB.cv && BB.cv.isConnected) return BB.cv;
+    const c = document.createElement('canvas'); c.id = 'map-bb';
+    c.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3';
+    const m = mapEl(); if (m && m.parentNode) m.parentNode.insertBefore(c, m.nextSibling); else document.body.appendChild(c);
+    BB.cv = c; BB.g = c.getContext('2d'); return c;
+  }
+  // geometría actual del mapa: caja sin transformar, matriz CSS y origen
+  function geom() {
+    const m = mapEl(); if (!m) return null;
+    const cs = getComputedStyle(m), tf = cs.transform;
+    const par = m.offsetParent ? m.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    const W = m.offsetWidth, H = m.offsetHeight, o = (cs.transformOrigin || '').split(' ').map(parseFloat);
+    let M = null; try { M = tf && tf !== 'none' ? new DOMMatrix(tf) : null; } catch (e) { M = null; }
+    return { m, tf: tf || 'none', M, L: par.left + m.offsetLeft, T: par.top + m.offsetTop, W, H, ox: isFinite(o[0]) ? o[0] : W / 2, oy: isFinite(o[1]) ? o[1] : H / 2, tilt: m.classList.contains('tilt') };
+  }
+  const active = (gm) => !!(gm && !UI.polar && (gm.tilt || (gm.M && !gm.M.isIdentity)));
+  // punto del lienzo (px CSS) → punto de pantalla relativo a la caja del mapa
+  function proj(gm, x, y) {
+    if (!gm.M) return [x, y, 1];
+    const M = gm.M, X = x - gm.ox, Y = y - gm.oy, w = M.m14 * X + M.m24 * Y + M.m44;
+    return [gm.ox + (M.m11 * X + M.m21 * Y + M.m41) / w, gm.oy + (M.m12 * X + M.m22 * Y + M.m42) / w, w];
+  }
+  // la máscara del suelo (transparente arriba, opaco desde el 22 %), aplicada a cada figura
+  const fade = (gm, y) => { if (!gm.tilt) return 1; const t = y / gm.H; return t <= 0 ? 0 : t < .09 ? .55 * t / .09 : t < .22 ? .55 + .45 * (t - .09) / .13 : 1; };
+
+  // cola: devuelve true si la figura se dibujará en la capa levantada
+  window.__bbQ = function (ctx, ax, ay, f, hit) {
+    if (!BB.on || !ctx || ctx !== ctx2d || ctx.canvas !== mapEl()) return false;
+    BB.Q.push({ ax, ay, f, hit, n: BB.Q.length }); return true;
+  };
+  // rótulos (nombre de ciudad): siempre por delante de todas las figuras
+  window.__bbLabel = function (ctx, ax, ay, f) {
+    if (!BB.on || !ctx || ctx !== ctx2d || ctx.canvas !== mapEl()) return f(ctx);
+    BB.Q.push({ ax, ay, f, top: 1, n: BB.Q.length });
+  };
+
+  function flush(gm) {
+    const c = layer(), g = BB.g, dpr = window.devicePixelRatio || 1;
+    BB.hits = [];
+    if (!gm || !BB.on) { if (c.width) { c.width = 0; c.height = 0; c.style.width = c.style.height = '0px'; } return; }
+    const cw = Math.round(gm.W * dpr), ch = Math.round(gm.H * dpr);
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    c.style.left = gm.L + 'px'; c.style.top = gm.T + 'px'; c.style.width = gm.W + 'px'; c.style.height = gm.H + 'px';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+    const items = [];
+    for (const it of BB.Q) {
+      const p = proj(gm, it.ax, it.ay); if (!(p[2] > 0)) continue;
+      const q = proj(gm, it.ax + 10, it.ay), s = Math.hypot(q[0] - p[0], q[1] - p[1]) / 10;
+      if (!(s > 0)) continue;
+      const a = fade(gm, it.ay); if (a <= .01) continue;
+      items.push({ it, x: p[0], y: p[1], s, a });
+    }
+    items.sort((A, B) => ((A.it.top || 0) - (B.it.top || 0)) || (A.y - B.y) || (A.it.n - B.it.n));   // de atrás adelante
+    window.__bbFlat = 1;
+    try {
+      for (const o of items) {
+        if (o.x < -400 || o.x > gm.W + 400 || o.y < -50 || o.y > gm.H + 600) continue;
+        g.save(); g.setTransform(dpr * o.s, 0, 0, dpr * o.s, dpr * (o.x - o.it.ax * o.s), dpr * (o.y - o.it.ay * o.s)); g.globalAlpha = o.a;
+        try { o.it.f(g); } catch (e) { /* una figura que falla no tumba el resto */ }
+        g.restore();
+        const h = o.it.hit; if (h) BB.hits.push({ x0: o.x - h.w * o.s / 2, x1: o.x + h.w * o.s / 2, y0: o.y - h.h * o.s, y1: o.y + h.d * o.s, tx: h.tx, ty: h.ty, y: o.y });
+      }
+    } finally { window.__bbFlat = 0; }
+  }
+
+  // ciclo de dibujo: se abre la cola antes y se vuelca en la capa después
+  const _draw = draw;
+  draw = function () {
+    const gm = geom(); BB.on = active(gm); BB.Q = []; BB.lastOn = BB.on; BB.sig = gm ? gm.tf + gm.tilt + gm.W + 'x' + gm.H : '';
+    try { return _draw.apply(this, arguments); }
+    finally { try { flush(gm); } catch (e) { /* ok */ } }
+  };
+  // mientras la cámara gira (transición CSS) la capa sigue al suelo fotograma a fotograma
+  (function watch() {
+    try {
+      const gm = G ? geom() : null, on = active(gm), sig = gm ? gm.tf + gm.tilt + gm.W + 'x' + gm.H : '';
+      if (on !== BB.lastOn) UI.dirty = true;               // entra o sale del modo levantado: se repinta el mapa entero
+      else if (on && sig !== BB.sig) { BB.sig = sig; flush(gm); }   // solo cambia la matriz: basta con la capa
+      if (BB.cv) BB.cv.style.display = (G && document.body.classList.contains('ingame')) ? '' : 'none';
+    } catch (e) { /* ok */ }
+    requestAnimationFrame(watch);
+  })();
+
+  // unidades: de pie sobre su base (los pies en by)
+  const _dmu = drawMapUnit;
+  drawMapUnit = function (ctx, u, cx, by, ts, col, sel, scale) {
+    const self = this, args = arguments;
+    if (window.__bbQ(ctx, cx, by, g => { args[0] = g; return _dmu.apply(self, args); }, { w: ts * .85, h: ts * 1.25, d: ts * .08, tx: cx, ty: by - ts * .3 })) {
+      // sombra de contacto en el suelo
+      ctx.save(); ctx.globalAlpha = .28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .02, ts * .26, ts * .09, 0, 0, 7); ctx.fill(); ctx.restore();
+      return true;
+    }
+    return _dmu.apply(this, arguments);
+  };
+  // ciudades: ancladas en la base de su losa
+  const _dmc = drawMapCity;
+  drawMapCity = function (ctx, c, px, py, ts, col) {
+    const self = this, args = arguments;
+    if (window.__bbQ(ctx, px + ts / 2, py + ts * .75, g => { args[0] = g; return _dmc.apply(self, args); }, { w: ts * 1.7, h: ts * 1.4, d: ts * .15, tx: px + ts / 2, ty: py + ts / 2 })) return py;
+    return _dmc.apply(this, arguments);
+  };
+  // clic sobre una figura levantada → su casilla (la de más delante si se solapan)
+  const _tp = tileAtPx;
+  tileAtPx = function (px, py) {
+    try {
+      if (BB.on && !window.__unprojOnly && BB.hits.length) {
+        const m = mapEl(), r = m.getBoundingClientRect(), gm = geom(), X = r.left + px - gm.L, Y = r.top + py - gm.T;
+        let best = null; for (const h of BB.hits) if (X >= h.x0 && X <= h.x1 && Y >= h.y0 && Y <= h.y1 && (!best || h.y > best.y)) best = h;
+        if (best) return [nrmX(Math.floor(UI.cam.x + best.tx / UI.cam.ts)), Math.floor(UI.cam.y + best.ty / UI.cam.ts)];
+      }
+    } catch (e) { /* ok */ }
+    return _tp.apply(this, arguments);
+  };
 })();
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
