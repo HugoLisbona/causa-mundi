@@ -2595,6 +2595,47 @@ function deserializeGame(str) {
   return G;
 }
 
+/* [carga_antigua] */
+function impMigrateFac(s, CI) {
+  const oldN = s.fac.length, up = v => (typeof v === 'number' && v >= CI) ? v + 1 : v;
+  const dead = Object.assign(JSON.parse(JSON.stringify(s.fac[0] || {})), { id: CI, alive: false, dormant: false, gold: 0, score: 0, income: 0, attackMode: false });
+  s.fac.splice(CI, 0, dead); s.fac.forEach((f, i) => { if (f) f.id = i; });
+  const DEF = { warSince: 0, peaceSince: -99, contact: false, attitude: 0 };
+  for (const k in DEF) if (Array.isArray(s[k])) { for (const row of s[k]) if (Array.isArray(row)) row.splice(CI, 0, DEF[k]); s[k].splice(CI, 0, Array(s.fac.length).fill(DEF[k])); }
+  if (typeof s.human === 'number' && s.human >= CI) s.human++;
+  for (const u of s.units || []) u.owner = up(u.owner);
+  for (const c of s.cities || []) { c.owner = up(c.owner); for (const k of ['orig', 'origOwner', 'prevOwner', 'founder', 'by']) if (typeof c[k] === 'number') c[k] = up(c[k]); }
+  for (const d of s.deals || []) for (const k of ['a', 'b', 'from', 'to']) if (typeof d[k] === 'number') d[k] = up(d[k]);
+  for (const q of s.proposals || []) for (const k of ['a', 'b', 'from', 'to', 'f']) if (typeof q[k] === 'number') q[k] = up(q[k]);
+  for (const id in (s.proj || {})) { const p = s.proj[id]; if (p && typeof p.owner === 'number') p.owner = up(p.owner); }
+  if (Array.isArray(s.tileOwner)) for (let i = 0; i < s.tileOwner.length; i += 2) if (s.tileOwner[i] >= CI) s.tileOwner[i]++;
+  if (Array.isArray(s.impOwner)) for (let i = 0; i < s.impOwner.length; i += 2) if (s.impOwner[i] - 1 >= CI) s.impOwner[i]++;   // guardado como dueño + 1
+  // objetos con claves por civilización ("25") o por pareja ("3_25")
+  const SKIP = new Set(['proj', 'camp', 'stats', 'log', 'units', 'cities', 'deals', 'proposals', 'fac']);
+  const fixKeys = (o, d) => {
+    if (!o || typeof o !== 'object' || Array.isArray(o) || d > 2) return;
+    const ks = Object.keys(o);
+    const num = ks.length && ks.every(k => /^\d+$/.test(k) && +k < oldN), pair = ks.length && ks.every(k => /^\d+_\d+$/.test(k));
+    if (num || pair) {
+      const ent = ks.map(k => [k, o[k]]); for (const k of ks) delete o[k];
+      for (const [k, v] of ent) o[num ? String(up(+k)) : k.split('_').map(x => up(+x)).join('_')] = v;
+      return;
+    }
+    for (const k of ks) if (!SKIP.has(k)) fixKeys(o[k], d + 1);
+  };
+  for (const k in s) if (!SKIP.has(k)) fixKeys(s[k], 1);
+  return s;
+}
+{
+  const _ds = deserializeGame;
+  deserializeGame = function (str) {
+    try {
+      const s = JSON.parse(str), CI = FACTIONS.findIndex(f => f.key === 'car');
+      if (s && Array.isArray(s.fac) && CI >= 0 && s.fac.length === FACTIONS.length - 1) { impMigrateFac(s, CI); str = JSON.stringify(s); }
+    } catch (e) { console.error(e); }
+    return _ds.call(this, str);
+  };
+}
 // ---------- ciudades neutras ----------
 // primera época en que existe cada ciudad neutra [época, nombre antiguo, primera época con ese nombre]; el resto aparece desde 1492
 const NEUTRAL_AGE = { 'Venecia': [2], 'Lisboa': [3, 'Olisipo', 1], 'Kiev': [2], 'Jerusalén': [0], 'La Meca': [3], 'Alejandría': [2], 'Tánger': [3, 'Tingis', 1], 'Adén': [1], 'Samarcanda': [3, 'Maracanda', 1], 'Cantón': [3, 'Panyu', 1], 'Lhasa': [2], 'Seúl': [3, 'Wirye', 2], 'Cahokia': [1, null, 1, 2], 'Tiahuanaco': [2, null, 2, 2], 'Chan Chan': [2, null, 2, 3], 'Gran Zimbabue': [3, null, 3, 3], 'Karakórum': [9], 'Sibir': [3, null, 3, 3], 'Estadacona': [3, null, 3, 3], 'Kazán': [3, null, 3, 3], 'Astracán': [3, null, 3, 3] };
@@ -16424,7 +16465,7 @@ const GOAL_DEF = {   // [obras propias], [[civ, época] que abre cada una]
   mso: [['zigurat_ur', 'jardines', 'gobekli'], [['mso', 1], null, ['egy', 1]]],
 };
 // objetivos propios: sustituyen a la lista anterior (Polonia conserva las 3 obras más cercanas)
-/* [civ_cartago] */ GOAL_DEF.car = [['puerto_cartago', 'anibal_alpes', 'mezquita_cordoba'], [['car', 2], ['car', 0], ['ita', 1]]];
+/* [civ_cartago] */ GOAL_DEF.car = [['puerto_cartago', 'anibal_alpes', 'mezquita_cordoba'], [['car', 0], ['ita', 1], ['cat', 2]]];
 for (const k in GOAL_DEF) { const L = GOAL_DEF[k][0]; if (L) CIV_GOALS[k] = L.filter(id => PRJ_BY[id]); else delete CIV_GOALS[k]; }
 const STAR_KEY = 'imperios.stars.v1', STAR_REW = [[5, "Random world"], [15, "Master difficulty"], [25, "Emperor difficulty"], [50, "One civilization of your choice in all its eras"], [100, "All civilizations in all their eras"]];
 const STARS = { d: null };
@@ -16457,6 +16498,7 @@ progOpen = function (i, e) {
   return civEras(F).some(q => campStars(F.key, q) >= 3);
 };
 progAnyOpen = function (i) { return !FACTIONS[i].neutral && civEras(FACTIONS[i]).length > 0; };
+/* [civ_cartago] */ { const _po = progOpen; progOpen = function (i, e) { const F = FACTIONS[i]; if (F && F.key === 'car' && (e === 1 || e === 2)) return true; return _po.apply(this, arguments); }; }
 function goalUnlockText(i, e) {   // qué objetivo abre esta época
   const F = FACTIONS[i]; const out = [];
   for (const k in GOAL_DEF) { const [g, u] = GOAL_DEF[k]; const goals = g || []; (u || []).forEach((t, n) => { if (t && t[0] === F.key && t[1] === e) { const fi = FACTIONS.findIndex(x => x.key === k); const nm = fi >= 0 ? FACTIONS[fi].name : k; const ob = goals[n] && PRJ_BY[goals[n]] ? PRJ_BY[goals[n]].n : `its goal no. ${n + 1}`; out.push(`${ob} (${nm})`); } }); }
@@ -19330,7 +19372,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24g";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24i";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19752,6 +19794,324 @@ window.IMP_VERSION="24g";window.IMP_FORM={"action": "https://docs.google.com/for
   };
 })();
 
+/* [equilibrio] 24i · Equilibrio de técnicas de partida, coste de producción, terrenos y comercio.
+   Se añade al final de juego.js y de juego-en.js (antes de lang.js) con patch_equilibrio.py.
+   No tiene textos traducibles salvo los de EQ_TXT, que el parche cambia por los ingleses. */
+(function () {
+  'use strict';
+  // ---------- 1) técnicas con las que empieza cada época ----------
+  // Empezar en 1492 sin poder construir una carabela no tiene sentido: en 1492 Europa, el Islam y Asia ya conocen
+  // la geografía de Ptolomeo, la pólvora y la imprenta. Los pueblos de América no (ni pólvora ni navegación de altura).
+  const EQ_START_TECH = {
+    2: { all: ['ingenieria'] },                                                  // 526: Roma ya tendía puentes y acueductos
+    3: { all: ['geografia', 'polvora', 'imprenta', 'teologia'], no: { mes: ['geografia', 'polvora', 'imprenta'] } },
+  };
+  function eqStartTechs(E) {
+    const D = EQ_START_TECH[E]; if (!D || !G || !G.fac) return;
+    for (let f = 0; f < FACTIONS.length; f++) {
+      const fs = G.fac[f], F = FACTIONS[f]; if (!fs || !fs.tech || isNeutral(f)) continue;
+      const no = (D.no && D.no[F.key]) || [];
+      for (const id of D.all) if (TECHS[id] && !no.includes(id)) fs.tech[id] = 1;
+      if (fs.research && fs.tech[fs.research]) fs.research = null;   // si investigaba algo que ya conoce, que elija otra cosa
+    }
+  }
+  const _sg = startGame;
+  startGame = function (opts) {
+    const r = _sg.apply(this, arguments);
+    try { eqStartTechs((opts && opts.era) || 0); G._eq = 1; if (typeof UI !== 'undefined') UI.dirty = true; } catch (e) { console.error(e); }
+    return r;
+  };
+
+  // ---------- 2) producir cuesta más ----------
+  // Una ciudad media de 1492 (≈25 de producción por turno) sacaba un lancero cada turno y un templo en dos:
+  // con un trimestre por turno eso es irreal y llena el mapa de tropas. Ahora: unidades ×3 y edificios ×3,5
+  // desde 1492 (antes, con turnos de 12 años, ×1,2 y ×1,3). Las maravillas no cambian (ya eran obras de décadas).
+  // Comprar con oro también cuesta más (×1,5): si no, el oro del comercio compraría lo que ya no se produce.
+  const EQ_COST = { unit: [1.2, 3], bld: [1.3, 3.5] };
+  const _ic = cityItemCost;
+  cityItemCost = function (c, kind, key) {
+    const v = _ic.apply(this, arguments);
+    if (kind === 'wealth' || !(v > 0) || v >= 1e9) return v;
+    if (kind !== 'unit' && BUILDINGS[key] && BUILDINGS[key].wonder) return v;
+    const post = (G.turn || 1) > PRE_T ? 1 : 0;
+    return Math.max(1, Math.round(v * EQ_COST[kind === 'unit' ? 'unit' : 'bld'][post]));
+  };
+  const _bc = buyCost;
+  buyCost = function (c) { const v = _bc.apply(this, arguments); return v > 0 ? Math.ceil(v * 1.5) : v; };
+
+  // ---------- 3) cada terreno rinde algo distinto ----------
+  // Antes casi todo daba 1-2 de lo mismo. Ahora la pradera alimenta, el bosque y las colinas producen,
+  // la llanura, la montaña y el desierto dan oro (caravanas, minas y pasos) y la jungla productos exóticos.
+  // La producción total apenas cambia: la diferencia está en qué da cada sitio.
+  //            comida, producción, oro
+  const EQ_TERR = {
+    3: [1, 1, 1],   // Llanura   (antes 1/1/0)
+    6: [0, 1, 1],   // Montañas  (antes 0/1/0): minas y pasos
+    7: [0, 0, 2],   // Desierto  (antes 0/1/0): caravanas
+    9: [1, 0, 1],   // Jungla    (antes 1/0/0)
+  };
+  for (const id in EQ_TERR) { const T0 = TERRAIN[id]; if (T0) [T0.f, T0.p, T0.g] = EQ_TERR[id]; }
+
+  // ---------- 4) recursos más escasos y más valiosos: hay que comerciar ----------
+  // Los estratégicos (hierro, caballos, salitre, piedra, madera) aparecían en casi cualquier rincón; ahora se
+  // quedan en sus regiones históricas y el resto hay que comprarlo. Las casillas con recurso rinden más
+  // y vender o comprar recursos da bastante más oro.
+  const EQ_THIN = { caballos: .55, piedra: .5, madera: .4, hierro: .3, salitre: .3 };   // fracción que se quita
+  const _pr = placeResources;
+  placeResources = function (terrain, seed) {
+    const res = _pr.apply(this, arguments);
+    try {
+      const rnd = mulberry32((seed || 1492) * 7919 + 13), idx = {};
+      for (const k in EQ_THIN) idx[RES_KEYS.indexOf(k) + 1] = EQ_THIN[k];
+      for (let i = 0; i < res.length; i++) { const q = idx[res[i]]; if (q && rnd() < q) res[i] = 0; }
+      // que quede al menos un yacimiento cerca de cada centro histórico (no se pierde el hierro vasco ni la madera báltica)
+      for (const k in EQ_THIN) {
+        const ki = RES_KEYS.indexOf(k) + 1, ok = RES_TERRAIN[k] || [];
+        for (const [lon, lat] of (RES_SEEDS[k] || [])) {
+          const cx = lonToX(lon), cy = latToY(lat); let has = false, cand = -1;
+          for (let dy = -4; dy <= 4 && !has; dy++) for (let dx = -5; dx <= 5; dx++) {
+            const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) continue; const i = y * MAP_W + x;
+            if (res[i] === ki) { has = true; break; } if (cand < 0 && !res[i] && ok.includes(terrain[i])) cand = i;
+          }
+          if (!has && cand >= 0) res[cand] = ki;
+        }
+      }
+    } catch (e) { console.error(e); }
+    return res;
+  };
+  const _ty = tileYield;
+  tileYield = function (c, i) {
+    const r = _ty.apply(this, arguments);
+    try {
+      const rk = resKeyAt(i, c.owner);
+      if (rk) { const t = RES[rk].t; if (t === 'lux') r[2] += SPICES.includes(rk) ? 3 : 2; else if (t === 'str') { if (rk === 'caballos') r[0] += 1; else r[1] += 1; } }
+    } catch (e) { /* ok */ }
+    return r;
+  };
+  const _rv = resVal;
+  resVal = function (k) { return _rv.apply(this, arguments) * 1.6; };
+  const _ct = cityTrade;
+  cityTrade = function (c) {
+    const r = _ct.apply(this, arguments);
+    // la ciudad que importa lo que no tiene gana más: el tope del mercado sube con su tamaño
+    if (r && r.g > 0) r.g = Math.min(r.g * 1.4, (2.5 + c.size * 1.0) * (c.bld.banco ? 1.25 : 1) + (c.routes || 0) * 2.5);
+    return r;
+  };
+})();
+
+/* [guia] Primeros pasos: guía de los primeros turnos para cualquier civilización y época (ES/EN).
+   Sustituye al tutorial que solo salía con Egipto. Se ofrece sola en la primera partida del navegador
+   (localStorage imp.guia), se puede minimizar, saltar y repetir desde la Ayuda y el Menú.
+   Cada paso comprueba el estado real de la partida y avanza solo cuando el jugador lo ha hecho;
+   los pasos que no tocan (p. ej. «funda tu primera ciudad» si ya tienes ciudades) se saltan. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const LB = { found: L('Fundar ciudad', 'Found city'), fort: L('Fortificar', 'Fortify'), sleep: L('Dormir', 'Sleep'), skip: L('Saltar turno', 'Skip turn'), auto: L('Trabajo automático', 'Automatic work'), explore: L('Explorar', 'Explore') };
+  const $ = (id) => document.getElementById(id);
+  const hum = () => (typeof G !== 'undefined' && G && G.human != null && G.human >= 0) ? G.human : null;
+  const fac = () => hum() != null ? G.fac[hum()] : null;
+  const myCities = () => G.cities.filter(c => !c.dead && c.owner === G.human);
+  const myUnits = () => G.units.filter(u => !u.dead && u.owner === G.human);
+  const idleU = () => G.units.filter(needsOrders);
+  const idleC = () => (typeof idleCities === 'function' ? idleCities() : []);
+  const isMil = (u) => { const T = UNITS[u.type] || {}; return !T.settler && !T.worker && T.kind !== 'civil' && (T.a | 0) > 0; };
+  const cityAt = (x, y) => G.cities.find(c => !c.dead && c.x === x && c.y === y);
+  const goal = () => { try { const F = FACTIONS[G.human], e = G.startEra | 0, c = e === 3 ? CAMP[F.key] : ERA_CAMP[F.key][e]; return c && c.goalName ? c : null; } catch (e) { return null; } };
+  const btn = (sel) => document.querySelector(sel);
+  const ordBtn = (k) => `#side .ibtn[data-lb="${LB[k]}"]`;
+  const b = (s) => `<b>${s}</b>`;
+  const sel1 = (u) => { if (!u) return; UI.sel = u; UI.selTile = { x: u.x, y: u.y }; UI.cityOpen = null; try { centerOn(u.x, u.y); refreshPanel(); } catch (e) { } UI.dirty = true; };
+  const S = window.GUIA = { st: {} };
+
+  const STEPS = [
+    { id: 'hola', next: true,
+      t: () => L('Primeros pasos', 'First steps'),
+      d: () => { const g = goal(); return L(
+        `Te acompaño en tus primeros turnos: qué hacer primero y dónde está cada cosa. Cada paso se marca solo cuando lo haces.${g ? `<br><br>Tu meta en esta campaña: ${b(g.goalName)}. La tienes siempre en el botón ${b('Objetivo')} (iluminado arriba).` : ''}`,
+        `I'll walk you through your first turns: what to do first and where everything is. Each step ticks itself off when you do it.${g ? `<br><br>Your goal in this campaign: ${b(g.goalName)}. It's always under the ${b('Goal')} button (highlighted at the top).` : ''}`); },
+      sel: '#btn-goal' },
+    { id: 'fundar', when: () => myCities().length === 0, ok: () => myCities().length > 0, modal: true,
+      t: () => L('Funda tu primera ciudad', 'Found your first city'),
+      d: () => L(`Todo empieza con una ciudad. Selecciona tu ${b('colono')} y pulsa ${b('Fundar ciudad')} en el panel de la derecha. Junto a un río o la costa crecerá más deprisa.`,
+        `Everything starts with a city. Select your ${b('settler')} and press ${b('Found city')} in the right panel. Next to a river or the coast it will grow faster.`),
+      sel: () => ordBtn('found'),
+      acts: () => [[L('Llévame al colono', 'Show me the settler'), () => sel1(myUnits().find(u => (UNITS[u.type] || {}).settler))]] },
+    { id: 'ciencia', when: () => fac() && !fac().research, ok: () => fac() && !!fac().research, modal: true,
+      t: () => L('Elige qué investigar', 'Choose what to research'),
+      d: () => L(`Pulsa ${b('Ciencia')} (iluminado arriba) y después ${b('Abrir el árbol de tecnologías')}, o usa el botón de aquí abajo. Elige una tecnología disponible: cada una abre unidades, edificios o mejoras nuevas.`,
+        `Press ${b('Science')} (highlighted at the top) and then ${b('Open the technology tree')}, or use the button below. Pick an available technology: each one unlocks new units, buildings or improvements.`),
+      sel: '#btn-tech', acts: () => [[L('Abrir el árbol de tecnologías', 'Open the technology tree'), () => { try { if (UI.modal) closeModal(); showTech(); } catch (e) { const t = $('btn-tech'); if (t) t.click(); } }]] },
+    { id: 'ciudades', when: () => idleC().length > 0, ok: () => idleC().length === 0, modal: true,
+      t: () => L('Pon a trabajar tus ciudades', 'Put your cities to work'),
+      d: () => { const n = myCities().length, p = idleC().length; return L(
+        `Cada ciudad necesita saber qué construir. En la vista de ciudad, pulsa en ${b('Producir')} un edificio o una unidad: cada uno dice cuántos turnos tarda. Con las flechas ‹ › de arriba pasas a la ciudad siguiente.<br><br>${b(`${n - p} de ${n}`)} ciudades con producción.`,
+        `Each city needs to know what to build. In the city view, under ${b('Production')}, pick a building or a unit: each one shows how many turns it takes. The ‹ › arrows at the top take you to the next city.<br><br>${b(`${n - p} of ${n}`)} cities producing.`); },
+      sel: '#btn-end',
+      acts: () => [[L('Abrir la siguiente ciudad', 'Open the next city'), () => { const c = idleC()[0]; if (c) { try { if (UI.modal) closeModal(); centerOn(c.x, c.y); openCityView(c); } catch (e) { } } }]] },
+    { id: 'unidades', when: () => idleU().length > 0, ok: () => idleU().length === 0,
+      t: () => L('Da órdenes a tus unidades', 'Give orders to your units'),
+      d: () => { const n = idleU().length; return L(
+        `El número del botón grande (abajo a la derecha) son las unidades que esperan órdenes; no puedes pasar turno hasta dárselas. Púlsalo para ir de una a otra y, con la unidad elegida:<ul class="gu-l"><li>pulsa una casilla para ${b('moverla')} (con el ratón, botón derecho);</li><li>${b('Fortificar')}: se queda de guardia hasta que la necesites;</li><li>${b('Dormir')} o ${b('Saltar turno')}: la dejas para más tarde;</li><li>barcos y exploradores: ${b('Explorar')}; obreros: ${b('Trabajo automático')}.</li></ul>Quedan ${b(n)}.`,
+        `The number on the big button (bottom right) is how many units are waiting for orders; you can't end the turn until they have them. Press it to jump from one to the next and, with the unit selected:<ul class="gu-l"><li>tap a tile to ${b('move')} it (with a mouse, right-click);</li><li>${b('Fortify')}: it stands guard until you need it;</li><li>${b('Sleep')} or ${b('Skip turn')}: leave it for later;</li><li>ships and scouts: ${b('Explore')}; workers: ${b('Automatic work')}.</li></ul>${b(n)} left.`); },
+      sel: '#btn-end',
+      acts: () => {
+        const a = [[L('Ir a la siguiente', 'Next unit'), () => { try { if (UI.modal) closeModal(); goIdle(); } catch (e) { } }]];
+        const g = idleU().filter(u => isMil(u) && cityAt(u.x, u.y));
+        if (g.length > 1) a.push([L(`Dejar de guardia las ${g.length} tropas que están en ciudades`, `Put the ${g.length} troops in cities on guard`), () => { for (const u of idleU()) if (isMil(u) && cityAt(u.x, u.y)) { u.fort = true; u.sleep = false; u.order = null; } try { updateTopbar(); refreshPanel(); } catch (e) { } UI.dirty = true; }]);
+        const w = idleU().filter(u => (UNITS[u.type] || {}).worker);
+        if (w.length) a.push([L(`Obreros en automático (${w.length})`, `Workers on automatic (${w.length})`), () => { for (const u of w) { try { if (typeof cmdAuto === 'function') cmdAuto(u); else { u.order = 'auto'; u.fort = false; u.sleep = false; } } catch (e) { } } try { updateTopbar(); refreshPanel(); } catch (e) { } UI.dirty = true; }]);
+        return a;
+      } },
+    { id: 'turno', ok: () => G.turn !== S.st.tn, init: () => { S.st.tn = G.turn; },
+      t: () => L('Termina el turno', 'End the turn'),
+      d: () => L(`Listo. Cuando el botón grande muestra la flecha sin número, púlsalo (o Intro) y el mundo avanza un turno. Las demás civilizaciones juegan y la crónica te cuenta lo ocurrido.`,
+        `Done. When the big button shows the arrow with no number, press it (or Enter) and the world moves on one turn. The other civilizations play and the chronicle tells you what happened.`),
+      sel: '#btn-end' },
+    { id: 'ritmo', next: true,
+      t: () => L('Así es cada turno', 'Every turn works like this'),
+      d: () => L(`Ya has jugado un turno. A partir de ahora el botón grande te lleva siempre a lo pendiente: unidades que terminan su orden y ciudades que acaban una obra. Los avisos de arriba a la izquierda se pueden pulsar para ir al lugar. La partida se guarda sola al final de cada turno.`,
+        `You've played a turn. From now on the big button always takes you to what's pending: units that finish their orders and cities that complete a build. The notices at the top left can be tapped to go to the spot. The game saves itself at the end of every turn.`) },
+    { id: 'barra', next: true, sel: '#btn-mil',
+      t: () => L('Los ministerios, en la barra de arriba', 'The ministries, on the top bar'),
+      d: () => L(`De izquierda a derecha: ${b('Guerra')}, ${b('Hacienda')} (impuestos y cuentas), ${b('Exploración')}, ${b('Obras')} (maravillas y grandes proyectos), ${b('Culto')}, ${b('Ciencia')}, ${b('Diplomacia')} (tratados, comercio, guerra), ${b('Ciudades')}, ${b('Palacio')} y ${b('Objetivo')}. Pasa el ratón por un icono para ver su nombre.`,
+        `From left to right: ${b('War')}, ${b('Finance')} (taxes and accounts), ${b('Exploration')}, ${b('Works')} (wonders and great projects), ${b('Worship')}, ${b('Science')}, ${b('Diplomacy')} (treaties, trade, war), ${b('Cities')}, ${b('Palace')} and ${b('Goal')}. Hover over an icon to see its name.`) },
+    { id: 'fin', next: true, last: true, sel: '#btn-help',
+      t: () => L('¡A gobernar!', 'Now rule!'),
+      d: () => L(`En ${b('Menú')} guardas y cargas partidas; en ${b('Civilopedia')} (?) tienes la ayuda completa y puedes repetir esta guía. Si algo no se entiende, cuéntanoslo con ${b('💡 Sugerir')}.`,
+        `In ${b('Menu')} you save and load games; the ${b('Civilopedia')} (?) has the full help and lets you replay this guide. If something is unclear, tell us with ${b('💡 Suggest')}.`) }
+  ];
+
+  const css = document.createElement('style');
+  css.textContent = `
+#guia{position:fixed;z-index:9500;left:16px;bottom:24px;width:360px;max-width:calc(100vw - 24px);max-height:calc(100vh - 90px);overflow:auto;background:linear-gradient(180deg,#2a241b,#17130e);border:1px solid #d9b45d;border-radius:8px;box-shadow:0 8px 30px #000a;padding:12px 14px;color:#efe2c0;font-size:14px;line-height:1.4}
+#guia .gp{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.12em;color:#b9a477;text-transform:uppercase}
+#guia .gp button{border:0;background:none;color:#d9b45d;font-size:18px;line-height:1;padding:0 4px;cursor:pointer}
+#guia h4{margin:4px 0;font:600 17px Georgia,serif;color:#f3d27a}#guia p{margin:6px 0 10px}#guia ul.gu-l{margin:6px 0;padding-left:18px}#guia ul.gu-l li{margin:2px 0}
+#guia .gb{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}#guia .gb button{cursor:pointer;border:1px solid #d9b45d;background:#2f281d;color:#efe2c0;border-radius:4px;padding:5px 10px;font-size:13px}
+#guia .gb button.go{background:#c9a54e;color:#1b150c;font-weight:700}#guia .gb .sk{margin-right:auto;border-color:transparent;background:none;color:#b9a477;text-decoration:underline}
+#guia .dots{display:flex;gap:3px;margin:2px 0 0}#guia .dots i{flex:1;height:3px;background:#4a3f2c;border-radius:2px}#guia .dots i.on{background:#d9b45d}
+#guia.inm{left:auto;right:16px;bottom:16px;width:300px}#guia.inm .dots,#guia.inm p,#guia.inm .gb{display:none}
+#guia-pill{position:fixed;z-index:9500;left:16px;bottom:24px;cursor:pointer;border:1px solid #d9b45d;background:rgba(23,19,14,.92);color:#f3d27a;border-radius:18px;padding:7px 14px;font:600 14px Georgia,serif;box-shadow:0 4px 14px #0008}
+.gu-ring{outline:3px solid #ffd76a!important;outline-offset:3px;animation:gup 1.1s infinite}@keyframes gup{50%{outline-color:#ffd76a33}}
+body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;max-height:calc(100vh - 60px);font-size:12.5px;padding:10px 12px}body.movil #guia h4{font-size:15px}body.movil #guia.inm{left:auto;right:110px;width:240px}body.movil #guia-pill{left:8px;bottom:8px}
+@media (orientation:portrait){body.movil #guia{top:auto;bottom:calc(10px + env(safe-area-inset-bottom));right:96px;max-height:36vh;font-size:12.5px;padding:10px 12px}body.movil #guia h4{font-size:15px}body.movil #guia-pill{top:auto;bottom:calc(14px + env(safe-area-inset-bottom))}}`;
+  document.head.appendChild(css);
+
+  let ring = null, timer = null, lastHtml = '';
+  const cur = () => (G && G.guia && G.guia.on) ? STEPS[G.guia.i] : null;
+  function clearRing() { if (ring) ring.classList.remove('gu-ring'); ring = null; }
+  function setRing(s) {
+    const q = s && (typeof s.sel === 'function' ? s.sel() : s.sel); const t = q && btn(q);
+    if (t === ring) return; clearRing(); if (t) { t.classList.add('gu-ring'); ring = t; }
+  }
+  function remove() { const a = $('guia'), p = $('guia-pill'); if (a) a.remove(); if (p) p.remove(); clearRing(); lastHtml = ''; }
+  function stop(done) {
+    if (G && G.guia) G.guia.on = false;
+    try { localStorage.setItem('imp.guia', done ? 'hecha' : 'saltada'); } catch (e) { }
+    remove(); if (timer) { clearInterval(timer); timer = null; }
+  }
+  function skipFrom(i) { while (i < STEPS.length && STEPS[i].when && !safe(STEPS[i].when)) i++; return i; }
+  function safe(f) { try { return f(); } catch (e) { return false; } }
+  function go(i) {
+    i = skipFrom(i); if (i >= STEPS.length) return stop(true);
+    G.guia.i = i; const s = STEPS[i]; if (s.init) safe(s.init); lastHtml = ''; render();
+  }
+  function advance() { try { sfx('click'); } catch (e) { } go(G.guia.i + 1); }
+  function render() {
+    const s = cur(); if (!s) return remove();
+    const modalOpen = !!document.querySelector('#modal:not(.hidden)') && !document.getElementById('cv-iso');
+    let box = $('guia'), pill = $('guia-pill');
+    if ((modalOpen && !s.modal) || G.over) { if (box) box.style.display = 'none'; if (pill) pill.style.display = 'none'; clearRing(); return; }
+    if (G.guia.min) {
+      if (box) box.remove(); clearRing(); lastHtml = '';
+      if (!pill) { pill = document.createElement('button'); pill.id = 'guia-pill'; pill.onclick = () => { G.guia.min = false; render(); }; document.body.appendChild(pill); }
+      pill.style.display = ''; pill.textContent = '📜 ' + L('Guía', 'Guide') + ' · ' + s.t(); return;
+    }
+    if (pill) pill.remove();
+    const n = STEPS.length, i = G.guia.i, acts = s.acts ? (safe(s.acts) || []) : [];
+    const html = `<div class="gp"><span>${L('Primeros pasos', 'First steps')} · ${i + 1}/${n}</span><button id="gu-min" title="${L('Minimizar', 'Minimise')}">–</button></div>
+<div class="dots">${STEPS.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
+<h4>${s.t()}</h4><p>${s.d()}</p><div class="gb"><button class="sk" id="gu-skip">${s.last ? '' : L('No necesito guía', "I don't need a guide")}</button>${acts.map((a, k) => `<button id="gu-a${k}">${a[0]}</button>`).join('')}${s.next ? `<button class="go" id="gu-next">${s.last ? L('Terminar', 'Finish') : L('Siguiente', 'Next')}</button>` : ''}</div>`;
+    if (!box) { box = document.createElement('div'); box.id = 'guia'; document.body.appendChild(box); ['pointerdown', 'mousedown', 'wheel', 'touchstart'].forEach(ev => box.addEventListener(ev, e => e.stopPropagation(), { passive: true })); }
+    box.style.display = ''; box.classList.toggle('inm', modalOpen);
+    if (html !== lastHtml) {
+      box.innerHTML = html; lastHtml = html;
+      $('gu-min').onclick = () => { G.guia.min = true; render(); };
+      const sk = $('gu-skip'); if (s.last) sk.style.visibility = 'hidden'; else sk.onclick = () => stop(false);
+      acts.forEach((a, k) => { $('gu-a' + k).onclick = (e) => { e.stopPropagation(); safe(a[1]); setTimeout(render, 50); }; });
+      const nx = $('gu-next'); if (nx) nx.onclick = () => advance();
+    }
+    setRing(s);
+  }
+  function tick() {
+    try {
+      const s = cur(); if (!s) { remove(); clearInterval(timer); timer = null; return; }
+      if (s.ok && safe(s.ok)) return advance();
+      render();
+    } catch (e) { }
+  }
+  function start(force) {
+    if (typeof G === 'undefined' || !G || hum() == null) return;
+    if (force || !G.guia) G.guia = { on: true, i: 0, min: false };
+    if (!G.guia.on) return;
+    if (force) go(0); else go(G.guia.i | 0);
+    if (!timer) timer = setInterval(tick, 500);
+  }
+  S.start = start; S.stop = stop;
+  // el tutorial antiguo (solo Egipto) queda sustituido: «Repetir tutorial» de la Ayuda abre esta guía
+  window.startTutorial = function (force) { if (force) start(true); };
+
+  // partida nueva: se ofrece sola si en este navegador aún no se ha hecho ni saltado
+  if (typeof initAfterLoad === 'function') {
+    const _ia = initAfterLoad;
+    initAfterLoad = function (fresh) {
+      const r = _ia.apply(this, arguments);
+      try {
+        if (G) G.tut = -1;   // no arrancar el tutorial antiguo
+        let seen = null; try { seen = localStorage.getItem('imp.guia'); } catch (e) { }
+        remove(); if (timer) { clearInterval(timer); timer = null; }
+        if (fresh && !seen && !G.rand) setTimeout(() => start(false), 1200);
+        else if (!fresh && G.guia && G.guia.on) setTimeout(() => start(false), 1200);
+      } catch (e) { }
+      return r;
+    };
+  }
+  // Ayuda y Menú: botón para (re)empezar la guía
+  function addBtn(id, inside, text) {
+    try {
+      if (!G || hum() == null || $(id)) return;
+      const box = document.querySelector('#modal-box'); if (!box) return;
+      const bt = document.createElement('button'); bt.className = 'btn'; bt.id = id; bt.textContent = text;
+      bt.onclick = () => { closeModal(); start(true); };
+      const old = $('tut-again'); if (old) { old.replaceWith(bt); return; }
+      const at = box.querySelector(inside); if (at) { const cl = $('mm-close'); if (cl && at.contains(cl)) at.insertBefore(bt, cl); else at.appendChild(bt); } else box.appendChild(bt);
+    } catch (e) { }
+  }
+  if (typeof showHelp === 'function') { const _sh = showHelp; showHelp = function () { const r = _sh.apply(this, arguments); addBtn('gu-help', '.mrow', L('📜 Guía de primeros pasos', '📜 First steps guide')); return r; }; }
+  if (typeof showMenu === 'function') { const _mn = showMenu; showMenu = function () { const r = _mn.apply(this, arguments); addBtn('gu-menu', '.mcol', L('📜 Guía de primeros pasos', '📜 First steps guide')); return r; }; }
+})();
+
+/* [guia] Arreglo: árbol de tecnologías. Desde la entrega 24, Humanismo, Reforma, Método científico, Física, Satélites
+   y Renovables desbloquean grandes obras ('o:san_pedro'…), pero unlockChips las trataba como edificios y fallaba;
+   showTech se cortaba antes de poner los clics y en la Era de los Descubrimientos (1492) no se podía elegir qué
+   investigar desde el árbol. Aquí se ignoran en los «Permite:» las entradas que no son unidades ni edificios. */
+(function () {
+  if (typeof unlockChips !== 'function') return;
+  const _uc = unlockChips;
+  unlockChips = function (id) {
+    const T0 = TECHS[id]; if (!T0) return [];
+    const all = T0.unl || [];
+    const ok = all.filter(s => { const [k, key] = String(s).split(':'); return k === 'u' ? !!UNITS[key] : (k === 'b' ? !!BUILDINGS[key] : false); });
+    if (ok.length === all.length) return _uc.apply(this, arguments);
+    T0.unl = ok; try { return _uc.apply(this, arguments); } finally { T0.unl = all; }
+  };
+})();
+
+/* [arte_maravillas] */
+(function () { const A = { mezquita_cordoba: 'arte/mezquita_cordoba.webp', puerto_cartago: 'arte/puerto_cartago.webp' };
+  if (typeof HIST_IMG === 'undefined') return; for (const k in A) { if (typeof WON_ART !== 'undefined' && !WON_ART[k]) WON_ART[k] = A[k]; HIST_IMG['prj_' + k] = A[k]; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add('prj_' + k); } })();
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -19787,4 +20147,356 @@ window.IMP_VERSION="24g";window.IMP_FORM={"action": "https://docs.google.com/for
   chip.addEventListener('pointerdown', e => e.stopPropagation());
   document.body.appendChild(chip);
   setInterval(() => { const show = !inGame() && !document.querySelector('#modal:not(.hidden) #mm-close'); chip.style.display = show ? '' : 'none'; }, 700);
+})();
+
+/* 24i · Vista de batalla mejorada (se añade al final de juego.js y de juego-en.js; textos en los dos idiomas).
+   Jugabilidad
+   - Lectura del enemigo: antes de cada ronda tus exploradores avisan de la orden que prepara el rival. No siempre aciertan:
+     rumor (60 %), probable (75 %) o muy probable (90 %) según tengas informes de espionaje recientes y un mando en el ejército.
+     El rival aprende: si repites la misma orden, tiende a contrarrestarla.
+   - El terreno cuenta: campo abierto favorece la carga, bosque y jungla el flanqueo, colinas y montañas cerrar la línea,
+     y en la nieve el hostigamiento pierde fuerza (±8 % a quien usa esa orden).
+   - Relevo de vanguardia: entre ronda y ronda pulsa una de tus tropas para mandarla al frente (lanzas contra caballos, etc.).
+   - Cada ronda explica qué ha pasado: «Tu Carga arrolla su Hostigamiento», «Choque igualado»…
+   Gráficos
+   - Campo de batalla pintado por terreno (cielo de estación, sierras, linderos de árboles, dunas, rocas, barro pisoteado
+     en el centro, matas en primer plano), en lugar del recorte borroso del mapa.
+   - Estandartes con el color de cada bando ondeando sobre cada tropa, y estrella dorada sobre la del mando.
+   - Polvo y bruma que cruzan el campo, y marco dorado sobre la tropa que señalas. */
+(function () {
+  'use strict';
+  if (typeof stkView !== 'function' || typeof stkRound !== 'function') return;
+  const EN = window.IMP_LANG === 'en';
+  const L = EN ? {
+    scout: 'Your scouts report the enemy is preparing', beats: 'Beaten by', rel: ['rumour', 'likely', 'very likely'],
+    terr: 'Ground', vang: 'Click one of your troops to send it to the front.', toFront: 'to the front', front: 'Front line',
+    win: (a, b) => `Your ${a} beats their ${b}!`, lose: (a, b) => `Their ${b} beats your ${a}`, tie: (a) => `Even clash: ${a} against ${a}`, even: (a, b) => `${a} against ${b}: even`,
+    adapt: 'The enemy has read your plan', nobody: 'no order counters it',
+    T: { open: 'open field: Charge +8 %', wood: 'woodland: Flank +8 %, Charge −6 %', high: 'high ground: Hold the line +8 %, Charge −6 %', snow: 'snow: Harass −6 %', sea: 'open sea' },
+  } : {
+    scout: 'Tus exploradores avisan: el enemigo prepara', beats: 'Lo vence', rel: ['rumor', 'probable', 'muy probable'],
+    terr: 'Terreno', vang: 'Pulsa una de tus tropas para mandarla a la vanguardia.', toFront: 'a la vanguardia', front: 'Vanguardia',
+    win: (a, b) => `¡Tu ${a} vence a su ${b}!`, lose: (a, b) => `Su ${b} vence a tu ${a}`, tie: (a) => `Choque igualado: ${a} contra ${a}`, even: (a, b) => `${a} contra ${b}: igualado`,
+    adapt: 'El enemigo ha leído tu plan', nobody: 'ninguna orden la vence',
+    T: { open: 'campo abierto: Carga +8 %', wood: 'bosque: Flanqueo +8 %, Carga −6 %', high: 'altura: Línea cerrada +8 %, Carga −6 %', snow: 'nieve: Hostigar −6 %', sea: 'mar abierto' },
+  };
+  const BTX = { pending: null, terr: null };
+  window.__BTX = BTX;
+  const ON = (nm) => (typeof ORDER_NAME !== 'undefined' && ORDER_NAME[nm]) || nm;
+
+  // ---------- terreno ----------
+  function terrKind(x, y) {
+    const t = G.terrain[gi(x, y)];
+    if (isWaterT(t)) return 'sea';
+    if (t === T.FOREST || t === T.JUNGLE) return 'wood';
+    if (t === T.HILLS || t === T.MOUNTAIN) return 'high';
+    if (t === T.SNOW) return 'snow';
+    return 'open';
+  }
+  const TB = { open: { carga: .08 }, wood: { flanquear: .08, carga: -.06 }, high: { sostener: .08, carga: -.06 }, snow: { hostigar: -.06 }, sea: {} };
+  const tBonus = (kind, ord) => (TB[kind] && TB[kind][ord]) || 0;
+
+  // ---------- el rival elige: base del juego + aprende de tus repeticiones ----------
+  const _fp = foePick;
+  foePick = function (d, known) {
+    const P = BTX.pending;
+    if (P && known === 'pick' && d === P.u) { BTX.pending = null; return { pick: P.pick, fav: P.pick }; }
+    return _fp.apply(this, arguments);
+  };
+  function counters(ord, avail) { return avail.filter(k => TACT[k] && TACT[k].beats.includes(ord)); }
+  function nextFoe(B, S, hs) {
+    const fs = hs === 'a' ? 'd' : 'a', ff = stkFront(B[fs]); if (!ff) return null;
+    const avail = btOrdersFor(ff.u.type, true).filter(k => TACT[k]);
+    let pick = _fp(ff.u, 'pick').pick, adapt = false;
+    const hist = S.__hist || [];
+    if (hist.length >= 2 && hist[hist.length - 1] === hist[hist.length - 2]) {   // repites la misma orden: el rival busca su contraria
+      const c = counters(hist[hist.length - 1], avail); if (c.length && G.rng() < .55) { pick = c[Math.floor(G.rng() * c.length)]; adapt = true; }
+    }
+    // fiabilidad del aviso
+    let rel = .6; const h = G.human;
+    try { const it = G.fac[h].intel && G.fac[h].intel[B[fs].owner]; if (it && G.turn - it.t <= 10) rel += .15; } catch (e) { }
+    if (B[hs].lead) rel += .15;
+    rel = Math.min(.9, rel);
+    let shown = pick;
+    if (avail.length > 1 && Math.random() > rel) { const o = avail.filter(k => k !== pick); shown = o[Math.floor(Math.random() * o.length)]; }
+    return { u: ff.u, round: B.seq.length, pick, shown, rel, adapt, avail };
+  }
+
+  // ---------- la ronda: bonificación del terreno a la orden de cada bando ----------
+  const _rd = stkRound;
+  stkRound = function (B, delta, force) {
+    const R = BTX.terr;
+    if (R && R.B === B && force == null) { const k = terrKind(B.x, B.y); delta = (delta || 0) + tBonus(k, R.a) - tBonus(k, R.d); }
+    return _rd.call(this, B, delta, force);
+  };
+
+  // ---------- campo de batalla pintado ----------
+  let paintFor = null;
+  const _bs = btSceneBuild;
+  btSceneBuild = function (W, H, ter, sea, season, seed, ev) {
+    if (!paintFor) return _bs.apply(this, arguments);
+    try { return battleField(W, H, ter, sea, season, seed); } catch (e) { console.error('campo de batalla', e); return _bs.apply(this, arguments); }
+  };
+  function rgb(c, k, a) { return `rgba(${Math.max(0, Math.min(255, c[0] * k)) | 0},${Math.max(0, Math.min(255, c[1] * k)) | 0},${Math.max(0, Math.min(255, c[2] * k)) | 0},${a == null ? 1 : a})`; }
+  function mix(c1, c2, t) { return [c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t, c1[2] + (c2[2] - c1[2]) * t]; }
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  // se pinta en coordenadas de pantalla (W x H) y se devuelve ajustado al encuadre de stkView (que estira el fondo 1,32 veces hacia arriba)
+  // fondos pintados (batalla-*.jpg junto a index.html); si aún no han llegado, se pinta el campo por código
+  const FONDO = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' }, FIMG = {};
+  function loadFondos() { for (const k of new Set(Object.values(FONDO).concat('mar'))) { if (FIMG[k]) continue; const im = new Image(); im.decoding = 'async'; im.src = 'batalla-' + k + '.jpg'; FIMG[k] = im; } }
+  setTimeout(() => { try { (window.requestIdleCallback || setTimeout)(loadFondos); } catch (e) { } }, 15000);
+  function painted(W, H, ter, sea, season) {
+    const k = sea ? 'mar' : FONDO[ter]; if (!k) return null; if (!FIMG[k]) loadFondos(); const im = FIMG[k]; if (!im || !im.complete || !im.naturalWidth) return null;
+    const S = document.createElement('canvas'); S.width = W; S.height = H; const g = S.getContext('2d');
+    const sc = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * sc, h = im.naturalHeight * sc; g.drawImage(im, (W - w) / 2, (H - h) * .35, w, h);
+    const tint = { invierno: 'rgba(205,215,230,.28)', otoño: 'rgba(200,140,60,.16)', primavera: 'rgba(150,200,120,.06)' }[season];
+    if (tint && !sea) { g.fillStyle = tint; g.fillRect(0, 0, W, H); }
+    const gr = g.createLinearGradient(0, H * .7, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(6,8,4,.3)'); g.fillStyle = gr; g.fillRect(0, H * .7, W, H * .3);
+    return fit(S, W, H);
+  }
+  window.__btxFondos = FIMG;
+  function battleField(W, H, ter, sea, season, seed) {
+    const P = painted(W, H, ter, sea, season); if (P) return P;
+    const S = document.createElement('canvas'); S.width = W; S.height = H; const g = S.getContext('2d');
+    const r = mulberry32((seed | 0) + 77), NZ = cvNoiseTab(), hz = Math.round(H * .31);
+    const SK = { verano: ['#3f78ae', '#c9dbe2'], invierno: ['#6c7e92', '#d3d9de'], otoño: ['#6d7f92', '#e0cfa9'], primavera: ['#5d97c0', '#d4e2d6'] }[season] || ['#4f82b4', '#cfdde2'];
+    const top = hex(SK[0]), haze = hex(SK[1]);
+    let base = (CV_COL[ter] || CV_COL[T.GRASS]).slice();
+    if (ter === T.MOUNTAIN) base = [118, 116, 96]; if (ter === T.HILLS) base = [128, 128, 78]; if (season === 'otoño' && (ter === T.GRASS || ter === T.PLAINS)) base = mix(base, [176, 150, 80], .35);
+    if (season === 'invierno' && ter !== T.DESERT && ter !== T.JUNGLE && !sea) base = mix(base, [205, 210, 214], ter === T.TUNDRA || ter === T.SNOW ? .7 : .25);
+    // cielo
+    let gr = g.createLinearGradient(0, 0, 0, hz + 4); gr.addColorStop(0, rgb(top, 1)); gr.addColorStop(.75, rgb(mix(top, haze, .7), 1)); gr.addColorStop(1, rgb(haze, 1)); g.fillStyle = gr; g.fillRect(0, 0, W, hz + 4);
+    const sunX = W * (.18 + r() * .64); gr = g.createRadialGradient(sunX, hz * .45, 0, sunX, hz * .45, W * .45); gr.addColorStop(0, 'rgba(255,240,205,.55)'); gr.addColorStop(1, 'rgba(255,240,205,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, hz + 4);
+    for (let i = 0; i < 16; i++) {   // nubes: racimos de óvalos suaves con base algo más oscura
+      const cx = r() * W, cy = 18 + r() * hz * .62, w = 70 + r() * 150, nb = 4 + (r() * 5 | 0);
+      for (let j = 0; j < nb; j++) { const x = cx + (r() - .5) * w, y = cy + (r() - .5) * w * .12, rr = w * (.18 + r() * .2); const cg = g.createRadialGradient(x, y, 0, x, y, rr); cg.addColorStop(0, 'rgba(255,255,255,.62)'); cg.addColorStop(1, 'rgba(255,255,255,0)'); g.save(); g.translate(x, y); g.scale(1, .42); g.fillStyle = cg; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.fill(); g.restore(); }
+    }
+    if (sea) return fitSea(S, g, W, H, hz, r, NZ, haze, top, seed);
+    // sierras lejanas con perspectiva aérea
+    const amp = ter === T.MOUNTAIN ? 150 : ter === T.HILLS ? 80 : ter === T.DESERT ? 30 : ter === T.SNOW || ter === T.TUNDRA ? 70 : 46;
+    for (let Lr = 0; Lr < 4; Lr++) {
+      const m = [.7, .55, .4, .26][Lr], c = mix(mix(base, [58, 66, 80], .55), haze, m);
+      g.fillStyle = rgb(c, 1); g.beginPath(); g.moveTo(0, hz + 4);
+      for (let x = 0; x <= W; x += 3) { const n = cvNz(NZ, x * .006 + Lr * 37 + (seed % 50), Lr * 11 + 5) * .7 + cvNz(NZ, x * .024 + Lr * 9, Lr * 3 + 1) * .3; g.lineTo(x, hz + 2 - amp * [1, .8, .55, .32][Lr] * Math.max(0, n * 1.7 - .35) - (3 - Lr) * 4); }
+      g.lineTo(W, hz + 4); g.closePath(); g.fill();
+      if ((ter === T.MOUNTAIN || ter === T.SNOW || season === 'invierno') && Lr < 2) { g.save(); g.clip(); gr = g.createLinearGradient(0, hz - amp, 0, hz - amp * .45); gr.addColorStop(0, 'rgba(250,252,255,.8)'); gr.addColorStop(1, 'rgba(250,252,255,0)'); g.fillStyle = gr; g.fillRect(0, hz - amp * 1.2, W, amp); g.restore(); }
+    }
+    // suelo: degradado de la bruma del horizonte al color pleno delante
+    const near = mix(base, [26, 30, 16], .32), far = mix(base, haze, .32);
+    gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, rgb(far, 1)); gr.addColorStop(.3, rgb(mix(far, base, .75), 1.02)); gr.addColorStop(1, rgb(near, 1)); g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+    // manchas grandes de color (aplastadas por la perspectiva)
+    g.save(); g.filter = 'blur(7px)';
+    for (let i = 0; i < 70; i++) { const t = Math.pow(r(), .9), y = hz + t * (H - hz), x = r() * W, s = 20 + t * 220, k = .82 + r() * .32; g.fillStyle = rgb(mix(base, haze, (1 - t) * .3), k, .22 + r() * .18); g.beginPath(); g.ellipse(x, y, s, s * (.08 + t * .14), 0, 0, 7); g.fill(); }
+    // barro pisoteado donde chocan los ejércitos
+    const mud = ter === T.DESERT ? [170, 140, 92] : ter === T.SNOW || ter === T.TUNDRA ? [150, 140, 128] : [112, 92, 62];
+    for (let i = 0; i < 26; i++) { const x = W * (.3 + r() * .4), y = H * (.56 + r() * .2), s = 40 + r() * 110; g.fillStyle = rgb(mud, .85 + r() * .3, .16 + r() * .14); g.beginPath(); g.ellipse(x, y, s, s * .22, 0, 0, 7); g.fill(); }
+    g.restore();
+    // linde del horizonte según el terreno
+    if (ter === T.FOREST || ter === T.JUNGLE || ter === T.TUNDRA || ter === T.GRASS || ter === T.HILLS) {
+      const n = ter === T.FOREST ? 260 : ter === T.JUNGLE ? 240 : ter === T.TUNDRA ? 120 : 60;
+      for (let i = 0; i < n; i++) {
+        const x = r() * W, dep = r(), y = hz + 2 + dep * (ter === T.FOREST || ter === T.JUNGLE ? 22 : 10), s = 6 + dep * 10 + r() * 6, c = mix(ter === T.JUNGLE ? [22, 70, 42] : [28, 54, 30], haze, .38 - dep * .28);
+        if ((ter === T.TUNDRA || ter === T.FOREST && r() < .45)) { g.fillStyle = rgb(c, .9 + r() * .2); g.beginPath(); g.moveTo(x - s * .5, y); g.lineTo(x, y - s * 2.3); g.lineTo(x + s * .5, y); g.closePath(); g.fill(); }
+        else { g.fillStyle = rgb(c, .9 + r() * .2); g.beginPath(); g.ellipse(x, y - s * .9, s * .8, s, 0, 0, 7); g.fill(); g.fillStyle = rgb(c, 1.25, .5); g.beginPath(); g.ellipse(x - s * .25, y - s * 1.2, s * .4, s * .45, 0, 0, 7); g.fill(); }
+      }
+      if (ter === T.FOREST || ter === T.JUNGLE) for (const side of [0, 1]) for (let i = 0; i < 14; i++) {   // árboles grandes en los lados
+        const x = side ? W - r() * W * .12 : r() * W * .12, y = hz + 30 + r() * (H - hz) * .5, s = 18 + (y - hz) * .22, c = ter === T.JUNGLE ? [26, 74, 44] : [30, 60, 32];
+        g.fillStyle = 'rgba(40,26,14,.9)'; g.fillRect(x - s * .07, y - s * 1.3, s * .14, s * 1.3);
+        if (ter === T.JUNGLE) { g.strokeStyle = rgb(c, 1); g.lineWidth = s * .12; for (let a = 0; a < 7; a++) { const an = -Math.PI / 2 + (a - 3) * .45; g.beginPath(); g.moveTo(x, y - s * 1.3); g.quadraticCurveTo(x + Math.cos(an) * s * .6, y - s * 1.3 + Math.sin(an) * s * .6 - s * .1, x + Math.cos(an) * s * 1.1, y - s * 1.1 + Math.sin(an) * s * .5); g.stroke(); } }
+        else for (let q = 0; q < 4; q++) { g.fillStyle = rgb(c, .8 + q * .12); g.beginPath(); g.ellipse(x + (r() - .5) * s * .4, y - s * (1.3 + q * .28), s * (.62 - q * .1), s * (.5 - q * .06), 0, 0, 7); g.fill(); }
+      }
+    }
+    if (ter === T.DESERT) for (let i = 0; i < 9; i++) { const x = r() * W, y = hz + 6 + r() * (H - hz) * .55, w = 120 + r() * 260, t = (y - hz) / (H - hz); gr = g.createLinearGradient(0, y - w * .1, 0, y + w * .05); gr.addColorStop(0, rgb(mix(base, [255, 236, 190], .35), 1, .55)); gr.addColorStop(1, rgb(base, .78, .0)); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, w * (1 + t), w * .09 * (1 + t), 0, Math.PI, 0); g.fill(); }
+    if (ter === T.HILLS || ter === T.MOUNTAIN) for (let i = 0; i < 40; i++) {   // rocas
+      const t = Math.pow(r(), .7), y = hz + 10 + t * (H - hz - 10), x = r() * W; if (x > W * .28 && x < W * .72 && y > H * .5) continue; const s = 4 + t * 34;
+      const rg = g.createLinearGradient(x - s, y - s, x + s, y); rg.addColorStop(0, rgb([150, 144, 132], .9 + r() * .2)); rg.addColorStop(1, rgb([70, 66, 60], 1)); g.fillStyle = rg; g.beginPath(); g.moveTo(x - s, y); g.lineTo(x - s * .6, y - s * .7); g.lineTo(x + s * .2, y - s * .9); g.lineTo(x + s, y - s * .3); g.lineTo(x + s * .9, y); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.moveTo(x - s * .6, y - s * .7); g.lineTo(x + s * .2, y - s * .9); g.lineTo(x, y - s * .4); g.closePath(); g.fill();
+    }
+    // briznas de hierba con tamaño según la profundidad
+    const grassy = ter !== T.DESERT && ter !== T.SNOW;
+    for (let i = 0; i < 2600; i++) {
+      const t = Math.pow(r(), 1.6), y = hz + 4 + t * (H - hz), x = r() * W, l = 1.5 + t * 14, k = .7 + r() * .55;
+      g.strokeStyle = rgb(grassy ? base : mix(base, [255, 255, 255], .2), k, .5); g.lineWidth = .6 + t * 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * l * .6, y - l * (grassy ? 1 : .25)); g.stroke();
+    }
+    // matas oscuras en primer plano, sin tapar el centro
+    for (let i = 0; i < 22; i++) { const side = r() < .5, x = side ? r() * W * .22 : W - r() * W * .22, y = H - r() * 30, s = 30 + r() * 50; for (let q = 0; q < 18; q++) { g.strokeStyle = rgb(mix(base, [10, 18, 6], .55), .7 + r() * .4, .85); g.lineWidth = 2 + r() * 2; const ox = x + (r() - .5) * s; g.beginPath(); g.moveTo(ox, y + 6); g.quadraticCurveTo(ox + (r() - .5) * s * .4, y - s * .4, ox + (r() - .5) * s * .7, y - s * (.5 + r() * .5)); g.stroke(); } }
+    // bruma en el horizonte, luz lateral del sol y sombra del borde
+    gr = g.createLinearGradient(0, hz - 30, 0, hz + 60); gr.addColorStop(0, rgb(haze, 1, 0)); gr.addColorStop(.4, rgb(haze, 1, .4)); gr.addColorStop(1, rgb(haze, 1, 0)); g.fillStyle = gr; g.fillRect(0, hz - 30, W, 90);
+    gr = g.createLinearGradient(0, 0, W, 0); const sL = sunX / W; gr.addColorStop(0, `rgba(255,228,170,${.12 * (1 - sL)})`); gr.addColorStop(1, `rgba(255,228,170,${.12 * sL})`); g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+    gr = g.createLinearGradient(0, H * .7, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(6,8,4,.35)'); g.fillStyle = gr; g.fillRect(0, H * .7, W, H * .3);
+    return fit(S, W, H);
+  }
+  function fitSea(S, g, W, H, hz, r, NZ, haze, top, seed) {
+    // costa lejana y mar con oleaje en perspectiva
+    g.fillStyle = rgb(mix([70, 90, 80], haze, .6), 1); g.beginPath(); g.moveTo(0, hz + 2); for (let x = 0; x <= W; x += 4) g.lineTo(x, hz - 12 * cvNz(NZ, x * .01 + (seed % 30), 3)); g.lineTo(W, hz + 2); g.fill();
+    const deep = [18, 52, 74], shal = mix([92, 140, 160], haze, .35);
+    let gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, rgb(shal, 1)); gr.addColorStop(1, rgb(deep, 1)); g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+    for (let i = 0; i < 900; i++) { const t = Math.pow(r(), 1.5), y = hz + 2 + t * (H - hz), x = r() * W, l = 4 + t * 60; g.strokeStyle = `rgba(255,255,255,${.06 + r() * .2})`; g.lineWidth = .6 + t * 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 1 - t * 3, x + l, y); g.stroke(); }
+    for (let i = 0; i < 300; i++) { const t = Math.pow(r(), 1.3), y = hz + 2 + t * (H - hz), x = r() * W, l = 6 + t * 70; g.strokeStyle = `rgba(4,20,34,${.08 + r() * .14})`; g.lineWidth = 1 + t * 3; g.beginPath(); g.moveTo(x, y + 2); g.quadraticCurveTo(x + l / 2, y + 4 + t * 3, x + l, y + 2); g.stroke(); }
+    gr = g.createLinearGradient(0, hz - 20, 0, hz + 50); gr.addColorStop(0, rgb(haze, 1, 0)); gr.addColorStop(.4, rgb(haze, 1, .5)); gr.addColorStop(1, rgb(haze, 1, 0)); g.fillStyle = gr; g.fillRect(0, hz - 20, W, 70);
+    return fit(S, W, H);
+  }
+  window.__btxField = (W, H, ter, sea, season, seed) => battleField(W, H, ter, sea, season, seed);
+  function fit(S, W, H) {   // stkView dibuja el fondo en (0, −0,32·H) con alto 1,32·H: se compensa
+    const O = document.createElement('canvas'); O.width = W; O.height = H; const g = O.getContext('2d');
+    g.fillStyle = '#4f82b4'; g.fillRect(0, 0, W, H); g.drawImage(S, 0, H * .32 / 1.32, W, H / 1.32); return O;
+  }
+
+  // ---------- capa encima: estandartes, polvo, tropa señalada ----------
+  function geom(B, ov) {
+    const cssW = parseFloat(ov.style.width) || ov.clientWidth, cssH = parseFloat(ov.style.height) || ov.clientHeight, LH = 600, LW = Math.round(LH * cssW / cssH);
+    return { cssW, cssH, LW, LH, baseY: LH * .66, cxA: LW * .38, cxD: LW * .62 };
+  }
+  const SLOT = [[0, 0], [-175, -95], [-175, 80], [-345, -40], [-345, 118], [-480, 35]];
+  function formations(B, S, GM, now) {
+    const out = [], snap = B.snaps[B.snaps.length - 1];
+    let ph = 0, striking = S.mode === 'strike'; if (striking) ph = Math.min(1, (now - S.t0) / 1000);
+    for (const [side, X0, dir] of [['a', GM.cxA, 1], ['d', GM.cxD, -1]]) {
+      const S2 = B[side], n = S2.units.length, many = n > 3, front = side === 'a' ? snap.fa : snap.fd;
+      S2.units.slice(0, 6).forEach((e, i) => {
+        const hp = snap[side][i]; if (!(hp > 0)) return;
+        const U = UNITS[e.u.type], sea = U.kind === 'sea', slot = sea ? [SLOT[i][0] * 1.7, SLOT[i][1] * .6] : SLOT[i];
+        const mine = striking && i === front && ((side === 'a') === !!snap.hit), lunge = mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (sea ? 30 : 90) : 0;
+        const sc = (sea ? 2.4 : 2.3) * (many ? .82 : 1), fc = typeof formClass === 'function' ? formClass(e.u.type) : 0;
+        const hasForm = !stkLead(e.u) && typeof formImg === 'function' && !!formImg(e.u.owner, e.u.type);
+        const hh = hasForm ? 175 * (sc / 2.3) * (fc === 3 ? 1.05 : fc === 2 ? 1.08 : 1) : 110 * (sc / 2.3), ww = hasForm ? hh * 1.25 : hh * .8;
+        out.push({ side, i, e, x: X0 + dir * slot[0] + dir * lunge, y: GM.baseY + slot[1] * .82, hh, ww, dir, sea, lead: stkLead(e.u), front: i === front, hp });
+      });
+    }
+    return out;
+  }
+  function drawBanner(g, f, col, now) {
+    if (f.sea) return;
+    const poleH = f.hh * (f.lead ? .55 : .42) + 26, x = f.x - f.dir * f.ww * .18, yb = f.y - f.hh * .62, yt = yb - poleH, w = f.lead ? 54 : 44, h = f.lead ? 34 : 28;
+    g.save(); g.strokeStyle = '#3a2a18'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, yb); g.lineTo(x, yt); g.stroke();
+    g.fillStyle = '#d9b45d'; g.beginPath(); g.moveTo(x - 4, yt); g.lineTo(x, yt - 9); g.lineTo(x + 4, yt); g.fill();
+    // tela que ondea hacia atrás (en sentido contrario a la marcha)
+    const dx = -f.dir, ph = now / 260 + f.i * 1.7 + (f.side === 'a' ? 0 : 3), seg = 10;
+    const pt = (u, v) => { const wv = Math.sin(ph + u * 3.2) * 4 * u; return [x + dx * u * w, yt + 2 + v * h + wv]; };
+    g.beginPath(); for (let s = 0; s <= seg; s++) { const p = pt(s / seg, 0); s ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } for (let s = seg; s >= 0; s--) { const p = pt(s / seg, 1); g.lineTo(p[0], p[1]); } g.closePath();
+    g.fillStyle = col; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(20,14,8,.75)'; g.stroke();
+    // franja y sombreado de pliegues
+    g.save(); g.clip(); for (let s = 0; s < seg; s++) { const u = s / seg, sh = Math.sin(ph + u * 3.2 + .8); g.fillStyle = sh > 0 ? `rgba(255,255,255,${sh * .16})` : `rgba(0,0,0,${-sh * .22})`; const p = pt(u, 0); g.fillRect(Math.min(p[0], p[0] + dx * w / seg), p[1] - 6, w / seg + 1, h + 14); }
+    const p0 = pt(.12, .5); g.fillStyle = 'rgba(240,220,160,.85)'; g.fillRect(Math.min(p0[0], p0[0] + dx * 5), yt - 4, 5, h + 16); g.restore();
+    if (f.lead) { const c = pt(.55, .5); g.fillStyle = '#f6dc8a'; g.font = '700 18px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('★', c[0], c[1]); }
+    g.restore();
+  }
+
+  // ---------- la vista ----------
+  const _sv = stkView;
+  stkView = function (B, S, hs, mode) {
+    paintFor = B;
+    let r; try { r = _sv.apply(this, arguments); } finally { paintFor = null; }
+    try { enhance(B, S, hs); } catch (e) { console.error('vista de batalla', e); }
+    return r;
+  };
+  function enhance(B, S, hs) {
+    const ov = BT.el; if (!ov) return;
+    const GM = geom(B, ov), main = ov.querySelector('canvas'), dpr = main.width / GM.cssW;
+    const lay = document.createElement('canvas'); lay.className = 'btx-lay'; lay.width = main.width; lay.height = main.height; lay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1';
+    main.insertAdjacentElement('afterend', lay);
+    const fa = FACTIONS[B.a.owner], fd = FACTIONS[B.d.owner], tk = terrKind(B.x, B.y);
+    const fs = hs === 'a' ? 'd' : 'a';
+    // panel de lectura y terreno
+    let info = null, tip = null, toast = null;
+    if (hs) {
+      info = document.createElement('div'); info.className = 'btx-info'; ov.appendChild(info);
+      tip = document.createElement('div'); tip.className = 'btx-tip'; tip.textContent = L.vang; ov.appendChild(tip);
+    }
+    if (info) ov.addEventListener('mouseover', e => { info.style.visibility = e.target.closest && e.target.closest('.bt-ord button') ? 'hidden' : 'visible'; });
+    toast = document.createElement('div'); toast.className = 'btx-toast'; ov.appendChild(toast);
+    const showToast = (txt, good) => { toast.textContent = txt; toast.className = 'btx-toast on ' + (good > 0 ? 'good' : good < 0 ? 'bad' : ''); clearTimeout(toast.__t); toast.__t = setTimeout(() => { toast.className = 'btx-toast'; }, 1900); };
+    // órdenes: aviso del rival y explicación del resultado
+    if (hs && S.choose) {
+      const ch = S.choose; S.__hist = [];
+      S.choose = function (id, now) {
+        if (S.mode !== 'plan' || B.over || !TACT[id]) return ch.apply(this, arguments);
+        const nf = S.__nf && S.__nf.u === (stkFront(B[fs]) || {}).u ? S.__nf : nextFoe(B, S, hs);
+        BTX.pending = nf ? { u: nf.u, pick: nf.pick } : null;
+        BTX.terr = nf ? { B, a: hs === 'a' ? id : nf.pick, d: hs === 'a' ? nf.pick : id } : null;
+        try { ch.apply(this, arguments); } finally { BTX.pending = null; BTX.terr = null; }
+        S.__hist.push(id); S.__nf = null;
+        if (nf) { const o = tactOutcome(id, nf.pick), my = ON(id), his = ON(nf.pick), tb = tBonus(tk, id) - tBonus(tk, nf.pick);
+          showToast((o > 0 ? L.win(my, his) : o < 0 ? L.lose(my, his) : id === nf.pick ? L.tie(my) : L.even(my, his)) + (nf.adapt && o < 0 ? ' · ' + L.adapt : '') + (tb ? ` (${L.terr} ${tb > 0 ? '+' : '−'}${Math.round(Math.abs(tb) * 100)} %)` : ''), o); }
+      };
+    }
+    // relevo de vanguardia: clic en una tropa propia
+    let hover = null, items = [];
+    const toLogical = ev => { const rc = ov.getBoundingClientRect(); return [(ev.clientX - rc.left) * GM.LW / rc.width, (ev.clientY - rc.top) * GM.LH / rc.height]; };
+    const pickAt = (x, y) => { let best = null, bd = 1e9; for (const f of items) if (f.side === hs && x > f.x - f.ww * .5 && x < f.x + f.ww * .5 && y > f.y - f.hh && y < f.y + 14) { const d = Math.hypot(x - f.x, (y - (f.y - f.hh * .45)) * 1.3); if (d < bd) { bd = d; best = f; } } return best; };
+    // botones de órdenes de la nueva vanguardia (se rehacen dentro de la barra que ya existe)
+    const refreshBar = () => {
+      S.avail = stkOrders(B, hs, true).filter(q => !(S.used && S.used[q] && (q === 'arenga' || q === 'cura' || q === 'bomb')));
+      const bar = ov.querySelector('.bt-ord'); if (!bar) return; const tpl = bar.querySelector('button[data-ord]'); if (!tpl) return;
+      const wraps = [...bar.children].filter(w => w.querySelector && w.querySelector('button[data-ord]')), first = wraps[0], auto = [...bar.children].find(w => !wraps.includes(w));
+      const have = {}; for (const w of wraps) { const id = w.querySelector('button').dataset.ord; if (S.avail.includes(id)) have[id] = w; else w.remove(); }
+      for (const id of S.avail) {
+        let w = have[id];
+        if (!w) { w = first.cloneNode(true); const bt = w.querySelector('button'), cap = w.querySelector('span'), c2 = w.querySelector('canvas'); bt.dataset.ord = id; bt.title = ORDER_NAME[id] || id; if (cap) cap.textContent = ORDER_NAME[id] || id;
+          if (c2) { const g2 = c2.getContext('2d'), sz = c2.width / 2; g2.clearRect(0, 0, c2.width, c2.height); drawOrderIcon(g2, id, sz, sz, sz * 1.25, '#efe3c4', '#e6c15a'); }
+          bt.onclick = e => { e.stopPropagation(); S.choose(id, performance.now()); }; }
+        bar.insertBefore(w, auto || null);
+      }
+    };
+    if (hs) {
+      ov.addEventListener('mousemove', ev => { if (S.mode !== 'plan') { hover = null; return; } const [x, y] = toLogical(ev); hover = pickAt(x, y); ov.style.cursor = hover && !hover.front && !hover.lead ? 'pointer' : 'default'; });
+      ov.addEventListener('mouseleave', () => { hover = null; });
+      ov.addEventListener('click', ev => {
+        if (S.mode !== 'plan' || B.over || ev.target.closest('button')) return;
+        const [x, y] = toLogical(ev), f = pickAt(x, y); if (!f || f.front || f.lead) return;
+        const side = B[hs], cur = stkFront(side); if (!cur) return; const i = f.i, j = side.units.indexOf(cur); if (i === j || j < 0) return;
+        [side.units[i], side.units[j]] = [side.units[j], side.units[i]];
+        for (const sn of B.snaps) { const a = sn[hs]; [a[i], a[j]] = [a[j], a[i]]; const key = hs === 'a' ? 'fa' : 'fd'; if (sn[key] === i) sn[key] = j; else if (sn[key] === j) sn[key] = i; }
+        { const ls = B.snaps[B.snaps.length - 1]; ls[hs === 'a' ? 'fa' : 'fd'] = side.units.indexOf(stkFront(side)); }
+        S.__nf = null; S.__tipShown = true; tip.style.display = 'none'; try { refreshBar(); } catch (e) { }
+        try { sfx('click'); } catch (e) { }
+        showToast(`${UNITS[f.e.u.type].n}: ${L.toFront}`, 0);
+      });
+    }
+    // polvo y bruma que cruzan el campo
+    const motes = Array.from({ length: 26 }, (_, k) => ({ x: Math.random() * GM.LW, y: GM.LH * (.35 + Math.random() * .55), r: 40 + Math.random() * 120, v: 6 + Math.random() * 14, a: .04 + Math.random() * .06 }));
+    let last = performance.now();
+    const tick = (now) => {
+      if (BT.el !== ov || !lay.isConnected) return;
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      const g = lay.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, lay.width, lay.height); g.setTransform(dpr * GM.cssW / GM.LW, 0, 0, dpr * GM.cssH / GM.LH, 0, 0);
+      for (const m of motes) { m.x += m.v * dt; if (m.x - m.r > GM.LW) m.x = -m.r; const gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); gr.addColorStop(0, `rgba(214,196,160,${m.a})`); gr.addColorStop(1, 'rgba(214,196,160,0)'); g.fillStyle = gr; g.save(); g.translate(m.x, m.y); g.scale(1, .35); g.translate(-m.x, -m.y); g.beginPath(); g.arc(m.x, m.y, m.r, 0, 7); g.fill(); g.restore(); }
+      if (S.mode !== 'end') {
+        items = formations(B, S, GM, now);
+        if (hs && S.mode === 'plan') for (const f of items) if (f.side === hs) {   // marco de la vanguardia propia y de la tropa señalada
+          const on = hover === f && !f.front && !f.lead;
+          if (f.front || on) { g.save(); g.strokeStyle = f.front ? 'rgba(241,217,138,.9)' : 'rgba(255,255,255,.85)'; g.lineWidth = 2.5; g.setLineDash(f.front ? [] : [7, 5]); g.beginPath(); g.ellipse(f.x, f.y + 4, f.ww * .42, 16, 0, 0, 7); g.stroke(); g.restore();
+            const lab = f.front ? L.front : L.toFront; g.font = '600 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = f.front ? '#f1d98a' : '#ffffff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(lab, f.x, f.y + 34); g.shadowBlur = 0; }
+        }
+        for (const f of items.slice().sort((p, q) => p.y - q.y)) drawBanner(g, f, (f.side === 'a' ? fa : fd).color, now);
+      }
+      // aviso de los exploradores
+      if (info) {
+        if (S.mode === 'plan' && !B.over) {
+          const ff = stkFront(B[fs]);
+          if (ff && (!S.__nf || S.__nf.u !== ff.u || S.__nf.round !== B.seq.length)) S.__nf = nextFoe(B, S, hs);
+          const nf = S.__nf;
+          if (nf) {
+            const ri = nf.rel >= .85 ? 2 : nf.rel >= .7 ? 1 : 0, mineAv = (S.avail || []).filter(k => TACT[k]), c = counters(nf.shown, mineAv);
+            const key = nf.shown + ri + c.join() + tk;
+            if (info.__k !== key) { info.__k = key;
+              info.innerHTML = `<div class="l1">👁 ${L.scout} <b>${ON(nf.shown)}</b> <i class="r${ri}">(${L.rel[ri]})</i></div><div class="l2">${L.beats}: <b>${c.length ? c.map(ON).join(' · ') : L.nobody}</b>${tk !== 'sea' ? ` &nbsp;·&nbsp; ${L.terr}: ${L.T[tk]}` : ''}</div>`; }
+            info.style.display = 'block';
+          }
+          if (tip && !S.__tipShown && items.filter(f => f.side === hs && !f.lead).length > 1) tip.style.display = 'block';
+        } else { info.style.display = 'none'; if (tip) { if (tip.style.display === 'block') S.__tipShown = true; tip.style.display = 'none'; } }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  const css = document.createElement('style'); css.textContent = `
+    #bt-ov .btx-info{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;max-width:78%;text-align:center;font:14px Georgia,serif;color:#e9e3d2;background:linear-gradient(rgba(26,28,34,.92),rgba(16,18,22,.92));border:1px solid #8f7b45;box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px rgba(217,169,63,.7);padding:7px 16px;display:none;z-index:4;pointer-events:none}
+    #bt-ov .btx-info b{color:#f1d98a} #bt-ov .btx-info .l2{font-size:12.5px;color:#c9c2ae;margin-top:2px}
+    #bt-ov .btx-info i{font-size:12px} #bt-ov .btx-info .r0{color:#c9a07a} #bt-ov .btx-info .r1{color:#d9c27a} #bt-ov .btx-info .r2{color:#9fe0a0}
+    #bt-ov .btx-tip{position:absolute;left:50%;transform:translateX(-50%);top:22%;font:italic 13px Georgia,serif;color:#f1e6c8;background:rgba(12,12,10,.7);border:1px solid rgba(217,169,63,.5);padding:5px 12px;display:none;z-index:4;pointer-events:none}
+    #bt-ov .btx-toast{position:absolute;left:50%;top:21.5%;transform:translate(-50%,-8px);font:600 22px Georgia,serif;color:#efe3c4;text-shadow:0 2px 6px #000,0 0 2px #000;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:5;white-space:nowrap}
+    #bt-ov .btx-toast.on{opacity:1;transform:translate(-50%,0)} #bt-ov .btx-toast.good{color:#f1d98a} #bt-ov .btx-toast.bad{color:#f0a18e}
+    @media (max-width:700px){#bt-ov .btx-info{bottom:84px;font-size:12px;max-width:94%} #bt-ov .btx-toast{font-size:16px}}`;
+  document.head.appendChild(css);
 })();
