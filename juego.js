@@ -1214,7 +1214,7 @@ function newGame(opts) {
   // ciudades y unidades iniciales según época y dificultad
   const E0 = opts.era || 0, D0 = [0, 1, 2, 3, 4, 0][G.difficulty] || 0; G.startEra = E0;
   applyClimateDrift(true);
-  for (let f = 0; f < n; f++) if (!FACTIONS[f].neutral) startForces(f, E0, D0, seed);
+  { const ord = []; for (let f = 0; f < n; f++) ord.push(f); const hi = ord.indexOf(G.human); if (hi > 0) { ord.splice(hi, 1); ord.unshift(G.human); } for (const f of ord) if (!FACTIONS[f].neutral) startForces(f, E0, D0, seed); }
   G.fac[NEUTRAL].alive = false;
   initNeutral();
   computeClimate();
@@ -1257,7 +1257,7 @@ function startForces(f, E, D, seed) {
   const ST = (E < 3 && F.startE) ? F.startE[E] : F.start, nm = ((E < 3 && F.namesE) ? F.namesE.concat(F.names) : F.names).slice();
   const mdS = G._md; G._md = KS(5);   // las capitales históricas pueden estar a ~2,5° de otras (Lisboa-Sevilla)
   for (let k = 0; k < ST.length && placed.length < want; k++) {
-    const [name, lon, lat, e0, e1] = ST[k]; if (E >= 3 && ((e0 && E < e0) || (e1 && E > e1))) continue; G._inl = INLAND_CITIES.has(name); const spot = findStartSpot(lon, lat, placed.length === 0 && F.key !== 'bud');
+    const [name, lon, lat, e0, e1] = ST[k]; if (E >= 3 && ((e0 && E < e0) || (e1 && E > e1))) continue; G._inl = INLAND_CITIES.has(name); let spot = findStartSpot(lon, lat, placed.length === 0 && F.key !== 'bud'); if (spot && placed.length === 0 && cheb(spot[0], spot[1], lonToX(lon), latToY(lat)) > KS(2)) { const s2 = findStartSpot(lon, lat, false); if (s2) spot = s2; }
     G._inl = false; if (!spot) continue; if (cheb(spot[0], spot[1], lonToX(lon), latToY(lat)) > KS(5)) continue; if (Math.hypot((xToLon(spot[0]) - lon) * Math.cos(lat * .01745), yToLat(spot[1]) - lat) > 3.2) continue; const c = foundCity(f, spot[0], spot[1], name); if (c) placed.push(c);
   }
   G._md = mdS;
@@ -10801,7 +10801,7 @@ function showStart() {
   const list = () => FACTIONS.map((f, i) => [f, i]).filter(([f]) => !f.neutral);
   const frame = (inner) => `<div class="st"><div class="st-top"><h1>IMPERIOS</h1><div class="st-sub">Crónica de la humanidad</div><div class="st-steps"><span id="st-s1">1 · Civilización</span><i></i><span id="st-s2">2 · Época y objetivos</span></div></div>${inner}${creditHTML(true)}</div>`;
   const finish = () => {
-    const art = HIST_IMG.c_venecia || HIST_IMG.ev_magallanes; if (art) $('modal').style.background = `linear-gradient(rgba(8,8,10,.8),rgba(8,8,10,.94)), url(${art}) center/cover`;
+    const art = /* [caminos-lamina] */ (document.getElementById('st-eras') && window.campArt && campArt(st.sel, st.era)) || HIST_IMG.c_venecia || HIST_IMG.ev_magallanes; if (art) $('modal').style.background = `linear-gradient(rgba(8,8,10,.8),rgba(8,8,10,.94)), url(${art}) center/cover`;
     $('modal-box').classList.add('mmbox'); fitModal();
   };
   const screen1 = () => {
@@ -10839,6 +10839,7 @@ function showStart() {
         document.querySelectorAll('#st-eras button').forEach(b => b.classList.toggle('on', Number(b.dataset.e) === st.era));
         document.querySelectorAll('#mm-diff button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === st.diff));
         $('mm-dd').innerHTML = DIFF_TXT[st.diff];
+        { const _a = window.campArt && campArt(st.sel, st.era); if (_a) $('modal').style.background = 'linear-gradient(rgba(8,8,10,.62),rgba(8,8,10,.9)), url(' + _a + ') center/cover'; }
         const sk = skinFor(st.sel, st.era), e = st.era, camp = e === 3 ? CAMP[F.key] : ERA_CAMP[F.key][e], sp0 = SPECIAL[F.key] && SPECIAL[F.key][e], bon = (sp0 && sp0.t) || F.bonus;
         $('st-info').innerHTML = `<div class="st-hd" style="--c:${sk.color}"><span class="st-band"></span><h2>${sk.name}</h2><em>${sk.leader || ''}</em></div>
           <div class="st-goal"><small>CÓMO SE GANA ESTA CAMPAÑA</small><h3>${camp.goalName}</h3><p>${camp.goal}</p><p class="dim">Al ganar se desbloquean nuevas civilizaciones y épocas. También ganas si eliminas a todos o si, al terminar el tiempo, has cumplido más etapas que nadie.</p></div>
@@ -16787,8 +16788,8 @@ function stkView(B, S, hs, mode) {
     // vida mostrada: interpola a mitad del golpe
     const cur = ph > .5 || !striking ? snap : prev;
     if (striking && ph > .46 && ph < .52) shake = 1; shake *= .9;
-    g.setTransform(ss, 0, 0, ss, (Math.random() - .5) * 6 * shake * ss, (Math.random() - .5) * 4 * shake * ss);
-    g.drawImage(bd, 0, -LH * .32, LW, LH * 1.32);   // menos cielo: el horizonte sube y el campo de batalla ocupa la pantalla
+    if (window.__btCam) __btCam.frame(g, ss, LW, LH, now, shake); else g.setTransform(ss, 0, 0, ss, (Math.random() - .5) * 6 * shake * ss, (Math.random() - .5) * 4 * shake * ss);
+    g.drawImage(window.__btBg ? __btBg(bd) : bd, 0, -LH * .32, LW, LH * 1.32); if (window.__btCam) __btCam.world(g);   // menos cielo: el horizonte sube y el campo de batalla ocupa la pantalla
     if (sea && typeof fxDraw === 'function') for (let q = 0; q < 5; q++) fxDraw(g, 'ola', ((now / 3200) + q * .2) % 1, 70 + q * 190, LH * (.86 + (q % 2) * .04), 84, { alpha: .35 });
     const vg = g.createLinearGradient(0, 0, 0, LH); vg.addColorStop(.55, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = vg; g.fillRect(0, 0, LW, LH);
     // grupos de cada bando
@@ -16806,7 +16807,7 @@ function stkView(B, S, hs, mode) {
         const nF = fim || UNITS[e.u.type].kind === 'sea' || stkLead(e.u) ? 1 : Math.max(1, Math.min(3, Math.ceil(Math.max(hpNow, 0) / HP_MAX * 3))) || 1;
         for (let q = 0; q < nF; q++) {
           const fo = FIG[q], x = X0 - dir * (-slot[0]) * 1 - dir * fo[0] * -1 + dir * lunge + (gone ? -dir * (now - deadAt[side][gi0]) * .12 : 0), y = baseY + slot[1] * .82 + fo[1];
-          figs.push({ form: fim, hpf: Math.max(0, hpNow) / HP_MAX, side, x, y, type: e.u.type, dir, alpha: fade, drop: alive ? 0 : 10 * (1 - fade), rot: alive ? 0 : -dir * .9 * (1 - fade), act: mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) : 0, flash: striking && isFront && ((side === 'a') !== !!hit) && ph > .42 && ph < .8, sc: sc0, fac, lead: stkLead(e.u), seed: gi0 * 7 + q });
+          figs.push({ form: fim, hpf: Math.max(0, hpNow) / HP_MAX, side, x, y, type: e.u.type, dir, alpha: fade, drop: alive ? 0 : 10 * (1 - fade), rot: alive ? 0 : -dir * .9 * (1 - fade), act: mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) : 0, flash: striking && isFront && ((side === 'a') !== !!hit) && ph > .42 && ph < .8, sc: sc0 * (window.__btDepth ? __btDepth(baseY + slot[1] * .82, LH) : 1), fac, lead: stkLead(e.u), seed: gi0 * 7 + q });
         }
         // banderín del grupo
         if (alive) { const bx = X0 - dir * (-slot[0]) + dir * lunge, by = baseY + slot[1] * .82 - 92 * (many ? .85 : 1);
@@ -16825,11 +16826,11 @@ function stkView(B, S, hs, mode) {
         const im = f.form, hh = 175 * (f.sc / 2.3) * (window.__formK ? __formK(f.form, f.type) : (formClass(f.type) === 3 ? 1.05 : formClass(f.type) === 2 ? 1.08 : 1)), ww = hh * im.naturalWidth / im.naturalHeight, lx = f.x + (f.act || 0) * f.dir * 6;
         g.save(); g.globalAlpha = f.alpha; g.translate(lx, f.y + f.drop + 6); if (f.rot) g.rotate(f.rot * .25); if (f.dir < 0) g.scale(-1, 1);
         if (f.flash) g.filter = 'sepia(1) saturate(3) hue-rotate(-35deg) brightness(1.15)';   // destello rojo al recibir el golpe
-        g.drawImage(im, -ww / 2, -hh, ww, hh); g.filter = 'none';
+        if (window.__btForm) __btForm(g, im, ww, hh, f, now); else g.drawImage(im, -ww / 2, -hh, ww, hh); g.filter = 'none';
         g.restore(); continue; }
       window.__btSmooth = true; window.__btCol = f.fac.color; window.__btAct = f.act || 0; window.__btSeed = f.seed;
       const SC = f.sc * (UNITS[f.type].kind === 'sea' ? 1.6 * ((window.UNIT_SIZE && UNIT_SIZE[f.type]) || 1.4) : /elefante/i.test(f.type) ? 1.4 : UNITS[f.type].mounted ? 1.15 : UNITS[f.type].siege ? 1.1 : f.lead ? (window.__leadK || 1.12) : 1);   // barcos mucho mayores que la tropa, proporcionados entre sí
-      const ok = drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop, SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .5); window.__btSmooth = false;
+      const ok = drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop + (window.__btBob ? __btBob(f, now) : 0), SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .5 + (window.__btRoll ? __btRoll(f, now) : 0)); window.__btSmooth = false;
       if (!ok) { g.fillStyle = '#ddd'; g.font = '22px Georgia'; g.fillText(UNITS[f.type].sym, f.x, f.y); }
     }
     // proyectiles y chispas del golpe
@@ -16845,6 +16846,7 @@ function stkView(B, S, hs, mode) {
     }
     for (let i = dust.length - 1; i >= 0; i--) { const d = dust[i]; d.x += d.vx; d.y += d.vy; d.vy += .02; d.l -= .02; if (d.l <= 0) { dust.splice(i, 1); continue; } g.fillStyle = `rgba(176,152,112,${d.l * .45})`; g.beginPath(); g.arc(d.x, d.y, d.r * (1.4 - d.l * .5), 0, 7); g.fill(); }
     for (const f of floats) { const age = (now - f.t) / 900; if (age > 1) continue; txt(g, '-' + HIT_DMG, f.x, f.y - age * 40, '700 28px Georgia,serif', f.mine ? '#f1d98a' : '#ff9a85', 'center'); }
+    if (window.__btCam) __btCam.hud(g);
     // placas: bandos con vida total, número de unidades y mando
     for (const [side, X, fac, al] of [['a', 14, fa, 'left'], ['d', LW - 14, fd, 'right']]) {
       const pw = 250, x0p = al === 'left' ? X : X - pw, tx = al === 'left' ? x0p + 18 : x0p + pw - 18, S2 = B[side], nAl = S2.units.filter((e, i) => cur[side][i] > 0).length;
@@ -19328,7 +19330,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24j";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -20127,6 +20129,1153 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     };
   } catch (e) { console.error('puntos_flojos/edad media', e); }
 })();
+/* [jugabilidad 24k] Ciencia antigua, obreros y capital (ES/EN). Se añade antes de lang.js con aplicar_jugabilidad.js.
+   1. Ciencia antes de 1492 (turnos de 12,5 años): las técnicas cuestan 10 veces menos (Sofía eligió ×10 el 14-dic)
+      y cada ciudad da 1 de ciencia aunque no tenga templo (la capital, 2 más). Sin esto, empezando sin ciudades
+      la ciencia era 0 y el Templo exigía Mito: no se podía investigar nunca. Desde 1492 los costes no cambian.
+   2. Obreros: las mejoras que piden una técnica que aún no tienes salen en gris diciendo cuál (antes no salían).
+      El riego junto a un río, un lago o la costa no exige Agricultura (así regaban Sumer y Egipto).
+      En el resto, el botón de Irrigación sale en gris y dice qué técnica falta.
+      El aviso «falta la Rueda» solo salía por error: los caminos sin rueda se abren desde el principio.
+   4. Láminas nuevas en arte/: obrero (frente y espalda) y bosque, pinar, palmeral, selva y colinas de pie en el mapa.
+   3. La primera ciudad que se funda lleva el nombre de la capital histórica de la civilización en esa época. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const pre1492 = () => typeof G !== 'undefined' && G && G.turn <= PRE_T;
+
+  // ---------- 1. ciencia ----------
+  const ANCIENT_DIV = 10;
+  const _tc = techCostOf; techCostOf = function (id) {
+    const c = _tc.apply(this, arguments);
+    return pre1492() ? Math.max(4, Math.round(c / ANCIENT_DIV)) : c;
+  };
+  const _cs = cityScience; cityScience = function (c) {
+    const r = _cs.apply(this, arguments);
+    if (!c || (c.hap && c.hap.riot) || isNeutral(c.owner)) return r;
+    const cap = G.cities.find(x => x.owner === c.owner) === c;
+    return r + 1 + (cap ? 2 : 0);   // escribas y sacerdotes del palacio: algo de saber en toda ciudad
+  };
+
+  // ---------- 2. obreros ----------
+  const wet = (i) => {
+    if (typeof isRiver === 'function' && isRiver(i)) return true;
+    const x = i % MAP_W, y = (i / MAP_W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(x + dx);
+      if (isWaterT(G.terrain[j]) || (typeof isRiver === 'function' && isRiver(j))) return true;
+    }
+    return false;
+  };
+  const RIEGO_TECH = IMPROV.riego && IMPROV.riego.tech;   // 'agricultura'
+  if (IMPROV.riego) delete IMPROV.riego.tech;              // el panel lo muestra siempre; la comprobación va aquí
+  const _ci = canImprove; canImprove = function (u, key) {
+    if (key === 'riego' && RIEGO_TECH && !hasTech(u.owner, RIEGO_TECH) && !wet(gi(u.x, u.y))) return false;
+    return _ci.apply(this, arguments);
+  };
+  if (typeof window.impWhy === 'function') {
+    const _iw = window.impWhy; window.impWhy = function (u, key) {
+      if (key === 'riego' && RIEGO_TECH && !hasTech(u.owner, RIEGO_TECH) && !wet(gi(u.x, u.y))) {
+        const t = G.terrain[gi(u.x, u.y)];
+        if (t === T.GRASS || t === T.PLAINS || t === T.DESERT) return L('lejos de ríos, lagos y costa hace falta Agricultura.', 'away from rivers, lakes and the coast you need Agriculture.');
+      }
+      return _iw.apply(this, arguments);
+    };
+  }
+  // mejoras que aún no se pueden hacer por falta de una técnica: botón en gris con la técnica que falta (antes no aparecían)
+  if (typeof renderUnitPanel === 'function') {
+    const _ru = renderUnitPanel; renderUnitPanel = function (p, u) {
+      const r = _ru.apply(this, arguments);
+      try {
+        if (u && u.owner === G.human && UNITS[u.type].worker && typeof ibtn === 'function') {
+          const row = p.querySelector('.acts'), i = gi(u.x, u.y), t = G.terrain[i];
+          if (row && !G.cmap.has(i)) for (const key of Object.keys(IMPROV)) {
+            const I = IMPROV[key]; if (!I.tech || hasTech(u.owner, I.tech) || !TECHS[I.tech] || (TECHS[I.tech].era || 0) > eraOf(u.owner) + 1) continue;
+            let ok = false; try { ok = I.ok(t, i); } catch (e) { }
+            if (!ok) continue;
+            row.appendChild(ibtn(key, I.n, () => { sfx('error'); setStatus(L('Para esto hace falta ', 'This requires ') + TECHS[I.tech].n + '.'); }, 'disabled', '', I.d + ' — ' + L('Requiere ', 'Requires ') + TECHS[I.tech].n + '.'));
+          }
+        }
+      } catch (e) { }
+      return r;
+    };
+  }
+
+  // el motivo de que no se abra un camino: la Rueda no hace falta; sí Ingeniería para la montaña
+  const _wr = workRoad; workRoad = function (u) {
+    const r = _wr.apply(this, arguments);
+    if (u && u.why && /Rueda|Wheel/i.test(u.why)) {
+      const i = gi(u.x, u.y);
+      u.why = (G.terrain[i] === T.MOUNTAIN && !hasTech(u.owner, 'ingenieria')) ? L('falta Ingeniería para abrir paso en la montaña', 'Engineering is needed to cut a pass through the mountains')
+        : G.road[i] ? null : L('no se puede seguir el camino aquí', 'the road cannot continue here');
+    }
+    return r;
+  };
+
+  // ---------- 4. láminas nuevas (arte/*.webp, pintadas con ChatGPT el 14-dic) ----------
+  const ART = {}; const art = (n) => { let im = ART[n]; if (!im) { im = ART[n] = new Image(); im.src = 'arte/' + n + '.webp'; } return im.complete && im.naturalWidth ? im : null; };
+  ['obrero_frente', 'obrero_espalda', 't_bosque', 't_pinar', 't_palmeral', 't_selva', 't_colina', 't_colina_arida'].forEach(art);
+
+  // 4a. obrero: la lámina vieja tenía la espalda recortada en sus cuatro vistas; dos vistas nuevas (frente y espalda), espejadas para la izquierda
+  const ODIR = { se: 0, e: 0, s: 0, sw: 1, w: 1, ne: 2, n: 2, nw: 3 };
+  const _du = drawUnitIso; drawUnitIso = function (g, type, dir, cx, by, sc, alpha, tint) {
+    if (type === 'obrero') {
+      const k = ODIR[dir] == null ? 0 : ODIR[dir], im = art(k < 2 ? 'obrero_frente' : 'obrero_espalda');
+      if (im) {
+        const hgt = Math.min(36 * sc * im.naturalHeight / 196, 62 * sc), wid = hgt * im.naturalWidth / im.naturalHeight, act = window.__btAct || 0, flip = k === 1 || k === 3;
+        g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(cx, by + hgt * .02);
+        if (act) g.translate(act * 4 * (flip ? -1 : 1), 0);
+        if (flip) g.scale(-1, 1);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        if (window.__mapUnit) { g.shadowColor = 'rgba(12,9,5,.9)'; g.shadowBlur = Math.max(2, sc * 1.4); g.drawImage(im, -wid / 2, -hgt, wid, hgt); g.shadowBlur = 0; g.shadowColor = 'transparent'; }
+        g.drawImage(im, -wid / 2, -hgt, wid, hgt); g.restore();
+        return true;
+      }
+    }
+    return _du.apply(this, arguments);
+  };
+
+  // 4b. bosques, selvas y colinas de pie sobre el mapa (antes solo se mezclaban colores y en invierno parecían arena)
+  const GREEN = new Set([T.GRASS, T.FOREST, T.JUNGLE]), DRY = new Set([T.DESERT, T.PLAINS]);
+  function terrArt(i, x, y) {
+    const t = G.terrain[i]; if (t !== T.FOREST && t !== T.JUNGLE && t !== T.HILLS) return null;
+    if (t === T.JUNGLE) return 't_selva';
+    const lat = Math.abs(yToLat(y)); let gr = 0, dr = 0, cold = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const tt = G.terrain[yy * MAP_W + nrmX(x + dx)];
+      if (GREEN.has(tt)) gr++; else if (DRY.has(tt)) dr++; else if (tt === T.SNOW || tt === T.TUNDRA) cold++;
+    }
+    if (t === T.FOREST) return (lat >= 50 || cold >= 2) ? 't_pinar' : (lat < 37 && lat > 12 && dr >= 1) || (lat < 37 && dr > gr) ? 't_palmeral' : 't_bosque';
+    return (dr > gr || (lat < 36 && lat > 12 && gr < 4)) ? 't_colina_arida' : 't_colina';
+  }
+  const _dr = drawMapResources; drawMapResources = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    const r = _dr.apply(this, arguments);
+    try {
+      if (UI.__resPhase !== 'detail' || ts < 54 || !G || !G.terrain) return r;
+      for (let y = Math.max(0, y0); y <= Math.min(MAP_H - 1, y1); y++) for (let x = x0; x <= x1; x++) {
+        const i = y * MAP_W + nrmX(x); if (!G.explored[i] || G.cmap.has(i)) continue;
+        const n = terrArt(i, nrmX(x), y); if (!n) continue; const im = art(n); if (!im) continue;
+        const rr = mulberry32(i * 2654435761 % 1e9 + 7), hill = n.startsWith('t_colina');
+        const wid = ts * (hill ? .92 : 1.06) * (.82 + rr() * .26), hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
+        const ax = sx(x) + ts * (.5 + (rr() - .5) * .22), ay = sy(y) + ts * ((hill ? .8 : .72) + (rr() - .5) * .12);
+        const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (!G.visible[i]) g.globalAlpha *= .75; g.drawImage(im, -wid / 2, -hgt, wid, hgt); g.restore(); };
+        if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
+      }
+    } catch (e) { /* una lámina que falla no tumba el mapa */ }
+    return r;
+  };
+  // en cuanto llegan las láminas, se repinta el mapa
+  Object.values(ART).forEach(im => im.addEventListener('load', () => { try { UI.dirty = true; } catch (e) { } }));
+
+  // ---------- 3. capital ----------
+  function capitalName(f) {
+    const F = FACTIONS[f]; if (!F || F.neutral) return null;
+    const E = G.startEra || 0, ST = (E < 3 && F.startE) ? F.startE[E] : F.start;
+    const n = ST && ST[0] && ST[0][0]; return n || F.capital || null;
+  }
+  const _cn = cityName; cityName = function (f, x, y) {
+    try {
+      if (f >= 0 && !G.cities.some(c => c.owner === f)) {
+        const n = capitalName(f); if (n && !G.cities.some(c => c.name === n)) return n;
+      }
+    } catch (e) { }
+    return _cn.apply(this, arguments);
+  };
+})();
+
+/* [eventos_epocas] acontecimientos repartidos entre épocas: Crónica de la época (Antigüedad, Clásica, Edad Media) y menos ventanas repetidas desde los Descubrimientos */
+(function () {
+  try {
+    const XE = [{"era":0,"id":"a_cometa","img":"ev_cometa","need":null,"title":"Una estrella con cola","text":"Durante varias noches una luz con cola cruza el cielo. Los ancianos discuten: ¿presagio de desgracia o señal de los dioses?","opts":[{"n":"Ofrecer sacrificios","fx":{"gold":-20,"score":8},"x":""},{"n":"Que los sabios la observen","fx":{"bp":30},"x":""}]},{"era":0,"id":"a_crecida","img":"ev_hambre","need":null,"title":"La gran crecida","text":"El río se desborda y cubre los campos de limo fértil. Si se excavan acequias, la próxima cosecha será la mejor que se recuerda.","opts":[{"n":"Excavar acequias","fx":{"gold":-25,"grow":2},"x":""},{"n":"Guardar el grano sobrante","fx":{"gold":40},"x":""}]},{"era":0,"id":"a_sequia","img":"ev_hambre","need":"cities:2","title":"Años de sequía","text":"No llueve desde hace dos estaciones. Los pozos se secan y las familias miran los graneros del jefe.","opts":[{"n":"Abrir los graneros","fx":{"gold":-35,"score":6},"x":""},{"n":"Racionar y esperar","fx":{"shrink":1},"x":"una ciudad pasa hambre"}]},{"era":0,"id":"a_estano","img":"b_mercado","need":null,"title":"Mercaderes de estaño","text":"Una caravana trae lingotes de estaño de tierras lejanas. Sin estaño no hay bronce, y el precio que piden es alto.","opts":[{"n":"Comprar todo el estaño","fx":{"gold":-30,"bp":45},"x":""},{"n":"Cobrarles por pasar","fx":{"gold":35},"x":""}]},{"era":0,"id":"a_nomadas","img":"ev_torneo","need":null,"title":"Jinetes de la estepa","text":"Una banda de nómadas acampa junto a tus aldeas. Ofrecen paz a cambio de grano… o guerra si no lo reciben.","opts":[{"n":"Pagarles el grano","fx":{"gold":-25,"score":4},"x":""},{"n":"Plantarles cara","fx":{"chance":{"p":0.6,"ok":{"score":10,"unit":"lancero"},"ko":{"shrink":1}}},"x":""},{"n":"Invitarlos a quedarse","fx":{"grow":1},"x":""}]},{"era":0,"id":"a_torno","img":"b_taller","need":null,"title":"El torno del alfarero","text":"Un alfarero hace girar una rueda de piedra y modela vasijas el doble de rápido. Los vecinos quieren aprender.","opts":[{"n":"Enseñarlo a todos","fx":{"bp":35},"x":""},{"n":"Vender las vasijas lejos","fx":{"gold":40},"x":""}]},{"era":0,"id":"a_oraculo","img":"ev_concilio","need":null,"title":"Habla el oráculo","text":"Una sacerdotisa entra en trance en el santuario y anuncia que tu pueblo está destinado a grandes cosas, si honra a los dioses.","opts":[{"n":"Levantar un altar","fx":{"gold":-20,"score":10},"x":""},{"n":"Pedirle consejo de guerra","fx":{"unit":"arquero"},"x":""}]},{"era":0,"id":"a_peste_ganado","img":"ev_peste","need":null,"title":"Mal de las reses","text":"Las vacas y las cabras enferman y mueren en los establos. Los pastores temen que el mal pase a las personas.","opts":[{"n":"Quemar los rebaños enfermos","fx":{"gold":-20},"x":""},{"n":"Confiar en los curanderos","fx":{"chance":{"p":0.5,"ok":{"score":5},"ko":{"shrink":1}}},"x":""}]},{"era":0,"id":"a_cobre","img":"b_taller","need":null,"title":"Una veta de cobre","text":"Unos pastores encuentran piedras verdes en un barranco: es cobre, y abunda.","opts":[{"n":"Abrir una mina","fx":{"gold":55},"x":""},{"n":"Forjar armas","fx":{"unit":"lancero","bp":15},"x":""}]},{"era":0,"id":"a_poeta","img":"ev_olimpiadas","need":null,"title":"El cantar del héroe","text":"Un poeta ciego recorre las aldeas cantando las hazañas de un antiguo rey de tu pueblo. Las gentes lloran y se sienten hermanas.","opts":[{"n":"Darle cobijo en la corte","fx":{"gold":-15,"score":9,"fest":1},"x":""},{"n":"Mandar copiar los versos","fx":{"bp":30},"x":""}]},{"era":0,"id":"a_megalito","img":"ev_cometa","need":null,"title":"Piedras para el sol","text":"Los sacerdotes quieren alzar un círculo de piedras gigantes alineado con el sol del solsticio. Hará falta mucha gente.","opts":[{"n":"Alzar las piedras","fx":{"gold":-30,"score":14},"x":""},{"n":"Usar a la gente en los campos","fx":{"grow":1},"x":""}]},{"era":0,"id":"a_pueblos_mar","img":"ev_colon","need":"coast","title":"Velas en el horizonte","text":"Barcos de pueblos del mar, sin rey ni patria, rondan tus costas buscando botín o tierras donde quedarse.","opts":[{"n":"Reforzar la costa","fx":{"gold":-25,"unit":"arquero"},"x":""},{"n":"Contratarlos como mercenarios","fx":{"gold":-35,"unit":"lancero","score":4},"x":""},{"n":"Dejar que desembarquen","fx":{"chance":{"p":0.5,"ok":{"grow":1},"ko":{"shrink":1,"gold":-20}}},"x":""}]},{"era":0,"id":"a_eclipse","img":"ev_cometa","need":null,"title":"El sol se apaga","text":"En pleno día el sol se oscurece y aparecen las estrellas. El pánico se extiende hasta que vuelve la luz.","opts":[{"n":"Anotar el día y la hora","fx":{"bp":40},"x":""},{"n":"Proclamar que el rey lo ha vencido","fx":{"score":10},"x":""}]},{"era":0,"id":"a_caballos","img":"ev_torneo","need":null,"title":"Caballos domados","text":"Un mercader trae caballos que se dejan montar y tirar de carros. Pide oro, pero promete enseñar a criarlos.","opts":[{"n":"Comprar la manada","fx":{"gold":-35,"bp":30,"score":4},"x":""},{"n":"Dejarle seguir su camino","fx":{"gold":10},"x":""}]},{"era":0,"id":"a_boda","img":"ev_concilio","need":"cities:2","title":"Boda entre clanes","text":"Dos familias poderosas de tu pueblo quieren casar a sus hijos. La fiesta unirá aldeas que antes se miraban con recelo.","opts":[{"n":"Pagar el banquete","fx":{"gold":-25,"fest":1,"score":6},"x":""},{"n":"Cobrar la dote al rey","fx":{"gold":35},"x":""}]},{"era":0,"id":"a_santuario","img":"ev_concilio","need":null,"title":"Un manantial sagrado","text":"Los peregrinos acuden a un manantial donde, dicen, los enfermos sanan. Llegan con ofrendas.","opts":[{"n":"Construir un santuario","fx":{"gold":-20,"score":12},"x":""},{"n":"Cobrar el agua","fx":{"gold":45},"x":""}]},{"era":0,"id":"a_signos","img":"ev_concilio","need":null,"title":"Marcas en el barro","text":"Los administradores del grano llevan la cuenta con marcas en tablillas de barro. Un escriba propone un signo para cada palabra.","opts":[{"n":"Fundar una escuela de escribas","fx":{"gold":-25,"bp":60},"x":""},{"n":"Solo para contar tributos","fx":{"gold":40},"x":""}]},{"era":0,"id":"a_saqueo","img":"ev_incendio","need":"cities:2","title":"Saqueadores en la noche","text":"Una banda de saqueadores ha quemado graneros en una aldea apartada y huye con el ganado.","opts":[{"n":"Perseguirlos","fx":{"chance":{"p":0.65,"ok":{"gold":30,"score":6},"ko":{"gold":-15}}},"x":""},{"n":"Levantar una empalizada","fx":{"gold":-20,"unit":"lancero"},"x":""}]},{"era":1,"id":"c_juegos","img":"ev_olimpiadas","need":null,"title":"Juegos en honor de los dioses","text":"Atletas de todas las ciudades piden celebrar juegos sagrados: carreras, lucha y carros. Durante los juegos se respeta una tregua.","opts":[{"n":"Organizar los juegos","fx":{"gold":-40,"score":14,"fest":1},"x":""},{"n":"Apostar en las carreras","fx":{"chance":{"p":0.5,"ok":{"gold":70},"ko":{"gold":-30}}},"x":""}]},{"era":1,"id":"c_filosofo","img":"ev_concilio","need":null,"title":"Llega un filósofo","text":"Un pensador extranjero enseña en la plaza que todo está hecho de átomos y que los dioses no gobiernan el rayo. Los sacerdotes se indignan.","opts":[{"n":"Darle una escuela","fx":{"gold":-25,"bp":70},"x":""},{"n":"Desterrarlo","fx":{"score":8},"x":""}]},{"era":1,"id":"c_colonia","img":"ev_colon","need":"coast","title":"Una colonia al otro lado del mar","text":"Demasiados hijos y poca tierra: un grupo de familias pide naves para fundar una colonia en otra costa.","opts":[{"n":"Equipar la expedición","fx":{"gold":-30,"unit":"colono"},"x":""},{"n":"Que se queden y trabajen","fx":{"grow":1},"x":""}]},{"era":1,"id":"c_moneda","img":"b_mercado","need":null,"title":"Monedas con tu sello","text":"Los orfebres proponen acuñar monedas de plata con el rostro del soberano. El comercio será más fácil… y tu nombre viajará lejos.","opts":[{"n":"Acuñar moneda","fx":{"gold":60,"score":5},"x":""},{"n":"Seguir con el trueque","fx":{"score":2},"x":""}]},{"era":1,"id":"c_mercenarios","img":"ev_torneo","need":null,"title":"Mercenarios en venta","text":"Un capitán de mercenarios veteranos ofrece sus lanzas al mejor postor. Si no los contratas tú, lo hará un vecino.","opts":[{"n":"Contratarlos","fx":{"gold":-50,"unit":"legionario","score":3},"x":""},{"n":"Rechazar la oferta","fx":{},"x":""}]},{"era":1,"id":"c_calzada","img":"b_taller","need":"cities:3","title":"Una calzada de piedra","text":"Los ingenieros proponen unir tus ciudades con una calzada empedrada, con miliarios y postas.","opts":[{"n":"Pavimentarla","fx":{"gold":-40,"score":8,"bp":25},"x":""},{"n":"Cobrar peaje en los caminos","fx":{"gold":45},"x":""}]},{"era":1,"id":"c_copistas","img":"ev_concilio","need":null,"title":"Los libros de los antiguos","text":"Un mercader vende rollos de papiro con tratados de medicina, geometría y astronomía de pueblos lejanos.","opts":[{"n":"Comprarlos y copiarlos","fx":{"gold":-35,"bp":80},"x":""},{"n":"Revenderlos a otra corte","fx":{"gold":50},"x":""}]},{"era":1,"id":"c_esclavos","img":"ev_hambre","need":"cities:3","title":"Revuelta en las minas","text":"Los trabajadores de las minas, cansados de latigazos, se han alzado y amenazan con quemar las galerías.","opts":[{"n":"Mejorar su trato","fx":{"gold":-30,"score":8},"x":""},{"n":"Aplastar la revuelta","fx":{"chance":{"p":0.7,"ok":{"gold":20},"ko":{"shrink":1}}},"x":""}]},{"era":1,"id":"c_piratas","img":"ev_incendio","need":"coast","title":"Piratas en el estrecho","text":"Piratas con naves ligeras asaltan a tus mercaderes y secuestran a viajeros para pedir rescate.","opts":[{"n":"Armar una flota de castigo","fx":{"gold":-40,"unit":"trirreme","score":6},"x":""},{"n":"Pagar los rescates","fx":{"gold":-25},"x":""}]},{"era":1,"id":"c_epidemia","img":"ev_peste","need":"cities:2","title":"Fiebres en la ciudad","text":"Una fiebre llegada con los barcos llena las casas de enfermos. Los médicos piden dinero para aislar los barrios.","opts":[{"n":"Pagar a los médicos","fx":{"gold":-35,"bp":20},"x":""},{"n":"Cerrar las puertas y rezar","fx":{"chance":{"p":0.5,"ok":{"score":4},"ko":{"shrink":1}}},"x":""}]},{"era":1,"id":"c_seda","img":"b_mercado","need":null,"title":"Embajada de un imperio lejano","text":"Después de un año de viaje llegan embajadores de un imperio del que solo se conocían leyendas. Traen seda y piden caballos.","opts":[{"n":"Abrir una ruta comercial","fx":{"gold":70},"x":""},{"n":"Agasajarlos y aprender de ellos","fx":{"gold":-20,"bp":50,"score":6},"x":""}]},{"era":1,"id":"c_teatro","img":"ev_olimpiadas","need":null,"title":"El primer teatro","text":"Un autor ha escrito tragedias y comedias que se burlan de los poderosos. Los ciudadanos piden un teatro de piedra.","opts":[{"n":"Construir el teatro","fx":{"gold":-40,"fest":1,"score":10},"x":""},{"n":"Prohibir las comedias","fx":{"score":3},"x":""}]},{"era":1,"id":"c_censo","img":"ev_concilio","need":"cities:3","title":"El gran censo","text":"Tus funcionarios proponen contar a cada habitante y cada cabeza de ganado para repartir mejor los impuestos.","opts":[{"n":"Hacer el censo","fx":{"gold":-20,"bp":20,"score":4,"chance":{"p":1,"ok":{"gold":60},"ko":{}}},"x":""},{"n":"No molestar a la gente","fx":{"score":5},"x":""}]},{"era":1,"id":"c_astronomo","img":"ev_cometa","need":null,"title":"El astrónomo predice un eclipse","text":"Un astrónomo afirma que el sol se oscurecerá dentro de tres días. Si acierta, la ciencia ganará prestigio; si falla, la burla será grande.","opts":[{"n":"Anunciarlo en público","fx":{"chance":{"p":0.65,"ok":{"score":12,"bp":40},"ko":{"score":-4}}},"x":""},{"n":"Guardarlo en secreto","fx":{"bp":25},"x":""}]},{"era":1,"id":"c_grano","img":"ev_hambre","need":"cities:3","title":"Las naves del trigo","text":"La ciudad crece más deprisa que sus campos. Unos armadores ofrecen traer trigo de ultramar a buen precio.","opts":[{"n":"Comprar el trigo","fx":{"gold":-40,"grow":2},"x":""},{"n":"Repartir tierras nuevas","fx":{"gold":-15,"grow":1},"x":""}]},{"era":1,"id":"c_general","img":"ev_torneo","need":null,"title":"Un general victorioso","text":"Un general muy querido por sus soldados vuelve de la frontera. El pueblo lo aclama; algunos senadores temen que quiera el trono.","opts":[{"n":"Concederle un triunfo","fx":{"gold":-30,"score":10,"unit":"legionario"},"x":""},{"n":"Enviarlo lejos","fx":{"chance":{"p":0.6,"ok":{"score":4},"ko":{"shrink":1}}},"x":""}]},{"era":2,"id":"m_monasterio","img":"ev_concilio","need":null,"title":"Copistas en el monasterio","text":"Los monjes de un monasterio de montaña copian a mano libros antiguos que nadie más conserva. Piden protección y tierras.","opts":[{"n":"Donarles tierras","fx":{"gold":-30,"bp":60,"score":4},"x":""},{"n":"Cobrarles el diezmo","fx":{"gold":45},"x":""}]},{"era":2,"id":"m_feria","img":"b_mercado","need":"cities:3","title":"La gran feria","text":"Mercaderes de todas partes piden permiso para celebrar cada año una gran feria con paños, especias y cambistas.","opts":[{"n":"Conceder el privilegio de feria","fx":{"gold":75},"x":""},{"n":"Reservarla a tus mercaderes","fx":{"gold":35,"score":5},"x":""}]},{"era":2,"id":"m_peregrinos","img":"ev_concilio","need":null,"title":"El camino de los peregrinos","text":"Miles de peregrinos cruzan tus tierras camino de un santuario famoso. Necesitan hospitales, puentes y posadas.","opts":[{"n":"Construir hospitales y puentes","fx":{"gold":-35,"score":12},"x":""},{"n":"Cobrarles por pasar","fx":{"gold":50,"score":-3},"x":""}]},{"era":2,"id":"m_cisma","img":"ev_concilio","need":null,"title":"Disputa entre sacerdotes","text":"Dos escuelas de sacerdotes se acusan de herejía por una cuestión de doctrina. Las ciudades se dividen.","opts":[{"n":"Convocar un concilio","fx":{"gold":-30,"score":10,"fest":1},"x":""},{"n":"Apoyar a la escuela más rica","fx":{"gold":45,"score":-4},"x":""}]},{"era":2,"id":"m_trovadores","img":"ev_olimpiadas","need":null,"title":"Trovadores en la corte","text":"Poetas y músicos recorren los castillos cantando amores y gestas. Uno de ellos pide quedarse en tu corte.","opts":[{"n":"Acogerlo","fx":{"gold":-20,"fest":1,"score":8},"x":""},{"n":"Que cante tus victorias por el reino","fx":{"score":6},"x":""}]},{"era":2,"id":"m_invasores","img":"ev_incendio","need":null,"title":"Invasores del norte","text":"Naves y jinetes extranjeros saquean monasterios y aldeas. Exigen un tributo para marcharse.","opts":[{"n":"Pagar el tributo","fx":{"gold":-45},"x":""},{"n":"Llamar a las armas","fx":{"chance":{"p":0.6,"ok":{"score":12,"gold":30},"ko":{"shrink":1,"gold":-15}}},"x":""},{"n":"Fortificar y esperar","fx":{"gold":-20,"unit":"arquero"},"x":""}]},{"era":2,"id":"m_universidad","img":"ev_concilio","need":"cities:3","title":"Estudiantes y maestros","text":"Maestros y estudiantes de toda la región quieren unirse en una corporación con sus propias leyes para enseñar.","opts":[{"n":"Concederles la carta","fx":{"gold":-35,"bp":90},"x":""},{"n":"Ponerlos bajo el obispo","fx":{"bp":30,"score":4},"x":""}]},{"era":2,"id":"m_gremios","img":"b_taller","need":"cities:3","title":"Los gremios piden privilegios","text":"Los gremios de tejedores y herreros quieren el monopolio de su oficio en la ciudad. A cambio, prometen pagar más impuestos.","opts":[{"n":"Concederlo","fx":{"gold":60,"score":-2},"x":""},{"n":"Mercado libre","fx":{"bp":25,"score":5},"x":""}]},{"era":2,"id":"m_molinos","img":"b_taller","need":null,"title":"Molinos de agua y viento","text":"Un maestro carpintero propone levantar molinos que muelan el grano sin bueyes ni esclavos.","opts":[{"n":"Construir molinos","fx":{"gold":-35,"grow":2},"x":""},{"n":"Cobrar la molienda","fx":{"gold":40},"x":""}]},{"era":2,"id":"m_catedral","img":"ev_concilio","need":"cities:4","title":"Un templo que toque el cielo","text":"Los maestros constructores presentan los planos de un gran templo de piedra que tardará generaciones en acabarse.","opts":[{"n":"Empezar las obras","fx":{"gold":-50,"score":18},"x":""},{"n":"Algo más modesto","fx":{"gold":-15,"score":6},"x":""}]},{"era":2,"id":"m_brujula","img":"ev_colon","need":"coast","title":"La aguja que señala el norte","text":"Unos marinos traen de Oriente una aguja imantada que siempre señala el norte, aunque el cielo esté cubierto.","opts":[{"n":"Enseñarla a los pilotos","fx":{"bp":60},"x":""},{"n":"Guardar el secreto para el comercio","fx":{"gold":50},"x":""}]},{"era":2,"id":"m_frio","img":"ev_hambre","need":"cities:3","title":"Inviernos más largos","text":"Los inviernos son cada año más crudos y las cosechas se pierden. El pueblo murmura contra los señores.","opts":[{"n":"Repartir grano","fx":{"gold":-40,"score":8},"x":""},{"n":"Pedir más trabajo en los campos","fx":{"shrink":1,"gold":20},"x":""}]},{"era":2,"id":"m_torneo","img":"ev_torneo","need":null,"title":"Un gran torneo","text":"Los caballeros del reino piden un torneo para medir sus fuerzas. Vendrán nobles de tierras vecinas.","opts":[{"n":"Celebrar el torneo","fx":{"gold":-35,"score":10,"fest":1},"x":""},{"n":"Mandarlos a la frontera","fx":{"unit":"lancero","score":3},"x":""}]},{"era":2,"id":"m_orden","img":"ev_torneo","need":null,"title":"Una orden de monjes guerreros","text":"Una hermandad de monjes guerreros ofrece defender tus fronteras a cambio de castillos y rentas.","opts":[{"n":"Entregarles un castillo","fx":{"gold":-40,"unit":"espadachin","score":5},"x":""},{"n":"No fiarse de ellos","fx":{},"x":""}]},{"era":2,"id":"m_traductores","img":"ev_concilio","need":null,"title":"La escuela de traductores","text":"Sabios de tres religiones se ofrecen a traducir juntos libros de medicina, álgebra y astronomía de otras lenguas.","opts":[{"n":"Financiar la escuela","fx":{"gold":-40,"bp":100},"x":""},{"n":"Solo los libros útiles","fx":{"bp":40},"x":""}]}];
+    const W = {"kick":"Crónica","gold":"oro","inf":"influencia","sci":"ciencia","grow1":"una ciudad crece","growN":"ciudades crecen","shrink":"la mayor ciudad pierde 1 de población","fest":"la capital celebra (+1 contento, 12 turnos)","unit":"nuevo","chance":"Arriesgado","ok":"si sale bien","ko":"si sale mal","none":"Sin consecuencias","good":"Sale bien","bad":"Sale mal","lowDip":["Diplomacia","Diplomacia","Diplomacy"],"lowReb":["Rebelión","Rebelión","Rebellion"]};
+    window.XE_EVENTS = XE;
+    const GAP = [10, 8, 7], P = [0.3, 0.35, 0.4];
+    const own = (h) => G.cities.filter(c => c.owner === h);
+    const big = (h) => own(h).sort((a, b) => b.size - a.size)[0];
+    const okNeed = (h, n) => {
+      if (!n) return true; const [k, v] = n.split(':');
+      if (k === 'cities') return own(h).length >= Number(v);
+      if (k === 'coast') return own(h).some(c => isCoastal(c.x, c.y));
+      return true;
+    };
+    const minCost = (e) => Math.max(0, Math.min(...e.opts.map(o => -(o.fx.gold || 0))));   // la opción más barata debe poder pagarse
+    function desc(fx) {
+      const p = [];
+      if (fx.gold) p.push((fx.gold > 0 ? '+' : '−') + Math.abs(fx.gold) + ' ' + W.gold);
+      if (fx.score) p.push((fx.score > 0 ? '+' : '−') + Math.abs(fx.score) + ' ' + W.inf);
+      if (fx.bp) p.push('+' + fx.bp + ' ' + W.sci);
+      if (fx.grow) p.push(fx.grow > 1 ? fx.grow + ' ' + W.growN : W.grow1);
+      if (fx.shrink) p.push(W.shrink);
+      if (fx.unit && UNITS[fx.unit]) p.push(W.unit + ' ' + UNITS[fx.unit].n);
+      if (fx.fest) p.push(W.fest);
+      if (fx.chance) { if (fx.chance.p >= 1) p.push(desc(fx.chance.ok)); else p.push(W.chance + ' (' + Math.round(fx.chance.p * 100) + ' %): ' + W.ok + ' ' + desc(fx.chance.ok) + '; ' + W.ko + ' ' + (desc(fx.chance.ko) || W.none.toLowerCase())); }
+      return p.join(' · ');
+    }
+    function xeFx(h, fx) {
+      if (!fx) return; const fs = G.fac[h];
+      if (fx.gold < 0) fs.gold = Math.max(0, fs.gold + fx.gold);
+      if (fx.score < 0) { const m = Math.max(1, Math.round(-fx.score / 3)); for (const o of G.fac) if (o.alive && o.id !== h && !isNeutral(o.id) && G.contact[h] && G.contact[h][o.id]) G.attitude[o.id][h] = Math.max(-100, G.attitude[o.id][h] - m); }   // influence() no admite negativos
+      const pos = {}; for (const k of ['gold', 'score', 'bp', 'grow', 'unit']) if (fx[k] && !(typeof fx[k] === 'number' && fx[k] < 0)) pos[k] = fx[k];
+      if (Object.keys(pos).length) campFx(h, pos);
+      if (fx.shrink) { const c = big(h); if (c && c.size > 1) { c.size -= fx.shrink; note(h, c.name + ': −' + fx.shrink, c.x, c.y); } }
+      if (fx.fest) { const c = own(h)[0]; if (c) c.fest = G.turn + 12; }
+      if (fx.chance) { const ok = G.rng() < fx.chance.p; if (fx.chance.p < 1) note(h, (ok ? W.good : W.bad) + '.'); xeFx(h, ok ? fx.chance.ok : fx.chance.ko); }
+    }
+    window.xeTurn = function () {
+      const h = G.human; if (h < 0 || G.over) return;
+      const era = campEra(h); if (era > 2) return;
+      G.xe = G.xe || { seen: {}, last: 0 };
+      if (G.turn < 4 || (G.t0 && G.turn < G.t0 + 2)) return;
+      if (G.turn - (G.xe.last || 0) < GAP[era]) return;
+      if (G.advice.some(a => a.event && a.turn === G.turn)) return;   // ya hay otro acontecimiento este turno
+      if (G.rng() > P[era]) return;
+      const gold = G.fac[h].gold;
+      const pool = XE.filter(e => e.era === era && !G.xe.seen[e.id] && okNeed(h, e.need) && minCost(e) <= gold + 10);
+      if (!pool.length) return;
+      const e = pool[Math.floor(G.rng() * pool.length)]; G.xe.seen[e.id] = G.turn; G.xe.last = G.turn;
+      evPush({ kind: e.img, img: e.img, title: e.title, text: e.text, kicker: W.kick + ' · ' + ERAS[era].n,   // sin fecha: el filtro de ventanas (Bloque 32) puede aplazarlo unos turnos
+        cid: 'xe_' + e.id, xe: 1,
+        opts: e.opts.map(o => ({ n: o.n, d: (o.x ? o.x + (desc(o.fx) ? ' · ' : '') : '') + (desc(o.fx) || W.none) })) });
+    };
+    const _et = eventsTurn; eventsTurn = function () { const r = _et.apply(this, arguments); try { xeTurn(); } catch (er) { console.error('eventos_epocas', er); } return r; };
+    const _cc = campChoose; campChoose = function (cid, k) {
+      if (String(cid).startsWith('xe_')) { const e = XE.find(x => 'xe_' + x.id === cid); if (e && e.opts[k]) { const fx = e.opts[k].fx, h = G.human, need = -(fx.gold || 0); if (need > 0 && G.fac[h].gold < need) { note(h, e.title + ': ' + W.none.toLowerCase() + '.'); return; } xeFx(h, fx); } return; }
+      return _cc.apply(this, arguments);
+    };
+    // ---- menos repeticiones: mismo título en el mismo turno, y diplomacia / rebeliones ajenas repetidas ----
+    const LOW = new Set([].concat(W.lowDip, W.lowReb));
+    const _ep = evPush; evPush = function (ev) {
+      try {
+        if (G && G.human >= 0 && ev && ev.title && !ev.cid && !ev.gp && !ev.festival && !ev.dip) {
+          G.xeT = G.xeT || {}; const k = String(ev.title), kk = String(ev.kicker || '').split(' · ')[0], last = G.xeT[k];
+          if (last === G.turn) return;                                     // el mismo aviso dos veces en un turno
+          // rebeliones: solo se limitan las de otras civilizaciones (las tuyas siempre se avisan)
+          const low = W.lowDip.includes(kk) || (W.lowReb.includes(kk) && FACTIONS.some((F, o) => o !== G.human && F.name && k.includes(F.name)));
+          if (low) {
+            const era = campEra(G.human), win = era >= 3 ? 40 : 16;
+            if (last != null && G.turn - last < win) { note(G.human, k + '.'); return; }
+            if (era >= 3 && G.xeLow != null && G.turn - G.xeLow < 8) { G.xeT[k] = G.turn; note(G.human, k + '.'); return; }
+            G.xeLow = G.turn;
+          }
+          G.xeT[k] = G.turn;
+        }
+      } catch (er) { }
+      return _ep.apply(this, arguments);
+    };
+    // ---- Descubrimientos: acontecimientos de campaña que repetían uno de 1492-1517 ya vivido ----
+    const DUP = [['x_worms', 'p2'], ['x_malaca', 's1'], ['x_cabral', 'e3por']];   // [de 1492-1517, de la campaña desde 1517]
+    const _ct = campTurn; campTurn = function () {
+      try { if (G && G.camp && G.camp.pre) for (const [a, b] of DUP) if (G.camp.pre[a]) G.camp.done[b] = true; } catch (er) { }
+      return _ct.apply(this, arguments);
+    };
+  } catch (e) { console.error('eventos_epocas', e); }
+})();
+/* [caminos] tres caminos hacia la victoria: comercio, diplomacia y fe en las campañas (herramientas/caminos.js) */
+(function () {
+  try {
+    const TX = {"path":{"com":"Comercio","dip":"Diplomacia","fe":"Fe"},"icon":{"com":"🪙","dip":"🤝","fe":"🕯️"},"win":{"com":"Victoria comercial","dip":"Victoria diplomática","fe":"Victoria de la fe"},"hito":{"com":["Caravanas y trueque","Rutas del Mediterráneo y de la Seda","Ferias y gremios","La ruta de las especias","Compañías de comercio","Libre comercio","El mercado mundial","La globalización"],"dip":["Pactos de hospitalidad","Embajadas y tratados","Matrimonios dinásticos","Diplomacia de las cortes","El equilibrio de poderes","El concierto de las naciones","La Sociedad de Naciones","Naciones Unidas"],"fe":["Santuarios y ritos","Templos y oráculos","Peregrinaciones","Misiones","Tolerancia y fe","Escuelas y misiones","Fe y caridad","Diálogo entre religiones"]},"it":{"trx":"Intercambios con otras civilizaciones en esta época","contact":"Pueblos con los que tienes contacto","mkt":"Ciudades con mercado o puerto","socios":"Socios comerciales (acuerdos de recursos activos)","amigos":"Pueblos amistosos (relación 30 o más)","paz":"Turnos seguidos en paz con todos","emb":"Embajadas abiertas","ally":"Aliados o pactos de paso","devotas":"Ciudades devotas (templo y tu religión)","sacer":"Ciudades con sacerdotes en el templo (trabajador asignado)","conv":"Ciudades extranjeras que siguen tu fe"},"sph":" (+ socios, aliados y fieles)","covered":"cubierto por el hito de ","grand":"gran camino de ","opt":{"com":["Dejarlo en manos de los mercaderes","+20 de oro y +20 más por cada socio comercial · mejora la relación con tus socios"],"dip":["Convocar a los embajadores","+6 de relación con todos los pueblos en paz · influencia que crece con tus aliados y embajadas"],"fe":["Confiarlo a los sacerdotes","+12 de fe en tus ciudades · crecen ciudades con templo (más cuantas más devotas tengas)"]},"ui":{"title":"Tres caminos","stage":"etapa","help":"Cada hito cumplido da su premio y cubre el requisito que más te falte de la etapa. Cumple el mismo camino en las tres etapas de la época y ganarás el objetivo por esa vía.","done":"cumplido","sphere":"Esfera de influencia","sphereD":"cuenta en «Ciudades en total»","partners":"socios","allies":"aliados","conv":"ciudades fieles","streak":"Racha de etapas a tiempo","streakD":"cada etapa cumplida antes de su fecha da un premio extra que crece con la racha"},"ev":{"hito":"Hito de ","reward":"Recompensa","cover":"Este hito cubre el requisito que más te falta de la etapa actual.","grandNext":"Llevas este camino en todas las etapas de la época: si cumples también el hito de la última etapa, ganarás el objetivo por esta vía.","grandWin":"Has cumplido este camino en las tres etapas: el objetivo de la época es tuyo por esta vía.","almost":"¡Casi! Te falta 1 para «","ontime":"¡A tiempo!","streak":"racha de","stages":"etapas","gold":"oro","introT":"Tres caminos hacia la victoria","introX":"No solo la espada gana una época. En cada etapa de tu camino hay tres hitos opcionales: comercio (intercambios y socios), diplomacia (amigos, embajadas y alianzas) y fe (templos, fieles y conversiones).\n\n· Cada hito cumplido da un premio y cubre el requisito que más te falte de la etapa.\n· Si cumples el mismo camino en las tres etapas de una época, ganas su objetivo por esa vía. En 1517 y en la época Moderna eso es la victoria final: comercial, diplomática o de la fe.\n· En «Ciudades en total» cuentan también tus socios comerciales, aliados y ciudades extranjeras que siguen tu fe.\n· Las etapas cumplidas antes de su fecha dan un premio extra que crece con la racha.\n\nTodo esto lo ves en la ventana Objetivo.","winR":"ganada por el camino de","viaCom":"Los mercaderes cierran tratos","viaDip":"Los embajadores tejen amistades","viaFe":"Los sacerdotes reavivan la fe","rel":"relaciones","grow":"ciudad(es) crecen","faith":"fe en alza"}};
+    const P3 = ['com', 'dip', 'fe'];
+    const rivals = (f) => G.fac.filter(o => o && o.alive && o.id !== f && !isNeutral(o.id));
+    const cont = (f, o) => !!(G.contact && G.contact[f] && G.contact[f][o]);
+    const socios = (f) => { const s = new Set(); for (const d of (G.deals || [])) { const n = (d.ra || []).length + (d.rb || []).length; if (!n) continue; if (d.a === f && G.fac[d.b] && G.fac[d.b].alive) s.add(d.b); else if (d.b === f && G.fac[d.a] && G.fac[d.a].alive) s.add(d.a); } return s.size; };
+    const aliados = (f) => typeof alliesOf === 'function' ? alliesOf(f).length : 0;
+    const pactos = (f) => { if (!G.pass) return 0; let n = 0; for (const o of rivals(f)) if (G.pass[pk2(f, o.id)] && !allied(f, o.id)) n++; return n; };
+    const amigos = (f) => rivals(f).filter(o => cont(f, o.id) && !atWar(f, o.id) && G.attitude[o.id] && G.attitude[o.id][f] >= 30).length;
+    const embajadas = (f) => typeof envoyOf === 'function' ? rivals(f).filter(o => envoyOf(f, o.id)).length : 0;
+    const contactos = (f) => rivals(f).filter(o => cont(f, o.id)).length;
+    const myRel = (f) => G.rel && G.rel.state ? G.rel.state[f] : null;
+    const devotas = (f) => { const r = myRel(f); if (!r) return 0; return ownCities(f).filter(c => c.bld.templo && relOfCity(c) === r).length; };
+    const conversos = (f) => { const r = myRel(f); if (!r) return 0; return G.cities.filter(c => c.owner !== f && !isNeutral(c.owner) && G.rel.state[c.owner] !== r && c.rel === r).length; };
+    const feMedia = (f) => { const r = myRel(f), cs = ownCities(f); if (!r || !cs.length) return 0; return Math.round(cs.reduce((s, c) => s + ((c.fth || {})[r] || 0), 0) / cs.length); };
+    const sacerdotes = (f) => ownCities(f).filter(c => c.bld.templo && c.stf && c.stf.includes('templo')).length;
+    const mkts = (f) => ownCities(f).filter(c => c.bld.mercado || c.bld.puerto).length;
+    const trx = (f) => (G.camp && G.camp.trx && G.camp.trx[campEra(f)]) || 0;
+    const paz = () => (G.camp && G.camp.peace) || 0;
+    // los retos se miden desde lo que ya tenías al empezar la época (hay que mejorar durante la época, no vale lo heredado)
+    const MET = { contactos, mkts, socios, amigos, emb: embajadas, ally: (x) => aliados(x) + pactos(x), devotas, sacer: (x) => sacerdotes(x), conv: conversos };
+    function baseOf(e, f) {
+      campInit(); G.camp.base = G.camp.base || {};
+      if (!G.camp.base[e]) { const b = {}; for (const k in MET) { try { b[k] = MET[k](f) | 0; } catch (x) { b[k] = 0; } } G.camp.base[e] = b; }
+      return G.camp.base[e];
+    }
+    // retos de cada camino según la época (0-7) y la etapa (0-2)
+    function hitoItems(e, i, f) {
+      const it = TX.it, r = {}, B = baseOf(e, f);
+      const I = (t, inc, have) => ({ t, need: Math.max(1, inc), have });
+      const M = (t, inc, key) => ({ t, need: Math.max(1, (B[key] || 0) + inc), have: MET[key] });
+      r.com = [I(it.trx, 1 + i + (e >= 4 ? 1 : 0), trx),
+        e === 0 ? M(it.contact, 1 + i, 'contactos') : e === 1 ? M(it.mkt, 1 + i, 'mkts') : M(it.socios, Math.min(6, 1 + i + ((e - 2) >> 1)), 'socios')];
+      r.dip = [M(it.amigos, Math.min(5, 1 + i + (e >> 2)), 'amigos'),
+        (e >= 2 && i === 2) ? M(it.ally, 1, 'ally')
+          : (e === 0 || !hasWriting(f)) ? I(it.paz, 8 + 4 * i, paz) : M(it.emb, Math.min(4, 1 + (i >> 1) + Math.floor(e / 4)), 'emb')];
+      r.fe = [M(it.devotas, Math.min(6, 2 + i + (e >> 2)), 'devotas'),
+        (e <= 1 || i === 0) ? M(it.sacer, 1 + i, 'sacer') : M(it.conv, Math.min(4, (i >> 1) + 1 + Math.floor((e - 2) / 3)), 'conv')];
+      return r;
+    }
+    const evalItems = (items, f) => items.map(x => { const have = x.have(f); return { t: x.t, need: x.need, have, ok: have >= x.need }; });
+    const hKey = (era, k) => era + '_' + k;
+    const hitoOf = (era, k) => { campInit(); G.camp.hito = G.camp.hito || {}; return G.camp.hito[hKey(era, k)] || {}; };
+    const grandOf = (era, k) => { for (const p of P3) { let ok = true; for (let s = 0; s <= k; s++) if (!hitoOf(era, s)[p]) { ok = false; break; } if (ok) return p; } return null; };
+    window.CAMINOS = { baseOf, sacerdotes, hitoItems, socios, aliados, amigos, embajadas, devotas, conversos, feMedia, trx };
+
+    // ---- esfera de influencia: «Ciudades en total» cuenta socios, aliados y ciudades fieles (hasta un 35 % de lo pedido)
+    const sphere = (f) => socios(f) + 2 * aliados(f) + conversos(f);
+    const wrapItems = (st) => { for (const it of (st && st.items) || []) if (it && it.have === nTotal && !it._sph) { it._sph = true; it.t += TX.sph; const need = it.need; it.have = (f) => nTotal(f) + (f === G.human ? Math.min(Math.ceil(need * 0.35), sphere(f)) : 0); } };
+    const allDefs = () => { const L = []; for (const k in CAMP) L.push(CAMP[k]); for (const k in ERA_CAMP) for (const d of (ERA_CAMP[k] || [])) if (d) L.push(d); return L; };
+    for (const d of allDefs()) for (const st of (d.stages || [])) wrapItems(st);
+
+    // ---- tercera opción de camino en los acontecimientos de campaña con dos opciones
+    const hsh = (s) => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+    function addVia() {
+      for (const d of allDefs()) for (const e of (d.events || [])) {
+        if (!e || !e.opts || e.opts.length !== 2 || e.noVia || e.opts.some(o => o.fx && o.fx.via)) continue;
+        const p = P3[hsh(e.id) % 3]; e.opts = e.opts.concat([{ n: TX.icon[p] + ' ' + TX.opt[p][0], d: TX.opt[p][1], fx: { via: p } }]);
+      }
+    }
+    addVia();
+
+    // ---- lámina propia de cada campaña (pantalla «Época y objetivos») y láminas variadas en los acontecimientos de época
+    const ART_ERA = {"0":["prj_piramides","prj_stonehenge","prj_zigurat_ur","prj_gobekli","prj_mohenjo_bano","prj_karnak","prj_cnosos"],"1":["prj_coliseo","prj_zeus","prj_artemisa","prj_faro","prj_muralla","prj_biblioteca_alej","prj_coloso","prj_jardines","prj_mausoleo"],"2":["prj_santa_sofia","prj_casa_sabiduria","prj_alhambra","prj_angkor_wat","prj_catedral","prj_machu_picchu","prj_gran_canal"],"3":["c_venecia","c_sevilla","c_lisboa","c_estambul","c_pekin","c_kioto","c_amberes","prj_san_pedro","prj_taj"],"4":["prj_versalles","prj_san_petersburgo","prj_greenwich","prj_schonbrunn","prj_potala","prj_jantar_mantar","prj_canal_midi","u_fragata"],"5":["prj_crystal","prj_westminster","prj_garnier","prj_victoria_terminus","prj_brooklyn","u_vapor","plq_industrial","prj_libertad","prj_transcontinental"],"6":["prj_eiffel","prj_empire_state","prj_chrysler","prj_golden_gate","prj_hoover","prj_cristo_redentor","prj_sydney_bridge","prj_panama"],"7":["prj_centro_espacial","prj_cern","prj_burj","prj_tres_gargantas","prj_iter","prj_opera_sidney"]};
+    const ART_CIV = {"cat":{"1":"prj_coliseo","2":"prj_alhambra","3":"ldr_isabel_fernando","4":"prj_escorial","5":"prj_sagrada_familia"},"isl":{"0":"prj_zigurat_ur","1":"prj_mausoleo","2":"prj_casa_sabiduria","3":"c_estambul","4":"prj_solimaniye","5":"prj_suez"},"bud":{"1":"prj_muralla","2":"m_wuzetian","3":"zhenghe","4":"prj_ciudad_prohibida","7":"prj_tres_gargantas"},"pro":{"2":"prj_catedral","3":"c_wittenberg","4":"prj_schonbrunn","5":"plq_industrial","7":"prj_cern"},"mes":{"0":"plq_maya","1":"plq_maya","2":"tenoch","3":"ldr_ahuizotl","4":"m_sorjuana","7":"prj_panamericana"},"afr":{"0":"prj_karnak","1":"m_amanirenas","2":"ldr_mali_reina","3":"ldr_eskender","4":"m_nzinga","5":"m_taytu"},"ind":{"0":"prj_mohenjo_bano","2":"m_raziya","3":"delhi","4":"prj_jantar_mantar","5":"m_lakshmibai"},"fra":{"2":"prj_catedral","3":"c_paris","4":"prj_versalles","5":"prj_garnier","6":"prj_eiffel"},"ing":{"0":"prj_stonehenge","3":"c_londres","4":"prj_greenwich","5":"prj_crystal","6":"prj_westminster"},"jap":{"2":"m_murasaki","3":"prj_himeji","4":"c_kioto","5":"u_vapor","7":"prj_seikan"},"sea":{"1":"m_trung","2":"prj_angkor_wat","3":"malaca","4":"c_ayutthaya"},"ita":{"1":"prj_coliseo","2":"c_venecia","3":"prj_san_pedro","4":"c_roma"},"gre":{"0":"prj_cnosos","1":"prj_zeus","2":"prj_santa_sofia","3":"c_estambul"},"per":{"0":"prj_zigurat_ur","1":"prj_mausoleo","2":"prj_casa_sabiduria"},"egy":{"0":"m_hatshepsut","1":"prj_faro","2":"c_cairo","3":"ldr_qaitbay","4":"c_cairo","5":"prj_suez"},"mso":{"0":"m_enheduanna","1":"prj_jardines","2":"c_bagdad","3":"c_bagdad"},"mal":{"2":"m_amina","3":"ldr_mali_reina","4":"ldr_mali_sabio","5":"r_oro","6":"prj_ruta_cabo","7":"ldr_mali_reina"},"usa":{"3":"prj_colon","4":"prj_lewis_clark","5":"prj_libertad","6":"prj_empire_state","7":"prj_centro_espacial"},"bra":{"3":"u_carabela","4":"r_azucar","6":"prj_cristo_redentor"},"rus":{"3":"prj_san_basilio","4":"prj_san_petersburgo","6":"prj_transiberiano"},"car":{"0":"prj_periplo","1":"prj_puerto_cartago","2":"prj_mezquita_cordoba","3":"timbuk","4":"c_cairo"},"pol":{"3":"prj_wieliczka","6":"prj_gdynia"},"por":{"3":"c_lisboa"},"ned":{"3":"c_amberes"},"kor":{"3":"ldr_seongjong","5":"r_porcelana"},"vie":{"1":"m_trung","3":"ldr_le_thanh_tong"}};
+    const ART_REG = {"0":{"Europa":["prj_stonehenge","prj_cnosos"],"Oriente Próximo":["prj_zigurat_ur","prj_gobekli","m_enheduanna"],"África":["prj_piramides","prj_karnak","m_hatshepsut"],"Asia":["prj_mohenjo_bano"],"América":["plq_maya"]},"1":{"Europa":["prj_coliseo","prj_zeus","prj_artemisa","prj_coloso"],"Oriente Próximo":["prj_jardines","prj_mausoleo"],"África":["prj_faro","prj_biblioteca_alej","m_amanirenas"],"Asia":["prj_muralla"],"América":["plq_maya"]},"2":{"Europa":["prj_catedral"],"Oriente Próximo":["prj_casa_sabiduria","prj_santa_sofia"],"África":["mansa","kilwa","ldr_mali_reina","m_amina"],"Asia":["prj_angkor_wat","prj_gran_canal","kioto","m_wuzetian","m_murasaki","m_raziya"],"América":["prj_machu_picchu","tenoch"]},"3":{"Europa":["c_venecia","c_sevilla","c_lisboa","c_amberes","prj_san_pedro"],"Oriente Próximo":["c_estambul","prj_solimaniye","c_cairo"],"África":["timbuk","kilwa","ldr_mali_reina","ldr_eskender","m_amina"],"Asia":["c_pekin","c_kioto","prj_taj","malaca","c_ayutthaya","zhenghe"],"América":["c_tenoch","c_cuzco","atahualpa","ldr_ahuizotl"]},"4":{"Europa":["prj_versalles","prj_san_petersburgo","prj_greenwich","prj_schonbrunn"],"Oriente Próximo":["prj_solimaniye","c_estambul"],"África":["ldr_mali_reina","timbuk","m_nzinga"],"Asia":["prj_potala","prj_jantar_mantar","prj_ciudad_prohibida","prj_himeji"],"América":["c_tenoch","c_cuzco","prj_lewis_clark","m_sorjuana"]},"5":{"Europa":["prj_crystal","prj_westminster","prj_garnier"],"Oriente Próximo":["prj_suez"],"África":["prj_suez","ldr_mali_sabio","m_taytu"],"Asia":["prj_victoria_terminus","u_vapor","r_te","r_seda","m_lakshmibai"],"América":["prj_libertad","prj_brooklyn","prj_transcontinental"]},"6":{"Europa":["prj_eiffel"],"Oriente Próximo":["prj_bosforo"],"África":["prj_ruta_cabo","ldr_mali_sabio"],"Asia":["prj_transiberiano","r_porcelana","r_seda"],"América":["prj_empire_state","prj_golden_gate","prj_cristo_redentor","prj_panama"]},"7":{"Europa":["prj_cern","prj_iter","prj_eurotunel"],"Oriente Próximo":["prj_burj"],"África":["ldr_mali_sabio"],"Asia":["prj_tres_gargantas","prj_seikan","r_te"],"América":["prj_centro_espacial","prj_panamericana"]}};
+    // retratos nuevos (ChatGPT, repo arte/m_<id>.webp): mujeres y personajes no europeos
+    for (const id of ["hatshepsut", "enheduanna", "amanirenas", "trung", "wuzetian", "murasaki", "raziya", "amina", "nzinga", "sorjuana", "lakshmibai", "taytu"]) if (typeof HIST_IMG !== 'undefined' && !HIST_IMG['m_' + id]) HIST_IMG['m_' + id] = 'arte/m_' + id + '.webp';
+    const REGK = { cat: 'Europa', pro: 'Europa', fra: 'Europa', ing: 'Europa', ita: 'Europa', gre: 'Europa', rus: 'Europa', por: 'Europa', ned: 'Europa', pol: 'Europa', isl: 'Oriente Próximo', per: 'Oriente Próximo', mso: 'Oriente Próximo', egy: 'África', afr: 'África', mal: 'África', car: 'África', bud: 'Asia', jap: 'Asia', ind: 'Asia', sea: 'Asia', vie: 'Asia', kor: 'Asia', mes: 'América', usa: 'América', bra: 'América' };
+    const regList = (e, k) => { const L = ((ART_REG[e] || {})[REGK[k]] || []).filter(x => HIST_IMG[x]); return L.length ? L : (ART_ERA[e] || []); };
+    const pick = (L, key) => { const ok = L.filter(k => HIST_IMG[k]); return ok.length ? ok[hsh(key) % ok.length] : null; };
+    window.campArtKey = function (i, e) { const k = FACTIONS[i] && FACTIONS[i].key; if (!k) return null; const c = ART_CIV[k] && ART_CIV[k][e]; return (c && HIST_IMG[c]) ? c : pick(regList(e, k), k + e); };
+    window.campArt = function (i, e) { const k = campArtKey(i, e); return k ? HIST_IMG[k] : null; };
+    for (const k in ERA_CAMP) (ERA_CAMP[k] || []).forEach((d, e) => { if (!d || e < 4) return; for (const ev of (d.events || [])) if (ev && (ev.img === 'leonardo' || /^ev_/.test(ev.img || ''))) { const L0 = regList(e, k).filter(x => x !== (ART_CIV[k] || {})[e]); const n = pick(L0.length ? L0 : (ART_ERA[e] || []), k + ':' + ev.id); if (n) ev.img = n; } });
+
+    // ---- efectos de la opción de camino
+    const _fx = campFx;
+    campFx = function (h, fx) {
+      const out = _fx.apply(this, arguments);
+      try {
+        if (fx && fx.via && G.fac[h]) {
+          const o2 = [], fs = G.fac[h];
+          if (fx.via === 'com') {
+            const s = socios(h), g = 20 + 20 * s; fs.gold += g; o2.push('+' + g + ' ' + TX.ev.gold);
+            for (const d of (G.deals || [])) { const o = d.a === h ? d.b : d.b === h ? d.a : -1; if (o >= 0 && G.attitude[o]) G.attitude[o][h] = Math.min(100, G.attitude[o][h] + 5); }
+            o2.unshift(TX.ev.viaCom);
+          } else if (fx.via === 'dip') {
+            for (const o of rivals(h)) if (cont(h, o.id) && !atWar(h, o.id)) G.attitude[o.id][h] = Math.min(100, G.attitude[o.id][h] + 6);
+            o2.push(TX.ev.rel + ' +6'); const r = influence(h, 6 + 6 * aliados(h) + 3 * embajadas(h), null, null, true); if (r) o2.push(r);
+            o2.unshift(TX.ev.viaDip);
+          } else if (fx.via === 'fe') {
+            const r = myRel(h); if (r) for (const c of ownCities(h)) { c.fth = c.fth || {}; c.fth[r] = Math.min(100, (c.fth[r] || 0) + 12); }
+            o2.push(TX.ev.faith);
+            const n = 1 + Math.floor(devotas(h) / 4), cs = ownCities(h).filter(c => c.bld.templo && c.size < MAX_CITY_SIZE).sort((a, b) => a.size - b.size).slice(0, n);
+            cs.forEach(c => c.size++); if (cs.length) o2.push(cs.length + ' ' + TX.ev.grow);
+            o2.unshift(TX.ev.viaFe);
+          }
+          if (h === G.human) note(h, o2.join(' · '));
+          out.push(...o2.slice(1));
+        }
+      } catch (e) { console.error('caminos/fx', e); }
+      return out;
+    };
+
+    // ---- los intercambios del jugador cuentan para el camino del comercio
+    const _at = applyTrade;
+    applyTrade = function (p, r, offer, ask) {
+      const res = _at.apply(this, arguments);
+      try { if (res && G.human >= 0 && (p === G.human || r === G.human) && !tradeEmpty(offer || {}) && !tradeEmpty(ask || {})) { campInit(); G.camp.trx = G.camp.trx || {}; const e = campEra(G.human); G.camp.trx[e] = (G.camp.trx[e] || 0) + 1; } } catch (e) { }
+      return res;
+    };
+
+    // ---- progreso: los hitos cubren requisitos y el gran camino da la etapa final
+    const _cp = campProgress;
+    campProgress = function (f) {
+      const r = _cp.apply(this, arguments);
+      try {
+        if (!r || !r.items || f !== G.human || !G.camp) return r;
+        const era = campEra(f), H = hitoOf(era, r.stage), done = P3.filter(p => H[p]);
+        r.hitos = done;
+        const g = r.last ? grandOf(era, r.stage) : null;
+        if (g) { r.items.forEach(x => { if (!x.ok) { x.ok = true; x.t += ' — ' + TX.grand + TX.path[g].toLowerCase(); } }); r.via = g; }
+        else if (done.length) {
+          const bad = r.items.filter(x => !x.ok).sort((a, b) => a.have / a.need - b.have / b.need);
+          let n = Math.min(done.length, bad.length);
+          if (n && n === bad.length && !r.items.some(x => x.ok)) n--;   // al menos un requisito tiene que cumplirse por mérito propio
+          for (let i = 0; i < n; i++) { bad[i].ok = true; bad[i].t += ' — ' + TX.covered + TX.path[done[i]].toLowerCase(); }
+        }
+        r.done = r.items.every(x => x.ok);
+      } catch (e) { console.error('caminos/progreso', e); }
+      return r;
+    };
+
+    const yNum = (y) => { const s = String(y), m = s.match(/\d+/); if (!m) return null; let n = +m[0]; if (/a\.\s*C|BC|B\.C/i.test(s)) n = -n; return n; };
+    function grantHito(h, p, era, k) {
+      const e = Math.min(era, 7), g = 40 + 20 * e + 15 * k, fs = G.fac[h], out = [];
+      fs.gold += p === 'com' ? Math.round(g * 1.5) : g; out.push('+' + (p === 'com' ? Math.round(g * 1.5) : g) + ' ' + TX.ev.gold);
+      if (p === 'com') { for (const d of (G.deals || [])) { const o = d.a === h ? d.b : d.b === h ? d.a : -1; if (o >= 0 && G.attitude[o]) G.attitude[o][h] = Math.min(100, G.attitude[o][h] + 5); } }
+      else if (p === 'dip') { for (const o of rivals(h)) if (cont(h, o.id) && !atWar(h, o.id)) G.attitude[o.id][h] = Math.min(100, G.attitude[o.id][h] + 6); out.push(TX.ev.rel + ' +6'); const r = influence(h, 10, null, null, true); if (r) out.push(r); }
+      else { const r = myRel(h); if (r) for (const c of ownCities(h)) { c.fth = c.fth || {}; c.fth[r] = Math.min(100, (c.fth[r] || 0) + 15); } out.push(TX.ev.faith); const cs = ownCities(h).filter(c => c.bld.templo && c.size < MAX_CITY_SIZE).sort((a, b) => a.size - b.size).slice(0, 2); cs.forEach(c => c.size++); if (cs.length) out.push(cs.length + ' ' + TX.ev.grow); }
+      return out;
+    }
+
+    // ---- cada turno: hitos, avisos de «casi», racha a tiempo y victoria por camino
+    const _ct = campTurn;
+    campTurn = function () {
+      let pre = null;
+      try {
+        const h = G.human;
+        if (h >= 0 && !G.over && G.fac[h] && G.fac[h].alive) {
+          campInit(); const d = campDef();
+          if (d && d.stages && d.stages.length) {
+            const C = G.camp, era = campEra(h); C.sg = C.sg || {}; C.eraWon = C.eraWon || {}; C.almost = C.almost || {};
+            if (!C.viaIntro) { C.viaIntro = G.turn; evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: TX.ui.title, title: TX.ev.introT, text: TX.ev.introX }); }
+            C.peace = rivals(h).some(o => atWar(h, o.id)) ? 0 : (C.peace || 0) + 1;
+            const k = Math.min(C.sg[era] || 0, d.stages.length - 1);
+            if (!C.eraWon[era] && !C.won) {
+              const H = (C.hito = C.hito || {})[hKey(era, k)] = (C.hito[hKey(era, k)] || {}), defs = hitoItems(era, k, h), msgs = [];
+              for (const p of P3) {
+                if (H[p]) continue;
+                const its = evalItems(defs[p], h);
+                if (its.every(x => x.ok)) {
+                  H[p] = G.turn; const rw = grantHito(h, p, era, k), all = grandOf(era, k) === p;
+                  msgs.push({ p, rw, all });
+                }
+              }
+              if (msgs.length) {
+                const m = msgs[0], last = k === d.stages.length - 1;
+                const extra = msgs.slice(1).map(x => '\n\n' + TX.icon[x.p] + ' ' + TX.ev.hito + TX.path[x.p].toLowerCase() + ': ' + TX.hito[x.p][Math.min(era, 7)] + ' · ' + x.rw.join(' · ')).join('');
+                evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: TX.icon[m.p] + ' ' + TX.path[m.p] + ' · ' + dateLabel(G.turn), title: TX.ev.hito + TX.path[m.p].toLowerCase() + ': ' + TX.hito[m.p][Math.min(era, 7)],
+                  text: TX.ev.reward + ': ' + m.rw.join(' · ') + '\n\n' + (m.all && last ? TX.ev.grandWin : TX.ev.cover + (m.all && k > 0 ? ' ' + TX.ev.grandNext : '')) + extra });
+              }
+              // aviso de «¡casi!» (uno por turno)
+              try {
+                const p = campProgress(h), cand = p.items.slice();
+                for (const q of P3) if (!H[q]) cand.push(...evalItems(defs[q], h));
+                for (const x of cand) { if (x.ok || x.need < 2 || x.have !== x.need - 1) continue; const key = era + ':' + k + ':' + x.t.split(' — ')[0] + ':' + x.need; if (C.almost[key]) continue; C.almost[key] = 1; note(h, TX.ev.almost + x.t.split(' — ')[0] + '» (' + x.have + '/' + x.need + ')'); break; }
+              } catch (e) { }
+            }
+            pre = { era, sg: C.sg[era] || 0, won: !!C.eraWon[era], adv: G.advice.length, st: d.stages[k], d };
+          }
+        }
+      } catch (e) { console.error('caminos/turno', e); pre = null; }
+      const res = _ct.apply(this, arguments);
+      try {
+        if (pre) {
+          const C = G.camp, h = G.human, era = pre.era, advanced = (C.sg[era] || 0) > pre.sg || (!pre.won && C.eraWon && C.eraWon[era]) || (G.over && G.over.camp && G.over.winner === h);
+          if (advanced) {
+            const y = yNum(pre.st.year), on = y == null || turnYear(G.turn) <= y;
+            C.streak = on ? (C.streak || 0) + 1 : 0;
+            let add = '';
+            if (on) { const base = Math.max(40, (pre.st.reward && pre.st.reward.gold) || 60), g = Math.round(base * 0.5 * (1 + 0.25 * Math.min(C.streak - 1, 4))); G.fac[h].gold += g; add = '\n\n⏳ ' + TX.ev.ontime + ' +' + g + ' ' + TX.ev.gold + ' (' + TX.ev.streak + ' ' + C.streak + ' ' + TX.ev.stages + ')'; note(h, TX.ev.ontime + ' +' + g + ' ' + TX.ev.gold); }
+            const via = grandOf(era, Math.min(pre.sg, pre.d.stages.length - 1));
+            const winTxt = via && (pre.sg >= pre.d.stages.length - 1) ? '\n\n' + TX.icon[via] + ' ' + TX.win[via] + '.' : '';
+            for (let i = G.advice.length - 1; i >= pre.adv; i--) { const ev = G.advice[i] && G.advice[i].event; if (ev && ev.text != null) { ev.text += winTxt + add; break; } }
+            if (winTxt && G.over && G.over.camp && G.over.winner === h && !G.over.via) { G.over.via = via; G.over.reason = TX.win[via] + ' · ' + G.over.reason; }
+          }
+        }
+      } catch (e) { console.error('caminos/racha', e); }
+      return res;
+    };
+
+    // ---- ventana Objetivo: estado de los tres caminos
+    const _sg = showGoal;
+    showGoal = function () {
+      _sg.apply(this, arguments);
+      try {
+        if (!UI.modal || G.human < 0) return;
+        const h = G.human, d = campDef(); if (!d) return;
+        const era = campEra(h), k = Math.min((G.camp.sg || {})[era] || 0, d.stages.length - 1), H = hitoOf(era, k), defs = hitoItems(era, k, h);
+        const dots = (p) => d.stages.map((s, i) => i < k ? (hitoOf(era, i)[p] ? '●' : '○') : i === k ? (H[p] ? '●' : '○') : '·').join(' ');
+        const col = (p) => { const its = evalItems(defs[p], h);
+          return '<div style="flex:1;min-width:190px;border:1px solid #5a4a30;border-radius:8px;padding:6px 10px;' + (H[p] ? 'background:rgba(120,170,90,.15)' : '') + '"><b>' + TX.icon[p] + ' ' + TX.path[p] + '</b> <span class="dim">' + dots(p) + '</span><br><i>' + TX.hito[p][Math.min(era, 7)] + '</i>' + (H[p] ? ' <b class="ok-line">✓ ' + TX.ui.done + '</b>' : '') + '<ul class="fd-goal">' + campItemsHTML(its, true) + '</ul></div>'; };
+        const sph = socios(h) + 2 * aliados(h) + conversos(h);
+        const html = '<h3>' + TX.ui.title + ' <span class="dim">(' + TX.ui.stage + ' ' + (k + 1) + ')</span></h3><p class="dim tiny">' + TX.ui.help + '</p><div style="display:flex;gap:8px;flex-wrap:wrap">' + P3.map(col).join('') + '</div>'
+          + '<p class="dim tiny">' + TX.ui.sphere + ': <b>+' + sph + '</b> (' + socios(h) + ' ' + TX.ui.partners + ', ' + aliados(h) + ' ' + TX.ui.allies + ' ×2, ' + conversos(h) + ' ' + TX.ui.conv + ') · ' + TX.ui.sphereD + ' · ' + TX.ui.streak + ': <b>' + ((G.camp && G.camp.streak) || 0) + '</b> (' + TX.ui.streakD + ')</p>';
+        const hs = [...document.querySelectorAll('#modal-box h3')];
+        const anchor = hs.find(x => /Objetivos propios|Own goals|own objectives|Línea de acontecimientos|events/i.test(x.textContent));
+        if (anchor) anchor.insertAdjacentHTML('beforebegin', html);
+        else { const m = document.querySelector('#modal-box .mrow'); if (m) m.insertAdjacentHTML('beforebegin', html); }
+        if (typeof fitModal === 'function') fitModal();
+      } catch (e) { console.error('caminos/objetivo', e); }
+    };
+  } catch (e) { console.error('caminos', e); }
+})();
+
+/* [arbol_ciencia] Árbol de ciencia rehecho (ES/EN). Se añade antes de lang.js con aplicar_arbol.js; va el ÚLTIMO de la cadena
+   (después de jugabilidad.js, puntos_flojos.js, eventos_epocas.js y caminos.js), porque reescribe TECHS ya completo.
+   1. Dependencias lógicas, inspiradas en Civ III/IV: cada técnica sale de las anteriores (Bronce ← Alfarería, Imprenta ← Universidades
+      y Gremios, Pólvora ← Ingeniería de asedio, Vapor ← Física newtoniana, Motor ← Petróleo y Electricidad…). Teología pasa a la
+      Edad Media. Dos técnicas nuevas: Física newtoniana (Luces) y Electromagnetismo (Industrial), que hacen de puente.
+   2. El salitre se explota con la Pólvora (antes pedía Química, que llega después del Mosquete: no se podían hacer mosqueteros).
+   3. Ritmo histórico (Sofía, 14-dic): cada técnica cuesta lo que la época da de sí. Las de épocas que el calendario aún no ha
+      alcanzado cuestan ×6 por cada época de adelanto; las de épocas pasadas son más baratas para ponerse al día.
+      Sustituye al ÷10 de jugabilidad.js (ese bloque de costes queda anulado; la ciencia base por ciudad se mantiene).
+   4. Ventana del árbol: árbol de verdad por época, con líneas entre técnicas, todo lo que desbloquea cada una (unidades,
+      edificios, maravillas, mejoras) y a qué lleva. Pulsar una técnica lejana la fija como META: se investiga sola la ruta.
+   5. Empezar en una época avanzada: ya no se regalan todas las técnicas de la época anterior, solo las que hacen falta para
+      la época elegida; el resto se investiga barato. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+
+  // ---------- 1. árbol ----------
+  const NEW = {
+    fisica_clasica: { era: 4, n: L('Física newtoniana', 'Newtonian physics'), cost: 500, req: [], ico: '', unl: [], fx: L('+10 % de ciencia.', '+10 % science.'), desc: L('Newton: leyes del movimiento y gravitación universal.', 'Newton: laws of motion and universal gravitation.') },
+    electromagnetismo: { era: 5, n: L('Electromagnetismo', 'Electromagnetism'), cost: 900, req: [], ico: '', unl: [], fx: L('+10 % de ciencia.', '+10 % science.'), desc: L('Volta, Ørsted y Faraday: la pila y la inducción.', 'Volta, Ørsted and Faraday: the battery and induction.') },
+  };
+  for (const id in NEW) if (!TECHS[id]) TECHS[id] = NEW[id];
+  const REQ = {
+    lenguaje: [], herramientas: [], domesticacion: [],
+    alfareria: ['herramientas'], balsas: ['herramientas'], mito: ['lenguaje'],
+    bronce: ['herramientas', 'alfareria'], pastoreo: ['domesticacion'], remo: ['balsas'], rueda: ['alfareria', 'domesticacion'],
+    escritura: ['mito', 'alfareria'], agricultura: ['pastoreo', 'alfareria'], equitacion: ['pastoreo', 'rueda'], metalurgia: ['bronce'],
+    construccion: ['rueda', 'bronce'], navegacion: ['remo'], comercio: ['escritura', 'rueda'], filosofia: ['escritura'],
+    matematicas: ['escritura', 'construccion'], fortificacion: ['construccion', 'metalurgia'], arquitectura: ['construccion', 'matematicas'],
+    cartografia: ['navegacion', 'escritura'],
+    banca: ['comercio', 'matematicas'], derecho: ['filosofia', 'comercio'], monasterios: ['filosofia', 'arquitectura'],
+    universidades: ['monasterios', 'matematicas'], astronomia: ['matematicas', 'navegacion'], ingenieria: ['matematicas', 'metalurgia'],
+    construccion_naval: ['navegacion', 'metalurgia'], gremios: ['comercio', 'metalurgia'], feudalismo: ['derecho', 'equitacion'],
+    estribo: ['equitacion', 'metalurgia'], asedio: ['ingenieria'], brujula: ['astronomia', 'construccion_naval'],
+    castillos: ['feudalismo', 'fortificacion'], arco_largo: ['feudalismo'], teologia: ['monasterios', 'derecho'],
+    mercantilismo: ['banca', 'geografia'], imprenta: ['universidades', 'gremios'], medicina: ['universidades'], polvora: ['asedio'],
+    geografia: ['brujula', 'cartografia'], humanismo: ['imprenta'], reforma: ['imprenta', 'teologia'], bastiones: ['castillos', 'polvora'],
+    arcabuz: ['polvora'], artilleria: ['polvora', 'gremios'],
+    capitalismo: ['mercantilismo', 'imprenta'], metodo: ['humanismo', 'astronomia'], fisica_clasica: ['metodo'], ilustracion: ['metodo', 'reforma'],
+    mosquete: ['arcabuz'], navio: ['geografia', 'artilleria'], agronomia: ['metodo', 'agricultura'], quimica: ['metodo', 'medicina'],
+    bayoneta: ['mosquete', 'bastiones'],
+    vapor: ['fisica_clasica', 'ingenieria'], electromagnetismo: ['quimica', 'fisica_clasica'], siderurgia: ['vapor', 'quimica'],
+    ferrocarril: ['vapor', 'siderurgia'], fusil: ['bayoneta', 'siderurgia'], artilleria_rayada: ['fusil', 'artilleria'],
+    buque_vapor: ['vapor', 'navio'], telegrafo: ['electromagnetismo', 'ferrocarril'], industrializacion: ['ferrocarril', 'capitalismo'],
+    sanidad: ['industrializacion', 'quimica'],
+    electricidad: ['electromagnetismo', 'industrializacion'], petroleo: ['quimica', 'industrializacion'], motor: ['petroleo', 'electricidad'],
+    radio: ['electricidad', 'telegrafo'], produccion_masa: ['motor', 'industrializacion'], aviacion: ['motor'], antibioticos: ['sanidad'],
+    fisica: ['radio', 'electricidad'],
+    blindados: ['produccion_masa', 'petroleo'], infanteria_mec: ['blindados', 'radio'], artilleria_pesada: ['blindados', 'artilleria_rayada'],
+    bombardeo: ['aviacion', 'produccion_masa'], electronica: ['radio', 'fisica'], marina_moderna: ['buque_vapor', 'electronica'],
+    radar: ['electronica', 'aviacion'], nuclear: ['fisica', 'electronica'], computacion: ['electronica'], cohetes: ['nuclear', 'aviacion'],
+    satelites: ['cohetes', 'computacion'], internet: ['computacion', 'satelites'], biotecnologia: ['computacion', 'antibioticos'],
+    robotica: ['computacion', 'produccion_masa'], renovables: ['nuclear', 'computacion'], inteligencia_artificial: ['internet', 'robotica'],
+  };
+  for (const id in REQ) if (TECHS[id]) TECHS[id].req = REQ[id].filter(r => TECHS[r]);
+  if (TECHS.teologia) TECHS.teologia.era = 2;
+  // técnicas que otros parches añadan sin estar en REQ: se quedan como estén, pero sin requisitos que no existan
+  for (const id in TECHS) TECHS[id].req = (TECHS[id].req || []).filter(r => TECHS[r] && r !== id);
+  // textos que cambian con el salitre
+  if (TECHS.quimica) TECHS.quimica.fx = L('+10 % de ciencia; los heridos se curan antes.', '+10 % science; the wounded heal sooner.');
+  if (TECHS.polvora) TECHS.polvora.fx = L('Permite explotar el salitre (pólvora para cañones y mosquetes).', 'Lets you exploit saltpetre (powder for cannons and muskets).');
+  // unidades con una técnica que no casaba
+  if (UNITS.portaaviones && TECHS.marina_moderna) UNITS.portaaviones.tech = 'marina_moderna';
+
+  // profundidad global (cadena más larga de requisitos) y profundidad dentro de su época
+  const DEPTH = {}, LDEPTH = {};
+  const depth = (id, seen) => { if (DEPTH[id] != null) return DEPTH[id]; seen = seen || {}; if (seen[id]) return 0; seen[id] = 1; let d = 0; for (const r of TECHS[id].req) d = Math.max(d, depth(r, seen) + 1); return (DEPTH[id] = d); };
+  const ldepth = (id, seen) => { if (LDEPTH[id] != null) return LDEPTH[id]; seen = seen || {}; if (seen[id]) return 0; seen[id] = 1; const e = TECHS[id].era || 0; let d = 0; for (const r of TECHS[id].req) if ((TECHS[r].era || 0) === e) d = Math.max(d, ldepth(r, seen) + 1); return (LDEPTH[id] = d); };
+  for (const id in TECHS) { depth(id); ldepth(id); }
+  const EMAXD = {}; for (const id in TECHS) { const e = TECHS[id].era || 0; EMAXD[e] = Math.max(EMAXD[e] || 0, LDEPTH[id]); }
+  // orden: por época y profundidad (lo usan la IA, el panel y las listas)
+  { const ids = Object.keys(TECHS).sort((a, b) => (TECHS[a].era || 0) - (TECHS[b].era || 0) || LDEPTH[a] - LDEPTH[b] || DEPTH[a] - DEPTH[b]); TECH_ORDER.length = 0; TECH_ORDER.push(...ids); }
+  { const ins = (after, id) => { if (AI_TECH_PRIO.includes(id)) return; const i = AI_TECH_PRIO.indexOf(after); AI_TECH_PRIO.splice(i < 0 ? AI_TECH_PRIO.length : i + 1, 0, id); };
+    ins('metodo', 'fisica_clasica'); ins('quimica', 'electromagnetismo'); }
+  try { if (typeof _preW !== 'undefined') _preW = null; } catch (e) { /* ok */ }
+  // sin el candado «antes de la Escritura»: los requisitos del árbol ya ordenan la investigación (antes la Rueda o el Pastoreo esperaban a la Escritura)
+  techAvailable = function (f, id) { return !!TECHS[id] && !hasTech(f, id) && TECHS[id].req.every(r => hasTech(f, r)); };
+
+  // efectos de las técnicas nuevas
+  const _cc = computeCity; computeCity = function (c) {
+    const r = _cc.apply(this, arguments);
+    try { let m = 1; if (hasTech(c.owner, 'fisica_clasica')) m += 0.1; if (hasTech(c.owner, 'electromagnetismo')) m += 0.1; if (m > 1 && c.ys) c.ys = Math.round(c.ys * m); } catch (e) { /* ok */ }
+    return r;
+  };
+
+  // ---------- 2. salitre con la Pólvora ----------
+  if (typeof canImprove === 'function') {
+    const _ci = canImprove; canImprove = function (u, key) {
+      if (key === 'explotacion' && typeof resKeyAt === 'function') {
+        let rk = null; try { rk = resKeyAt(gi(u.x, u.y), u.owner); } catch (e) { /* ok */ }
+        if (rk === 'salitre') {
+          if (!hasTech(u.owner, 'polvora')) return false;
+          const t = G.fac[u.owner].tech; if (!t.quimica) { t.quimica = 1; try { return _ci.apply(this, arguments); } finally { delete t.quimica; } }
+        }
+      }
+      return _ci.apply(this, arguments);
+    };
+  }
+
+  // ---------- 3. coste a ritmo histórico ----------
+  // BASE: ciencia que cuesta una técnica media de cada época (calibrado con partidas simuladas de la IA).
+  const BASE = [70, 380, 950, 16000, 36000, 50000, 55000, 70000];
+  const calEra = () => { const t = (typeof G !== 'undefined' && G && G.turn) || 1; let e = 0; for (let k = 0; k < ERA_START_TURN.length; k++) if (t >= ERA_START_TURN[k]) e = k; return e; };
+  window.techBaseCost = function (id) { const T0 = TECHS[id], e = T0.era || 0, md = EMAXD[e] || 1; return BASE[Math.min(e, BASE.length - 1)] * (0.82 + 0.36 * (LDEPTH[id] || 0) / md); };
+  window.techEraMul = function (id) { const d = (TECHS[id].era || 0) - calEra(); return d > 0 ? Math.pow(6, d) : d < 0 ? Math.max(0.4, 1 - 0.25 * -d) : 1; };
+  techCostOf = function (id) { if (!TECHS[id]) return 1e9; return Math.max(5, Math.round(techBaseCost(id) * techEraMul(id))); };
+
+  // ---------- 4. meta de investigación ----------
+  function pathTo(f, goal) {
+    const need = [], seen = {};
+    const walk = (id) => { if (seen[id] || hasTech(f, id)) return; seen[id] = 1; for (const r of TECHS[id].req) walk(r); need.push(id); };
+    walk(goal); return need;   // en orden: primero los requisitos
+  }
+  window.techPath = pathTo;
+  function nextOnPath(f) {
+    const fs = G.fac[f]; if (!fs.goal) return null;
+    if (!TECHS[fs.goal] || hasTech(f, fs.goal)) { fs.goal = null; return null; }
+    const p = pathTo(f, fs.goal).filter(id => techAvailable(f, id));
+    p.sort((a, b) => techCostOf(a) - techCostOf(b));
+    return p[0] || null;
+  }
+  const _rs = researchStep; researchStep = function (f) {
+    const fs = G.fac[f], human = f === G.human;
+    if (human && !fs.research && fs.goal) { const n = nextOnPath(f); if (n) setResearch(f, n); }
+    const nAdv = G.advice ? G.advice.length : 0;
+    const r = _rs.apply(this, arguments);
+    if (human && !fs.research && fs.goal) {
+      const n = nextOnPath(f);
+      if (n && setResearch(f, n)) {
+        fs.asked = false;
+        if (G.advice && G.advice.length > nAdv) G.advice.splice(nAdv).forEach(a => { if (!a.tech) G.advice.push(a); });
+        note(f, L(`Rumbo a ${TECHS[fs.goal].n}: ahora estudiamos ${TECHS[n].n}.`, `Heading for ${TECHS[fs.goal].n}: now researching ${TECHS[n].n}.`));
+      }
+    }
+    return r;
+  };
+
+  // ---------- 5. técnicas al empezar en una época avanzada ----------
+  const _sg = startGame; startGame = function (opts) {
+    const r = _sg.apply(this, arguments);
+    try {
+      const E = (opts && opts.era) || 0;
+      if (E >= 1) {
+        // de la época anterior solo se conserva lo que hace falta para la elegida (y lo que dé otro parche de esa época)
+        const keep = {};
+        const walk = (id) => { if (keep[id]) return; keep[id] = 1; for (const q of TECHS[id].req) walk(q); };
+        for (const id of TECH_ORDER) if ((TECHS[id].era || 0) === E) for (const q of TECHS[id].req) walk(q);
+        for (let f = 0; f < FACTIONS.length; f++) {
+          const fs = G.fac[f]; if (!fs || !fs.tech || isNeutral(f)) continue;
+          for (const id in fs.tech) if ((TECHS[id] && (TECHS[id].era || 0) >= E)) walk(id);
+        }
+        for (let f = 0; f < FACTIONS.length; f++) {
+          const fs = G.fac[f]; if (!fs || !fs.tech || isNeutral(f)) continue;
+          for (const id of TECH_ORDER) if ((TECHS[id].era || 0) === E - 1 && fs.tech[id] && !keep[id]) delete fs.tech[id];
+        }
+      }
+    } catch (e) { console.error(e); }
+    return r;
+  };
+
+  // ---------- 6. ventana del árbol ----------
+  const CSS = `
+  #modal-box .tt-wrap{position:relative;overflow:auto;max-height:calc(97vh - 230px)}
+  #modal-box .tt-map{position:relative}
+  #modal-box .tt-map svg{position:absolute;left:0;top:0;pointer-events:none;z-index:0}
+  #modal-box .tt-map .tnode{position:absolute;z-index:2;display:block!important;padding:6px 9px!important;font-size:13px!important;line-height:1.2!important}
+  #modal-box .tt-map .tn-h{font-size:15px!important;gap:8px}
+  #modal-box .tt-map .tn-art-c{width:38px;height:38px}
+  #modal-box .tt-map .tn-s{font-size:12.5px!important;margin:2px 0;white-space:normal!important}
+  #modal-box .tt-map .tn-xr{font-size:12px!important}
+  #modal-box .tt-unl{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+  #modal-box .tt-unl span{font-size:11.5px;color:#d9cfa8;border:1px solid #5a5033;border-radius:9px;padding:0 6px;background:rgba(201,168,92,.08);white-space:nowrap}
+  #modal-box .tt-unl span.w{color:#ffe08a;border-color:#8a7330}
+  #modal-box .tt-fx{font-size:11.5px;color:#a5d6a7;margin-top:3px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #modal-box .tt-map .tnode.goal{box-shadow:0 0 0 2px #6fb3ff inset}
+  #modal-box .tt-map .tnode.path{border-color:#6fb3ff!important}
+  #modal-box .tt-map .tnode.lock{cursor:pointer}
+  #modal-box .tt-goal{color:#9fcbff}
+  #modal-box .tt-help{font-size:12.5px;color:#a9a493;margin:4px 0 6px}`;
+  function ensureCss() { if (document.getElementById('tt-css')) return; const s = document.createElement('style'); s.id = 'tt-css'; s.textContent = CSS; document.head.appendChild(s); }
+
+  const IMP_ICON = { u: '⚔', b: '🏛', w: '★', i: '⛏', o: '★' };
+  function unlocksOf(id) {
+    const out = [], seen = {};
+    const add = (k, name) => { if (!name || seen[name]) return; seen[name] = 1; out.push({ k, name }); };
+    for (const k in UNITS) if (UNITS[k].tech === id && !UNITS[k].hidden) add(UNITS[k].kind === 'sea' ? 'u' : 'u', UNITS[k].n);
+    for (const k in BUILDINGS) if (BUILDINGS[k].tech === id) add(BUILDINGS[k].wonder ? 'w' : 'b', BUILDINGS[k].n);
+    if (typeof IMPROV !== 'undefined') for (const k in IMPROV) if (IMPROV[k].tech === id) add('i', IMPROV[k].n);
+    try { for (const u of (TECHS[id].unl || [])) if (u.startsWith('o:')) { const ch = unlockChips(id).filter(c => c.key === u.slice(2)); if (ch[0]) add('o', ch[0].name); } } catch (e) { /* ok */ }
+    if (id === 'polvora') add('i', L('Explotar salitre', 'Exploit saltpetre'));
+    if (id === 'domesticacion') add('i', L('Explotar caballos y ganado', 'Exploit horses and cattle'));
+    return out;
+  }
+  window.techUnlocksOf = unlocksOf;
+  const SUCC = {}; for (const id in TECHS) for (const r of TECHS[id].req) (SUCC[r] = SUCC[r] || []).push(id);
+
+  showTech = function (era) {
+    ensureCss();
+    const f = G.human, fs = G.fac[f];
+    era = era == null ? (UI.techEra == null ? eraOf(f) : UI.techEra) : era; UI.techEra = era;
+    const IDS = TECH_ORDER.filter(id => eraOfTech(id) === era);
+    const goalPath = fs.goal ? pathTo(f, fs.goal) : [];
+    // columnas = profundidad dentro de la época; filas ordenadas por la media de sus requisitos (menos cruces)
+    const cols = []; for (const id of IDS) (cols[LDEPTH[id]] = cols[LDEPTH[id]] || []).push(id);
+    const row = {};
+    cols.forEach((col, ci) => {
+      if (!col) return;
+      const key = id => { const rs = TECHS[id].req.filter(q => row[q] != null); return rs.length ? rs.reduce((s, q) => s + row[q], 0) / rs.length : 0; };
+      if (ci > 0) col.sort((a, b) => key(a) - key(b));
+      let last = -1; col.forEach(id => { let want = ci > 0 ? Math.round(key(id)) : last + 1; if (want <= last) want = last + 1; row[id] = want; last = want; });
+    });
+    const NC = cols.length, NR = Math.max(1, ...IDS.map(id => row[id] + 1));
+    const aw = Math.min(1260, window.innerWidth * 0.97) - 120;
+    const GX = 46, GY = 12, NW = Math.max(190, Math.min(420, Math.floor((aw - GX * (NC - 1)) / NC))), NH = 122;
+    const W = NC * (NW + GX) - GX, H = NR * (NH + GY) - GY;
+    const pos = id => ({ x: LDEPTH[id] * (NW + GX), y: row[id] * (NH + GY) });
+    let lines = '';
+    for (const id of IDS) for (const rq of TECHS[id].req.filter(r => eraOfTech(r) === era)) {
+      const a = pos(rq), b = pos(id), x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, mx = (x1 + x2) / 2;
+      const on = hasTech(f, rq) && hasTech(f, id), avail = hasTech(f, rq), gp = goalPath.includes(id);
+      lines += `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="${gp ? '#6fb3ff' : on ? '#6f9166' : avail ? '#c9a85c' : '#4a4f58'}" stroke-width="${gp || on ? 2.6 : 1.8}"/>`;
+    }
+    let nodes = '';
+    for (const id of IDS) {
+      const T0 = TECHS[id], p = pos(id), known = hasTech(f, id), cur = fs.research === id, av = techAvailable(f, id);
+      const st = known ? 'known' : cur ? 'cur' : av ? 'avail' : 'lock';
+      const need = techCostOf(id), prog = cur ? Math.min(100, fs.rp / need * 100) : 0;
+      const xr = T0.req.filter(r => eraOfTech(r) !== era);
+      const un = unlocksOf(id);
+      const nx = (SUCC[id] || []).filter(s => eraOfTech(s) !== era);
+      const mul = techEraMul(id);
+      const tip = `${T0.desc}${T0.fx ? ' — ' + T0.fx : ''}${T0.req.length ? '\n' + L('Requiere: ', 'Requires: ') + T0.req.map(r => TECHS[r].n).join(', ') : ''}${(SUCC[id] || []).length ? '\n' + L('Lleva a: ', 'Leads to: ') + SUCC[id].map(s => TECHS[s].n).join(', ') : ''}${mul > 1 ? '\n' + L(`Época aún no alcanzada por la historia: cuesta ×${mul}.`, `Era not yet reached by history: costs ×${mul}.`) : mul < 1 ? '\n' + L('Época pasada: más barata.', 'Past era: cheaper.') : ''}`.replace(/"/g, '&quot;');
+      const cls = `tnode ${st}${fs.goal === id ? ' goal' : ''}${!known && goalPath.includes(id) ? ' path' : ''}`;
+      nodes += `<div class="${cls}" data-id="${id}" title="${tip}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px">
+        <div class="tn-h"><span class="tn-art" data-a="${id}"></span><b>${T0.n}</b></div>
+        <div class="tn-s">${xr.length ? '<span class="tn-xr">← ' + xr.map(r => TECHS[r].n).join(', ') + '</span> · ' : ''}${known ? L('✓ Conocida', '✓ Known') : cur ? `${L('En estudio', 'Researching')} · ${Math.round(fs.rp)}/${need}` : `${need} <i class="ic ic-ciencia"></i> · ${turnsToTech(f, id)} t.${mul > 1 ? ' ⏳' : ''}`}${nx.length ? ` <span class="tn-xr">→ ${nx.map(s => TECHS[s].n).join(', ')}</span>` : ''}</div>
+        ${un.length ? `<div class="tt-unl">${un.map(u => `<span class="${u.k === 'w' || u.k === 'o' ? 'w' : ''}">${IMP_ICON[u.k]} ${u.name}</span>`).join('')}</div>` : ''}
+        ${T0.fx ? `<div class="tt-fx">${T0.fx}</div>` : ''}
+        ${cur ? `<div class="tn-bar"><i style="width:${prog}%"></i></div>` : ''}</div>`;
+    }
+    const cur = fs.research;
+    const goalTxt = fs.goal ? ` · <span class="tt-goal">${L('Meta', 'Goal')}: <b>${TECHS[fs.goal].n}</b> (${goalPath.length} ${L('técnicas', 'techs')}, ~${goalPath.reduce((s, id) => s + turnsToTech(f, id), 0)} t.)</span> <button class="btn" id="tt-nogoal" style="padding:1px 8px">${L('Quitar meta', 'Clear goal')}</button>` : '';
+    const html = `<div class="tech"><div class="tech-head"><div id="tech-por"></div><div class="tech-info"><h2>${L('Tecnologías', 'Technologies')}</h2>
+        <p class="dim">${advisorOf(f, 'cie').name}, ${advisorOf(f, 'cie').title}: «${cur ? L(`Estudiamos ${TECHS[cur].n}; llegará en ${turnsToTech(f, cur)} turnos.`, `We are studying ${TECHS[cur].n}; it will arrive in ${turnsToTech(f, cur)} turns.`) : (techAvailList(f).length ? L('Elige qué debemos investigar.', 'Choose what we should research.') : L('Hemos descubierto todo lo que el mundo conoce.', 'We have discovered all the world knows.'))}»</p>
+        <p class="dim"><i class="ic ic-ciencia"></i> ${L('Ciencia', 'Science')}: <b>+${fs.sci || factionScience(f)}</b> ${L('por turno', 'per turn')} · ${L('Conocidas', 'Known')}: <b>${techList(f).length}/${TECH_ORDER.length}</b>${!cur && fs.stash ? ` · ${L('Reservas', 'Reserve')}: ${Math.round(fs.stash)}` : ''}${goalTxt}</p></div>
+        <button class="btn" id="tech-close">${L('Cerrar', 'Close')}</button></div>
+      <div class="era-tabs">${ERAS.map((E, k) => { const n = TECH_ORDER.filter(id => eraOfTech(id) === k), kn = n.filter(id => hasTech(f, id)).length; return `<button class="era-tab ${k === era ? 'on' : ''}" data-era="${k}"><b>${E.n}</b><small>${kn}/${n.length} · ${E.y}</small></button>`; }).join('')}</div>
+      <div class="tt-help">${L('Borde dorado: se puede investigar ya. Pulsa una técnica bloqueada para fijarla como meta: se investigará sola toda la ruta (en azul). ⏳ = de una época que la historia aún no ha alcanzado (cuesta más).', 'Gold border: can be researched now. Click a locked technology to set it as a goal: the whole route (in blue) will be researched automatically. ⏳ = from an era history has not reached yet (costs more).')}</div>
+      <div class="tt-wrap"><div class="tt-map" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lines}</svg>${nodes}</div></div>
+      </div>`;
+    showModal(html, () => {
+      const box = $('modal-box'); box.style.maxWidth = '1260px'; box.style.width = '97vw'; box.style.padding = '14px 18px';
+      fitModal();
+      $('tech-por').appendChild(portraitCanvas(f, 'cie', 50, 60));
+      { const EA = ['c_cairo', 'c_roma', 'c_bagdad', 'ev_colon', 'c_paris', 'b_fabrica', 'c_londres', 'b_universidad']; document.querySelectorAll('.era-tab').forEach(b => { const k = EA[Number(b.dataset.era)]; if (k && HIST_IMG[k]) { const cv = histCanvas(k, 40, 40); cv.className = 'era-art'; b.prepend(cv); } }); }
+      document.querySelectorAll('.era-tab').forEach(b => b.onclick = () => { sfx('click'); showTech(Number(b.dataset.era)); });
+      $('tech-close').onclick = () => { closeModal(); refreshPanel(); UI.dirty = true; };
+      const ng = $('tt-nogoal'); if (ng) ng.onclick = () => { fs.goal = null; sfx('click'); showTech(); };
+      document.querySelectorAll('.tt-map .tn-art').forEach(d => d.appendChild(techArtEl(d.dataset.a, 38)));
+      document.querySelectorAll('.tt-map .tnode').forEach(n => n.onclick = () => {
+        const id = n.dataset.id;
+        if (hasTech(f, id)) return;
+        if (techAvailable(f, id)) { fs.goal = null; if (setResearch(f, id)) { sfx('click'); showTech(); updateTopbar(); } return; }
+        fs.goal = id; const nx = nextOnPath(f); if (nx && fs.research !== nx && !(fs.research && pathTo(f, id).includes(fs.research))) setResearch(f, nx);
+        sfx('click'); showTech(); updateTopbar();
+      });
+    }, true);
+  };
+})();
+
+/* [palacio 24k] Vista del palacio rehecha (ES/EN). Se añade antes de lang.js con aplicar_palacio.js.
+   1. Plano lógico: las siete salas se colocan alrededor del patio como en un plano (trono al fondo, jardines
+      delante, galería y biblioteca a los lados…), con el palacio en el centro. Cada sala muestra su lámina,
+      su nivel (4 rombos), lo que da y cuánto le falta para subir. Las salas sin construir salen apagadas.
+   2. Ficha de la sala a la derecha (sin cambiar de pantalla): qué te da ahora, qué dará el siguiente nivel,
+      cuánto falta (barra), cómo avanzar con botones que llevan al sitio (objetivos, ruina más cercana,
+      árbol de técnicas, obras, recursos…) y la colección de piezas.
+   3. Jugable: cada nivel de sala tiene un efecto real (solo para el jugador) y hay tres acciones con oro:
+      encargar un cuadro, comprar una pieza a un anticuario y celebrar una fiesta en la corte.
+      Trono: +1 contento en la capital por nivel · Galería: influencia cada 5 turnos · Jardines: +1/+2 contento
+      en todas las ciudades (niv. 2/4) · Trofeos: 2 unidades sin mantenimiento por nivel · Tesoros: oro por turno
+      · Biblioteca: +1 ciencia en la capital por nivel · Capilla: +1/+2 contento en ciudades con templo (niv. 1/3).
+   Sustituye a showPalace (la barra de ministerios se mantiene con UI.mnav = 'pal'). Datos en G.palace.extra/cd/bought. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const $$ = (id) => document.getElementById(id);
+  const IDS = ['trono', 'galeria', 'saber', 'capilla', 'tesoros', 'trofeos', 'jardines'];
+  const WI = { trono: 0, galeria: 1, saber: 2, trofeos: 3, tesoros: 4, capilla: 5, jardines: 6 };
+  const RN = { trono: L('Salón del Trono', 'Throne Room'), galeria: L('Galería de cuadros', 'Picture Gallery'), jardines: L('Jardines', 'Gardens'), trofeos: L('Sala de trofeos', 'Trophy Hall'), tesoros: L('Gabinete de tesoros', 'Treasure Cabinet'), saber: L('Biblioteca y gabinete', 'Library and Study'), capilla: L('Capilla y maravillas', 'Chapel and Wonders') };
+  const RD = {
+    trono: L('El corazón del palacio. Crece con las etapas de tu camino histórico, con tus ciudades y con tu saber.', 'The heart of the palace. It grows with the stages of your historical path, your cities and your knowledge.'),
+    galeria: L('Retratos y escenas que tu pueblo encarga por tus etapas cumplidas, tus victorias y tus maravillas. También puedes encargarlos tú.', 'Portraits and scenes your people commission for completed stages, victories and wonders. You can also commission them yourself.'),
+    jardines: L('Reflejan el contento sostenido de tu pueblo y solo crecen con las plantas de los lujos que posees (vino, té, especias…). Florecen con años de buen gobierno.', 'They reflect the sustained contentment of your people and only grow with the plants of the luxuries you own (wine, tea, spices…). They bloom over years of good rule.'),
+    trofeos: L('Estandartes y armas ganados en batalla. Tus veteranos sirven sin pedir paga.', 'Banners and weapons won in battle. Your veterans serve without asking for pay.'),
+    tesoros: L('Hallazgos de ruinas antiguas, campos de batalla y ciudades caídas, y piezas compradas a anticuarios. Atraen visitantes y oro.', 'Finds from ancient ruins, battlefields and fallen cities, and pieces bought from antique dealers. They draw visitors and gold.'),
+    saber: L('Libros, mapas e instrumentos. Crece con las técnicas que descubres y con tus bibliotecas y universidades.', 'Books, maps and instruments. It grows with the techs you discover and your libraries and universities.'),
+    capilla: L('La capilla real y el recuerdo de las grandes obras que has levantado. Cada maravilla cuenta doble.', 'The royal chapel and the memory of the great works you have built. Each wonder counts double.'),
+  };
+  const TIER = EN ? ['Not built', 'Modest', 'Notable', 'Sumptuous', 'Magnificent'] : ['Sin construir', 'Modesto', 'Notable', 'Suntuoso', 'Magnífico'];
+  const RANKS = [[0, L('Casa del gobernante', "Ruler's house")], [4, L('Residencia señorial', 'Manor house')], [10, L('Palacio', 'Palace')], [18, L('Gran palacio', 'Grand palace')], [26, L('Palacio imperial', 'Imperial palace')]];
+  const TH = { trono: [1, 3, 6, 10], galeria: [2, 5, 10, 16], jardines: [35, 55, 70, 85], trofeos: [1, 6, 16, 40], tesoros: [1, 4, 8, 14], saber: [8, 20, 40, 65], capilla: [2, 6, 12, 20] };
+  const UNIT = { trono: L('etapas', 'stages'), galeria: L('cuadros', 'paintings'), jardines: L('% de contento sostenido', '% sustained contentment'), trofeos: L('victorias', 'victories'), tesoros: L('piezas', 'pieces'), saber: L('técnicas', 'techs'), capilla: L('puntos de obra', 'work points') };
+  const econ = () => (typeof TURN_ECON === 'number' ? TURN_ECON : 3);
+
+  // ---------- efectos por nivel ----------
+  const EF = {
+    trono: lv => lv,                                  // contento en la capital
+    galeria: lv => 3 * lv,                            // influencia cada 5 turnos
+    jardines: lv => lv >= 4 ? 2 : lv >= 2 ? 1 : 0,     // contento en todas las ciudades
+    trofeos: lv => 2 * lv,                            // unidades sin mantenimiento
+    tesoros: lv => lv * econ(),                       // oro por turno
+    saber: lv => lv,                                  // ciencia en la capital
+    capilla: lv => lv >= 3 ? 2 : lv >= 1 ? 1 : 0,      // contento en ciudades con templo
+  };
+  const EFT = {
+    trono: v => L(`+${v} contento en la capital`, `+${v} content in the capital`),
+    galeria: v => L(`+${v} de influencia cada 5 turnos (relaciones, fe e idioma)`, `+${v} influence every 5 turns (relations, faith and language)`),
+    jardines: v => L(`+${v} contento en todas tus ciudades`, `+${v} content in all your cities`),
+    trofeos: v => L(`${v} unidades sin mantenimiento`, `${v} units with no upkeep`),
+    tesoros: v => L(`+${v} de oro por turno`, `+${v} gold per turn`),
+    saber: v => L(`+${v} de ciencia en la capital`, `+${v} science in the capital`),
+    capilla: v => L(`+${v} contento en cada ciudad con templo`, `+${v} content in each city with a temple`),
+  };
+  const EFS = {
+    trono: v => L(`+${v} contento en la capital`, `+${v} content in the capital`),
+    galeria: v => L(`+${v} influencia cada 5 turnos`, `+${v} influence every 5 turns`),
+    jardines: v => L(`+${v} contento en todas las ciudades`, `+${v} content in all cities`),
+    trofeos: v => L(`${v} unidades sin mantenimiento`, `${v} units with no upkeep`),
+    tesoros: v => L(`+${v} oro por turno`, `+${v} gold per turn`),
+    saber: v => L(`+${v} ciencia en la capital`, `+${v} science in the capital`),
+    capilla: v => L(`+${v} contento en ciudades con templo`, `+${v} content in temple cities`),
+  };
+  const efShort = (id, lv) => { const v = EF[id](lv); return v ? EFS[id](v) : null; };
+  const efText = (id, lv) => { const v = EF[id](lv); return v ? EFT[id](v) : null; };
+  // el próximo nivel que cambia el efecto
+  const efNext = (id, lv) => { for (let k = lv + 1; k <= 4; k++) if (EF[id](k) !== EF[id](lv)) return [k, EFT[id](EF[id](k))]; return null; };
+
+  // niveles en caché (cityHappiness se llama a menudo y palaceWings la usa: se evita la recursión)
+  let busy = false, cache = null;
+  function lvls() {
+    if (typeof G === 'undefined' || !G || G.human == null || G.human < 0) return null;
+    if (cache && cache.g === G && cache.t === G.turn && !cache.dirty) return cache.v;
+    if (busy) return cache && cache.g === G ? cache.v : null;
+    busy = true;
+    try { const v = {}; for (const w of palaceWings(G.human)) v[w.id] = w.lv; cache = { g: G, t: G.turn, v }; }
+    catch (e) { /* ok */ } finally { busy = false; }
+    return cache && cache.g === G ? cache.v : null;
+  }
+  const dirty = () => { if (cache) cache.dirty = true; };
+
+  const _ch = cityHappiness;
+  cityHappiness = function (c) {
+    const r = _ch.apply(this, arguments);
+    try {
+      if (!c || c.owner !== G.human || busy) return r; const v = lvls(); if (!v) return r;
+      let b = EF.jardines(v.jardines || 0) + (c.bld && c.bld.templo ? EF.capilla(v.capilla || 0) : 0) + (capitalOf(c.owner) === c ? EF.trono(v.trono || 0) : 0);
+      if (b > 0 && r.u > 0) { const d = Math.min(b, r.u); r.u -= d; r.c += d; r.riot = r.u > r.h && r.u > 0; r.pal = d; }
+    } catch (e) { /* ok */ }
+    return r;
+  };
+  const _fi = factionIncome;
+  factionIncome = function (f) {
+    const r = _fi.apply(this, arguments);
+    try {
+      if (f !== G.human) return r; const v = lvls(); if (!v) return r;
+      const g = EF.tesoros(v.tesoros || 0); if (g) { r.gold += g; r.net += g; }
+      const fr = EF.trofeos(v.trofeos || 0);
+      if (fr) {
+        const cs = factionCities(f).length, free = cs * 3 + 2, n = G.units.filter(u => u.owner === f).length;
+        const s = Math.round(Math.min(Math.max(0, n - free), fr) * econ() * (eraOf(f) >= 3 ? 1.5 : 1));
+        if (s) { r.upkeep -= s; r.net += s; }
+      }
+    } catch (e) { /* ok */ }
+    return r;
+  };
+  const _cs = cityScience;
+  cityScience = function (c) {
+    const r = _cs.apply(this, arguments);
+    try { if (c && c.owner === G.human && !(c.hap && c.hap.riot) && capitalOf(c.owner) === c) { const v = lvls(); if (v) return r + EF.saber(v.saber || 0); } } catch (e) { /* ok */ }
+    return r;
+  };
+  const _pt = projectsTurn;
+  projectsTurn = function () {
+    const r = _pt.apply(this, arguments);
+    try {
+      dirty(); const f = G.human;
+      if (f >= 0 && G.fac[f] && G.fac[f].alive && G.turn % 5 === 0) { const v = lvls(), n = v ? EF.galeria(v.galeria || 0) : 0; if (n) influence(f, n, null, null, true); }
+    } catch (e) { /* ok */ }
+    return r;
+  };
+  // Galería con retratos de todo el mundo, alternando regiones (Sofía, 14-dic: menos eurocéntrica, no solo hombres europeos)
+  const PAINT2 = [['ldr_mali_reina', 'La reina de Malí', 'The Queen of Mali'], ['avicena', 'Retrato de Avicena', 'Portrait of Avicenna'], ['zhenghe', 'La flota de Zheng He', 'The fleet of Zheng He'], ['aristoteles', 'Retrato de Aristóteles', 'Portrait of Aristotle'],
+    ['mansa', 'Mansa Musa', 'Mansa Musa'], ['ldr_isabel_fernando', 'Isabel y Fernando', 'Isabella and Ferdinand'], ['cailun', 'Cai Lun y el papel', 'Cai Lun and paper'], ['atahualpa', 'Atahualpa', 'Atahualpa'], ['jwarizmi', 'Al-Juarismi', 'Al-Khwarizmi'],
+    ['ldr_eskender', 'El negus Eskender de Etiopía', 'Emperor Eskender of Ethiopia'], ['leonardo', 'Estudio de Leonardo', "Leonardo's study"], ['ldr_seongjong', 'El rey Seongjong de Corea', 'King Seongjong of Korea'], ['sinan', 'El arquitecto Sinan', 'Sinan the architect'],
+    ['ldr_mali_sabio', 'Un sabio de Tombuctú', 'A scholar of Timbuktu'], ['ldr_ahuizotl', 'Ahuízotl', 'Ahuitzotl'], ['taqi', 'Taqi al-Din y su observatorio', 'Taqi al-Din and his observatory'], ['ldr_le_thanh_tong', 'Lê Thánh Tông de Đại Việt', 'Lê Thánh Tông of Đại Việt'],
+    ['gengis', 'Retrato de Gengis Kan', 'Portrait of Genghis Khan'], ['copernico', 'Retrato de Copérnico', 'Portrait of Copernicus'], ['ldr_yoshitane', 'El shogun Ashikaga Yoshitane', 'Shogun Ashikaga Yoshitane'], ['piri', 'El mapa de Piri Reis', 'The map of Piri Reis'],
+    ['ldr_qaitbay', 'El sultán Qaitbay', 'Sultan Qaitbay'], ['gutenberg', 'Gutenberg y la imprenta', 'Gutenberg and the press'], ['ptolomeo', 'Ptolomeo y el cosmos', 'Ptolemy and the cosmos'], ['soliman', 'Solimán el Magnífico', 'Suleiman the Magnificent'],
+    ['polo', 'Marco Polo ante la corte', 'Marco Polo at court'], ['ldr_sikandar', 'El sultán Sikandar Lodi', 'Sultan Sikandar Lodi'], ['durero', 'Autorretrato de Durero', 'Self-portrait of Dürer'], ['medici', 'Retrato de Cosme de Médici', 'Portrait of Cosimo de\' Medici'],
+    ['gama', 'Vasco da Gama', 'Vasco da Gama'], ['elcano', 'Juan Sebastián Elcano', 'Juan Sebastián Elcano']];
+  // retratos nuevos (arte/m_<id>.webp, hilo de campañas): se registran si nadie lo ha hecho y se intercalan
+  const MW = [['hatshepsut', 'Hatshepsut, faraona de Egipto', 'Hatshepsut, pharaoh of Egypt'], ['wuzetian', 'Wu Zetian, emperatriz de China', 'Wu Zetian, empress of China'], ['nzinga', 'Nzinga, reina de Ndongo y Matamba', 'Nzinga, queen of Ndongo and Matamba'],
+    ['sorjuana', 'Sor Juana Inés de la Cruz', 'Sor Juana Inés de la Cruz'], ['murasaki', 'Murasaki Shikibu', 'Murasaki Shikibu'], ['amanirenas', 'Amanirenas, reina de Kush', 'Amanirenas, queen of Kush'], ['raziya', 'Raziya, sultana de Delhi', 'Raziya, sultan of Delhi'],
+    ['enheduanna', 'Enheduanna, sacerdotisa de Ur', 'Enheduanna, high priestess of Ur'], ['amina', 'Amina, reina de Zazzau', 'Amina, queen of Zazzau'], ['trung', 'Las hermanas Trưng', 'The Trưng sisters'], ['lakshmibai', 'Lakshmibai, rani de Jhansi', 'Lakshmibai, Rani of Jhansi'], ['taytu', 'Taytu Betul, emperatriz de Etiopía', 'Taytu Betul, empress of Ethiopia']];
+  try { if (typeof HIST_IMG !== 'undefined') for (const m of MW) if (!HIST_IMG['m_' + m[0]]) HIST_IMG['m_' + m[0]] = 'arte/m_' + m[0] + '.webp'; } catch (e) { /* ok */ }
+  { const base = PAINT2.slice(); PAINT2.length = 0; let j = 0; base.forEach((p, i) => { PAINT2.push(p); if (i % 2 === 1 && j < MW.length) { const m = MW[j++]; PAINT2.push(['m_' + m[0], m[1], m[2]]); } }); while (j < MW.length) { const m = MW[j++]; PAINT2.push(['m_' + m[0], m[1], m[2]]); } }
+  let _pp = null; const paintPool = () => _pp || (_pp = PAINT2.filter(p => hasArt(p[0])).map(p => [p[0], EN ? p[2] : p[1]]));
+  // cuadros encargados por el jugador
+  const _pw = palaceWings;
+  palaceWings = function (f) {
+    const W = _pw.apply(this, arguments);
+    try {
+      const P = G.palace, ex = P && P.extra && f === G.human ? (P.extra.galeria | 0) : 0, g = W.find(w => w.id === 'galeria');
+      if (g) { const pool = paintPool(), n = Math.min(pool.length, g.items.length + ex); g.lv = TH.galeria.filter(x => n >= x).length; g.next = TH.galeria.find(x => n < x); g.items = pool.slice(0, n); }
+    } catch (e) { /* ok */ }
+    return W;
+  };
+
+  // ---------- valores y progreso ----------
+  function values(f) {
+    const m = palaceMetrics(f), P = G.palace || { items: [], wins: 0 };
+    const gm = Math.round(m.mood * 100 * Math.min(1, Math.max(0, (G.turn - (G.t0 == null ? G.turn : G.t0))) / 90) * (m.cities >= 3 ? 1 : .6));
+    const plants = GARDEN.filter(g => RES[g[0].slice(2)] && hasRes(f, g[0].slice(2))).length;
+    return { m, gm, plants, v: { trono: m.stages, galeria: null, jardines: gm, trofeos: m.wins, tesoros: P.items.length, saber: m.techs, capilla: m.wonders * 2 + m.temples } };
+  }
+  function prog(w, V) {
+    const th = TH[w.id], val = w.id === 'galeria' ? w.items.length : V.v[w.id];
+    const nx = th[w.lv], pv = w.lv ? th[w.lv - 1] : 0;
+    if (w.id === 'jardines' && w.lv < 4 && w.lv >= V.plants && val >= (nx || 0)) return { val, nx, pct: 100, plants: true };
+    return { val, nx, pct: nx == null ? 100 : Math.max(0, Math.min(100, Math.round((val - pv) / Math.max(1, nx - pv) * 100))) };
+  }
+
+  // ---------- acciones ----------
+  const eraM = (f) => 1 + eraOf(f) * .35;
+  const CD = { galeria: 6, tesoros: 6, trono: 12 };
+  function actOf(id, f) {
+    const P = G.palace = G.palace || { items: [], wins: 0 }; P.extra = P.extra || {}; P.cd = P.cd || {};
+    const wait = Math.max(0, (P.cd[id] || -99) + CD[id] - G.turn);
+    if (id === 'galeria') {
+      const k = P.extra.galeria | 0, full = (palaceWings(f).find(w => w.id === 'galeria') || { items: [] }).items.length >= paintPool().length;
+      return { lbl: L('Encargar un cuadro', 'Commission a painting'), cost: Math.round((70 + 45 * k) * eraM(f)), wait, off: full ? L('La galería está completa', 'The gallery is full') : null,
+        txt: L('Un pintor de la corte retrata a un personaje ilustre.', 'A court painter portrays an illustrious figure.'), go: () => { P.extra.galeria = k + 1; return L('Nuevo cuadro en la galería', 'New painting in the gallery'); } };
+    }
+    if (id === 'tesoros') {
+      const k = P.bought | 0;
+      return { lbl: L('Comprar una pieza', 'Buy a piece'), cost: Math.round((90 + 50 * k) * eraM(f)), wait, off: null,
+        txt: L('Un anticuario ofrece un objeto antiguo para tu gabinete.', 'An antique dealer offers an old object for your cabinet.'), go: () => { P.bought = k + 1; const it = palaceGive(['ancient', 'war', 'disaster'][Math.floor(G.rng() * 3)]); return it ? L('Comprado: ', 'Bought: ') + it.title : ''; } };
+    }
+    if (id === 'trono') {
+      const cs = factionCities(f);
+      return { lbl: L('Fiesta en la corte', 'Court festival'), cost: Math.round((15 + 6 * cs.length) * eraM(f)), wait, off: cs.length ? null : L('Aún no tienes ciudades', 'You have no cities yet'),
+        txt: L('Banquetes y torneos: 3 turnos con un descontento menos en todas tus ciudades.', 'Banquets and tournaments: 3 turns with one less unhappy citizen in all your cities.'), go: () => { for (const c of cs) c.fest = Math.max(c.fest || 0, G.turn + 3); return L('Tu pueblo celebra la fiesta', 'Your people celebrate the festival'); } };
+    }
+    return null;
+  }
+  function doAct(id) {
+    const f = G.human, a = actOf(id, f); if (!a || a.off || a.wait) return;
+    if (G.fac[f].gold < a.cost) { sfx('click'); return; }
+    G.fac[f].gold -= a.cost; G.palace.cd[id] = G.turn;
+    const msg = a.go(); dirty();
+    try { if (typeof note === 'function' && msg) note(f, msg); } catch (e) { /* ok */ }
+    try { refreshPanel(); } catch (e) { /* ok */ }
+    sfx('click'); showPalace(id);
+  }
+  function nearRuin(f) {
+    const cap = capitalOf(f), rs = (G.ruins || []).filter(r => G.explored && G.explored[gi(r.x, r.y)]);
+    if (!rs.length) return null; if (!cap) return rs[0];
+    return rs.slice().sort((a, b) => cheb(a.x, a.y, cap.x, cap.y) - cheb(b.x, b.y, cap.x, cap.y))[0];
+  }
+  const GO = {
+    goal: [L('Ver objetivos', 'See objectives'), () => showGoal()],
+    tech: [L('Árbol de técnicas', 'Tech tree'), () => showTech()],
+    works: [L('Grandes obras', 'Great works'), () => { UI.prjKinds = null; UI.prjTab = null; showWorks(); }],
+    res: [L('Recursos y lujos', 'Resources and luxuries'), () => showResources()],
+    eco: [L('Hacienda', 'Treasury'), () => showAdvisors('eco')],
+    mil: [L('Guerra', 'War'), () => showAdvisors('mil')],
+    cities: [L('Ciudades', 'Cities'), () => showCities()],
+  };
+  function howTo(w, V, f) {
+    const P = G.palace || {}, nr = nearRuin(f), known = (G.ruins || []).filter(r => G.explored && G.explored[gi(r.x, r.y)]).length;
+    switch (w.id) {
+      case 'trono': return [L('Cumple las etapas de tu camino histórico (ventana Objetivo). También cuenta 1 punto por cada 4 ciudades y cada 15 técnicas.', 'Complete the stages of your historical path (Objective window). Every 4 cities and every 15 techs also add 1 point.'), ['goal']];
+      case 'galeria': return [L('Cada 2 etapas cumplidas, cada 5 victorias y cada maravilla traen un cuadro. O encárgalo tú con oro.', 'Every 2 completed stages, every 5 victories and every wonder bring a painting. Or commission one with gold.'), ['goal']];
+      case 'jardines': return [V.plants ? L(`Tienes ${V.plants} ${V.plants === 1 ? 'cultivo' : 'cultivos'} de lujo: cada nivel pide otro más y un pueblo contento durante años (impuestos bajos, templos, lujos).`, `You have ${V.plants} luxury ${V.plants === 1 ? 'crop' : 'crops'}: each level needs one more and a people content for years (low taxes, temples, luxuries).`)
+        : L('Consigue un cultivo de lujo (vino, té, especias, café, cacao, azúcar…) con un obrero, una colonia o comerciando, y mantén contento a tu pueblo.', 'Get a luxury crop (wine, tea, spices, coffee, cocoa, sugar…) with a worker, a colony or by trade, and keep your people content.'), ['res', 'eco']];
+      case 'trofeos': return [L('Gana batallas: cada ataque que elimina a los defensores o cada ataque enemigo rechazado suma una victoria.', 'Win battles: every attack that wipes out the defenders, or every enemy attack you repel, adds a victory.'), ['mil']];
+      case 'tesoros': return [(known ? L(`Lleva una unidad de tierra a una ruina y pulsa «Saquear ruinas». Conoces ${known} ${known === 1 ? 'ruina' : 'ruinas'} sin explorar.`, `Move a land unit onto a ruin and press "Loot ruins". You know ${known} unexplored ${known === 1 ? 'ruin' : 'ruins'}.`)
+        : L('Explora: en las ruinas antiguas y en los campos de batalla aparecen objetos. Aún no conoces ninguna ruina sin explorar.', 'Explore: objects turn up in ancient ruins and on battlefields. You know no unexplored ruins yet.')), nr ? ['ruin'] : []];
+      case 'saber': return [L('Descubre técnicas. Con 3 ciudades con biblioteca o universidad se añade una pieza más.', 'Discover techs. With 3 cities with a library or university one more piece is added.'), ['tech']];
+      case 'capilla': return [L('Levanta templos (1 punto cada uno) y maravillas (2 puntos cada una).', 'Build temples (1 point each) and wonders (2 points each).'), ['works', 'cities']];
+    }
+    return ['', []];
+  }
+
+  // ---------- piezas ----------
+  const POOL = { trofeos: [0, 1, 2, 3, 4, 5, 6, 10, 11, 9], tesoros: [7, 12, 13, 17, 15, 16, 8, 23, 18, 19], trono: [7, 8, 23, 22], saber: [15, 16, 20, 21, 22, 23], capilla: [14, 13, 12, 22], jardines: [17, 9, 10, 11], galeria: [18, 19] };
+  const hs = k => { let h = 0; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
+  const hasArt = k => typeof HIST_IMG !== 'undefined' && (HIST_IMG[k] || (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && HIST_IMG[HIST_ALIAS[k]]));
+  function piece(k, s, room, i) {
+    if (hasArt(k)) return `<canvas class="p2-pc" data-k="${k}" data-s="${s}" width="${s}" height="${s}"></canvas>`;
+    if (typeof PAL_OBJ !== 'undefined' && POOL[room]) return `<img class="p2-po" style="height:${Math.round(s * .9)}px" src="${PAL_OBJ[POOL[room][(hs(k) + (i || 0)) % POOL[room].length]]}" alt="">`;
+    return `<canvas class="p2-pp" data-p="${k}" width="${s}" height="${s}"></canvas>`;
+  }
+  const pips = lv => `<span class="p2-pips">${[1, 2, 3, 4].map(k => `<i class="${k <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
+
+  // ---------- estilos ----------
+  const css = document.createElement('style');
+  css.textContent = `
+  .pal2{width:1340px;max-width:100%;color:#eadfc6;font-family:inherit}
+  .pal2 .p2-head{position:relative;display:flex;align-items:center;gap:22px;padding:10px 18px;border:1px solid #6b5630;border-radius:6px;overflow:hidden;background:#1a140d;min-height:80px}
+  .pal2 .p2-head canvas.p2-bg{position:absolute;inset:0;width:100%;height:100%;opacity:.32;object-fit:cover;pointer-events:none}
+  .pal2 .p2-head::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(20,14,8,.92) 0%,rgba(20,14,8,.55) 45%,rgba(20,14,8,.85) 100%);pointer-events:none}
+  .pal2 .p2-head>*{position:relative;z-index:1}
+  .pal2 .p2-tit{flex:0 0 330px}
+  .pal2 .p2-tit small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#c9a95f}
+  .pal2 .p2-tit h2{margin:2px 0 3px;font-family:Georgia,serif;font-size:28px;color:#f6e2a8;letter-spacing:.03em}
+  .pal2 .p2-tit p{margin:0;font-size:13px;font-style:italic;color:#d8cbb0}
+  .pal2 .p2-rank{flex:1;min-width:0;padding:0 40px}
+  .pal2 .p2-steps{display:flex;justify-content:space-between;position:relative;margin:0 8px}
+  .pal2 .p2-steps::before{content:'';position:absolute;left:10px;right:10px;top:9px;height:3px;background:#4a3d27;border-radius:2px}
+  .pal2 .p2-steps .fill{position:absolute;left:10px;top:9px;height:3px;background:linear-gradient(90deg,#b8862f,#f3d88f);border-radius:2px}
+  .pal2 .p2-step{position:relative;text-align:center;width:120px;margin:0 -50px;font-size:12px;color:#a89a7c}
+  .pal2 .p2-step:first-child{margin-left:-50px}
+  .pal2 .p2-step i{display:block;width:21px;height:21px;margin:0 auto 4px;border-radius:50%;background:#2a2116;border:2px solid #6b5630;box-sizing:border-box}
+  .pal2 .p2-step.done i{background:#c99a42;border-color:#f3d88f}
+  .pal2 .p2-step.cur i{background:#f3d88f;border-color:#fff3c4;box-shadow:0 0 10px #f3d88f}
+  .pal2 .p2-step.cur{color:#f6e2a8;font-weight:600}
+  .pal2 .p2-rk{margin-top:8px;text-align:center;font-size:13px;color:#d8cbb0}
+  .pal2 .p2-rk b{color:#f3d88f}
+  .pal2 .p2-main{display:flex;gap:12px;margin-top:10px;align-items:stretch}
+  .pal2 .p2-plan{flex:0 0 852px;align-content:start;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,auto);gap:10px;padding:12px;border-radius:6px;
+    background:linear-gradient(90deg,transparent calc(50% - 7px),rgba(120,88,44,.5) calc(50% - 7px),rgba(120,88,44,.5) calc(50% + 7px),transparent calc(50% + 7px)),
+      linear-gradient(0deg,transparent calc(50% - 7px),rgba(120,88,44,.5) calc(50% - 7px),rgba(120,88,44,.5) calc(50% + 7px),transparent calc(50% + 7px)),
+      radial-gradient(ellipse at 50% 50%,#efe2c0 0%,#ddc99c 70%,#c9b07e 100%);
+    box-shadow:inset 0 0 0 4px #8a6d3e,inset 0 0 0 7px #e9dab4,inset 0 0 0 9px #8a6d3e,inset 0 0 40px rgba(90,60,20,.35)}
+  .pal2 .p2-room{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:grid;grid-template-columns:92px 1fr;grid-template-rows:auto auto 1fr auto;column-gap:8px;align-items:start;padding:7px 9px;border-radius:5px;background:#f7efdc;border:2px solid #a88a55;color:#3b2a14;min-height:118px;transition:transform .12s,box-shadow .12s}
+  .pal2 .p2-room:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(60,40,10,.35)}
+  .pal2 .p2-room.sel{border-color:#c4841c;box-shadow:0 0 0 3px #f3c45a,0 6px 16px rgba(60,40,10,.45)}
+  .pal2 .p2-room img.p2-ri{grid-row:1/5;align-self:center;height:96px;max-width:92px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(60,40,10,.35))}
+  .pal2 .p2-room.lv0{background:#ece0c6;border-style:dashed;border-color:#a8916a}
+  .pal2 .p2-room.lv0 img.p2-ri{filter:grayscale(1) sepia(.35) opacity(.42)}
+  .pal2 .p2-room.lv0::before{content:attr(data-nb);position:absolute;top:48px;left:10px;width:88px;text-align:center;transform:rotate(-8deg);padding:2px 0;background:#7a5a2a;color:#f6e9c8;font-size:10px;letter-spacing:.06em;text-transform:uppercase;border-radius:3px;white-space:nowrap;z-index:1}
+  .pal2 .p2-rt{display:flex;flex-direction:column;gap:3px}
+  .pal2 .p2-rt b{font-family:Georgia,serif;font-size:15.5px}
+  .pal2 .p2-pips{display:inline-flex;gap:3px}
+  .pal2 .p2-pips i{width:9px;height:9px;transform:rotate(45deg);background:#d9c9a3;border:1px solid #9b7f4f}
+  .pal2 .p2-pips i.on{background:#c4841c;border-color:#7a4f0c}
+  .pal2 .p2-rb{margin-top:4px;font-size:12.5px;line-height:1.28;color:#5a4423}
+  .pal2 .p2-rb.on{color:#2f5a1c;font-weight:600}
+  .pal2 .p2-bar{width:100%;height:6px;margin-top:5px;align-self:end;border-radius:3px;background:#d9c9a3;overflow:hidden}
+  .pal2 .p2-bar i{display:block;height:100%;background:linear-gradient(90deg,#b8862f,#e3b54e)}
+  .pal2 .p2-bl{font-size:11.5px;color:#6b5330;margin-top:3px}
+  .pal2 .p2-ctr{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#3b2a14}
+  .pal2 .p2-ctr{background:radial-gradient(ellipse at 50% 50%,#efe2c0 55%,rgba(239,226,192,0) 72%)}.pal2 .p2-ctr img{width:100%;max-height:110px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(60,40,10,.4))}
+  .pal2 .p2-ctr span{font-family:Georgia,serif;font-size:14px;margin-top:2px;color:#5a4423;font-style:italic}
+  .pal2 .p2-sum{background:rgba(52,38,20,.94);border:2px solid #8a6d3e;border-radius:5px;padding:8px 10px;color:#eadfc6;font-size:12px;line-height:1.3}
+  .pal2 .p2-sum h4{margin:0 0 6px;font-family:Georgia,serif;font-size:15px;color:#f3d88f}
+  .pal2 .p2-sum ul{margin:0;padding-left:14px}.pal2 .p2-sum li{margin:1px 0}
+  .pal2 .p2-sum .dim{color:#bfae8a;font-style:italic}
+  .pal2 .p2-det{flex:1;min-width:0;position:relative;border:1px solid #6b5630;border-radius:6px;background:linear-gradient(180deg,#221a10,#16110b)}
+  .pal2 .p2-in{position:absolute;inset:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:#6b5630 transparent}
+  .pal2 .p2-dh{display:flex;align-items:center;gap:12px}
+  .pal2 .p2-dh img{height:70px}
+  .pal2 .p2-dh h3{margin:0;font-family:Georgia,serif;font-size:22px;color:#f6e2a8}
+  .pal2 .p2-dh .t{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;color:#c9a95f;text-transform:uppercase;letter-spacing:.08em}
+  .pal2 .p2-det p.d{margin:0;font-size:13px;line-height:1.35;color:#d8cbb0}
+  .pal2 .p2-box{border:1px solid #4a3d27;border-radius:5px;padding:6px 10px;background:rgba(255,240,200,.04)}
+  .pal2 .p2-box h4{margin:0 0 4px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#c9a95f}
+  .pal2 .p2-box .v{font-size:14.5px;color:#f1e6cb}
+  .pal2 .p2-box .v.on{color:#b9e08f}
+  .pal2 .p2-box .s{font-size:12.5px;color:#bfae8a;margin-top:3px}
+  .pal2 .p2-box .p2-bar{background:#3a2f1e;height:8px}
+  .pal2 .p2-box .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .pal2 .p2-act{display:flex;align-items:center;gap:10px;justify-content:space-between}
+  .pal2 .p2-act .btn{white-space:nowrap}
+  .pal2 .p2-col{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+  .pal2 .p2-col figure{margin:0;width:64px;text-align:center}
+  .pal2 .p2-col figure canvas,.pal2 .p2-col figure img{display:block;margin:0 auto;border:2px solid #8a6d3e;border-radius:3px;background:#2a2116;max-width:60px}
+  .pal2 .p2-col figure img{border:none;background:none}
+  .pal2 .p2-col figcaption{font-size:10px;line-height:1.2;color:#d8cbb0;margin-top:2px}
+  .pal2 .p2-col figure.empty span{display:block;width:56px;height:56px;margin:0 auto;border:2px dashed #4a3d27;border-radius:3px}
+  .pal2 .p2-more{font-size:12px;color:#bfae8a;align-self:center}
+  @media (max-width:760px){.pal2 .p2-room{grid-template-columns:64px 1fr}.pal2 .p2-room img.p2-ri{height:64px;max-width:64px}
+    .pal2{width:auto}.pal2 .p2-head{flex-wrap:wrap}.pal2 .p2-tit{flex:1 1 100%}.pal2 .p2-step{width:70px;margin:0 -25px;font-size:10px}.pal2 .p2-step:first-child{margin-left:-25px}
+    .pal2 .p2-main{flex-direction:column}.pal2 .p2-in{position:static}.pal2 .p2-plan{flex:none;grid-template-columns:repeat(2,1fr)}.pal2 .p2-ctr{grid-column:1/3;order:-1}
+    .pal2 .p2-room{min-height:0}.pal2 .p2-rank{padding:0}.pal2 .p2-step{font-size:0 !important}.pal2 .p2-step.cur{font-size:11px !important;white-space:nowrap}
+  }`;
+  document.head.appendChild(css);
+
+  // ---------- la vista ----------
+  let selRoom = null;
+  showPalace = function (room) {
+    const f = G.human; if (f == null || f < 0) return;
+    dirty();
+    const W = palaceWings(f), byId = {}; W.forEach(w => { byId[w.id] = w; });
+    const total = W.reduce((a, w) => a + w.lv, 0), max = W.length * 4, fac = FACTIONS[f], pv = palaceView(f), V = values(f);
+    if (room && byId[room]) selRoom = room;
+    if (!selRoom || !byId[selRoom]) {   // por defecto, la sala más cerca de subir
+      let best = null, bp = -1; for (const w of W) { const p = prog(w, V); if (w.lv < 4 && p.pct > bp) { bp = p.pct; best = w.id; } }
+      selRoom = best || 'trono';
+    }
+    const ri = RANKS.filter(r => total >= r[0]).length - 1, rk = RANKS[ri], nxr = RANKS[ri + 1];
+    const fillPct = Math.min(100, (ri + (nxr ? (total - rk[0]) / (nxr[0] - rk[0]) : 0)) / (RANKS.length - 1) * 100);
+    const head = `<header class="p2-head"><canvas class="p2-bg" id="p2-bg" width="1340" height="110"></canvas>
+      <div class="p2-tit"><small>${L('Palacio de', 'Palace of')} ${fac.name}</small><h2>${rk[1]}</h2><p>${pv.n ? L('Con vistas a ', 'Overlooking ') + pv.n + '. ' : ''}${L('Cada sala refleja cómo gobiernas.', 'Each room reflects how you rule.')}</p></div>
+      <div class="p2-rank"><div class="p2-steps"><span class="fill" style="width:calc(${fillPct}% - ${fillPct / 100 * 20}px)"></span>${RANKS.map((r, k) => `<div class="p2-step ${k < ri ? 'done' : k === ri ? 'cur' : ''}"><i></i>${r[1]}</div>`).join('')}</div>
+      <div class="p2-rk">${L('Niveles de sala', 'Room levels')}: <b>${total} / ${max}</b>${nxr ? ' · ' + L(`faltan <b>${nxr[0] - total}</b> para «${nxr[1]}»`, `<b>${nxr[0] - total}</b> more for "${nxr[1]}"`) : ' · ' + L('rango máximo', 'top rank')}</div></div>
+      <button class="btn" id="m-close">${L('Cerrar', 'Close')}</button></header>`;
+    const idx = Math.min(15, Math.floor(total * 0.55 + eraOf(f) * 1.4 + Math.min(3, factionCities(f).length / 3)));
+    const src = total >= 26 ? PAL_BIG : total >= 22 ? PAL_ALT : PAL_PH[idx];
+    const tile = (id) => {
+      const w = byId[id]; if (!w) return '<div></div>';
+      const p = prog(w, V), ef = efShort(id, w.lv), nx = efNext(id, w.lv);
+      const bl = p.nx == null ? L('Nivel máximo', 'Max level') : p.plants ? L('Falta otro cultivo de lujo', 'Needs another luxury crop') : `${p.val} / ${p.nx} ${UNIT[id]}`;
+      return `<button class="p2-room lv${w.lv} ${id === selRoom ? 'sel' : ''}" data-room="${id}" data-nb="${TIER[0]}" title="${RN[id]}">
+        <img class="p2-ri" src="${PAL_WING[WI[id]]}" alt="">
+        <div class="p2-rt"><b>${RN[id]}</b>${pips(w.lv)}</div>
+        <div class="p2-rb ${ef ? 'on' : ''}">${ef || (nx ? L(`Nivel ${nx[0]}: `, `Level ${nx[0]}: `) + EFS[id](EF[id](nx[0])) : '')}</div>
+        <div class="p2-bar"><i style="width:${p.pct}%"></i></div><div class="p2-bl">${bl}</div></button>`;
+    };
+    const lv = {}; W.forEach(w => { lv[w.id] = w.lv; });
+    const act = IDS.map(id => efShort(id, lv[id] || 0)).filter(Boolean);
+    const sum = `<div class="p2-sum"><h4>${L('Lo que te da tu palacio', 'What your palace gives you')}</h4>${act.length ? `<ul>${act.map(t => `<li>${t}</li>`).join('')}</ul>` : `<div class="dim">${L('Todavía nada: sube cualquier sala a nivel 1.', 'Nothing yet: raise any room to level 1.')}</div>`}
+      <div class="dim" style="margin-top:6px">${L('Cada nivel nuevo, además, se celebra con oro y prestigio.', 'Each new level is also celebrated with gold and prestige.')}</div></div>`;
+    const plan = `<div class="p2-plan">${tile('galeria')}${tile('trono')}${tile('saber')}${tile('capilla')}
+      <div class="p2-ctr"><img src="${src}" alt=""><span>${L('El patio', 'The courtyard')} · ${rk[1]}</span></div>${tile('tesoros')}${tile('trofeos')}${tile('jardines')}${sum}</div>`;
+    showModal(`<div class="palace pal2">${head}<div class="p2-main">${plan}<aside class="p2-det" id="p2-det">${detail(byId[selRoom], V, f)}</aside></div></div>`, () => {
+      $$('m-close').onclick = closeModal;
+      try { const hc = histCanvas(pv.k, 1340, 110); hc.className = 'p2-bg'; $$('p2-bg').replaceWith(hc); } catch (e) { /* ok */ }
+      document.querySelectorAll('#modal-box .p2-room').forEach(b => b.onclick = () => {
+        sfx('click'); selRoom = b.dataset.room;
+        document.querySelectorAll('#modal-box .p2-room').forEach(x => x.classList.toggle('sel', x === b));
+        $$('p2-det').innerHTML = detail(byId[selRoom], V, f); wireDet(); fitModal();
+      });
+      wireDet();
+    }, true);
+    UI.mnav = null;
+  };
+  // la barra de ministerios (Guerra, Hacienda… Palacio) sigue saliendo arriba
+  { const sm = showPalace; showPalace = function () { UI.mnav = 'pal'; return sm.apply(this, arguments); }; }
+
+  function detail(w, V, f) {
+    if (!w) return '';
+    const id = w.id, p = prog(w, V), ef = efText(id, w.lv), nx = efNext(id, w.lv), [hint, btns] = howTo(w, V, f), a = CD[id] ? actOf(id, f) : null;
+    const gold = G.fac[f].gold, nr = nearRuin(f);
+    const nextBox = p.nx == null ? `<div class="v">${L('Nivel máximo: la sala está completa.', 'Max level: the room is complete.')}</div>`
+      : `<div class="v">${p.plants ? L('Necesitas otro cultivo de lujo para el siguiente nivel', 'You need another luxury crop for the next level') : `${p.val} / ${p.nx} ${UNIT[id]}`}</div><div class="p2-bar"><i style="width:${p.pct}%"></i></div>
+        <div class="s">${L(`Nivel ${w.lv + 1}`, `Level ${w.lv + 1}`)} (${TIER[w.lv + 1]}): ${nx && nx[0] === w.lv + 1 ? nx[1] : nx ? L(`mismo efecto; en el nivel ${nx[0]}: ${nx[1]}`, `same effect; at level ${nx[0]}: ${nx[1]}`) : L('más prestigio', 'more prestige')} · ${L(`celebración: +${60 + 40 * (w.lv + 1)} de oro`, `celebration: +${60 + 40 * (w.lv + 1)} gold`)}</div>`;
+    const bt = btns.map(k => k === 'ruin' ? `<button class="btn" data-p2go="ruin">${L('Ir a la ruina más cercana', 'Go to the nearest ruin')}</button>` : `<button class="btn" data-p2go="${k}">${GO[k][0]}</button>`).join('');
+    const actBox = a ? `<div class="p2-box"><h4>${L('Acción', 'Action')}</h4><div class="p2-act"><div><div class="v">${a.lbl}</div><div class="s">${a.txt}</div></div>
+      <button class="btn primary" id="p2-do" ${a.off || a.wait || gold < a.cost ? 'disabled' : ''}>${a.off ? a.off : a.wait ? L(`En ${a.wait} turnos`, `In ${a.wait} turns`) : `${a.cost} ${L('oro', 'gold')}`}</button></div>
+      ${!a.off && !a.wait && gold < a.cost ? `<div class="s">${L(`Tienes ${gold} de oro.`, `You have ${gold} gold.`)}</div>` : ''}</div>` : '';
+    const its = w.items || [], shown = its.slice(0, 11), empties = Math.max(0, Math.min((w.slots || 8), its.length + 2, 11) - shown.length);
+    const col = `<div class="p2-box"><h4>${L('Colección', 'Collection')} (${its.length})</h4><div class="p2-col">${shown.map((it, i) => `<figure>${piece(it[0], 56, id, i)}<figcaption>${it[1]}</figcaption></figure>`).join('')}${Array.from({ length: empties }, () => '<figure class="empty"><span></span></figure>').join('')}${its.length > shown.length ? `<span class="p2-more">+${its.length - shown.length}</span>` : ''}</div>
+      ${its.length ? '' : `<div class="s">${L('Aún vacía.', 'Still empty.')}</div>`}</div>`;
+    return `<div class="p2-in"><div class="p2-dh"><img src="${PAL_WING[WI[id]]}" alt=""><div><h3>${RN[id]}</h3><div class="t">${pips(w.lv)} ${TIER[w.lv]} · ${L('nivel', 'level')} ${w.lv}/4</div></div></div>
+      <p class="d">${RD[id]}</p>
+      <div class="p2-box"><h4>${L('Ahora te da', 'Gives you now')}</h4><div class="v ${ef ? 'on' : ''}">${ef || L('Nada todavía', 'Nothing yet')}</div>
+      <h4 style="margin-top:7px">${L('Siguiente nivel', 'Next level')}</h4>${nextBox}</div>
+      <div class="p2-box"><h4>${L('Cómo avanzar', 'How to advance')}</h4><div class="s" style="font-size:13px;color:#d8cbb0">${hint}</div>${bt ? `<div class="acts">${bt}</div>` : ''}</div>
+      ${actBox}${col}</div>`;
+  }
+  function wireDet() {
+    document.querySelectorAll('#p2-det .p2-pc').forEach(c => { const s = +c.dataset.s || 56, cc = histCanvas(c.dataset.k, s, s); cc.className = 'p2-pc'; c.replaceWith(cc); });
+    document.querySelectorAll('#p2-det .p2-pp').forEach(c => { try { advPlaque(c, c.dataset.p.replace(/^[a-z]_/, '')); } catch (e) { /* ok */ } });
+    document.querySelectorAll('#p2-det [data-p2go]').forEach(b => b.onclick = () => {
+      sfx('click'); const k = b.dataset.p2go; closeModal();
+      if (k === 'ruin') { const r = nearRuin(G.human); if (r) { centerOn(r.x, r.y); UI.selTile = { x: r.x, y: r.y }; UI.dirty = true; } return; }
+      GO[k][1]();
+    });
+    const d = $$('p2-do'); if (d) d.onclick = () => doAct(selRoom);
+  }
+})();
+
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -20372,7 +21521,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         const hp = snap[side][i]; if (!(hp > 0)) return;
         const U = UNITS[e.u.type], sea = U.kind === 'sea', slot = sea ? [SLOT[i][0] * 1.7, SLOT[i][1] * .6] : SLOT[i];
         const mine = striking && i === front && ((side === 'a') === !!snap.hit), lunge = mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (sea ? 30 : 90) : 0;
-        const sc = (sea ? 2.4 : 2.3) * (many ? .82 : 1), fc = typeof formClass === 'function' ? formClass(e.u.type) : 0;
+        const sc = (sea ? 2.4 : 2.3) * (many ? .82 : 1) * (window.__btDepth ? __btDepth(GM.baseY + slot[1] * .82, GM.LH) : 1), fc = typeof formClass === 'function' ? formClass(e.u.type) : 0;
         const fim = !stkLead(e.u) && typeof formImg === 'function' ? formImg(e.u.owner, e.u.type) : null, hasForm = !!fim;
         const hh = hasForm ? 175 * (sc / 2.3) * (window.__formK ? __formK(fim, e.u.type) : (fc === 3 ? 1.05 : fc === 2 ? 1.08 : 1)) : 110 * (sc / 2.3) * (stkLead(e.u) && window.__leadK ? __leadK / 1.12 : 1), ww = hasForm ? hh * fim.naturalWidth / fim.naturalHeight * .8 : hh * .8;
         out.push({ side, i, e, x: X0 + dir * slot[0] + dir * lunge, y: GM.baseY + slot[1] * .82, hh, ww, dir, sea, lead: stkLead(e.u), front: i === front, hp });
@@ -20437,7 +21586,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     // relevo de vanguardia: clic en una tropa propia
     let hover = null, items = [];
-    const toLogical = ev => { const rc = ov.getBoundingClientRect(); return [(ev.clientX - rc.left) * GM.LW / rc.width, (ev.clientY - rc.top) * GM.LH / rc.height]; };
+    const toLogical = ev => { const rc = ov.getBoundingClientRect(), p = [(ev.clientX - rc.left) * GM.LW / rc.width, (ev.clientY - rc.top) * GM.LH / rc.height]; return window.__btCam ? __btCam.inv(p[0], p[1]) : p; };
     const pickAt = (x, y) => { let best = null, bd = 1e9; for (const f of items) if (f.side === hs && x > f.x - f.ww * .5 && x < f.x + f.ww * .5 && y > f.y - f.hh && y < f.y + 14) { const d = Math.hypot(x - f.x, (y - (f.y - f.hh * .45)) * 1.3); if (d < bd) { bd = d; best = f; } } return best; };
     // botones de órdenes de la nueva vanguardia (se rehacen dentro de la barra que ya existe)
     const refreshBar = () => {
@@ -20474,7 +21623,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const tick = (now) => {
       if (BT.el !== ov || !lay.isConnected) return;
       const dt = Math.min(.05, (now - last) / 1000); last = now;
-      const g = lay.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, lay.width, lay.height); g.setTransform(dpr * GM.cssW / GM.LW, 0, 0, dpr * GM.cssH / GM.LH, 0, 0);
+      const g = lay.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, lay.width, lay.height); if (window.__btCam) __btCam.worldOn(g, dpr * GM.cssW / GM.LW); else g.setTransform(dpr * GM.cssW / GM.LW, 0, 0, dpr * GM.cssH / GM.LH, 0, 0);
       for (const m of motes) { m.x += m.v * dt; if (m.x - m.r > GM.LW) m.x = -m.r; const gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); gr.addColorStop(0, `rgba(214,196,160,${m.a})`); gr.addColorStop(1, 'rgba(214,196,160,0)'); g.fillStyle = gr; g.save(); g.translate(m.x, m.y); g.scale(1, .35); g.translate(-m.x, -m.y); g.beginPath(); g.arc(m.x, m.y, m.r, 0, 7); g.fill(); g.restore(); }
       if (S.mode !== 'end') {
         items = formations(B, S, GM, now);
@@ -20483,7 +21632,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
           if (f.front || on) { g.save(); g.strokeStyle = f.front ? 'rgba(241,217,138,.9)' : 'rgba(255,255,255,.85)'; g.lineWidth = 2.5; g.setLineDash(f.front ? [] : [7, 5]); g.beginPath(); g.ellipse(f.x, f.y + 4, f.ww * .42, 16, 0, 0, 7); g.stroke(); g.restore();
             const lab = f.front ? L.front : L.toFront; g.font = '600 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = f.front ? '#f1d98a' : '#ffffff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(lab, f.x, f.y + 34); g.shadowBlur = 0; }
         }
-        for (const f of items.slice().sort((p, q) => p.y - q.y)) drawBanner(g, f, (f.side === 'a' ? fa : fd).color, now);
+        /* estandartes quitados (24k) */
       }
       // aviso de los exploradores
       if (info) {
@@ -20579,4 +21728,473 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   // el limpiador antiguo cambia las láminas por lienzos durante los primeros segundos: se repasa unas cuantas veces
   let n = 0; const t = setInterval(() => { try { pass(); } catch (e) { } if (++n > 40) clearInterval(t); }, 750);
+})();
+
+/* 24k · Batalla adictiva (hilo «Hacer adictivo el modo batalla», 14-dic-2026). Se añade al final de juego.js y juego-en.js
+   DESPUÉS de batalla_vista.js y retoque_unidades.js; textos en los dos idiomas (window.IMP_LANG).
+   Jugabilidad
+   - Golpe a tiempo: tras elegir una orden, un anillo se cierra sobre la vanguardia enemiga. Pulsa (clic, toque o Espacio)
+     cuando cruza el aro dorado: «¡Perfecto!» +12 % a esa ronda, «Bien» +5 %. Si no pulsas, la ronda va igual (sin castigo).
+   - Ímpetu: cada orden que vence a la del rival y cada golpe perfecto suman un punto; una orden vencida lo pierde todo.
+     Con 3 puntos se enciende «Golpe decisivo» (tecla D): golpe seguro con daño doble, cámara lenta y gran estruendo.
+   - Atajos: 1-9 eligen orden, D golpe decisivo, Espacio golpe a tiempo. La orden que vence a la que anuncian los
+     exploradores brilla en la barra.
+   - Al acabar: hoja de la batalla con estrellas (victoria, sin bajas, maestría), mejor racha, golpes perfectos y Gloria.
+     La Gloria se acumula entre partidas (rango: Recluta → Leyenda, con récords). Con 3 estrellas las tropas que lucharon
+     ganan +1 de experiencia.
+   Gráficos («3D falso»)
+   - Cámara de cine: entrada con zum, balanceo suave, acercamiento al choque en cada golpe, sacudida y parón de impacto.
+   - Paralaje: el fondo se mueve menos que las tropas y una capa de hierba/polvo en primer plano se mueve más.
+   - Profundidad: las filas de atrás se ven más pequeñas y las de delante más grandes.
+   - Impactos: destello, onda expansiva, esquirlas que saltan hacia la cámara, rayos de luz y textos de combo.
+   Sonido (síntesis Web Audio, más los .ogg que ya tiene el juego: cuerno, swish)
+   - Tambores de guerra que aceleran con la tensión, rumor del ejército, cuerno de inicio, golpe grave en cada impacto,
+     campanas del anillo, acorde de racha, estruendo del golpe decisivo, fanfarria de victoria o cuerno de derrota. */
+(function () {
+  'use strict';
+  if (typeof stkView !== 'function' || typeof stkPlay !== 'function' || typeof stkRound !== 'function') return;
+  const EN = window.IMP_LANG === 'en';
+  const L = EN ? {
+    battle: 'TO BATTLE!', perfect: 'PERFECT!', good: 'Good', miss: 'Off beat', strikeNow: 'Strike when the ring meets gold',
+    momentum: 'MOMENTUM', decisive: 'Decisive blow', decisiveBig: 'DECISIVE BLOW!', ready: 'Decisive blow ready! (D)',
+    streak: n => `Streak ×${n}!`, down: 'Unit down!', lost: 'Unit lost',
+    win: 'VICTORY', lose: 'DEFEAT', retreat: 'RETREAT', stars: ['Victory', 'No losses', 'Mastery'],
+    best: 'Best streak', perf: 'Perfect strikes', glory: 'Glory', total: 'Total', rank: 'Rank', newRank: 'New rank!', record: 'New record!',
+    vet: 'Veterans: +1 experience to every unit that fought', cont: 'Click to continue', keys: 'Keys: 1-9 orders · D decisive · Space strike',
+    ranks: ['Recruit', 'Soldier', 'Veteran', 'Captain', 'Commander', 'General', 'Conqueror', 'Legend'],
+  } : {
+    battle: '¡A LA BATALLA!', perfect: '¡PERFECTO!', good: 'Bien', miss: 'Sin ritmo', strikeNow: 'Golpea cuando el anillo toque el oro',
+    momentum: 'ÍMPETU', decisive: 'Golpe decisivo', decisiveBig: '¡GOLPE DECISIVO!', ready: '¡Golpe decisivo listo! (D)',
+    streak: n => `¡Racha ×${n}!`, down: '¡Unidad abatida!', lost: 'Unidad perdida',
+    win: 'VICTORIA', lose: 'DERROTA', retreat: 'RETIRADA', stars: ['Victoria', 'Sin bajas', 'Maestría'],
+    best: 'Mejor racha', perf: 'Golpes perfectos', glory: 'Gloria', total: 'Total', rank: 'Rango', newRank: '¡Nuevo rango!', record: '¡Nuevo récord!',
+    vet: 'Veteranos: +1 de experiencia a cada tropa que luchó', cont: 'Pulsa para seguir', keys: 'Teclas: 1-9 órdenes · D decisivo · Espacio golpe',
+    ranks: ['Recluta', 'Soldado', 'Veterano', 'Capitán', 'Comandante', 'General', 'Conquistador', 'Leyenda'],
+  };
+  const COARSE = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  const RANK_AT = [0, 60, 180, 400, 800, 1400, 2300, 3600];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3);
+
+  // ======================= perfil de gloria (entre partidas) =======================
+  const PROF_KEY = 'imp.gloria';
+  function prof() { try { return Object.assign({ g: 0, best: 0, perf: 0, n: 0, wins: 0 }, JSON.parse(localStorage.getItem(PROF_KEY) || '{}')); } catch (e) { return { g: 0, best: 0, perf: 0, n: 0, wins: 0 }; } }
+  function profSave(p) { try { localStorage.setItem(PROF_KEY, JSON.stringify(p)); } catch (e) { } }
+  const rankOf = g => { let r = 0; for (let i = 0; i < RANK_AT.length; i++) if (g >= RANK_AT[i]) r = i; return r; };
+
+  // ======================= profundidad (filas de atrás más pequeñas) =======================
+  // escala general 0,84 (las tropas ya no se amontonan) × profundidad suave
+  const SCALE = .84;
+  window.__btDepth = (y, LH) => SCALE * clamp(1 + (y - LH * .66) / LH * .75, .86, 1.14);
+  // caballería: el jinete con su caballo se quedaba enorme al lado de arqueros e infantes
+  if (typeof window.__formK === 'function') { const _fk = window.__formK; window.__formK = function (im, type) { const k = _fk.apply(this, arguments); return (UNITS[type] && UNITS[type].mounted) ? k * .8 : k; }; }
+
+  // ======================= fondos pintados: se precargan al abrir el juego =======================
+  const FKEY = () => { const m = {}; try { m[T.GRASS] = 'pradera'; m[T.PLAINS] = 'llanura'; m[T.FOREST] = 'bosque'; m[T.JUNGLE] = 'jungla'; m[T.DESERT] = 'desierto'; m[T.HILLS] = 'colinas'; m[T.MOUNTAIN] = 'montana'; m[T.SNOW] = 'nieve'; m[T.TUNDRA] = 'nieve'; } catch (e) { } return m; };
+  function preFondos() { const F = window.__btxFondos; if (!F) return; for (const k of ['pradera', 'llanura', 'bosque', 'jungla', 'desierto', 'colinas', 'montana', 'nieve', 'mar']) { if (F[k]) continue; const im = new Image(); im.decoding = 'async'; im.src = 'batalla-' + k + '.jpg'; F[k] = im; } }
+  setTimeout(() => { try { preFondos(); } catch (e) { } }, 2500);
+  const BG = { up: null, ok: false, args: null };
+  // si la batalla se abrió antes de que llegara su fondo pintado, se cambia en cuanto llega
+  window.__btBg = function (bd) {
+    if (BG.up) return BG.up; if (BG.ok || !BG.args) return bd;
+    const a = BG.args, F = window.__btxFondos, im = F && F[a.key];
+    if (!im) { try { preFondos(); } catch (e) { } return bd; }
+    if (im.complete && im.naturalWidth) { BG.ok = true; if (!a.had && window.__btxField) { try { BG.up = __btxField(a.W, a.H, a.ter, a.sea, a.season, a.seed); } catch (e) { } } }
+    return BG.up || bd;
+  };
+
+  // ======================= cámara =======================
+  const CAM = { z: 1, cx: 0, cy: 0, sx: 0, sy: 0, kick: 0, LW: 1000, LH: 600, last: 0, on: false, S: null, B: null, intro: 0, focus: null, zBoost: 0 };
+  window.__btCam = CAM;
+  CAM.anchor = () => [CAM.LW / 2, CAM.LH * .55];
+  CAM.begin = (B, S, hs) => { CAM.on = true; CAM.B = B; CAM.S = S; CAM.hs = hs; CAM.z = 1.32; CAM.intro = performance.now(); CAM.kick = 0; CAM.zBoost = 0; CAM.focus = null; CAM.cx = null; };
+  CAM.update = (now) => {
+    const S = CAM.S, B = CAM.B, LW = CAM.LW, LH = CAM.LH, [ax, ay] = CAM.anchor();
+    const dt = Math.min(.05, Math.max(0, (now - (CAM.last || now)) / 1000)); CAM.last = now;
+    if (CAM.cx == null) { CAM.cx = LW * (CAM.hs === 'd' ? .62 : .38); CAM.cy = LH * .6; }
+    let tz = 1.012 + Math.sin(now / 5200) * .01, tcx = ax + Math.sin(now / 2900) * 14, tcy = ay + Math.sin(now / 4100) * 5;
+    const it = (now - CAM.intro) / 1500;
+    if (S && (S.mode === 'strike')) { const ph = (now - S.t0) / 1000, snap = B.snaps[B.snaps.length - 1], k = Math.sin(clamp(ph, 0, 1) * Math.PI); tz = 1.0 + .13 * k + CAM.zBoost; tcx = ax + (snap && snap.hit ? 26 : -26) * k; tcy = LH * .66 - 70 * k + (ay - LH * .66) * (1 - k); }
+    else if (S && S.mode === 'aim') { tz = 1.07; const fx = LW * (CAM.hs === 'a' ? .62 : .38); tcx = ax + (fx - ax) * .35; tcy = ay + 6; }
+    else if (S && S.mode === 'replay') { tz = 1.06 + Math.sin(now / 700) * .015; }
+    else if (S && S.mode === 'end') { tz = 1.1; }
+    if (it < 1) { const e = ease(it); tz = 1.32 + (tz - 1.32) * e; }
+    const kz = 1 - Math.exp(-dt * (S && S.mode === 'strike' ? 7 : 3.2));
+    CAM.z += (tz - CAM.z) * kz; CAM.cx += (tcx - CAM.cx) * kz; CAM.cy += (tcy - CAM.cy) * kz;
+    CAM.kick *= Math.exp(-dt * 7); CAM.zBoost *= Math.exp(-dt * 3);
+    const sh = CAM.kick + (CAM.baseShake || 0);
+    CAM.sx = (Math.random() - .5) * 16 * sh; CAM.sy = (Math.random() - .5) * 11 * sh;
+  };
+  // transformación del mundo con un factor de paralaje (1 = tropas; <1 fondo; >1 primer plano)
+  CAM.mat = (s, par) => {
+    const [ax, ay] = CAM.anchor(), z = 1 + (CAM.z - 1) * par, cx = ax + (CAM.cx - ax) * par, cy = ay + (CAM.cy - ay) * par;
+    return [s * z, s * (ax - cx * z) + CAM.sx * s * par, s * (ay - cy * z) + CAM.sy * s * par];
+  };
+  // llamadas desde el frame de stkView (anclas del parche)
+  CAM.frame = (g, ss, LW, LH, now, shake) => {
+    if (!CAM.on) { g.setTransform(ss, 0, 0, ss, (Math.random() - .5) * 6 * shake * ss, (Math.random() - .5) * 4 * shake * ss); return; }
+    CAM.LW = LW; CAM.LH = LH; CAM.baseShake = shake * .45; CAM.update(now);
+    const [k, e, f] = CAM.mat(ss, .45), ov = 1.06;   // fondo: algo más grande para que el paralaje no deje bordes
+    g.setTransform(k * ov, 0, 0, k * ov, e - (ov - 1) * k * LW / 2, f - (ov - 1) * k * LH * .5);
+    CAM.ss = ss;
+  };
+  CAM.world = (g) => { if (!CAM.on) return; const [k, e, f] = CAM.mat(CAM.ss, 1); g.setTransform(k, 0, 0, k, e, f); };
+  CAM.hud = (g) => { if (!CAM.on) return; g.setTransform(CAM.ss, 0, 0, CAM.ss, 0, 0); };
+  CAM.worldOn = (g, s) => { if (!CAM.on) { g.setTransform(s, 0, 0, s, 0, 0); return; } const [k, e, f] = CAM.mat(s, 1); g.setTransform(k, 0, 0, k, e, f); };
+  CAM.inv = (x, y) => { if (!CAM.on) return [x, y]; const [k, e, f] = CAM.mat(1, 1); return [(x - e) / k, (y - f) / k]; };
+  CAM.proj = (x, y, par) => { const [k, e, f] = CAM.mat(1, par == null ? 1 : par); return [x * k + e, y * k + f]; };
+
+  // ======================= sonido =======================
+  const SND2 = {};
+  function ac() { const M = window.Music; if (!M || UI.muted || !M.on) return null; if (!M.ctx && !(M.init && M.init())) return null; const c = M.ctx; if (c.state === 'suspended') c.resume(); return c; }
+  function outs(c) { const M = Music; if (!SND2.g || SND2.c !== c) { SND2.c = c; SND2.g = c.createGain(); SND2.g.gain.value = .9; SND2.g.connect(M.master || c.destination); SND2.w = c.createGain(); SND2.w.gain.value = .35; SND2.w.connect(M.bus || c.destination); } return SND2; }
+  function env(g, t0, a, d, v) { g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t0 + a); g.gain.exponentialRampToValueAtTime(.0001, t0 + a + d); }
+  function tone(c, f0, f1, t0, d, v, type, wet, a) { const o = c.createOscillator(), g = c.createGain(), O = outs(c); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t0); if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + d); env(g, t0, a || .004, d, v); o.connect(g); g.connect(O.g); if (wet) { const s = c.createGain(); s.gain.value = wet; g.connect(s); s.connect(O.w); } o.start(t0); o.stop(t0 + (a || .004) + d + .05); }
+  function noise(c, t0, d, fq, q, v, type, wet, a) { const M = Music; if (!M.noise) return; const s = c.createBufferSource(), O = outs(c); s.buffer = M.noise; s.loop = true; s.playbackRate.value = .7 + Math.random() * .6; const f = c.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = fq; f.Q.value = q || 1; const g = c.createGain(); env(g, t0, a || .003, d, v); s.connect(f); f.connect(g); g.connect(O.g); if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w); w.connect(O.w); } s.start(t0, Math.random()); s.stop(t0 + (a || .003) + d + .05); }
+  function ogg(name, vol) { try { if (typeof sndTry !== 'function' || UI.muted) return false; const a = sndTry(name); if (!a || a.readyState < 2) return false; const c = a.cloneNode(); c.volume = vol; c.play().catch(() => { }); return true; } catch (e) { return false; } }
+  const SFX = {
+    drum(c, t, v, low) { tone(c, low ? 62 : 92, low ? 38 : 58, t, low ? .42 : .24, v, 'sine'); noise(c, t, .09, low ? 160 : 260, .8, v * .5, 'lowpass'); },
+    horn() { if (ogg('cuerno.ogg', .55)) return; const c = ac(); if (!c) return; const t = c.currentTime + .02; for (const [f, d] of [[146.8, 0], [220, .55]]) { tone(c, f * .985, f, t + d, .9, .09, 'sawtooth', .6, .12); tone(c, f * 2, f * 2.005, t + d, .8, .03, 'sawtooth', .6, .12); } },
+    swish() { const n = 2 + (Math.random() * 3 | 0); if (ogg('swish_' + n + '.ogg', .35)) return; const c = ac(); if (!c) return; noise(c, c.currentTime, .18, 1800, 1.2, .12, 'bandpass', 0, .06); },
+    tick(k) { const c = ac(); if (!c) return; tone(c, 900 + k * 140, 900 + k * 140, c.currentTime, .05, .045, 'triangle'); },
+    perfect() { const c = ac(); if (!c) return; const t = c.currentTime; [1046, 1318, 1568, 2093].forEach((f, i) => tone(c, f, f * .998, t + i * .035, .55, .06, 'sine', .7)); noise(c, t, .25, 5200, .8, .06, 'highpass', .5); },
+    good() { const c = ac(); if (!c) return; const t = c.currentTime; [784, 988].forEach((f, i) => tone(c, f, f, t + i * .05, .35, .05, 'sine', .5)); },
+    impact(big, mine) { const c = ac(); if (!c) return; const t = c.currentTime; tone(c, big ? 85 : 110, 32, t, big ? .9 : .38, big ? .5 : .28, 'sine'); noise(c, t, big ? .8 : .22, big ? 220 : 420, .7, big ? .45 : .14, 'lowpass', .4); if (big) { noise(c, t + .02, .5, 2600, .8, .1, 'highpass', .6); tone(c, 55, 28, t + .05, 1.6, .3, 'sine'); } },
+    streak(n) { const c = ac(); if (!c) return; const t = c.currentTime, base = [523, 587, 659, 784][Math.min(3, n)] || 523; [1, 1.26, 1.5, 2].forEach((m, i) => tone(c, base * m, base * m, t + i * .06, .7, .045, 'triangle', .8)); },
+    ready() { const c = ac(); if (!c) return; const t = c.currentTime; [392, 494, 587, 784].forEach((f, i) => { tone(c, f, f, t + i * .09, 1.1, .05, 'sawtooth', .8, .05); }); noise(c, t, 1, 900, .5, .05, 'bandpass', .8, .3); },
+    decisive() { const c = ac(); if (!c) return; const t = c.currentTime; noise(c, t, .9, 1200, .6, .12, 'bandpass', .7, .5); for (const f of [110, 164.8, 220, 277.2]) tone(c, f, f, t, 1.6, .05, 'sawtooth', .9, .35); },
+    kill() { const c = ac(); if (!c) return; const t = c.currentTime + .05; for (const [m, a] of [[1, 1], [2.4, .4], [3.9, .2]]) tone(c, 98 * m, 97 * m, t, 2.2 / m, .12 * a, 'sine', .8); tone(c, 70, 40, t, .5, .25, 'sine'); },
+    victory() { const c = ac(); if (!c) return; const t = c.currentTime + .05;   // la fanfarria ya la toca el juego: aquí redoble y vítores
+      for (let k = 0; k < 10; k++) SFX.drum(c, t + k * .09, .14 + k * .015, k % 3 === 0); SFX.drum(c, t + .95, .4, true); noise(c, t + .3, 2.4, 900, .4, .09, 'bandpass', .8, .6); noise(c, t + .5, 2, 1700, .6, .04, 'bandpass', .8, .5); },
+    defeat() { const c = ac(); if (!c) return; const t = c.currentTime + .05; for (const [f, d] of [[220, 0], [207.6, .45], [174.6, .9]]) { tone(c, f, f * .99, t + d, .9, .07, 'sawtooth', .7, .1); } SFX.drum(c, t + 1.3, .35, true); },
+    rank() { const c = ac(); if (!c) return; const t = c.currentTime; [523, 659, 784, 1046, 1318].forEach((f, i) => tone(c, f, f, t + i * .08, 1.2, .05, 'sine', .9)); },
+  };
+  // tambores de guerra y rumor del ejército mientras la batalla está abierta
+  function startDrums(ov, S, B, hs) {
+    let next = 0, beat = 0, rum = null;
+    const c0 = ac(); if (c0 && Music.noise) { try { const s = c0.createBufferSource(); s.buffer = Music.noise; s.loop = true; const f = c0.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380; const g = c0.createGain(); g.gain.value = .0001; g.gain.exponentialRampToValueAtTime(.05, c0.currentTime + 1.2); s.connect(f); f.connect(g); g.connect(outs(c0).g); s.start(); rum = { s, g, c: c0 }; } catch (e) { } }
+    const t00 = performance.now();
+    const iv = setInterval(() => {
+      if (performance.now() - t00 < 1700) return;   // el juego ya toca un redoble al empezar
+      if (BT.el !== ov || !ov.isConnected || S.ended) { clearInterval(iv); if (rum) { try { rum.g.gain.setTargetAtTime(.0001, rum.c.currentTime, .3); rum.s.stop(rum.c.currentTime + 1.5); } catch (e) { } } return; }
+      const c = ac(); if (!c) return; const now = c.currentTime; if (!next || next < now) next = now + .05;
+      const tension = clamp((B.seq.length / 10) + (S.__imp || 0) * .12, 0, 1), bpm = 84 + tension * 46, sp = 60 / bpm / 2;
+      while (next < now + .25) { const b = beat % 8, v = (S.mode === 'end' ? 0 : 1) * (.11 + tension * .07); if (v > 0) { if (b === 0 || b === 3 || b === 6) SFX.drum(c, next, v * (b === 0 ? 1.3 : 1), true); else if (b === 4 || (tension > .5 && b === 7)) SFX.drum(c, next, v * .7, false); } beat++; next += sp; }
+    }, 90);
+  }
+
+  // ======================= jugabilidad: golpe a tiempo, ímpetu, golpe decisivo =======================
+  const RUN = { bonus: 0, dec: false };
+  const _rd = stkRound;
+  stkRound = function (B, delta, force) {
+    const hsd = RUN.side;
+    if (RUN.bonus && hsd) { delta = (delta || 0) + (hsd === 'a' ? RUN.bonus : -RUN.bonus); RUN.bonus = 0; }
+    if (RUN.dec && hsd) {
+      RUN.dec = false; const fs = hsd === 'a' ? 'd' : 'a', tgt = stkFront(B[fs]);
+      const r = _rd.call(this, B, delta, hsd === 'a');
+      try { if (tgt && tgt.u.hp > 0 && !B.over) { tgt.u.hp -= HIT_DMG; if (tgt.u.hp <= 0) { tgt.u.hp = 0; stkAfterFall(B, fs); } const ls = B.snaps[B.snaps.length - 1]; B.snaps[B.snaps.length - 1] = stkSnap(B, ls ? ls.hit : hsd === 'a'); if (stkSideDone(B.a) || stkSideDone(B.d)) B.over = true; } } catch (e) { console.error('golpe decisivo', e); }
+      return r;
+    }
+    return _rd.apply(this, arguments);
+  };
+
+  // ======================= la vista =======================
+  const _sv = stkView;
+  stkView = function (B, S, hs, mode) {
+    CAM.on = false;
+    const r = _sv.apply(this, arguments);
+    try { enhance(B, S, hs, mode); } catch (e) { console.error('batalla adictiva', e); CAM.on = false; }
+    return r;
+  };
+  // tras cerrar la batalla, la cámara se apaga
+  if (typeof btClose === 'function') { const _bc = btClose; btClose = function () { CAM.on = false; return _bc.apply(this, arguments); }; }
+
+  function enhance(B, S, hs, mode) {
+    const ov = BT.el; if (!ov) return;
+    const main = ov.querySelector('canvas'); if (!main) return;
+    const cssW = parseFloat(ov.style.width) || ov.clientWidth, cssH = parseFloat(ov.style.height) || ov.clientHeight, LH = 600, LW = Math.round(LH * cssW / cssH);
+    CAM.LW = LW; CAM.LH = LH; CAM.begin(B, S, hs);
+    { const t0 = G.terrain[gi(B.x, B.y)], sea0 = UNITS[B.ev.at].kind === 'sea' || UNITS[B.ev.dt].kind === 'sea' || isWaterT(t0), key = sea0 ? 'mar' : FKEY()[t0], F = window.__btxFondos, im = F && key && F[key];
+      BG.up = null; BG.ok = !key; BG.args = key ? { key, had: !!(im && im.complete && im.naturalWidth), W: LW, H: LH, ter: t0, sea: sea0, season: typeof seasonOf === 'function' ? seasonOf() : '', seed: B.x * 31 + B.y * 17 + G.turn } : null; if (key && !im) try { preFondos(); } catch (e) { } }
+    const T0 = performance.now(), baseY = LH * .66, cxA = LW * .38, cxD = LW * .62, fs = hs === 'a' ? 'd' : 'a';
+    const ter = G.terrain[gi(B.x, B.y)], sea = UNITS[B.ev.at].kind === 'sea' || UNITS[B.ev.dt].kind === 'sea' || isWaterT(ter);
+    const season = typeof seasonOf === 'function' ? seasonOf() : '';
+    const lay = document.createElement('canvas'); lay.className = 'bta-lay'; lay.width = main.width; lay.height = main.height; lay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
+    ov.appendChild(lay);
+    const s = main.width / LW;
+    S.__imp = 0; S.__best = 0; S.__perf = 0; S.__dec = 0; S.__tw = 0; S.__rounds = 0; S.__kills = 0;
+    const R = { imp: 0, best: 0, perf: 0, rounds: 0, tw: 0, kills: 0, decUsed: 0 };
+    const fx = { parts: [], rings: [], texts: [], flash: 0, flashCol: '255,245,220', rays: 0 };
+    const addText = (t, x, y, size, col, dur, hud) => fx.texts.push({ t, x, y, size, col, t0: performance.now(), dur: dur || 1100, hud });
+
+    // ---- entrada ----
+    if (hs) { setTimeout(() => SFX.horn(), 120); addText(L.battle, LW / 2, LH * .36, 54, '#f1d98a', 1500, true); }
+    startDrums(ov, S, B, hs);
+
+    // ---- capa de primer plano (paralaje fuerte): matas y polvo ----
+    const FG = document.createElement('canvas'); FG.width = Math.round(LW * 1.3); FG.height = 150;
+    { const g = FG.getContext('2d'), col = sea ? null : ter === T.DESERT ? [96, 72, 40] : ter === T.SNOW || ter === T.TUNDRA || season === 'invierno' ? [70, 74, 80] : [20, 30, 14];
+      if (col) { g.filter = 'blur(3px)'; for (let i = 0; i < 90; i++) { const x = Math.random() * FG.width; if (x > FG.width * .3 && x < FG.width * .7 && Math.random() < .8) continue; const h = 40 + Math.random() * 100; for (let q = 0; q < 10; q++) { g.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${.6 + Math.random() * .35})`; g.lineWidth = 3 + Math.random() * 4; const ox = x + (Math.random() - .5) * 40; g.beginPath(); g.moveTo(ox, 150); g.quadraticCurveTo(ox + (Math.random() - .5) * 30, 150 - h * .5, ox + (Math.random() - .5) * 50, 150 - h * (.6 + Math.random() * .4)); g.stroke(); } } } }
+    const motes = Array.from({ length: 18 }, () => ({ x: Math.random() * LW, y: LH * (.2 + Math.random() * .75), r: 2 + Math.random() * 5, v: 8 + Math.random() * 26, w: Math.random() * 6, d: 1.25 + Math.random() * .5 }));
+    const moteCol = sea ? '230,240,250' : ter === T.DESERT ? '226,196,140' : (ter === T.FOREST || ter === T.JUNGLE) && season !== 'invierno' ? '120,150,60' : season === 'otoño' ? '200,130,50' : '236,226,200';
+
+    // ---- golpe a tiempo ----
+    const inner = S.choose;
+    let aim = null;
+    const judge = (now) => {
+      if (!aim) return; const a = aim; aim = null; const t = (now - a.t0) / a.dur;   // 0..1; el aro dorado está en 0,72
+      const err = Math.abs(t - .72); let bonus = 0, lab = L.miss, col = '#c9c2ae';
+      if (a.dec) { bonus = 0; lab = ''; }
+      else if (err < .07) { bonus = .12; lab = L.perfect; col = '#f6dc8a'; R.perf++; S.__perf = R.perf; SFX.perfect(); fx.flash = .35; fx.flashCol = '255,236,170'; burst(a.x, a.y - 30, 26, '255,220,120', 1.3); }
+      else if (err < .17) { bonus = .05; lab = L.good; col = '#e9e3d2'; SFX.good(); }
+      if (lab) addText(lab, a.x, a.y - 95, lab === L.perfect ? 40 : 28, col, 900);
+      a.perfect = bonus >= .12;
+      fire(a, bonus, now);
+    };
+    const fire = (a, bonus, now) => {
+      S.mode = 'plan'; RUN.side = hs; RUN.bonus = bonus; RUN.dec = !!a.dec;
+      const imp0 = R.imp;
+      try { inner.call(S, a.id, performance.now()); } finally { RUN.bonus = 0; RUN.dec = false; }
+      R.rounds++;
+      // ímpetu
+      if (a.dec) { R.imp = 0; R.decUsed++; CAM.zBoost = .14; CAM.kick = 1; fx.flash = .7; fx.flashCol = '255,210,120'; SFX.decisive(); addText(L.decisiveBig, LW / 2, LH * .3, 50, '#ffd36a', 1500, true); S.__slow = performance.now(); }
+      else if (TACT[a.id] && S.foeOrder) {
+        const o = tactOutcome(a.id, S.foeOrder); if (o > 0) R.tw++;
+        if (o < 0) R.imp = 0; else R.imp = Math.min(3, R.imp + (o > 0 ? 1 : 0) + (a.perfect ? 1 : 0));
+      }
+      R.best = Math.max(R.best, R.imp); S.__imp = R.imp;
+      if (R.imp > imp0 && !a.dec) { if (R.imp >= 3) { SFX.ready(); addText(L.ready, LW / 2, LH * .3, 24, '#ffd36a', 1600, true); } else { SFX.streak(R.imp); if (R.imp >= 2) addText(L.streak(R.imp), LW / 2, LH * .3, 26, '#f6dc8a', 1100, true); } }
+    };
+    if (hs && typeof S.choose === 'function') {
+      S.choose = function (id, now) {
+        if (S.mode !== 'plan' || B.over) return inner.apply(this, arguments);
+        if (id === '__dec') { if (R.imp < 3) return; const ord = (S.avail || []).find(k => TACT[k]); if (!ord) return; SFX.swish(); fire({ id: ord, dec: true }, 0, now); return; }
+        if (!TACT[id]) return inner.apply(this, arguments);
+        SFX.swish();
+        const fx0 = hs === 'a' ? cxD : cxA; aim = { id, t0: performance.now(), dur: 1050, x: fx0, y: baseY - 50, ticks: 0 }; S.mode = 'aim';
+      };
+    }
+    // clic / toque / teclas
+    const onDown = ev => { if (S.mode === 'aim' && aim) { ev.stopPropagation(); ev.preventDefault(); judge(performance.now()); } };
+    ov.addEventListener('pointerdown', onDown, true);
+    const onKey = ev => {
+      if (BT.el !== ov) { window.removeEventListener('keydown', onKey, true); return; }
+      if (ev.code === 'Space' || ev.key === 'Enter') { if (S.mode === 'aim') { ev.preventDefault(); ev.stopPropagation(); judge(performance.now()); } return; }
+      if (S.mode !== 'plan' || !hs) return;
+      if (/^[1-9]$/.test(ev.key)) { const bs = [...ov.querySelectorAll('.bt-ord button[data-ord]')].filter(b => b.offsetParent); const b = bs[+ev.key - 1]; if (b) { ev.preventDefault(); ev.stopPropagation(); b.click(); } }
+      else if (ev.key === 'd' || ev.key === 'D') { if (R.imp >= 3) { ev.preventDefault(); ev.stopPropagation(); S.choose('__dec', performance.now()); } }
+    };
+    window.addEventListener('keydown', onKey, true);
+
+    // ---- botón de golpe decisivo y realce de la orden aconsejada ----
+    let decW = null;
+    const syncBar = () => {
+      const bar = ov.querySelector('.bt-ord'); if (!bar) return;
+      const bs = [...bar.querySelectorAll('button[data-ord]')];
+      bs.forEach((b, i) => { b.dataset.k = i + 1; });
+      const nf = S.__nf, mineAv = bs.map(b => b.dataset.ord).filter(k => TACT[k]);
+      const good = nf && nf.shown ? mineAv.filter(k => TACT[k].beats.includes(nf.shown)) : [];
+      for (const b of bs) b.classList.toggle('bta-rec', good.includes(b.dataset.ord));
+      if (R.imp >= 3 && S.mode === 'plan' && !B.over) {
+        if (!decW || !bar.contains(decW)) { decW = document.createElement('div'); decW.className = 'bta-decw'; decW.innerHTML = `<button class="bta-dec" title="${L.decisive} (D)">⚔</button><span>${L.decisive}</span>`; decW.querySelector('button').onclick = e => { e.stopPropagation(); S.choose('__dec', performance.now()); }; bar.insertBefore(decW, bar.firstChild); }
+      } else if (decW) { decW.remove(); decW = null; }
+    };
+
+    // ---- efectos ----
+    function burst(x, y, n, col, pw) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (2 + Math.random() * 5) * (pw || 1); fx.parts.push({ x, y, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .6 - 2.5, vz: Math.random() * .05 * (pw || 1), l: 1, col, r: 1.5 + Math.random() * 2.5, g: .18 }); } }
+    function debris(x, y, n, col) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, v = 3 + Math.random() * 6; fx.parts.push({ x, y, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: .012 + Math.random() * .03, l: 1, col, r: 1.5 + Math.random() * 2.5, g: .3, sq: true, rot: Math.random() * 6, vr: (Math.random() - .5) * .4 }); } }
+    let lastK = B.snaps.length - 1, impK = -1, fireK = -1;
+    const smoke = [];
+    // disparo: fogonazos a lo largo de la línea de tiradores, humo de pólvora que sube y deriva, trazadoras modernas
+    const onFire = (k) => {
+      const snap = B.snaps[k]; if (!snap) return; const hit = !!snap.hit, side = hit ? 'a' : 'd', e = B[side].units[hit ? snap.fa : snap.fd]; if (!e) return;
+      const w = Music.wclass(e.u.type), X = hit ? cxA : cxD, dir = hit ? 1 : -1, n = w === 'gun' ? 7 : w === 'cannon' ? 2 : w === 'armor' ? 2 : 0; if (!n) return;
+      for (let q = 0; q < n; q++) { const x = X + dir * (20 + Math.random() * 70) - dir * q * 12, y = baseY - (w === 'gun' ? 70 : 45) + (Math.random() - .5) * 40, big = w !== 'gun';
+        fx.parts.push({ x, y, z: 0, vx: dir * 2, vy: 0, vz: 0, l: .5, col: '255,236,160', r: big ? 12 : 5, g: 0, flash: true });
+        for (let m = 0; m < (big ? 6 : 2); m++) smoke.push({ x: x + dir * (6 + Math.random() * 20), y: y + (Math.random() - .5) * 10, r: (big ? 18 : 9) + Math.random() * 10, vx: dir * (.2 + Math.random() * .5) + .15, vy: -.12 - Math.random() * .2, l: 1, d: 1 + Math.random() * .8 });
+        if (w === 'armor' || (w === 'gun' && eraOf(e.u.owner) >= 6)) fx.parts.push({ x, y, z: 0, vx: dir * 22, vy: (Math.random() - .5) * .6, vz: 0, l: .45, col: '255,240,190', r: 1.6, g: 0, tracer: dir });
+      }
+      if (w === 'cannon' || w === 'armor') { CAM.kick = Math.max(CAM.kick, .35); }
+    };
+    const onImpact = (k, now) => {
+      const snap = B.snaps[k], prev = B.snaps[k - 1]; if (!snap || !prev) return;
+      const hit = !!snap.hit, side = hit ? 'd' : 'a', X = hit ? cxD : cxA, good = hs ? (hit === (hs === 'a')) : true;
+      const big = S.__slow && now - S.__slow < 1400;
+      CAM.kick = Math.max(CAM.kick, big ? 1.1 : .55); fx.flash = Math.max(fx.flash, big ? .55 : .22); if (!big) fx.flashCol = good ? '255,245,220' : '255,170,150';
+      fx.rings.push({ x: X, y: baseY - 20, t0: now, big });
+      debris(X, baseY - 10, big ? 30 : 14, side === 'd' ? '120,100,70' : '110,95,70'); burst(X, baseY - 60, big ? 34 : 14, '255,230,160', big ? 1.6 : 1);
+      SFX.impact(big, good);
+      try { const st = B[hit ? 'a' : 'd'].units[hit ? snap.fa : snap.fd], w = st ? Music.wclass(st.u.type) : 'melee';
+        if (w === 'cannon' || w === 'armor' || w === 'air') { for (let m = 0; m < 9; m++) smoke.push({ x: X + (Math.random() - .5) * 60, y: baseY - 10 - Math.random() * 30, r: 20 + Math.random() * 22, vx: (Math.random() - .5) * .6, vy: -.35 - Math.random() * .4, l: 1, d: .8 + Math.random() * .6, dark: true }); debris(X, baseY, 22, '90,70,45'); fx.parts.push({ x: X, y: baseY - 30, z: 0, vx: 0, vy: 0, vz: 0, l: .6, col: '255,190,90', r: 34, g: 0, flash: true }); } } catch (e) { }
+      if (S.mode === 'strike') { S.t0 += big ? 260 : 70; }   // parón del golpe (hit-stop)
+      // ¿ha caído alguna tropa?
+      const a0 = prev[side], a1 = snap[side];
+      for (let i = 0; i < a1.length; i++) if (a0[i] > 0 && !(a1[i] > 0)) { R.kills += side === fs ? 1 : 0; setTimeout(() => SFX.kill(), 180); addText(side === fs || !hs ? L.down : L.lost, X, baseY - 210, 30, side === fs || !hs ? '#f1d98a' : '#f0a18e', 1300); fx.rays = 1; }
+    };
+
+    let last = performance.now();
+    const tick = (now) => {
+      if (BT.el !== ov || !lay.isConnected) { CAM.on = false; window.removeEventListener('keydown', onKey, true); return; }
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      // golpe a tiempo: si no pulsas, sale solo
+      if (S.mode === 'aim' && aim) { const t = (now - aim.t0) / aim.dur; const tk = Math.floor(t * 4); if (tk > aim.ticks && tk < 4) { aim.ticks = tk; SFX.tick(tk); } if (t >= 1.05) { const a = aim; aim = null; addText(L.miss, a.x, a.y - 95, 24, '#c9c2ae', 800); fire(a, 0, now); } }
+      // cámara lenta del golpe decisivo
+      if (S.__slow && S.mode === 'strike' && now - S.__slow < 1400) S.t0 += 1000 * dt * .45;
+      // impactos (dirigidos y repetición)
+      if (S.mode === 'strike') { const k = B.snaps.length - 1, ph = (now - S.t0) / 1000; if (k > 0 && fireK !== k && ph >= .04) { fireK = k; onFire(k); } if (k > 0 && impK !== k && ph >= .46) { impK = k; onImpact(k, now); } }
+      else if (S.mode === 'replay') { const t0 = S.t0 || T0, kk = Math.floor((now - t0) / 700) + (S.k0 || 0) + 1, ph = ((now - t0) % 700) / 700; if (kk < B.snaps.length && kk > 0 && fireK !== kk && ph >= .04) { fireK = kk; onFire(kk); } if (kk < B.snaps.length && kk > 0 && impK !== kk && ph >= .46) { impK = kk; onImpact(kk, now); } }
+      if (S.mode === 'plan') syncBar(); else if (decW) { decW.remove(); decW = null; }
+      const g = lay.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, lay.width, lay.height);
+      // rayos de luz (mundo lejano)
+      { g.save(); const [k, e, f] = CAM.mat(s, .3); g.setTransform(k, 0, 0, k, e, f); g.globalCompositeOperation = 'lighter';
+        const al = (.05 + fx.rays * .12) * (sea ? .7 : 1); fx.rays *= Math.exp(-dt * 1.2);
+        for (let i = 0; i < 4; i++) { const x0 = LW * (.1 + i * .17) + Math.sin(now / 3000 + i) * 30, gr = g.createLinearGradient(x0, -40, x0 + 260, LH * .8); gr.addColorStop(0, `rgba(255,236,190,${al})`); gr.addColorStop(1, 'rgba(255,236,190,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x0, -40); g.lineTo(x0 + 70 + i * 10, -40); g.lineTo(x0 + 420, LH * .85); g.lineTo(x0 + 200, LH * .85); g.closePath(); g.fill(); }
+        g.restore(); }
+      // mundo: anillos, partículas
+      CAM.worldOn(g, s);
+      for (let i = fx.rings.length - 1; i >= 0; i--) { const r = fx.rings[i], a = (now - r.t0) / (r.big ? 750 : 480); if (a >= 1) { fx.rings.splice(i, 1); continue; } g.save(); g.translate(r.x, r.y); g.scale(1, .32); g.strokeStyle = `rgba(255,238,200,${(1 - a) * .8})`; g.lineWidth = (r.big ? 14 : 8) * (1 - a) + 1; g.beginPath(); g.arc(0, 0, 20 + a * (r.big ? 360 : 190), 0, 7); g.stroke(); g.restore(); }
+      for (let i = smoke.length - 1; i >= 0; i--) { const m = smoke[i]; m.x += m.vx; m.y += m.vy; m.r += .35; m.l -= .006 * m.d; if (m.l <= 0) { smoke.splice(i, 1); continue; } const c = m.dark ? '70,64,58' : '228,224,214', gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); gr.addColorStop(0, `rgba(${c},${.42 * m.l})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.beginPath(); g.arc(m.x, m.y, m.r, 0, 7); g.fill(); }
+      for (let i = fx.parts.length - 1; i >= 0; i--) { const p = fx.parts[i];
+        if (p.flash || p.tracer) { p.x += p.vx; p.l -= .06; if (p.l <= 0) { fx.parts.splice(i, 1); continue; } g.save(); g.globalCompositeOperation = 'lighter';
+          if (p.tracer) { g.strokeStyle = `rgba(${p.col},${p.l * 1.6})`; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - p.tracer * 40, p.y); g.lineTo(p.x, p.y); g.stroke(); }
+          else { const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * (1.6 - p.l)); gr.addColorStop(0, `rgba(255,255,230,${p.l * 1.8})`); gr.addColorStop(.4, `rgba(${p.col},${p.l * 1.2})`); gr.addColorStop(1, `rgba(${p.col},0)`); g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, p.r * (1.6 - p.l), 0, 7); g.fill(); }
+          g.restore(); continue; } p.x += p.vx; p.y += p.vy; p.vy += p.g; p.z += p.vz; p.l -= .022; if (p.l <= 0) { fx.parts.splice(i, 1); continue; } const zs = Math.min(2.6, 1 + p.z * 1.6);   // salta hacia la cámara: crece
+        g.fillStyle = `rgba(${p.col},${Math.min(1, p.l * 1.4)})`; if (p.sq) { p.rot += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.fillRect(-p.r * zs, -p.r * zs * .6, p.r * 2 * zs, p.r * 1.2 * zs); g.restore(); } else { g.beginPath(); g.arc(p.x, p.y, p.r * zs, 0, 7); g.fill(); } }
+      // golpe a tiempo: anillo que se cierra sobre la vanguardia enemiga
+      if (S.mode === 'aim' && aim) {
+        const t = (now - aim.t0) / aim.dur, R0 = 150, gold = R0 * (1 - .72), rr = Math.max(0, R0 * (1 - t));
+        g.save(); g.translate(aim.x, aim.y); g.scale(1, .5);
+        g.lineWidth = 10; g.strokeStyle = 'rgba(241,217,138,.35)'; g.beginPath(); g.arc(0, 0, gold, 0, 7); g.stroke();
+        g.lineWidth = 3; g.strokeStyle = '#f1d98a'; g.shadowColor = '#f1d98a'; g.shadowBlur = 14; g.beginPath(); g.arc(0, 0, gold, 0, 7); g.stroke();
+        const close = Math.abs(rr - gold) < R0 * .07; g.lineWidth = close ? 6 : 4; g.strokeStyle = close ? '#ffffff' : 'rgba(255,255,255,.85)'; g.shadowColor = close ? '#ffe9a0' : '#000'; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.stroke();
+        g.restore();
+        g.save(); g.font = 'italic 600 15px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#f1e6c8'; g.shadowColor = '#000'; g.shadowBlur = 5; g.fillText(L.strikeNow, aim.x, aim.y + 70); g.restore();
+      }
+      // textos que flotan en el mundo
+      for (let i = fx.texts.length - 1; i >= 0; i--) { const T2 = fx.texts[i]; if (T2.hud) continue; const a = (now - T2.t0) / T2.dur; if (a >= 1) { fx.texts.splice(i, 1); continue; } drawPop(g, T2, a); }
+      // primer plano con paralaje fuerte
+      { const [k, e, f] = CAM.mat(s, 1.7); g.setTransform(k, 0, 0, k, e, f);
+        for (const m of motes) { m.x += m.v * dt; m.w += dt; if (m.x > LW + 40) m.x = -40; g.fillStyle = `rgba(${moteCol},.55)`; g.beginPath(); g.ellipse(m.x, m.y + Math.sin(m.w * 2) * 8, m.r * m.d, m.r * .6 * m.d, m.w, 0, 7); g.fill(); }
+        if (!sea) g.drawImage(FG, -LW * .15, LH - 120, LW * 1.3, 150); }
+      // pantalla (HUD): destello, ímpetu, textos grandes
+      g.setTransform(s, 0, 0, s, 0, 0);
+      if (fx.flash > .01) { g.fillStyle = `rgba(${fx.flashCol},${fx.flash})`; g.fillRect(0, 0, LW, LH); fx.flash *= Math.exp(-dt * 9); }
+      if (hs && S.mode !== 'end') drawImpetu(g, now);
+      for (let i = fx.texts.length - 1; i >= 0; i--) { const T2 = fx.texts[i]; if (!T2.hud) continue; const a = (now - T2.t0) / T2.dur; if (a >= 1) { fx.texts.splice(i, 1); continue; } drawPop(g, T2, a); }
+      if (hs && !COARSE && S.mode === 'plan' && now - T0 < 9000 && R.rounds < 2) { g.save(); g.globalAlpha = Math.min(1, (9000 - (now - T0)) / 800) * .85; g.font = 'italic 12px Georgia,serif'; g.textAlign = 'right'; g.fillStyle = '#e9e3d2'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(L.keys, LW - 16, LH - 96); g.restore(); }
+      requestAnimationFrame(tick);
+    };
+    function drawPop(g, T2, a) {
+      const pop = a < .15 ? .6 + ease(a / .15) * .5 : a < .3 ? 1.1 - (a - .15) / .15 * .1 : 1, al = a > .7 ? 1 - (a - .7) / .3 : 1;
+      g.save(); g.globalAlpha = al; g.translate(T2.x, T2.y - a * 26); g.scale(pop, pop); g.font = `700 ${T2.size}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = Math.max(3, T2.size / 7); g.strokeStyle = 'rgba(10,8,4,.85)'; g.lineJoin = 'round'; g.strokeText(T2.t, 0, 0);
+      const gr = g.createLinearGradient(0, -T2.size / 2, 0, T2.size / 2); gr.addColorStop(0, '#fff8e0'); gr.addColorStop(.5, T2.col); gr.addColorStop(1, T2.col); g.fillStyle = gr; g.shadowColor = T2.col; g.shadowBlur = 16; g.fillText(T2.t, 0, 0); g.restore();
+    }
+    function drawImpetu(g, now) {
+      const x = LW / 2, y = 78, full = R.imp >= 3;
+      g.save(); g.font = '700 11px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = full ? '#ffd36a' : '#c9c2ae'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(L.momentum, x, y + 4);
+      for (let i = 0; i < 3; i++) { const px = x - 30 + i * 30, py = y + 18, on = i < R.imp, pul = full ? 1 + Math.sin(now / 140) * .15 : 1;
+        g.save(); g.translate(px, py); g.rotate(Math.PI / 4); g.scale(pul, pul); g.fillStyle = on ? (full ? '#ffcf55' : '#e6c15a') : 'rgba(20,20,24,.75)'; g.strokeStyle = on ? '#fff1c0' : '#8f7b45'; g.lineWidth = 1.5; g.shadowColor = on ? '#ffb030' : '#000'; g.shadowBlur = on ? (full ? 18 : 10) : 3; g.fillRect(-7, -7, 14, 14); g.strokeRect(-7, -7, 14, 14); g.restore(); }
+      g.restore();
+    }
+    requestAnimationFrame(tick);
+
+    // ---- final: hoja de la batalla ----
+    const _end = S.end;
+    S.end = function () {
+      if (S.ended) return _end.apply(this, arguments);
+      const r = _end.apply(this, arguments);
+      try { if (hs) summary(); } catch (e) { console.error('hoja de batalla', e); }
+      return r;
+    };
+    function summary() {
+      const retreat = !!B.retreated, aWin = !!B.aWin, won = !retreat && (hs === 'a' ? aWin : !aWin);
+      const lostUnits = B[hs].units.filter(e => e.u.dead || e.u.hp <= 0).length, fought = B[hs].units.filter(e => e.fought && !e.u.dead);
+      const st = won ? 1 + (lostUnits === 0 ? 1 : 0) + ((R.tw + R.perf) >= Math.max(2, R.rounds) ? 1 : 0) : 0;
+      if (retreat && B.snaps.length <= 1) return;
+      const P = prof(), rk0 = rankOf(P.g);
+      const glory = retreat ? 0 : (won ? 20 : 5) + st * 10 + R.perf * 4 + R.kills * 6 + R.decUsed * 8 + R.best * 3;
+      const recBest = R.best > P.best && R.best >= 2;
+      P.g += glory; P.n++; if (won) P.wins++; P.perf += R.perf; P.best = Math.max(P.best, R.best); profSave(P);
+      const rk1 = rankOf(P.g);
+      if (st >= 3) for (const e of fought) { try { e.u.xp = (e.u.xp || 0) + 1; const L2 = e.u.xp >= 12 ? 3 : e.u.xp >= 6 ? 2 : e.u.xp >= 2 ? 1 : 0; if (L2 > (e.u.lvl || 0)) e.u.lvl = L2; } catch (er) { } }
+      setTimeout(() => { if (won) SFX.victory(); else SFX.defeat(); if (rk1 > rk0) setTimeout(() => SFX.rank(), 1300); }, 60);
+      const nx = RANK_AT[rk1 + 1], pr = nx ? (P.g - RANK_AT[rk1]) / (nx - RANK_AT[rk1]) : 1;
+      const d = document.createElement('div'); d.className = 'bta-sum ' + (won ? 'won' : 'lost');
+      const starH = [0, 1, 2].map(i => `<i class="${i < st ? 'on' : ''}" style="animation-delay:${.25 + i * .22}s" title="${L.stars[i]}">★</i>`).join('');
+      d.innerHTML = `<div class="ttl">${retreat ? L.retreat : won ? L.win : L.lose}</div><div class="stars">${starH}</div>
+        <div class="row"><span>${L.best}</span><b>${R.best}${recBest ? ` <em>${L.record}</em>` : ''}</b></div>
+        <div class="row"><span>${L.perf}</span><b>${R.perf}</b></div>
+        <div class="row gl"><span>${L.glory}</span><b>+${glory}</b></div>
+        <div class="rank"><span>${L.rank}: <b>${L.ranks[rk1]}</b>${rk1 > rk0 ? ` <em>${L.newRank}</em>` : ''}</span><span class="tot">${L.total} ${P.g}</span><div class="bar"><div style="width:${Math.round(pr * 100)}%"></div></div></div>
+        ${st >= 3 ? `<div class="vet">${L.vet}</div>` : ''}<div class="cont">${L.cont}</div>`;
+      document.body.appendChild(d);
+      const close = () => { if (!d.isConnected) return; d.classList.add('out'); setTimeout(() => d.remove(), 350); };
+      d.addEventListener('pointerdown', close); setTimeout(close, 4200);
+      const k2 = e => { if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') { close(); window.removeEventListener('keydown', k2, true); } }; window.addEventListener('keydown', k2, true); setTimeout(() => window.removeEventListener('keydown', k2, true), 4500);
+    }
+  }
+
+  // ======================= animación de las tropas =======================
+  // La lámina de cada formación se dibuja en franjas verticales; cada franja (uno o dos soldados) se mueve con su propio
+  // compás pero de forma continua con sus vecinas: respiración y relevo en reposo, paso de marcha y galope al cargar
+  // (la fila de delante arranca antes y la de atrás la sigue), retroceso al encajar el golpe y caída escalonada al morir.
+  const NS = 14, hsh = (a) => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  window.__btForm = function (g, im, ww, hh, f, now) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, cav = !!(UNITS[f.type] && UNITS[f.type].mounted), sd = (f.seed || 0) * 1.7 + (f.side === 'a' ? 0 : 5);
+    const act = f.act || 0, dying = f.alpha < 1 || !!f.rot, hit = !!f.flash;
+    for (let i = 0; i < NS; i++) {
+      const u = i / NS, u2 = (i + 1) / NS, uc = (u + u2) / 2, sx = u * iw, sw = iw / NS + 1, dx0 = -ww / 2 + u * ww, dw = ww / NS + .6;
+      let dx = 0, dy = 0, rot = 0;
+      // reposo: respiran, cambian el peso de pie y mecen las armas
+      dy += Math.sin(now / 900 + sd + uc * 5.3) * 1.3; dx += Math.sin(now / 1300 + sd * 2 + uc * 3.1) * .8;
+      if (cav) dy += Math.max(0, Math.sin(now / 520 + sd + uc * 9)) * -1.6;   // los caballos piafan
+      if (act > 0) {   // carga: la fila de delante (derecha de la lámina) arranca primero
+        const lag = (1 - uc) * .35, a = clamp((act - lag) / (1 - lag), 0, 1);
+        dx += (a - act) * 26;
+        dy -= Math.abs(Math.sin(now / (cav ? 85 : 120) + uc * (cav ? 5 : 3.4) + sd)) * (cav ? 9 : 5) * a;
+        rot += (cav ? .05 : .025) * a * Math.sin(now / (cav ? 85 : 120) + uc * 4);
+      }
+      if (hit) { const k = Math.sin(now / 45 + uc * 8 + sd); dx -= 7 + k * 3; rot -= .03 + k * .015; }
+      if (dying) { const q = 1 - f.alpha, h = .55 + hsh(i + sd) * .9, t = clamp(q * 1.6 * h, 0, 1); rot += -.9 * t * (.6 + .4 * Math.sin(uc * 6 + sd)); dy += t * 6; }
+      g.save(); g.translate(dx0 + dw / 2 + dx, dy); if (rot) g.rotate(rot);
+      g.drawImage(im, sx, 0, sw, ih, -dw / 2, -hh, dw, hh); g.restore();
+    }
+  };
+  // barcos y unidades sueltas: cabeceo y balanceo con las olas, trote del mando
+  window.__btBob = function (f, now) {
+    const U = UNITS[f.type] || {}, sd = (f.seed || 0) * 1.9 + (f.side === 'a' ? 0 : 3);
+    if (U.kind === 'sea') return Math.sin(now / 900 + sd) * 4 + Math.sin(now / 410 + sd * 2) * 1.5;
+    return -Math.abs(Math.sin(now / 140 + sd)) * 5 * (f.act || 0) + Math.sin(now / 1000 + sd) * 1.2;
+  };
+  window.__btRoll = function (f, now) {
+    const U = UNITS[f.type] || {}, sd = (f.seed || 0) * 1.3 + (f.side === 'a' ? 0 : 2);
+    if (U.kind === 'sea') return Math.sin(now / 1100 + sd) * .05 + (f.flash ? Math.sin(now / 50) * .04 : 0);
+    return (f.act || 0) * .03 * Math.sin(now / 140 + sd);
+  };
+
+  const css = document.createElement('style'); css.textContent = `
+    #bt-ov .bt-ord button[data-ord]{transition:transform .12s,box-shadow .12s,filter .12s;position:relative}
+    #bt-ov .bt-ord button[data-ord]:hover{transform:translateY(-4px) scale(1.07);filter:brightness(1.2);box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px rgba(255,214,110,1),0 6px 18px rgba(0,0,0,.6),0 0 14px rgba(241,217,138,.45)!important}
+    #bt-ov .bt-ord button[data-ord]:active{transform:translateY(0) scale(.96)}
+    #bt-ov .bt-ord button[data-k]::after{content:attr(data-k);position:absolute;left:2px;top:1px;font:700 10px Georgia,serif;color:#c9b27a;text-shadow:0 1px 2px #000}
+    #bt-ov .bt-ord button.bta-rec{animation:btaRec 1.1s ease-in-out infinite}
+    @keyframes btaRec{0%,100%{box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px rgba(217,169,63,.8),0 0 0 rgba(255,210,90,0)}50%{box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px #ffe08a,0 0 18px rgba(255,210,90,.75)}}
+    #bt-ov .bta-decw{display:flex;flex-direction:column;align-items:center;gap:3px;margin-right:10px}
+    #bt-ov .bta-decw span{font:700 12px Georgia,serif;color:#ffd36a;text-shadow:0 1px 3px #000}
+    #bt-ov .bta-dec{width:58px;height:58px;border:1px solid #ffd36a;background:radial-gradient(circle at 50% 40%,#7a3a12,#2a120a);color:#ffe9a8;font:700 30px Georgia,serif;cursor:pointer;box-shadow:0 0 18px rgba(255,170,50,.8),inset 0 0 0 2px #2a120a,inset 0 0 0 3px #ffd36a;animation:btaDec .8s ease-in-out infinite alternate}
+    @keyframes btaDec{from{transform:scale(1);box-shadow:0 0 10px rgba(255,170,50,.6),inset 0 0 0 2px #2a120a,inset 0 0 0 3px #ffd36a}to{transform:scale(1.08);box-shadow:0 0 28px rgba(255,190,70,1),inset 0 0 0 2px #2a120a,inset 0 0 0 3px #fff1c0}}
+    .bta-sum{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%) scale(.9);z-index:80;min-width:320px;padding:18px 26px 14px;text-align:center;font:15px Georgia,serif;color:#e9e3d2;background:linear-gradient(#1d2026,#121418);border:1px solid #8f7b45;box-shadow:0 0 0 3px #121418,0 0 0 4px #d9a93f,0 18px 60px rgba(0,0,0,.8);animation:btaIn .35s cubic-bezier(.2,1.4,.4,1) forwards;cursor:pointer}
+    .bta-sum.out{animation:btaOut .3s forwards}
+    @keyframes btaIn{to{transform:translate(-50%,-50%) scale(1)}} @keyframes btaOut{to{opacity:0;transform:translate(-50%,-46%) scale(.96)}}
+    .bta-sum .ttl{font:700 30px Georgia,serif;letter-spacing:3px;color:#f1d98a;text-shadow:0 0 18px rgba(241,217,138,.5)} .bta-sum.lost .ttl{color:#f0a18e;text-shadow:0 0 18px rgba(240,120,100,.4)}
+    .bta-sum .stars{margin:6px 0 10px;font-size:40px;letter-spacing:6px} .bta-sum .stars i{font-style:normal;color:#3a3a40;display:inline-block}
+    .bta-sum .stars i.on{color:#ffd36a;text-shadow:0 0 14px rgba(255,200,80,.9);animation:btaStar .45s cubic-bezier(.2,1.8,.4,1) both}
+    @keyframes btaStar{from{transform:scale(2.6) rotate(-30deg);opacity:0}to{transform:scale(1);opacity:1}}
+    .bta-sum .row{display:flex;justify-content:space-between;gap:30px;padding:3px 0;border-bottom:1px solid rgba(143,123,69,.25)} .bta-sum .row b{color:#f1d98a} .bta-sum .row.gl b{font-size:19px}
+    .bta-sum em{font-style:normal;color:#9fe0a0;font-size:12px;margin-left:6px}
+    .bta-sum .rank{margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:13px} .bta-sum .rank .tot{color:#aeb9c7}
+    .bta-sum .rank .bar{flex-basis:100%;height:6px;margin-top:5px;background:rgba(0,0,0,.6);border:1px solid #5a4c2a} .bta-sum .rank .bar div{height:100%;background:linear-gradient(90deg,#b8862f,#ffd36a)}
+    .bta-sum .vet{margin-top:9px;color:#9fe0a0;font-size:13px} .bta-sum .cont{margin-top:9px;font:italic 11px Georgia,serif;color:#8a8574}`;
+  document.head.appendChild(css);
 })();
