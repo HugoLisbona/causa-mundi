@@ -10090,7 +10090,7 @@ function drawPass(shift) {
   // territorio (tinte y fronteras suaves, recortados a la costa)
   { const key = (G.ownV || 0) + ':' + (G.terrV || 0);
     if ((!UI.terrOv || UI.terrOvKey !== key) && UI.landLo) buildTerritoryOverlay();
-    if (UI.terrOv && UI.landLo) { const P = UI.landLo.ppt; ctx.imageSmoothingEnabled = true; if (UI.tileMode === 'n1') ctx.globalAlpha = .5; ctx.drawImage(UI.terrOv, x0 * P, y0 * P, (x1 - x0 + 1) * P, (y1 - y0 + 1) * P, sx(x0), sy(y0), (x1 - x0 + 1) * ts, (y1 - y0 + 1) * ts); ctx.globalAlpha = 1; }
+    if (UI.terrOv && UI.landLo) { const P = UI.landLo.ppt; ctx.imageSmoothingEnabled = true; if (UI.tileMode === 'n1') ctx.globalAlpha = .5; if (window.__vcPila && window.__vcPila(ts)) ctx.globalAlpha = .2; ctx.drawImage(UI.terrOv, x0 * P, y0 * P, (x1 - x0 + 1) * P, (y1 - y0 + 1) * P, sx(x0), sy(y0), (x1 - x0 + 1) * ts, (y1 - y0 + 1) * ts); ctx.globalAlpha = 1; }
   }
   // carreteras y ferrocarriles: curvas suaves que enlazan los puntos medios entre casillas
   const netPath = (has, link) => {
@@ -10191,7 +10191,7 @@ function drawPass(shift) {
     const r = ts * (city ? 0.2 : 0.34);
     let ox = city ? ts * 0.28 : 0, oy = city ? ts * 0.28 : 0, nearC = null;
     if (!city) { for (const [ddx, ddy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { const cN = G.cmap.get(gi(nrmX(x + ddx), y + ddy)); if (cN && inB(x + ddx, y + ddy)) { nearC = cN; ox = -ddx * ts * .26; oy = -ddy * ts * .2; break; } } }   // junto a una ciudad: la unidad se aparta hacia fuera para no parecer dentro
-    if (nearC && ts >= 9) { ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = FACTIONS[u.owner].color; ctx.beginPath(); ctx.ellipse(cx + ox, cy + oy + ts * .3, ts * .3, ts * .1, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = Math.max(1, ts * .03); ctx.strokeStyle = 'rgba(15,12,8,.7)'; ctx.stroke(); ctx.restore(); }   // peana del color de su bando
+    if (nearC && ts >= 9 && !(window.__vcPila && window.__vcPila(ts))) { ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = FACTIONS[u.owner].color; ctx.beginPath(); ctx.ellipse(cx + ox, cy + oy + ts * .3, ts * .3, ts * .1, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = Math.max(1, ts * .03); ctx.strokeStyle = 'rgba(15,12,8,.7)'; ctx.stroke(); ctx.restore(); }   // peana del color de su bando
     const selc = u === UI.sel ? ((UI.blink & 1) ? '#ffffff' : '#ffeb3b') : null;
     if (!(ts >= 9 && drawMapUnit(ctx, u, cx + ox, cy + oy + ts * .3, ts, FACTIONS[u.owner].color, selc, city ? .7 : 1))) {
       // vista lejana o sprite aún sin cargar: un pequeño banderín en lugar de discos de color
@@ -10199,7 +10199,7 @@ function drawPass(shift) {
       ctx.save(); ctx.strokeStyle = selc || '#1b1610'; ctx.lineWidth = Math.max(1, ts * .09); ctx.beginPath(); ctx.moveTo(fx, fy + hh); ctx.lineTo(fx, fy); ctx.stroke();
       ctx.fillStyle = FACTIONS[u.owner].color; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + ww, fy + hh * .26); ctx.lineTo(fx, fy + hh * .52); ctx.closePath(); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(15,12,8,.8)'; ctx.stroke(); ctx.restore();
     }
-    if (us.length > 1 && ts >= 8 && !city) {   // pila: número pequeño sobre un banderín del color del bando
+    if (us.length > 1 && ts >= 8 && !city && !(window.__vcPila && window.__vcPila(ts))) {   // pila: número pequeño sobre un banderín del color del bando
       const fx = px + ts * .74 + ox, fy = py + ts * .06 + oy, fh = Math.max(9, ts * .3), fw = Math.max(11, ts * .34);
       ctx.save(); ctx.strokeStyle = '#2a2016'; ctx.lineWidth = Math.max(1, ts * .03); ctx.beginPath(); ctx.moveTo(fx, fy + fh * 1.5); ctx.lineTo(fx, fy - 1); ctx.stroke();
       ctx.fillStyle = FACTIONS[u.owner].color; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw * .82, fy + fh / 2); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx, fy + fh); ctx.closePath(); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(15,12,8,.85)'; ctx.stroke();
@@ -15279,7 +15279,7 @@ function btMapCrop(cx, cy, tw, th, ts) {
 (function () {
   const _dm = drawDamageMarks;
   drawDamageMarks = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
-    try { if (G.tileOwner && ts >= 6) drawBorders(ctx, sx, sy, ts, x0, y0, x1, y1); } catch (e) { /* sin fronteras */ }
+    try { if (G.tileOwner && ts >= 6 && !(window.__vcBorders && window.__vcBorders(ctx, sx, sy, ts, x0, y0, x1, y1))) drawBorders(ctx, sx, sy, ts, x0, y0, x1, y1); } catch (e) { /* sin fronteras */ }
     return _dm.apply(this, arguments);
   };
   function drawBorders(ctx, sx, sy, ts, x0, y0, x1, y1) {
@@ -16748,7 +16748,7 @@ function stkView(B, S, hs, mode) {
   const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'width:100%;height:100%;display:block'; ov.appendChild(cv);
   document.body.appendChild(ov); BT.el = ov; COMBAT.cur = { ctrl: S.mode === 'plan' ? S : null, stack: true };
   const bd = btSceneBuild(LW, LH, ter, sea, seasonOf(), B.x * 31 + B.y * 17 + G.turn, ev);
-  const baseY = LH * .66, cxA = LW * .38, cxD = LW * .62, STEP = 1000;
+  const baseY = LH * .66, __gp = window.__btGap ? __btGap(B) : 0, cxA = LW * (.38 - __gp), cxD = LW * (.62 + __gp), STEP = 1000;
   // huecos de formación: vanguardia junto al centro y el resto detrás, en dos filas escalonadas
   const SLOT = [[0, 0], [-175, -95], [-175, 80], [-345, -40], [-345, 118], [-480, 35]];   // más aire entre las unidades apiladas
   const FIG = [[0, 0], [-26, -12], [-24, 14]];
@@ -16801,7 +16801,7 @@ function stkView(B, S, hs, mode) {
         const hpNow = cur[side][gi0], gone = hpNow < 0, alive = hpNow > 0;
         if (!alive && deadAt[side][gi0] == null) deadAt[side][gi0] = now;
         const fade = alive ? 1 : Math.max(0, 1 - (now - (deadAt[side][gi0] || now)) / (gone ? 500 : 900)); if (fade <= 0) return;
-        const slot = UNITS[e.u.type].kind === 'sea' ? [SLOT[gi0][0] * 1.7, SLOT[gi0][1] * .6] : SLOT[gi0], isFront = gi0 === frontI;
+        const slot = window.__btSlot ? __btSlot(e.u, SLOT[gi0], B, side, gi0) : (UNITS[e.u.type].kind === 'sea' ? [SLOT[gi0][0] * 1.45, SLOT[gi0][1] * 1.25] : SLOT[gi0]), isFront = gi0 === frontI;
         const mine = striking && isFront && ((side === 'a') === !!hit), lunge = mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (stkKind(e.u.type) === 'sea' ? 30 : 90) : 0;
         const fim = !stkLead(e.u) && typeof formImg === 'function' ? formImg(e.u.owner, e.u.type) : null;
         const nF = fim || UNITS[e.u.type].kind === 'sea' || stkLead(e.u) ? 1 : Math.max(1, Math.min(3, Math.ceil(Math.max(hpNow, 0) / HP_MAX * 3))) || 1;
@@ -16816,7 +16816,7 @@ function stkView(B, S, hs, mode) {
       if (n > 6) { const more = n - 6; figs.push({ more, x: X0 - dir * 300, y: baseY + 70, side }); }
     }
     figs.sort((p, q) => p.y - q.y);
-    for (const f of figs) if (!f.banner && !f.more) { g.fillStyle = 'rgba(0,0,0,.34)'; g.beginPath(); g.ellipse(f.x, f.y + 2, 24 * f.alpha, 6, 0, 0, 7); g.fill(); }
+    for (const f of figs) if (!f.banner && !f.more && !(UNITS[f.type] && UNITS[f.type].kind === 'sea')) { g.fillStyle = 'rgba(0,0,0,.34)'; g.beginPath(); g.ellipse(f.x, f.y + 2, 24 * f.alpha, 6, 0, 0, 7); g.fill(); }
     for (const f of figs) {
       if (f.more) { g.font = '600 15px Georgia,serif'; const w = g.measureText('+' + f.more).width + 22; plq(g, f.x - w / 2, f.y - 16, w, 26); txt(g, '+' + f.more, f.x, f.y + 2, '600 15px Georgia,serif', '#efe3c4', 'center', 0); continue; }
       if (f.banner) { g.save();   // sin banderín: solo la barra de vida del grupo (y ★ si es el mando)
@@ -16830,7 +16830,7 @@ function stkView(B, S, hs, mode) {
         g.restore(); continue; }
       window.__btSmooth = true; window.__btCol = f.fac.color; window.__btAct = f.act || 0; window.__btSeed = f.seed;
       const SC = f.sc * (UNITS[f.type].kind === 'sea' ? 1.6 * ((window.UNIT_SIZE && UNIT_SIZE[f.type]) || 1.4) : /elefante/i.test(f.type) ? 1.4 : UNITS[f.type].mounted ? 1.15 : UNITS[f.type].siege ? 1.1 : f.lead ? (window.__leadK || 1.12) : 1);   // barcos mucho mayores que la tropa, proporcionados entre sí
-      const ok = drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop + (window.__btBob ? __btBob(f, now) : 0), SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .5 + (window.__btRoll ? __btRoll(f, now) : 0)); window.__btSmooth = false;
+      const ok = window.__btDrawUnit ? __btDrawUnit(g, f, SC, now) : drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop, SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .5); window.__btSmooth = false;
       if (!ok) { g.fillStyle = '#ddd'; g.font = '22px Georgia'; g.fillText(UNITS[f.type].sym, f.x, f.y); }
     }
     // proyectiles y chispas del golpe
@@ -19330,7 +19330,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k2";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19726,7 +19726,7 @@ window.IMP_VERSION="24k";window.IMP_FORM={"action": "https://docs.google.com/for
     const self = this, args = arguments;
     if (window.__bbQ(ctx, cx, by, g => { args[0] = g; return _dmu.apply(self, args); }, { w: ts * .85, h: ts * 1.25, d: ts * .08, tx: cx, ty: by - ts * .3 })) {
       // sombra de contacto en el suelo
-      ctx.save(); ctx.globalAlpha = .28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .02, ts * .26, ts * .09, 0, 0, 7); ctx.fill(); ctx.restore();
+      ctx.save(); ctx.globalAlpha = window.__bbMoving ? 0 : .28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .02, ts * .26, ts * .09, 0, 0, 7); ctx.fill(); ctx.restore();
       return true;
     }
     return _dmu.apply(this, arguments);
@@ -20252,7 +20252,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const _dr = drawMapResources; drawMapResources = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
     const r = _dr.apply(this, arguments);
     try {
-      if (UI.__resPhase !== 'detail' || ts < 54 || !G || !G.terrain) return r;
+      if (UI.__resPhase !== 'detail' || ts < 54 || !G || !G.terrain || window.__vcTerr) return r;
       for (let y = Math.max(0, y0); y <= Math.min(MAP_H - 1, y1); y++) for (let x = x0; x <= x1; x++) {
         const i = y * MAP_W + nrmX(x); if (!G.explored[i] || G.cmap.has(i)) continue;
         const n = terrArt(i, nrmX(x), y); if (!n) continue; const im = art(n); if (!im) continue;
@@ -21276,6 +21276,972 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
 })();
 
+/* [vista_campo 24k] Vista de campo con más vida (ES/EN). Se añade antes de lang.js con aplicar_vista_campo.js.
+   Va DESPUÉS de levantar.js (24f) y de jugabilidad.js: usa la capa de figuras de pie (window.__BB / window.__bbQ).
+   1. 3D falso: cielo con nubes sobre el horizonte, sombras de nubes que pasan por el suelo, sombras proyectadas
+      (luz de poniente) de unidades, ciudades, bosques y ruinas, y neblina de lejanía.
+   2. Cámara: en la vista de campo sigue a tu unidad mientras anda y los saltos cortos (siguiente unidad, centrar) se
+      deslizan en vez de pegar un salto.
+   3. Unidades animadas: caminan de casilla en casilla (con un saltito y polvo), respiran en reposo, los barcos se mecen
+      y los aviones flotan; los bosques se mueven con el viento.
+   4. Ruinas: láminas propias de pie (arte/ruina_antigua[_am|_as|_af|_me] según la región, ruina_batalla, ruina_escombros), destello mientras nadie las
+      ha registrado, «lugares olvidados» nuevos en partidas de Antigüedad a Edad Media y un descubrimiento con elección
+      (excavar a fondo, saqueo rápido o estudiar las inscripciones) y carta que se gira con el hallazgo
+      (lámina arte/ruinas_hallazgo). */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const now = () => performance.now();
+  const VC = { an: new Map(), cur: null, tag: null, cam: null, follow: null, lastFlush: 0 };
+  window.__VC = VC;
+  const ON = () => !!(window.__BB && window.__BB.on);          // vista de campo (mapa inclinado, figuras de pie)
+  const inGame = () => typeof G !== 'undefined' && G && document.body.classList.contains('ingame');
+  const COARSE = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+  const UNIT_K = .92, SHIP_K = .78;
+  const SHADOW_OK = 'filter' in CanvasRenderingContext2D.prototype;   // Safari antiguo no tiene filtros: sin sombras proyectadas
+
+  // ---------- láminas ----------
+  const ART = {}; const art = (n) => { let im = ART[n]; if (!im) { im = ART[n] = new Image(); im.onload = () => { try { UI.dirty = true; } catch (e) { } }; im.src = 'arte/' + n + '.webp'; } return im.complete && im.naturalWidth ? im : null; };
+  ['ruina_antigua', 'ruina_antigua_am', 'ruina_antigua_as', 'ruina_antigua_af', 'ruina_antigua_me', 'ruina_batalla', 'ruina_escombros', 'ruinas_hallazgo'].forEach(art);
+
+  // ---------- 2/3. movimiento animado ----------
+  const STEP_H = 230, STEP_AI = 170;
+  const wrapDx = (d) => { if (typeof MAP_W === 'undefined') return d; if (d > MAP_W / 2) d -= MAP_W; else if (d < -MAP_W / 2) d += MAP_W; return d; };
+  const _rel = relocate;
+  relocate = function (u, x, y) {
+    const ox = u.x, oy = u.y;
+    const r = _rel.apply(this, arguments);
+    try {
+      if (!G || G.human < 0 || !u || u.x === ox && u.y === oy) return r;
+      const dx = wrapDx(u.x - ox), dy = u.y - oy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) > 2) { VC.an.delete(u.id); return r; }
+      const mine = u.owner === G.human;
+      if (!mine && !isVisible(gi(ox, oy)) && !isVisible(gi(u.x, u.y))) return r;
+      const t = now(), dur = mine ? STEP_H : STEP_AI;
+      let a = VC.an.get(u.id);
+      if (!a || a.segs[a.segs.length - 1].end < t) a = { segs: [] };
+      const prev = a.segs[a.segs.length - 1], start = prev ? prev.end : t;
+      a.segs.push({ fx: ox, fy: oy, tx: u.x, ty: u.y, start, end: start + dur });
+      if (a.segs.length > 12) a.segs.splice(0, a.segs.length - 12);
+      VC.an.set(u.id, a);
+      if (mine && (u === UI.sel || !UI.sel || (UI.sel && UI.sel.x === u.x && UI.sel.y === u.y))) VC.follow = u;
+      kick();
+    } catch (e) { }
+    return r;
+  };
+  // desplazamiento actual (en casillas) respecto a la casilla real; null si está quieta
+  function animOf(u) {
+    const a = u && VC.an.get(u.id); if (!a) return null;
+    const t = now(), S = a.segs, last = S[S.length - 1];
+    if (t >= last.end) { VC.an.delete(u.id); return null; }
+    let s = S[0]; for (const q of S) { if (t >= q.start) s = q; }
+    const p = t < s.start ? 0 : Math.min(1, (t - s.start) / (s.end - s.start)), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const px = s.fx + wrapDx(s.tx - s.fx) * e, py = s.fy + (s.ty - s.fy) * e;
+    return { dx: wrapDx(px - u.x), dy: py - u.y, p, dir: Math.sign(wrapDx(s.tx - s.fx)) || 0, moving: t >= s.start, ax: px, ay: py };
+  }
+  VC.animOf = animOf;
+
+  // ---------- figuras de la capa levantada: etiquetas para animarlas ----------
+  const _dmu = drawMapUnit;
+  drawMapUnit = function (ctx, u, cx, by, ts, col, sel, scale) {
+    const a = animOf(u);
+    VC.cur = { kind: 'unit', u, ts };
+    try {
+      if (!ON() && a && ctx === ctx2d) { ctx.save(); ctx.translate(a.dx * ts, a.dy * ts); try { return _dmu.apply(this, arguments); } finally { ctx.restore(); } }
+      window.__bbMoving = !!a;
+      return _dmu.apply(this, arguments);
+    } finally { VC.cur = null; window.__bbMoving = false; }
+  };
+  const _dmc = drawMapCity;
+  drawMapCity = function (ctx, c, px, py, ts) { VC.tag = { kind: 'city', c, ts }; try { return _dmc.apply(this, arguments); } finally { VC.tag = null; } };
+  const _dres = drawMapResources;
+  drawMapResources = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    VC.tag = { kind: 'tree' };
+    try {
+      // con el suelo nuevo, la capa vieja de «detalle» (texturas difuminadas con fundido overlay) sobra: emborronaba el suelo nítido
+      const own = UI.__resPhase === 'detail' && ON() && ts >= 54 && !VC.noGround && GR.ok && GR.ok.size;
+      const r = own ? undefined : _dres.apply(this, arguments);
+      if (UI.__resPhase === 'detail') { try { terrainArt(ctx, x0, y0, x1, y1, sx, sy, ts); } catch (e) { } }
+      return r;
+    } finally { VC.tag = null; }
+  };
+
+  // ---------- suelo en alta resolución para la vista de campo ----------
+  // El mapa base es un mapa de bits de 5 px por casilla: con zoom de campo se estira a 70-100 px y se ve como una tabla borrosa.
+  // Aquí se pinta el suelo visible a 40 px por casilla, por trozos de 8×8 casillas en coordenadas del mundo (sin costuras):
+  // color del mapa base + relieve continuo (colinas onduladas, microrrelieve en llano) iluminado desde el noroeste + textura.
+  // Las colinas son relieve del propio suelo, no figuras encima. Se genera poco a poco (2 trozos por fotograma) y se guarda.
+  const GR = { R: 40, C: 8, cache: new Map(), queue: [], src: null, srcV: -1, pass: null };
+  // ruido de valor con tabla (antes un seno por punto: era lo que hacía lento el suelo)
+  const HT = (() => { const a = new Float32Array(65536); let z = 0x9e3779b9; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; a[i] = (z >>> 0) / 4294967296; } return a; })();
+  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];
+  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
+    const a = vh(ix, iy, s), b = vh(ix + 1, iy, s), c = vh(ix, iy + 1, s), d = vh(ix + 1, iy + 1, s); return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }
+  const fbm = (x, y, s) => vn(x, y, s) * .55 + vn(x * 2.03, y * 2.03, s + 1) * .3 + vn(x * 4.1, y * 4.1, s + 2) * .15;
+  function baseH(t) { return t === T.MOUNTAIN ? 1 : t === T.HILLS ? .62 : t === T.SNOW ? .25 : t === T.FOREST || t === T.JUNGLE ? .1 : isWaterT(t) ? -.15 : 0; }
+  // texturas pintadas del suelo (arte/suelo_atlas.webp: 3×3) → 9 losetas de 128 px sin costuras, 3,2 casillas por repetición
+  const TEXN = 128, TEXT = { im: null, d: null };
+  function texData() {
+    if (TEXT.d) return TEXT.d; const im = art('suelo_atlas'); if (!im) return null;
+    const cw = im.naturalWidth / 3, ch = im.naturalHeight / 3, out = [];
+    for (let k = 0; k < 9; k++) {
+      const c = document.createElement('canvas'); c.width = c.height = TEXN; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      const mx = cw * .06, my = ch * .06; g.drawImage(im, (k % 3) * cw + mx, Math.floor(k / 3) * ch + my, cw - 2 * mx, ch - 2 * my, 0, 0, TEXN, TEXN);
+      const a = g.getImageData(0, 0, TEXN, TEXN).data, o = new Uint8ClampedArray(a.length), H2 = TEXN / 2;
+      for (let y = 0; y < TEXN; y++) for (let x = 0; x < TEXN; x++) {   // sin costuras: hacia los bordes se funde con la copia desplazada media loseta
+        const e = Math.max(Math.abs(x + .5 - H2), Math.abs(y + .5 - H2)) / H2, w = e < .55 ? 0 : Math.min(1, (e - .55) / .4), q = (y * TEXN + x) * 4, q2 = (((y + H2) % TEXN) * TEXN + (x + H2) % TEXN) * 4;
+        for (let c2 = 0; c2 < 3; c2++) o[q + c2] = a[q + c2] * (1 - w) + a[q2 + c2] * w; o[q + 3] = 255;
+      }
+      // brillo medio de la loseta: se iguala al color del terreno del juego para no cambiar la paleta
+      let sr = 0, sg = 0, sb = 0; for (let q = 0; q < o.length; q += 4) { sr += o[q]; sg += o[q + 1]; sb += o[q + 2]; } const n = o.length / 4;
+      // menos contraste en la loseta: de lejos las manchas oscuras de matorral parecían suciedad
+      const mm = [sr / n, sg / n, sb / n]; for (let q = 0; q < o.length; q += 4) for (let z = 0; z < 3; z++) o[q + z] = mm[z] + (o[q + z] - mm[z]) * .7;
+      out.push({ d: o, m: mm });
+    }
+    return (TEXT.d = out);
+  }
+  // terreno → loseta: 0 prado, 1 llanura seca, 2 matorral, 3 desierto, 4 bosque, 5 selva, 6 tundra, 7 nieve, 8 roca
+  function texOf(t, x, y) {
+    switch (t) {
+      case T.GRASS: return 0; case T.PLAINS: return Math.abs(yToLat(y)) < 42 && zone(nrmX(x), y).dr >= zone(nrmX(x), y).gr ? 2 : 1;
+      case T.DESERT: return 3; case T.FOREST: return 4; case T.JUNGLE: return 5; case T.TUNDRA: return 6; case T.SNOW: return 7; case T.MOUNTAIN: return 8;
+      case T.HILLS: { const z = zone(nrmX(x), y); return z.dr > z.gr * 1.15 ? 2 : 0; }
+    } return -1;
+  }
+  function srcData() {
+    const cv = UI.terrainCv; if (!cv) return null;
+    let ck = 0; for (const c of G.cities || []) ck = (ck * 31 + c.x * 7 + c.y * 13) % 1000000007;   // fundar una ciudad cambia la orilla bajo ella
+    const v = (G.terrV || 0) + ':' + cv.width + ':' + (G.cities || []).length + ':' + ck; if (GR.src && GR.srcV === v) return GR.src;
+    try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); GR.src = { d: d.data, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcV = v; GR.cache.clear(); GR.queue = []; return GR.src; } catch (e) { return null; }
+  }
+  function buildChunk(cx, cy) {
+    const R = GR.R, C = GR.C, N = R * C, src = srcData(); if (!src) return null;
+    const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), img = g.createImageData(N, N), D = img.data;
+    const TX = texData();
+    // datos por casilla (trozo + 2 de margen): terreno, altura base, agua, loseta y factor de color
+    const M = 2, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, tT = new Int16Array(TW * TW), tH = new Float32Array(TW * TW), tW = new Uint8Array(TW * TW), tK = new Int8Array(TW * TW), tF = new Float32Array(TW * TW * 3), tC = new Float32Array(TW * TW * 3);
+    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {
+      const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;
+      tT[q] = t; tH[q] = baseH(t); tW[q] = isWaterT(t) ? 1 : 0; const k = TX ? texOf(t, x, y) : -1; tK[q] = k;
+      if (k >= 0) { const base = hexToRgb(TERRAIN[t].col), m = TX[k].m; for (let z = 0; z < 3; z++) tF[q * 3 + z] = base[z] / m[z] * .55 + .45; }
+      if (tW[q]) { const S = src.S, o = (Math.min(src.h - 1, Math.floor((y + .5) * S)) * src.w + Math.floor((x + .5) * S)) * 4; tC[q * 3] = src.d[o]; tC[q * 3 + 1] = src.d[o + 1]; tC[q * 3 + 2] = src.d[o + 2]; }
+    }
+    // ciudades de costa junto a este trozo: la orilla se ensancha bajo ellas (la maqueta se asienta en tierra de verdad)
+    const CN = [];
+    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue;
+      let coast = false; for (let yy = c.y - 1; yy <= c.y + 1 && !coast; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) if (yy >= 0 && yy < MAP_H && isWaterT(G.terrain[yy * MAP_W + nrmX(xx)])) { coast = true; break; }
+      if (!coast) continue;
+      // el suelo nuevo toma el terreno de tierra más común alrededor (no el de la casilla de la ciudad, que puede ser un oasis)
+      const cnt = new Map(); let bx = c.x, by = c.y, bn = 0;
+      for (let yy = c.y - 1; yy <= c.y + 1; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) { if (yy < 0 || yy >= MAP_H) continue; const t = G.terrain[yy * MAP_W + nrmX(xx)]; if (isWaterT(t)) continue; const n = (cnt.get(t) || 0) + 1; cnt.set(t, n); if (n > bn) { bn = n; bx = xx; by = yy; } }
+      CN.push([cx * C + C / 2 + dx + .5, c.y + .5, by, cx * C + C / 2 + dx + (bx - c.x)]); }
+    const TI = (x, y) => { const i = Math.max(0, Math.min(TW - 1, x - X0)), j = Math.max(0, Math.min(TW - 1, y - Y0)); return j * TW + i; };
+    // ruido grande en una rejilla gruesa (cada 4 px) e interpolado
+    const S4 = 4, GW = N / S4 + 3, gN1 = new Float32Array(GW * GW), gM = new Float32Array(GW * GW), gQ1 = new Float32Array(GW * GW), gQ2 = new Float32Array(GW * GW);
+    for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) {
+      const wx = cx * C + (i - 1) * S4 / R, wy = cy * C + (j - 1) * S4 / R, q = j * GW + i;
+      gN1[q] = fbm(wx * 1.15, wy * 1.15, 3); gM[q] = fbm(wx * .9, wy * .9, 51); gQ1[q] = (vn(wx * 2.3, wy * 2.3, 41) - .5) * .7; gQ2[q] = (vn(wx * 2.3, wy * 2.3, 43) - .5) * .7;
+    }
+    const gi4 = (arr, px, py) => { const gx = px / S4 + 1, gy = py / S4 + 1, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, q = iy * GW + ix;
+      return (arr[q] * (1 - fx) + arr[q + 1] * fx) * (1 - fy) + (arr[q + GW] * (1 - fx) + arr[q + GW + 1] * fx) * fy; };
+    const W = N + 2, Hh = new Float32Array(W * W);
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const wx = cx * C + (i - 1 + .5) / R - .5, wy = cy * C + (j - 1 + .5) / R - .5, x0 = Math.floor(wx), y0 = Math.floor(wy), fx = wx - x0, fy = wy - y0;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), q = TI(x0, y0);
+      const b = (tH[q] * (1 - ux) + tH[q + 1] * ux) * (1 - uy) + (tH[q + TW] * (1 - ux) + tH[q + TW + 1] * ux) * uy;
+      const n1 = gi4(gN1, Math.max(0, Math.min(N, i - 1 + .5)), Math.max(0, Math.min(N, j - 1 + .5))), wx2 = wx * 4.2, wy2 = wy * 4.2;
+      // lomas: suma de ondas suaves en direcciones distintas (colinas redondeadas que ondulan), deformada por el ruido grande
+      const px2 = wx + n1 * 1.3, py2 = wy - n1 * .9, rl = (Math.sin(px2 * 2.1 + py2 * .9) + Math.sin(px2 * -.7 + py2 * 2.4 + 1.3) + Math.sin(px2 * 1.5 - py2 * 1.6 + 4.1) * .7) / 5.4 + .5;
+      Hh[j * W + i] = (b > 0 ? b : 0) * (.2 + .45 * n1 + .75 * rl * rl) + .05 * (vn(wx2, wy2, 8) * .65 + vn(wx2 * 2.03, wy2 * 2.03, 9) * .35) + .025 * vn(wx * 11, wy * 11, 5);
+    }
+    const L0 = -.55, L1 = -.62, L2 = .56, hs = R * .9, SS = src.S, sw = src.w, shh = src.h, sd = src.d, R8 = TX && TX[8];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const a = (j + 1) * W + i + 1, dzx = (Hh[a + 1] - Hh[a - 1]) * hs * .5, dzy = (Hh[a + W] - Hh[a - W]) * hs * .5, inv = 1 / Math.sqrt(dzx * dzx + dzy * dzy + 1);
+      let lam = -dzx * inv * L0 - dzy * inv * L1 + inv * L2; if (lam < 0) lam = 0;
+      const wx = cx * C + (i + .5) / R, wy = cy * C + (j + .5) / R, px = wx * SS - .5, py = wy * SS - .5, x0 = Math.floor(px), y0 = Math.max(0, Math.min(shh - 2, Math.floor(py))), fx = px - x0, fy = Math.max(0, Math.min(1, py - y0));
+      const xa = ((x0 % sw) + sw) % sw, xb = (xa + 1) % sw, o00 = (y0 * sw + xa) * 4, o10 = (y0 * sw + xb) * 4, o01 = ((y0 + 1) * sw + xa) * 4, o11 = ((y0 + 1) * sw + xb) * 4;
+      const f00 = (1 - fx) * (1 - fy), f10 = fx * (1 - fy), f01 = (1 - fx) * fy, f11 = fx * fy;
+      let r = sd[o00] * f00 + sd[o10] * f10 + sd[o01] * f01 + sd[o11] * f11, gg = sd[o00 + 1] * f00 + sd[o10 + 1] * f10 + sd[o01 + 1] * f01 + sd[o11 + 1] * f11, bb = sd[o00 + 2] * f00 + sd[o10 + 2] * f10 + sd[o01 + 2] * f01 + sd[o11 + 2] * f11;
+      // costa: campo continuo tierra/agua (casillas suavizadas + ruido) → litoral orgánico, no en escalones de casilla
+      const wq = gi4(gQ1, i + .5, j + .5), wq2 = gi4(gQ2, i + .5, j + .5);
+      const lx = wx - .5, ly = wy - .5, lx0 = Math.floor(lx), ly0 = Math.floor(ly), lfx = lx - lx0, lfy = ly - ly0, lux = lfx * lfx * (3 - 2 * lfx), luy = lfy * lfy * (3 - 2 * lfy), q00 = TI(lx0, ly0);
+      const l00 = 1 - tW[q00], l10 = 1 - tW[q00 + 1], l01 = 1 - tW[q00 + TW], l11 = 1 - tW[q00 + TW + 1];
+      let lf = (l00 * (1 - lux) + l10 * lux) * (1 - luy) + (l01 * (1 - lux) + l11 * lux) * luy + wq * .55 + (vn(wx * 7, wy * 7, 61) - .5) * .16, cq = -1;
+      for (const K of CN) { const d = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0) + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) { lf = Math.max(lf, lf + bump); cq = TI(K[3], K[2]); } } }
+      const landHere = lf > .5;
+      if (landHere) {
+        // terreno de tierra en el punto: mezcla de las 4 casillas vecinas con pesos deformados por ruido
+        // (transiciones suaves y orgánicas entre bosque, prado, desierto…, sin bordes rectos de casilla)
+        if (TX) {
+          const u = ((Math.floor(wx * 40) % TEXN) + TEXN) % TEXN, v = ((Math.floor(wy * 40) % TEXN) + TEXN) % TEXN, qt = (v * TEXN + u) * 4;
+          const u2 = ((Math.floor(wy * 33 + 57) % TEXN) + TEXN) % TEXN, v2 = ((Math.floor(wx * 33 + 91) % TEXN) + TEXN) % TEXN, q2 = (v2 * TEXN + u2) * 4, m = gi4(gM, i + .5, j + .5), h = Hh[a];
+          let ex = lux + wq * .9, ey = luy + wq2 * .9; ex = ex < 0 ? 0 : ex > 1 ? 1 : ex; ey = ey < 0 ? 0 : ey > 1 ? 1 : ey;
+          ex = ex * ex * (3 - 2 * ex); ey = ey * ey * (3 - 2 * ey);   // más nítido en el medio de la casilla, mezcla en el borde
+          const ws = [(1 - ex) * (1 - ey), ex * (1 - ey), (1 - ex) * ey, ex * ey], qs = [q00, q00 + 1, q00 + TW, q00 + TW + 1];
+          let sr = 0, sg = 0, sb = 0, sw = 0;
+          for (let z = 0; z < 4; z++) {
+            const qq = qs[z], wz = ws[z]; if (wz < .002 || tW[qq]) continue; const k = tK[qq]; if (k < 0) continue; const T0 = TX[k].d, F = qq * 3;
+            let c0 = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F], c1 = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1], c2 = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];
+            const tt = tT[qq]; if ((tt === T.HILLS || tt === T.MOUNTAIN) && h > .5) { const w8 = Math.min(1, (h - .5) * 1.4), RD = R8.d; c0 = c0 * (1 - w8) + RD[qt] * w8; c1 = c1 * (1 - w8) + RD[qt + 1] * w8; c2 = c2 * (1 - w8) + RD[qt + 2] * w8; }
+            sr += c0 * wz; sg += c1 * wz; sb += c2 * wz; sw += wz;
+          }
+          if (sw === 0 && cq >= 0 && tK[cq] >= 0) {   // orilla nueva bajo una ciudad: del terreno de la propia ciudad
+            const T0 = TX[tK[cq]].d, F = cq * 3; r = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F]; gg = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1]; bb = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];
+          } else if (sw > 0) { const tr = sr / sw, tg = sg / sw, tb = sb / sw; r = tr * .85 + r * .15; gg = tg * .85 + gg * .15; bb = tb * .85 + bb * .15; }
+        }
+        const beach = lf < .58 ? (.58 - lf) / .08 : 0;   // playa: franja fina de arena junto al agua
+        if (beach > 0) { const w = Math.min(1, beach) * .55; r = r * (1 - w) + 206 * w; gg = gg * (1 - w) + 190 * w; bb = bb * (1 - w) + 146 * w; }
+        const sh = .72 + lam * .5; r *= sh; gg *= sh; bb *= sh;
+      } else {
+        // agua: color de las casillas de agua (sin mezclar la tierra), más clara y turquesa cerca de la orilla, espuma en el borde
+        let cr = 0, cg = 0, cb = 0, cw = 0; const ws = [(1 - lfx) * (1 - lfy), lfx * (1 - lfy), (1 - lfx) * lfy, lfx * lfy], qs = [q00, q00 + 1, q00 + TW, q00 + TW + 1];
+        for (let z = 0; z < 4; z++) if (tW[qs[z]]) { const F = qs[z] * 3; cr += tC[F] * ws[z]; cg += tC[F + 1] * ws[z]; cb += tC[F + 2] * ws[z]; cw += ws[z]; }
+        if (cw > 0) { r = cr / cw; gg = cg / cw; bb = cb / cw; }
+        const sh2 = Math.max(0, Math.min(1, lf / .5)), sw2 = sh2 * sh2 * .55;
+        r = r * (1 - sw2) + 92 * sw2; gg = gg * (1 - sw2) + 168 * sw2; bb = bb * (1 - sw2) + 160 * sw2;
+        const rip = 1 + (vn(wx * 9 + vn(wx * 2, wy * 2, 31) * 2, wy * 22, 33) - .5) * .08; r *= rip; gg *= rip; bb *= rip;
+        if (lf > .45) { const f = (lf - .45) / .05 * .6 * (.6 + .4 * vn(wx * 18, wy * 18, 71)); r = r * (1 - f) + 236 * f; gg = gg * (1 - f) + 238 * f; bb = bb * (1 - f) + 226 * f; }
+      }
+      const o = (j * N + i) * 4; D[o] = r > 255 ? 255 : r; D[o + 1] = gg > 255 ? 255 : gg; D[o + 2] = bb > 255 ? 255 : bb; D[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0); return cv;
+  }
+  let texReady = false;
+  function chunk(cx, cy) {
+    if (!texReady && texData()) { texReady = true; GR.cache.clear(); GR.queue = []; }
+    const k = cx + ',' + cy, c = GR.cache.get(k); if (c) return c;
+    if (!GR.queue.some(q => q[0] === cx && q[1] === cy)) GR.queue.push([cx, cy]);
+    return null;
+  }
+  function pumpChunks() {
+    if (!GR.queue.length) return; const t0 = performance.now(); let made = 0;
+    while (GR.queue.length && (made < 1 || performance.now() - t0 < 14)) {
+      const tb = performance.now(), [cx, cy] = GR.queue.shift(), c = buildChunk(cx, cy); if (!c) break; VC.chunkT = Math.round(performance.now() - tb);
+      GR.cache.set(cx + ',' + cy, c); made++;
+      if (GR.cache.size > 70) GR.cache.delete(GR.cache.keys().next().value);
+    }
+    if (made) UI.dirty = true;
+  }
+  VC.chunkOf = (a, b) => GR.cache.get(a + ',' + b); VC.pump = pumpChunks; VC.GRq = () => [GR.queue.length, GR.cache.size];
+  // clima (niebla, ventisca…): en la vista de campo tapaba el suelo como una sábana blanca; se deja como un velo
+  if (typeof drawHazards === 'function') { const _dhz = drawHazards; drawHazards = function (ctx, sx, sy, ts) {
+    if (!ON() || ts < 54) return _dhz.apply(this, arguments); ctx.save(); ctx.globalAlpha = .42; try { return _dhz.apply(this, arguments); } finally { ctx.restore(); } }; }
+  // ---------- fronteras orgánicas en la vista de campo ----------
+  // Las fronteras del juego van por los bordes de casilla (escalones). Aquí: contorno suave del territorio,
+  // deformado por ruido del mundo (estable al mover la cámara), línea continua del color del bando y recortada a la tierra.
+  const BD = { key: '', segs: null };
+  window.__vcBorders = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
+    if (!ON() || ts < 54 || !G || !G.tileOwner) return false;
+    const to = G.tileOwner, X0 = x0 - 2, Y0 = Math.max(0, y0 - 2), X1 = x1 + 2, Y1 = Math.min(MAP_H - 1, y1 + 2), S = 5;
+    const key = [X0, Y0, X1, Y1, G.ownV || 0, G.terrV || 0].join(':');
+    if (BD.key !== key) {
+      BD.key = key; BD.segs = {};
+      const own = (x, y) => { y = y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y; const i = y * MAP_W + nrmX(x); return G.explored[i] ? to[i] : -2; };
+      const owners = new Set(); for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const o = own(x, y); if (o >= 0) owners.add(o); }
+      const GW = (X1 - X0) * S + 1, GH = (Y1 - Y0) * S + 1, f = new Float32Array(GW * GH);
+      // un único reparto del terreno: en cada punto (desplazado por ruido del mundo → bordes orgánicos) pesa cada bando
+      // y «nadie»; la frontera de cada bando es donde su peso deja de ganar. Así dos vecinos comparten la misma línea
+      // (cada uno la dibuja un poco hacia dentro: dos trazos paralelos que nunca se cruzan).
+      const OW = [...owners], NO = OW.length, FW = OW.map(() => new Float32Array(GW * GH)), FN = new Float32Array(GW * GH);
+      for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+        const wx0 = X0 + i / S, wy0 = Y0 + j / S, wx = wx0 + (fbm(wx0 * .7, wy0 * .7, 81) - .5) * .9, wy = wy0 + (fbm(wx0 * .7, wy0 * .7, 87) - .5) * .9;
+        const ux = wx - .5, uy = wy - .5, tx = Math.floor(ux), ty = Math.floor(uy); let fx = ux - tx, fy = uy - ty; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+        const W4 = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy], C4 = [[tx, ty], [tx + 1, ty], [tx, ty + 1], [tx + 1, ty + 1]], q = j * GW + i;
+        for (let z = 0; z < 4; z++) { const o = own(C4[z][0], C4[z][1]); if (o >= 0) { const k = OW.indexOf(o); FW[k][q] += W4[z]; } else { const yy = Math.max(0, Math.min(MAP_H - 1, C4[z][1])); if (!isWaterT(G.terrain[yy * MAP_W + nrmX(C4[z][0])])) FN[q] += W4[z]; } }
+      }
+      const isLand = (wx, wy) => { const y = Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))); return !isWaterT(G.terrain[y * MAP_W + nrmX(Math.floor(wx))]); };
+      // solo hay frontera donde al otro lado hay tierra de otro (o de nadie); junto al mar, no
+      const otherLand = (mx, my, o) => { const bx = Math.floor(mx - .5), by = Math.floor(my - .5);
+        for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const x = bx + dx, y = by + dy; if (y < 0 || y >= MAP_H) continue; const i = y * MAP_W + nrmX(x); if (!isWaterT(G.terrain[i]) && to[i] !== o && G.explored[i]) return true; } return false; };
+      for (let k = 0; k < NO; k++) {
+        const o = OW[k], Fo = FW[k];
+        for (let q = 0; q < GW * GH; q++) { let mo = FN[q]; for (let z = 0; z < NO; z++) if (z !== k && FW[z][q] > mo) mo = FW[z][q]; f[q] = Fo[q] - mo + .5 - .1; }   // nivel .5 ⇔ ventaja de 0,1: un poco hacia dentro
+        const L = [], lerp = (va, vb) => (.5 - va) / ((vb - va) || 1e-6);
+        for (let j = 0; j < GH - 1; j++) for (let i = 0; i < GW - 1; i++) {
+          const q = j * GW + i, v0 = f[q], v1 = f[q + 1], v2 = f[q + GW + 1], v3 = f[q + GW];
+          const m = (v0 > .5 ? 1 : 0) | (v1 > .5 ? 2 : 0) | (v2 > .5 ? 4 : 0) | (v3 > .5 ? 8 : 0); if (m === 0 || m === 15) continue;
+          const wx = X0 + i / S, wy = Y0 + j / S, e = 1 / S;
+          const P = [[wx + lerp(v0, v1) * e, wy], [wx + e, wy + lerp(v1, v2) * e], [wx + lerp(v3, v2) * e, wy + e], [wx, wy + lerp(v0, v3) * e]];
+          const T = { 1: [3, 0], 2: [0, 1], 3: [3, 1], 4: [1, 2], 5: [3, 0, 1, 2], 6: [0, 2], 7: [3, 2], 8: [2, 3], 9: [0, 2], 10: [0, 1, 2, 3], 11: [1, 2], 12: [1, 3], 13: [0, 1], 14: [3, 0] }[m];
+          for (let k = 0; k < T.length; k += 2) { const A = P[T[k]], B = P[T[k + 1]]; const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2; if (!isLand(mx, my) || !otherLand(mx, my, o)) continue; L.push(A[0], A[1], B[0], B[1]); }
+        }
+        if (L.length) BD.segs[o] = L;
+      }
+    }
+    const lw = Math.max(1.6, Math.min(3.2, ts * .045));
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([]);
+    const ox = sx(0), oy = sy(0);
+    for (const pass of [0, 1, 2]) for (const o in BD.segs) {
+      const L = BD.segs[o]; ctx.beginPath();
+      for (let k = 0; k < L.length; k += 4) { ctx.moveTo(ox + L[k] * ts, oy + L[k + 1] * ts); ctx.lineTo(ox + L[k + 2] * ts, oy + L[k + 3] * ts); }
+      if (pass === 0) { ctx.strokeStyle = 'rgba(12,10,6,.35)'; ctx.lineWidth = lw * 2.2; }
+      else if (pass === 1) { ctx.strokeStyle = FACTIONS[o].color; ctx.globalAlpha = .28; ctx.lineWidth = lw * 4.5; }   // halo del color del bando
+      else { ctx.strokeStyle = FACTIONS[o].color; ctx.globalAlpha = .95; ctx.lineWidth = lw * 1.05; }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.restore(); return true;
+  };
+  window.__vcPila = (ts) => ON() && ts >= 54 && !!window.__BB && window.__BB.on;
+  // se pinta justo antes del relieve de cada casilla; en la vista de campo el relieve viejo (manchas de colina, texturas) ya no hace falta
+  const _dtd = drawTerrainDeco;
+  drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
+    if (!ON() || ts < 54 || !G || VC.noGround) return _dtd.apply(this, arguments);
+    const ox = px - x * ts, oy = py - y * ts, key = ts + ':' + ox.toFixed(1) + ':' + oy.toFixed(1) + ':' + (VC.frame || 0);
+    if (GR.pass !== key) {
+      GR.pass = key; GR.ok = new Set();
+      const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
+      for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) {
+        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), c = chunk(cxw, cy); if (!c) continue;
+        ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
+        for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
+      }
+    }
+    if (GR.ok.has(y * 100000 + nrmX(x)) && t !== T.MOUNTAIN) return;   // suelo nuevo ya pintado: sin el relieve viejo
+    return _dtd.apply(this, arguments);
+  };
+
+  // ---------- relieve de pie: colinas y bosques en grupos sueltos (sustituye al dibujo de jugabilidad.js, una lámina por casilla) ----------
+  // Antes: una loma o un bosque idénticos en cada casilla, en cuadrícula, verde y seco alternando → parecía un tablero de parches.
+  // Ahora: 2-3 lomas o 3-4 arboledas más pequeñas por casilla, repartidas y desbordando hacia las casillas vecinas del mismo
+  // terreno, menos en los bordes, color decidido por la zona (radio 2) y no casilla a casilla, y sombra de contacto en el suelo.
+  window.__vcTerr = true;
+  const TERR = ['t_bosque', 't_pinar', 't_palmeral', 't_selva', 't_colina', 't_colina_arida', 'colina_v1', 'colina_v2', 'colina_v3', 'colina_v4', 'colina_a1', 'colina_a2', 'colina_a3', 'colina_a4'];
+  TERR.forEach(art); art('suelo_atlas'); art('cielo_panorama');
+  const GREENS = () => new Set([T.GRASS, T.FOREST, T.JUNGLE]), DRYS = () => new Set([T.DESERT, T.PLAINS]);
+  let GS = null, DS = null;
+  const zoneCache = new Map();
+  function zone(x, y) {   // [verde, seco, frío] en un radio 2
+    const k = y * MAP_W + x, v = zoneCache.get(k); if (v && v.v === G.terrV) return v;
+    if (!GS) { GS = GREENS(); DS = DRYS(); }
+    let gr = 0, dr = 0, cold = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const t = G.terrain[yy * MAP_W + nrmX(x + dx)]; if (GS.has(t)) gr++; else if (DS.has(t)) dr++; else if (t === T.SNOW || t === T.TUNDRA) cold++; }
+    const o = { gr, dr, cold, v: G.terrV }; if (zoneCache.size > 20000) zoneCache.clear(); zoneCache.set(k, o); return o;
+  }
+  function terrName(i, x, y) {
+    const t = G.terrain[i]; if (t !== T.FOREST && t !== T.JUNGLE && t !== T.HILLS) return null;
+    if (t === T.JUNGLE) return 't_selva';
+    const lat = Math.abs(yToLat(y)), z = zone(x, y);
+    if (t === T.FOREST) return (lat >= 50 || z.cold >= 4) ? 't_pinar' : (lat < 37 && lat > 12 && z.dr >= z.gr) ? 't_palmeral' : 't_bosque';
+    return (z.dr > z.gr * 1.15 || (lat < 34 && lat > 14 && z.gr < 8)) ? 't_colina_arida' : 't_colina';
+  }
+  function terrainArt(ctx, x0, y0, x1, y1, sx, sy, ts) {
+    if (ts < 54 || !G || !G.terrain || !G.explored) return;
+    for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const xx = nrmX(x), i = y * MAP_W + xx; if (!G.explored[i] || G.cmap.has(i)) continue;
+      const t = G.terrain[i]; if (t === T.HILLS) continue;   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
+      const n = terrName(i, xx, y); if (!n) continue; let im = art(n); if (!im) continue;
+      const hill = t === T.HILLS, same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === t; };
+      const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
+      const rr = mulberry32((i * 2654435761 >>> 0) % 1e9 + 11), dim = !G.visible[i];
+      const cnt = hill ? (nb >= 3 && rr() < .5 ? 3 : 2) : (nb >= 3 ? 3 : 2);
+      const roadHere = (G.road && G.road[i]) || G.umap.has(i);
+      for (let k = 0; k < cnt; k++) {
+        // reparto en la casilla: rejilla desordenada; hacia un vecino del mismo terreno puede desbordar
+        let fx = (k % 2 ? .68 : .32) + (rr() - .5) * .34, fy = (k < 2 ? .42 : .78) + (rr() - .5) * .26;
+        if (cnt === 2) fy = k ? .74 + (rr() - .5) * .2 : .44 + (rr() - .5) * .2;
+        if (fx < .3 && same(-1, 0)) fx -= .12 * rr(); if (fx > .7 && same(1, 0)) fx += .12 * rr();
+        if (fy > .75 && same(0, 1)) fy += .1 * rr();
+        if (roadHere && Math.abs(fx - .5) < .2 && Math.abs(fy - .6) < .2) fx += fx < .5 ? -.22 : .22;   // deja sitio a la unidad o al camino del centro
+        const sc = hill ? (.8 + rr() * .26) * (cnt === 3 ? .9 : 1) : (.88 + rr() * .24) * (cnt === 3 ? .9 : 1);   // árboles más altos que una persona
+        const wid = ts * sc * (hill ? 1.15 : 1), flip = rr() < .5;
+        let pim = im;
+        if (hill) { const v = art((n === 't_colina_arida' ? 'colina_a' : 'colina_v') + (1 + Math.floor(rr() * 4))); if (v) pim = v; }
+        const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
+        // sombra de contacto en el suelo (asienta la figura en el terreno)
+        ctx.save(); ctx.globalAlpha = hill ? .2 : .26; ctx.fillStyle = hill ? '#2e2414' : '#13200c'; ctx.beginPath(); ctx.ellipse(ax + wid * .06, ay - wid * .02, wid * .48, wid * .14, 0, 0, 7); ctx.fill(); ctx.restore();
+        const hgt = wid * pim.naturalHeight / pim.naturalWidth * (hill && pim === im ? .72 : 1);   // las colinas viejas se aplastan; las nuevas ya son lomas bajas
+        const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .78; g.drawImage(pim, -wid / 2, -hgt * .92, wid, hgt); g.restore(); };
+        VC.tag = { kind: hill ? 'hill' : 'tree' };
+        if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
+      }
+    }
+    VC.tag = { kind: 'tree' };
+  }
+
+  function hookQ() {
+    if (!window.__bbQ || window.__bbQ.__vc) return;
+    const _q = window.__bbQ;
+    window.__bbQ = function (ctx, ax, ay, f, hit) {
+      const tag = VC.cur || VC.tag;
+      const ok = _q.apply(this, arguments);
+      if (ok && tag) {
+        const Q = window.__BB.Q, it = Q[Q.length - 1];
+        if (it && it.f === f) {
+          const f0 = f; it.f = (g) => paintFig(g, it, tag, f0);
+          // la unidad se ordena por delante de los árboles y colinas de su propia casilla (así se ve encima de la colina,
+          // no detrás); solo cambia el orden: la figura se pinta en el mismo sitio
+          if (tag.kind === 'unit') { it.sh = tag.ts * .16; it.ay += it.sh; }
+        }
+      }
+      return ok;
+    };
+    window.__bbQ.__vc = 1;
+  }
+  hookQ();
+
+  // sombra proyectada: la misma figura, negra, tumbada hacia el fondo y a la derecha (sol de poniente)
+  function castShadow(g, it, f0, k) {
+    if (!SHADOW_OK || VC.noShadow) return;
+    const by = it.ay - (it.sh || 0);
+    g.save();
+    try {
+      g.translate(it.ax, by); g.transform(1, 0, -.75 * (k || 1), .3 * (k || 1), 0, 0); g.translate(-it.ax, -by);
+      g.filter = 'brightness(0) blur(1px)'; g.globalAlpha *= .18;
+      f0(g);
+    } catch (e) { } finally { g.restore(); }
+  }
+  // barco: asentado en el agua. El casco se hunde un poco (la parte bajo la línea de flotación se ve turbia), reflejo
+  // invertido y borroso, ondas alrededor y estela; sin sombra proyectada (era lo que lo hacía «volar»)
+  function shipDraw(g, it, f0, ts, t, ph) {
+    const by = it.ay - (it.sh || 0), sink = ts * .07, roll = Math.sin(t * 1.1 + ph) * .04, bob = Math.sin(t * 1.6 + ph) * ts * .018, K = UNIT_K * SHIP_K;
+    const place = (flip) => { if (flip) { g.translate(it.ax, by - ts * .2); g.scale(K, -K * .5); g.rotate(-roll); g.translate(-it.ax, -by); return; } g.translate(it.ax, by + bob); g.scale(K, K); g.rotate(roll); g.translate(0, sink / K); g.translate(-it.ax, -by); };
+    const W = ts * 1.6;
+    // sombra de contacto: el agua se oscurece bajo el casco (lo ancla a la superficie)
+    g.save(); g.translate(it.ax, by + ts * .02); g.scale(1, .22); const cg = g.createRadialGradient(0, 0, 0, 0, 0, ts * .42);
+    cg.addColorStop(0, 'rgba(8,30,40,.42)'); cg.addColorStop(1, 'rgba(8,30,40,0)'); g.fillStyle = cg; g.beginPath(); g.arc(0, 0, ts * .42, 0, 7); g.fill(); g.restore();
+    // ondas concéntricas que se abren despacio
+    g.save(); g.lineWidth = Math.max(1, ts * .012);
+    for (let k = 0; k < 3; k++) { const q = ((t * .35 + k / 3 + ph) % 1); g.strokeStyle = `rgba(235,245,242,${.32 * (1 - q)})`; g.beginPath(); g.ellipse(it.ax, by + ts * .01, ts * (.3 + q * .32), ts * (.07 + q * .07), 0, 0, 7); g.stroke(); }
+    g.restore();
+    // reflejo
+    // el mar no es un espejo: reflejo corto, oscuro y roto en franjas que las olas desplazan
+    const NS = 7, sh = ts * .045;
+    for (let k = 0; k < NS; k++) {
+      const y0 = by + k * sh, jx = Math.sin(t * 2.2 + k * 1.7 + ph) * ts * .035 + Math.sin(t * 3.7 + k * 2.9) * ts * .012;
+      g.save(); g.beginPath(); g.rect(it.ax - W, y0, W * 2, sh * .62); g.clip(); g.globalAlpha *= .2 * (1 - k / NS); g.filter = 'blur(1.2px) brightness(.55) saturate(.55)';
+      g.translate(jx, 0); place(true); f0(g); g.restore();
+    }
+    // parte sumergida: turbia, del color del agua
+    g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts); g.clip(); g.globalAlpha *= .22; g.filter = 'blur(.8px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'; place(false); f0(g); g.restore();
+    // casco y velas por encima de la línea de flotación
+    g.save(); g.beginPath(); g.rect(it.ax - W, by - ts * 3, W * 2, ts * 3 + ts * .005); g.clip(); g.filter = 'sepia(.1) saturate(.9) brightness(.97)'; place(false); f0(g); g.restore();
+    // ola de proa y estela: espuma que nace en la proa y se abre hacia popa
+    g.save(); g.globalAlpha = .5; g.strokeStyle = 'rgba(246,250,248,.85)'; g.lineWidth = Math.max(1, ts * .014); g.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { const q = (t * .6 + k / 3 + ph) % 1, x0 = it.ax + ts * .3 - q * ts * .75, sp = ts * (.03 + q * .09); g.globalAlpha = .45 * (1 - q);
+      g.beginPath(); g.moveTo(x0, by - sp * .25); g.quadraticCurveTo(x0 - ts * .08, by - sp * .5, x0 - ts * .16, by - sp * .3); g.moveTo(x0, by + sp * .3); g.quadraticCurveTo(x0 - ts * .08, by + sp * .55, x0 - ts * .16, by + sp * .4); g.stroke(); }
+    g.restore();
+    // espuma en la línea de flotación
+    g.save(); const sw = Math.sin(t * 2.3 + ph); g.globalAlpha = .55; g.fillStyle = 'rgba(244,250,248,.9)';
+    g.beginPath(); g.ellipse(it.ax, by + ts * .005, ts * (.3 + sw * .015), ts * .03, roll, 0, 7); g.fill();
+    g.globalAlpha = .3; g.beginPath(); g.ellipse(it.ax - ts * .38, by + ts * .01, ts * .14, ts * .025, 0, 0, 7); g.fill(); g.restore();
+  }
+  function paintFig(g, it, tag, f0) {
+    const t0 = performance.now();
+    try { paintFig0(g, it, tag, f0); } finally { VC.pt += performance.now() - t0; }
+  }
+  VC.pt = 0; VC.ema = 0; VC.slow = 0;
+  function paintFig0(g, it, tag, f0) {
+    const t = now() / 1000;
+    if (tag.kind === 'unit') {
+      const u = tag.u, ts = tag.ts, U = UNITS[u.type] || {}, a = animOf(u), ph = (u.id * 1.37) % 6.28;
+      g.save(); g.imageSmoothingQuality = 'high';
+      if (a) g.translate(a.dx * ts, a.dy * ts);
+      if (U.kind === 'sea') { shipDraw(g, it, f0, ts, t, ph); g.restore(); return; }
+      castShadow(g, it, f0);
+      const by = it.ay - (it.sh || 0), fc = (FACTIONS[u.owner] || {}).color || '#888';
+      // peana del color del bando con canto claro: la unidad se distingue del suelo y se sabe de quién es
+      const inCity = !!G.cmap.get(gi(u.x, u.y));
+      if (U.kind === 'sea') {   // barco: estela de espuma en vez de peana
+        const sw = Math.sin(t * 1.3 + ph);
+        g.save(); g.globalAlpha = .5; g.fillStyle = 'rgba(240,246,244,.9)'; g.beginPath(); g.ellipse(it.ax - ts * .05, by - ts * .02, ts * (.34 + sw * .02), ts * .07, 0, 0, 7); g.fill();
+        g.globalAlpha = .35; g.beginPath(); g.ellipse(it.ax - ts * .34, by - ts * .01, ts * .16, ts * .035, 0, 0, 7); g.fill(); g.restore();
+      } else if (!inCity) {
+        // peana del color del bando con canto claro: la unidad se distingue del suelo y se sabe de quién es
+        g.save(); g.globalAlpha = .62; g.fillStyle = fc; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .27, ts * .085, 0, 0, 7); g.fill();
+        g.globalAlpha = .9; g.lineWidth = Math.max(1.2, ts * .022); g.strokeStyle = 'rgba(255,246,214,.9)'; g.stroke(); g.restore();
+      }
+      g.translate(it.ax, by); g.scale(UNIT_K, UNIT_K); if (U.kind === 'sea') g.scale(SHIP_K, SHIP_K);   // escala común: una persona algo más baja que un árbol
+      if (U.kind === 'sea') { g.translate(0, Math.sin(t * 1.6 + ph) * ts * .025); g.rotate(Math.sin(t * 1.1 + ph) * .045); }
+      else if (U.kind === 'air') { g.translate(0, -ts * .06 + Math.sin(t * 2 + ph) * ts * .03); }
+      else if (a && a.moving) {
+        const hop = Math.abs(Math.sin(a.p * Math.PI * 2)) * ts * .07;
+        g.translate(0, -hop); g.rotate(a.dir * .06 * Math.sin(a.p * Math.PI));
+        // polvo a los pies
+        g.save(); g.filter = 'none';
+        for (let k = 0; k < 3; k++) { const q = (a.p + k * .33) % 1; g.globalAlpha = .28 * (1 - q); g.fillStyle = '#b9a27a'; g.beginPath(); g.ellipse(-a.dir * ts * (.08 + q * .25), hop - ts * .01 - q * ts * .06, ts * (.04 + q * .07), ts * (.025 + q * .04), 0, 0, 7); g.fill(); }
+        g.restore();
+      } else {
+        const b = Math.sin(t * 2.1 + ph); g.scale(1 - b * .006, 1 + b * .014);   // respiración
+      }
+      g.translate(-it.ax, -by);
+      // contorno cálido y algo más de contraste: resalta sobre texturas sin parecer pegatina
+      if (!VC.noShadow) g.filter = 'contrast(1.08) saturate(1.15) drop-shadow(0 0 1.3px rgba(255,244,214,.95))';
+      f0(g); g.filter = 'none';
+      g.restore();
+      // pila: disco pequeño con el número junto a los pies (sustituye al banderín)
+      try { const n = unitsAt(gi(u.x, u.y)).length; if (n > 1 && !G.cmap.get(gi(u.x, u.y))) {
+        const R = Math.max(7, ts * .1), X = it.ax + ts * .27 + (a ? a.dx * ts : 0), Y = by - ts * .02 + (a ? a.dy * ts : 0);
+        g.save(); g.fillStyle = fc; g.strokeStyle = 'rgba(255,246,214,.95)'; g.lineWidth = Math.max(1.2, R * .18); g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.font = `700 ${Math.round(R * 1.25)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 2; g.fillText(n, X, Y + R * .06); g.restore(); } } catch (e) { }
+      return;
+    }
+    if (tag.kind === 'tree') {
+      castShadow(g, it, f0, .9);
+      const sw = Math.sin(t * 1.25 + it.ax * .021 + it.ay * .013) * .022 + Math.sin(t * 2.7 + it.ax * .05) * .006;
+      g.save(); g.translate(it.ax, it.ay); g.transform(1, 0, sw, 1, 0, 0); g.translate(-it.ax, -it.ay); f0(g); g.restore();
+      return;
+    }
+    if (tag.kind === 'city') { const m = cityApron(g, it, tag); g.save(); if (m) { g.translate(m[0], m[1]); g.translate(it.ax, it.ay); g.scale(.95, .95); g.translate(-it.ax, -it.ay); } castShadow(g, it, f0, .8); cityDraw(g, f0); g.restore(); return; }
+    if (tag.kind === 'ruin') { castShadow(g, it, f0, .8); f0(g); return; }
+    if (tag.kind === 'hill') { castShadow(g, it, f0, .45); f0(g); return; }
+    f0(g);
+  }
+
+  // ---------- ciudades: láminas limpias (sin restos de fondo blanco) ----------
+  // Las láminas de ciudad traen fondo blanco mal recortado: quedan halos y huecos blancos entre hojas de palmera.
+  // Se limpian una vez por lámina: se borra el blanco conectado con lo transparente (a través de píxeles casi blancos)
+  // y los huecos blancos encerrados pequeños; el borde que queda se oscurece un poco para que no brille.
+  const CLEAN = new WeakMap(), CLEAN2 = new WeakMap(); VC.cityImgs = new Set();
+  function cleanImg(im, whole) {
+    const CM = whole ? CLEAN : CLEAN2;
+    let c = CM.get(im); if (c !== undefined) return c;
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h || w < 48) { CM.set(im, null); return null; }
+    try {
+      c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const id = g.getImageData(0, 0, w, h), d = id.data, N = w * h, rm = new Uint8Array(N);
+      const wh = (q, lim) => { const r = d[q * 4], gg = d[q * 4 + 1], b = d[q * 4 + 2], mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn >= lim && mx - mn < 34; };
+      // 1) blanco unido al exterior transparente
+      //    (se atraviesa un anillo de 2 px de borde claro antialiasado que separaba el hueco blanco de lo transparente)
+      const light = (q) => { const r = d[q * 4], gg = d[q * 4 + 1], b = d[q * 4 + 2], mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn >= 190 && mx - mn < 60; };
+      const dep = new Uint8Array(N), st = []; for (let q = 0; q < N; q++) if (d[q * 4 + 3] < 30) { rm[q] = 2; st.push(q); }
+      while (st.length) { const q = st.pop(), x = q % w, y = (q / w) | 0;
+        for (const nq of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) {
+          if (nq < 0 || rm[nq]) continue;
+          if (wh(nq, 214)) { rm[nq] = 1; dep[nq] = 0; st.push(nq); }
+          else if (dep[q] < 2 && light(nq)) { rm[nq] = 1; dep[nq] = dep[q] + 1; st.push(nq); }
+        } }
+      // 2) huecos casi blancos encerrados (entre hojas): manchas de blanco casi puro de menos del 1,2 % de la lámina
+      const seen = new Uint8Array(N), lim = Math.max(30, N * .012);
+      for (let q0 = 0; q0 < N; q0++) { if (rm[q0] || seen[q0] || d[q0 * 4 + 3] < 30 || !wh(q0, 232)) continue;
+        const comp = [q0]; seen[q0] = 1; for (let k = 0; k < comp.length && comp.length <= lim; k++) { const q = comp[k], x = q % w, y = (q / w) | 0;
+          for (const nq of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) if (nq >= 0 && !seen[nq] && !rm[nq] && d[nq * 4 + 3] >= 30 && wh(nq, 214)) { seen[nq] = 1; comp.push(nq); } }
+        if (comp.length <= lim) for (const q of comp) rm[q] = 1; }
+      for (let q = 0; q < N; q++) if (rm[q] === 1) d[q * 4 + 3] = 0;
+      // 3) borde: los píxeles claros que tocan lo transparente pierden brillo y opacidad (sin halo)
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const q = y * w + x; if (d[q * 4 + 3] < 30) continue;
+        if (d[(q - 1) * 4 + 3] < 30 || d[(q + 1) * 4 + 3] < 30 || d[(q - w) * 4 + 3] < 30 || d[(q + w) * 4 + 3] < 30) { const o = q * 4, L = (d[o] + d[o + 1] + d[o + 2]) / 3; if (L > 170) { d[o + 3] = d[o + 3] * .35; d[o] *= .8; d[o + 1] *= .8; d[o + 2] *= .8; } } }
+      // 4) zócalo: las láminas son maquetas sobre una peana con canto de tierra; ese canto (franja junto al borde inferior
+      //    de la silueta) se funde con el suelo para que la ciudad salga del terreno y no parezca una pieza encima
+      const D = Math.max(4, Math.round(h * .075));
+      if (whole) for (let x = 0; x < w; x++) { let yb = -1; for (let y = h - 1; y >= 0; y--) if (d[(y * w + x) * 4 + 3] >= 30) { yb = y; break; } if (yb < 0) continue;
+        for (let y = Math.max(0, yb - D); y <= yb; y++) { const o = (y * w + x) * 4, f = (yb - y) / D, k = f * f * (3 - 2 * f); d[o + 3] = d[o + 3] * (.12 + .88 * k); } }
+      g.putImageData(id, 0, 0);
+    } catch (e) { c = null; }
+    CM.set(im, c); return c;
+  }
+  // ciudad junto al mar: un faldón de tierra bajo la maqueta (del color del suelo pintado) para que no quede «flotando» sobre el agua
+  const APRON = new Map();
+  function apronOf(c) {
+    const key = c.x + ',' + c.y + ':' + (G.terrV || 0); let A = APRON.get(key); if (A) return A;
+    let sx = 0, sy = 0, nl = 0, nw = 0, r = 0, gg = 0, b = 0, nc = 0; const src = srcData();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const y = c.y + dy; if (y < 0 || y >= MAP_H) continue; const i = y * MAP_W + nrmX(c.x + dx);
+      if (isWaterT(G.terrain[i])) { nw++; continue; } if (dx || dy) { sx += dx; sy += dy; nl++; }
+      if (src) { const o = (Math.min(src.h - 1, Math.floor((y + .5) * src.S)) * src.w + Math.floor((nrmX(c.x + dx) + .5) * src.S)) * 4; r += src.d[o]; gg += src.d[o + 1]; b += src.d[o + 2]; nc++; } }
+    const L = Math.hypot(sx, sy) || 1;
+    A = { coast: nw > 0, ux: nl ? sx / L : 0, uy: nl ? sy / L : 0, col: nc ? [r / nc, gg / nc, b / nc].map(v => Math.round(v * .92)) : [176, 156, 118] };
+    APRON.set(key, A); return A;
+  }
+  // ciudad junto al mar: se aparta un poco hacia tierra y lleva debajo un faldón difuso del color del terreno vecino,
+  // para que la maqueta no quede «flotando» sobre el agua
+  function cityApron(g, it, tag) {
+    const c = tag.c, ts = tag.ts; if (!c || !ts) return null; const A = apronOf(c); if (!A.coast) return null;
+    const mx = A.ux * ts * .14, my = A.uy * ts * .1;
+    const cx = it.ax + mx, cy = it.ay - ts * .3 + my, rx = ts * 1.15, ry = ts * .5;
+    g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${A.col},.55)`); gr.addColorStop(.5, `rgba(${A.col},.35)`); gr.addColorStop(1, `rgba(${A.col},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
+    return [mx, my];
+  }
+  function cityDraw(g, f0) {
+    const o = g.drawImage;
+    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = 'sepia(.1) saturate(.96) contrast(1.04)';   // mismo tono de luz que el suelo pintado; reducción de calidad alta (no pixelada)
+    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) { const c = cleanImg(im, a.length !== 8); if (c) { VC.cityImgs.add(c); if (a.length === 8 || a.length === 4 || a.length === 2) return o.call(this, c, ...a); } } return o.call(this, im, ...a); };
+    // algunas láminas de ciudad son pequeñas (96×72) y se pintaban sin suavizado: de cerca se veían pixeladas
+    Object.defineProperty(g, 'imageSmoothingEnabled', { configurable: true, get: () => true, set: () => { } });
+    try { f0(g); } finally { delete g.drawImage; if (g.drawImage !== o) g.drawImage = o; delete g.imageSmoothingEnabled; g.restore(); }
+  }
+
+  // ---------- campo de visión: nítido y claro alrededor de la unidad que se maneja, algo velado y apagado fuera ----------
+  function toScreen(b, cs, px, py) {
+    const o = (cs.transformOrigin || '0 0').split(' ').map(parseFloat), M = new DOMMatrix(cs.transform === 'none' ? undefined : cs.transform);
+    const v = M.transformPoint(new DOMPoint(px - o[0], py - o[1], 0, 1)); return [b.L + o[0] + v.x / v.w, b.T + o[1] + v.y / v.w];
+  }
+  let fovEl = null, fovKey = '';
+  function fov(on) {
+    const u = UI.sel, ts = UI.cam.ts;
+    const show = on && ts >= 54 && u && u.owner === G.human && u.hp > 0 && !VC.noFov;
+    if (!fovEl) { fovEl = document.createElement('div'); fovEl.id = 'vc-fov'; fovEl.style.cssText = 'position:fixed;pointer-events:none;z-index:3;display:none;-webkit-backdrop-filter:saturate(.8) brightness(.97) blur(.7px);backdrop-filter:saturate(.8) brightness(.97) blur(.7px);background:rgba(214,206,190,.06)';
+      const bb = document.getElementById('map-bb'), m = mapEl(); if (!m) return; (bb || m).parentNode.insertBefore(fovEl, (bb || m).nextSibling); }
+    if (!show) { if (fovEl.style.display !== 'none') fovEl.style.display = 'none'; fovKey = ''; return; }
+    const b = box(); if (!b) return; const cs = getComputedStyle(b.m), a = animOf(u);
+    const ux = u.x + .5 + (a ? a.dx : 0), uy = u.y + .5 + (a ? a.dy : 0);
+    let dx = ux - UI.cam.x; if (dx < -MAP_W / 2) dx += MAP_W; if (dx > MAP_W / 2) dx -= MAP_W;
+    const px = dx * ts, py = (uy - UI.cam.y) * ts, R = (UNITS[u.type] && UNITS[u.type].kind === 'sea' ? 5 : 4.2) * ts;
+    const c = toScreen(b, cs, px, py), l = toScreen(b, cs, px - R, py), r = toScreen(b, cs, px + R, py), tp = toScreen(b, cs, px, py - R), bt = toScreen(b, cs, px, py + R);
+    const X = c[0] - b.L, Y = c[1] - b.T, rx = Math.max(30, (r[0] - l[0]) / 2), ry = Math.max(20, (bt[1] - tp[1]) / 2);
+    const key = [b.L, b.T, b.W, b.H, X | 0, Y | 0, rx | 0, ry | 0].join(':'); if (key === fovKey) return; fovKey = key;
+    const st = fovEl.style; st.display = 'block'; st.left = b.L + 'px'; st.top = b.T + 'px'; st.width = b.W + 'px'; st.height = b.H + 'px';
+    const mk = `radial-gradient(${rx.toFixed(0)}px ${ry.toFixed(0)}px at ${X.toFixed(0)}px ${Y.toFixed(0)}px, transparent 0, transparent 58%, rgba(0,0,0,.55) 82%, #000 100%)`;
+    st.webkitMaskImage = mk; st.maskImage = mk;
+  }
+
+  // ---------- bucle: anima la capa levantada y desliza la cámara ----------
+  let raf = 0;
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function camTarget(x, y) {
+    const { w, h } = viewSize(), ts = UI.cam.ts, c0x = UI.cam.x, c0y = UI.cam.y;
+    UI.cam.x = x + .5 - w / ts / 2; UI.cam.y = y + .5 - (ON() ? .6 : .5) * h / ts; clampCam();
+    const r = { x: UI.cam.x, y: UI.cam.y }; UI.cam.x = c0x; UI.cam.y = c0y; return r;
+  }
+  function tick() {
+    raf = 0;
+    if (!inGame()) return;
+    const t = now(), on = ON();
+    let busy = false;
+    // seguir a la unidad que anda
+    const fu = VC.follow;
+    if (fu && on) { const a = animOf(fu); if (a && !fu.dead) { VC.cam = camTarget(a.ax, a.ay); VC.cam.until = t + 400; } else VC.follow = null; }
+    // deslizar la cámara hacia su destino
+    if (VC.cam) {
+      let dx = VC.cam.x - UI.cam.x; if (typeof MAP_W !== 'undefined') dx = wrapDx(dx);
+      const dy = VC.cam.y - UI.cam.y, k = Math.min(1, (t - (VC.camT || t)) / 110 || .2);
+      if (Math.abs(dx) < .01 && Math.abs(dy) < .01 && !(VC.follow)) { UI.cam.x += dx; UI.cam.y += dy; VC.cam = null; clampCam(); }
+      else { UI.cam.x += dx * Math.max(.12, k); UI.cam.y += dy * Math.max(.12, k); clampCam(); }
+      UI.dirty = true; busy = true;
+    }
+    VC.camT = t; VC.frame = (VC.frame || 0) + 1; try { pumpChunks(); } catch (e) { }
+    if (VC.an.size) { busy = true; if (!on) UI.dirty = true; }
+    // capa levantada: se repinta para animar (más deprisa si algo se mueve)
+    if (on && !UI.dirty && !document.hidden) {
+      const iv = busy ? 0 : (UI.modal ? 250 : COARSE ? 100 : 66);
+      if (t - VC.lastFlush >= iv * (1 + VC.slow) && window.__BB) {
+        // coste del último repintado de figuras: si el equipo va justo, primero se quitan las sombras y luego se anima más despacio
+        if (VC.pt > 0) { VC.ema = VC.ema ? VC.ema * .85 + VC.pt * .15 : VC.pt; if (VC.ema > 14 && !VC.noShadow) { VC.noShadow = true; VC.ema = 0; } else if (VC.ema > 14 && VC.slow < 3) { VC.slow++; VC.ema = 0; } }
+        VC.pt = 0; window.__BB.sig = ''; VC.lastFlush = t;
+      }
+    }
+    if (on) { sky(t); clouds(t); }
+    try { fov(on); } catch (e) { }
+    try { const m = mapEl(); if (m) { const deep = on && UI.cam.ts >= 64 && !VC.flat; if (m.classList.contains('vc-deep') !== deep) { m.classList.toggle('vc-deep', deep); UI.dirty = true; } } } catch (e) { }
+    kick();
+  }
+  // los saltos de cámara cortos se deslizan (siguiente unidad, centrar en una ciudad cercana...)
+  const _co = centerOn;
+  centerOn = function (x, y) {
+    try {
+      if (ON() && inGame() && !VC.noSlide) {
+        const tg = camTarget(x, y), d = Math.max(Math.abs(wrapDx(tg.x - UI.cam.x)), Math.abs(tg.y - UI.cam.y));
+        if (d > .05 && d < 26) { VC.cam = tg; VC.camT = now(); kick(); return; }
+      }
+    } catch (e) { }
+    VC.cam = null;
+    return _co.apply(this, arguments);
+  };
+  // el jugador arrastra o hace zoom: manda él
+  ['mousedown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, (e) => { if (e.target && e.target.id === 'map') { VC.cam = null; VC.follow = null; } }, { passive: true, capture: true }));
+
+  // ---------- 1. cielo y sombras de nubes ----------
+  const mapEl = () => document.getElementById('map');
+  function box() {
+    const m = mapEl(); if (!m) return null; const par = m.offsetParent ? m.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    return { m, L: par.left + m.offsetLeft, T: par.top + m.offsetTop, W: m.offsetWidth, H: m.offsetHeight };
+  }
+  function mk(id, css) {
+    let c = document.getElementById(id); if (c) return c;
+    const m = mapEl(); if (!m) return null; c = document.createElement('canvas'); c.id = id; c.style.cssText = css;
+    m.parentNode.insertBefore(c, m.nextSibling); return c;
+  }
+  const cssx = document.createElement('style');
+  cssx.textContent = `#vc-sky,#vc-cloud{position:fixed;left:0;top:0;pointer-events:none;display:none}
+  body.ingame.tilted #vc-sky,body.ingame.tilted #vc-cloud{display:block}
+  #vc-sky{z-index:auto}
+  #vc-cloud{z-index:1;mix-blend-mode:multiply}
+  body.ingame.tilted #map-bb{filter:saturate(1.05)}
+  #map.tilt.vc-deep{transform:perspective(1050px) rotateX(43deg) scale(1.36)}`;
+  document.head.appendChild(cssx);
+  // nubes del cielo: fijas por partida (semilla), avanzan despacio
+  const SKY_CL = []; for (let k = 0; k < 9; k++) { const r = mulberry32(9137 + k * 71); SKY_CL.push({ x: r(), y: .05 + r() * .55, w: .08 + r() * .14, v: .004 + r() * .006, a: .5 + r() * .4 }); }
+  SKY_CL.forEach((c, k) => { c.k = k % 6; });
+  const CLOUDS = [];
+  function cloudImg(k) {
+    if (CLOUDS[k]) return CLOUDS[k];
+    const c = document.createElement('canvas'); c.width = 360; c.height = 150; const g = c.getContext('2d'), r = mulberry32(777 + k * 97);
+    const n = 12 + Math.floor(r() * 8);
+    for (let i = 0; i < n; i++) {
+      const u = r(), px = 40 + u * 280, top = 1 - Math.pow(Math.abs(u - .5) * 2, 1.6), py = 108 - top * (30 + r() * 40) + r() * 10, rr = 18 + top * 30 + r() * 14;
+      const pg = g.createRadialGradient(px - rr * .2, py - rr * .25, 0, px, py, rr); pg.addColorStop(0, 'rgba(255,253,248,1)'); pg.addColorStop(.6, 'rgba(246,242,236,.85)'); pg.addColorStop(1, 'rgba(236,232,228,0)');
+      g.fillStyle = pg; g.beginPath(); g.arc(px, py, rr, 0, 7); g.fill();
+    }
+    // base en sombra, como las nubes de verdad
+    g.globalCompositeOperation = 'source-atop'; const sh = g.createLinearGradient(0, 70, 0, 140); sh.addColorStop(0, 'rgba(150,160,178,0)'); sh.addColorStop(1, 'rgba(150,160,178,.75)'); g.fillStyle = sh; g.fillRect(0, 0, 360, 150);
+    return (CLOUDS[k] = c);
+  }
+  let skyLast = 0;
+  function sky(t) {
+    if (t - skyLast < 90) return; skyLast = t;
+    const b = box(); if (!b) return; const c = mk('vc-sky', ''); if (!c) return;
+    // el cielo va DETRÁS del mapa: el mapa llega hasta su propio horizonte y se funde en la bruma (máscara de #map.tilt)
+    if (c.nextSibling !== b.m) b.m.parentNode.insertBefore(c, b.m);
+    const mr = b.m.getBoundingClientRect(), W = b.W, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const H = Math.max(60, Math.round(Math.min(b.H * .6, mr.top - b.T + mr.height * .24)));
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    c.style.left = b.L + 'px'; c.style.top = b.T + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // cielo pintado (arte/cielo_panorama.webp): se desliza con la cámara (paralaje lento) y se repite sin costura
+    const pano = art('cielo_panorama');
+    if (pano) {
+      // el cielo ocupa solo la franja por ENCIMA del borde del mapa; por debajo (donde la tierra lejana se desvanece) solo bruma lisa,
+      // para que no se transparenten nubes a través de la tierra
+      // sin nubes: solo el color del cielo de la lámina, un degradado limpio que se difumina en la bruma del horizonte
+      const hzp = Math.max(24, mr.top - b.T), SW = pano.naturalWidth;
+      if (!VC.haze) { try { const q = document.createElement('canvas'); q.width = 32; q.height = 2; const qg = q.getContext('2d'); qg.drawImage(pano, 0, 0, SW, 6, 0, 0, 32, 1); qg.drawImage(pano, 0, pano.naturalHeight * .6, SW, 4, 0, 1, 32, 1); const d = qg.getImageData(0, 0, 32, 2).data;
+        const avg = (row) => { let r = 0, gg = 0, bb = 0; for (let i = row * 128; i < row * 128 + 128; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; } return [r / 32, gg / 32, bb / 32]; };
+        const tp = avg(0), lo = avg(1); VC.skyTop = tp.map((v, i) => Math.round(v * .6 + [104, 140, 182][i] * .4)); VC.haze = lo.map((v, i) => Math.round(v * .5 + [232, 220, 202][i] * .5)); } catch (e) { VC.skyTop = [108, 140, 178]; VC.haze = [228, 214, 194]; } }
+      const st = VC.skyTop, sg = g.createLinearGradient(0, 0, 0, hzp);
+      sg.addColorStop(0, `rgb(${st})`); sg.addColorStop(.55, `rgb(${st.map((v, i) => Math.round(v * .45 + VC.haze[i] * .55))})`); sg.addColorStop(1, `rgb(${VC.haze})`);
+      g.fillStyle = sg; g.fillRect(0, 0, W, hzp);
+      const hc = VC.haze, rgb = (a) => `rgba(${hc[0]},${hc[1]},${hc[2]},${a})`;
+      g.fillStyle = rgb(1); g.fillRect(0, hzp - 1, W, H - hzp + 1);
+      // las figuras de pie (árboles, ciudades) no asoman en la bruma del horizonte
+      const bbc = document.getElementById('map-bb'); if (bbc) { const mk = `linear-gradient(to bottom, transparent 0, transparent ${hzp + 8}px, #000 ${hzp + Math.round(mr.height * .14)}px)`; if (bbc.style.maskImage !== mk) { bbc.style.webkitMaskImage = mk; bbc.style.maskImage = mk; } }
+      return;
+    }
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#5d86ad'); gr.addColorStop(.55, '#a9c2cf'); gr.addColorStop(1, '#e3dcc6');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // sol de poniente
+    const sx = W * .16, sy = H * .62, rg = g.createRadialGradient(sx, sy, 4, sx, sy, H * 1.1); rg.addColorStop(0, 'rgba(255,236,190,.95)'); rg.addColorStop(.12, 'rgba(255,214,150,.45)'); rg.addColorStop(1, 'rgba(255,200,140,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    // sierras lejanas: dos cordilleras, la del fondo más azul y difusa (perspectiva aérea)
+    const off = (typeof UI !== 'undefined' && UI.cam) ? UI.cam.x * 6 : 0;
+    const ridge = (o, base, amp, f, col0, col1) => {
+      const gr2 = g.createLinearGradient(0, H * (base - amp), 0, H); gr2.addColorStop(0, col0); gr2.addColorStop(1, col1);
+      g.fillStyle = gr2; g.beginPath(); g.moveTo(0, H);
+      for (let x = 0; x <= W + 16; x += 16) { const q = (x + o) * f; g.lineTo(x, H * (base - amp * (.55 * Math.abs(Math.sin(q)) + .3 * Math.abs(Math.sin(q * 2.3 + 1.7)) + .15 * Math.sin(q * 7.1)))); }
+      g.lineTo(W, H); g.closePath(); g.fill();
+    };
+    ridge(off * .5 + 900, .6, .2, .0042, 'rgba(150,170,196,.75)', 'rgba(205,210,206,.6)');
+    ridge(off, .68, .13, .006, 'rgba(98,116,128,.85)', 'rgba(170,176,170,.55)');
+    // nubes: láminas de nube hechas una vez (muchas bolas blandas, base en sombra) que solo se desplazan
+    const tt = t / 1000;
+    for (const cl of SKY_CL) {
+      const im = cloudImg(cl.k), w = cl.w * W * 1.1, h = w * im.height / im.width;
+      const x = (((cl.x + tt * cl.v) % 1.3) - .15) * W - w / 2, y = (.08 + cl.y * .5) * H - h / 2;
+      g.globalAlpha = cl.a; g.drawImage(im, x, y, w, h);
+    }
+    g.globalAlpha = 1;
+  }
+  // sombras de nubes en el suelo: un lienzo con la misma perspectiva que el mapa
+  const CL = []; for (let k = 0; k < 7; k++) { const r = mulberry32(4421 + k * 131); CL.push({ x: r() * 36, y: r() * 26, rx: 3 + r() * 4, ry: 2 + r() * 2.5 }); }
+  let clLast = 0;
+  function clouds(t) {
+    if (t - clLast < 70) return; clLast = t;
+    const b = box(); if (!b || !UI.cam) return; const c = mk('vc-cloud', ''); if (!c) return;
+    const cs = getComputedStyle(b.m), dpr = 1;
+    if (c.width !== Math.round(b.W * dpr) || c.height !== Math.round(b.H * dpr)) { c.width = Math.round(b.W * dpr); c.height = Math.round(b.H * dpr); }
+    c.style.left = b.L + 'px'; c.style.top = b.T + 'px'; c.style.width = b.W + 'px'; c.style.height = b.H + 'px';
+    c.style.transform = cs.transform; c.style.transformOrigin = cs.transformOrigin;
+    c.style.webkitMaskImage = cs.webkitMaskImage || ''; c.style.maskImage = cs.maskImage || '';
+    const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    const ts = UI.cam.ts, P = 36, Q = 26, tt = t / 1000;
+    for (const k of CL) {
+      const wx = k.x + tt * .18, wy = k.y + tt * .05;
+      const rx = ((wx - UI.cam.x) % P + P) % P - 6, ry = ((wy - UI.cam.y) % Q + Q) % Q - 5;
+      const X = rx * ts, Y = ry * ts, R = k.rx * ts;
+      if (X < -R * 2 || X > b.W + R * 2 || Y < -R * 2 || Y > b.H + R * 2) continue;
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, R); gr.addColorStop(0, 'rgba(40,48,70,.26)'); gr.addColorStop(.6, 'rgba(40,48,70,.14)'); gr.addColorStop(1, 'rgba(40,48,70,0)');
+      g.save(); g.translate(X, Y); g.scale(1, k.ry / k.rx); g.translate(-X, -Y); g.fillStyle = gr; g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill(); g.restore();
+    }
+  }
+
+  // ---------- 4. ruinas ----------
+  const RUIN_ART = { ancient: 'ruina_antigua', war: 'ruina_batalla', disaster: 'ruina_escombros' };
+  // las ruinas antiguas según la región del mundo: no todo son columnas griegas
+  function ruinArtName(r) {
+    if (r.kind !== 'ancient') return RUIN_ART[r.kind] || 'ruina_antigua';
+    const lon = xToLon(r.x), lat = yToLat(r.y);
+    if (lon < -30) return 'ruina_antigua_am';
+    if (lon > 62) return 'ruina_antigua_as';
+    if (lat < 17 && lon > -20) return 'ruina_antigua_af';
+    if (lon > 25 && lat < 42) return 'ruina_antigua_me';
+    return 'ruina_antigua';
+  }
+  const _drawRuin = drawRuin;
+  drawRuin = function (ctx, r, px, py, ts) {
+    const im = art(ruinArtName(r)) || (r.kind === 'ancient' ? art('ruina_antigua') : null);
+    if (!im || ts < 14) return _drawRuin.apply(this, arguments);
+    const cx = px + ts / 2, by = py + ts * .8, wid = ts * (r.kind === 'ancient' ? .84 : .74), hgt = wid * im.naturalHeight / im.naturalWidth, seen = G.visible && G.visible[gi(r.x, r.y)];
+    const paint = (g) => {
+      g.save(); if (!seen) g.globalAlpha *= .8; g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - wid / 2, by - hgt, wid, hgt);
+      // destello: nadie las ha registrado aún
+      const tt = now() / 1000, s = .5 + .5 * Math.sin(tt * 3 + r.x), sx = cx + wid * (.18 * Math.sin(tt * .7 + r.y)), sy = by - hgt * .62;
+      g.globalAlpha *= .35 + .65 * s; g.fillStyle = '#fff6c8'; g.translate(sx, sy); g.rotate(tt * .8);
+      const a = ts * (.06 + .05 * s), b2 = a * .22; g.beginPath(); g.moveTo(0, -a); g.lineTo(b2, -b2); g.lineTo(a, 0); g.lineTo(b2, b2); g.lineTo(0, a); g.lineTo(-b2, b2); g.lineTo(-a, 0); g.lineTo(-b2, -b2); g.closePath(); g.fill();
+      g.restore();
+    };
+    const label = (g) => {
+      if (ts < 22) return; g.save(); g.font = `600 ${Math.max(10, ts * .19)}px Georgia,serif`; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(10,10,12,.85)'; g.fillStyle = '#e6d49a';
+      const ly = by - hgt - ts * .06; g.strokeText(r.name, cx, ly); g.fillText(r.name, cx, ly); g.restore();
+    };
+    VC.tag = { kind: 'ruin' };
+    let up = false; try { up = !!(window.__bbQ && window.__bbQ(ctx, cx, by, paint, { w: wid, h: hgt, d: ts * .1, tx: cx, ty: py + ts / 2 })); } finally { VC.tag = { kind: 'tree' }; }
+    if (up) { ctx.save(); ctx.globalAlpha = .25; ctx.fillStyle = '#3a3020'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .04, ts * .42, ts * .13, 0, 0, 7); ctx.fill(); ctx.restore(); if (window.__bbLabel) window.__bbLabel(ctx, cx, by, label); return; }
+    paint(ctx); label(ctx);
+  };
+
+  // lugares olvidados: más ruinas que descubrir en partidas antiguas (no gastan la semilla de la partida)
+  const LOST = EN ? ['Ancient barrow', 'Painted cave', 'Forgotten shrine', 'Lost city', 'Buried temple', 'Stone circle', 'Tomb of a forgotten king', 'Abandoned village']
+    : ['Túmulo antiguo', 'Cueva pintada', 'Santuario olvidado', 'Ciudad perdida', 'Templo enterrado', 'Círculo de piedras', 'Tumba de un rey olvidado', 'Aldea abandonada'];
+  function lostSites() {
+    if (!G || G.ruinsX || (G.startEra || 0) > 2 || !G.terrain) return; G.ruinsX = 1; G.ruins = G.ruins || [];
+    const r = mulberry32(((G.seed || 1) * 7919 + 17) >>> 0), want = Math.round(MAP_W * MAP_H / 7000);
+    let n = 0;
+    for (let k = 0; k < want * 40 && n < want; k++) {
+      const x = Math.floor(r() * MAP_W), y = Math.floor(r() * MAP_H), i = gi(x, y), t = G.terrain[i];
+      if (isWaterT(t) || t === T.MOUNTAIN || t === T.SNOW || G.cmap.has(i) || G.umap.has(i)) continue;
+      if (Math.abs(yToLat(y)) > 62) continue;
+      if (G.cities.some(c => cheb(c.x, c.y, x, y) <= 4) || G.ruins.some(q => cheb(q.x, q.y, x, y) <= 6)) continue;
+      ruinAdd(x, y, 'ancient', LOST[Math.floor(r() * LOST.length)]); n++;
+    }
+  }
+  const _ri = ruinsInit; ruinsInit = function () { const v = _ri.apply(this, arguments); try { lostSites(); } catch (e) { } return v; };
+  // partidas guardadas antiguas: se añaden al cargar
+  setInterval(() => { try { if (inGame() && G.ruinsInit && !G.ruinsX) { lostSites(); UI.dirty = true; } } catch (e) { } }, 2000);
+
+  // ruinas a la vista: aviso la primera vez que se ven
+  const _uv = updateVisibility;
+  updateVisibility = function () {
+    const r = _uv.apply(this, arguments);
+    try { if (G.ruins && G.human >= 0) for (const q of G.ruins) if (!q.seen && G.visible[gi(q.x, q.y)]) { q.seen = 1; if (G.turn > 1) { setStatus(L('¡Ruinas a la vista! ', 'Ruins in sight! ') + q.name + L(' — envía una unidad a registrarlas.', ' — send a unit to search them.')); try { sfx('found'); } catch (e) { } } } } catch (e) { }
+    return r;
+  };
+
+  // descubrimiento: entrar con una unidad abre la escena; el saqueo se decide
+  const _rl = ruinLoot;
+  const canLoot = (u) => { const U = u && UNITS[u.type]; return !!(U && U.kind === 'land' && !U.worker && !U.settler); };
+  const _rel2 = relocate;
+  relocate = function (u, x, y) {
+    const r = _rel2.apply(this, arguments);
+    try {
+      if (u && G.human >= 0 && u.owner === G.human && G.ruins && G.ruins.length && canLoot(u)) {
+        const q = G.ruins.find(z => z.x === u.x && z.y === u.y);
+        if (q && !q.busy) { q.busy = 1; const a = VC.an.get(u.id), wait = a ? Math.max(0, a.segs[a.segs.length - 1].end - now()) : 0; setTimeout(() => { try { if (G.ruins.includes(q)) ruinLoot(q, u.owner, u); } catch (e) { } }, wait + 180); }
+      }
+    } catch (e) { }
+    return r;
+  };
+  ruinLoot = function (r, f, u) {
+    if (f !== G.human || !inGame() || !u) return _rl.apply(this, arguments);
+    const k = G.ruins.indexOf(r); if (k < 0) return; G.ruins.splice(k, 1);
+    discover(r, f, u);
+  };
+  const QUEUE = [];
+  function discover(r, f, u) {
+    if (UI.modal) { QUEUE.push([r, f, u]); return; }
+    open(r, f, u);
+  }
+  setInterval(() => { try { if (QUEUE.length && !UI.modal && inGame()) { const [r, f, u] = QUEUE.shift(); open(r, f, u); } } catch (e) { } }, 500);
+
+  const css = document.createElement('style');
+  css.textContent = `.rx{min-width:min(560px,86vw)}.rx-art{position:relative;height:250px;border-radius:6px;background:#2a2116 center/cover no-repeat;box-shadow:inset 0 -90px 60px -30px rgba(10,8,4,.92);overflow:hidden}
+  .rx-art::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 62% 58%,rgba(255,210,120,.35),transparent 45%);animation:rxglow 2.4s ease-in-out infinite alternate}
+  @keyframes rxglow{from{opacity:.35}to{opacity:1}}
+  .rx-t{position:absolute;left:16px;bottom:12px;right:16px;z-index:1}.rx-t small{color:#e0b860;letter-spacing:.12em;text-transform:uppercase;font-size:12px}.rx-t h2{margin:2px 0 0;color:#f6ead0;text-shadow:0 2px 6px #000}
+  .rx p{margin:12px 2px}.rx-ch{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .rx-b{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:10px 12px;border-radius:6px;border:1px solid #6b5636;background:linear-gradient(#2e2619,#1f1a12);color:#efe3c6;cursor:pointer;font:inherit;transition:transform .15s,border-color .15s}
+  .rx-b:hover{transform:translateY(-3px);border-color:#e0b860}.rx-b b{font-size:15px}.rx-b span{font-size:12.5px;color:#c9b993;line-height:1.3}.rx-b i{font-style:normal;font-size:22px}
+  .rx-card{perspective:900px;width:230px;height:300px;margin:6px auto 10px}.rx-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform 1s cubic-bezier(.3,1.4,.5,1)}
+  .rx-card.flip .rx-in{transform:rotateY(180deg)}.rx-f,.rx-k{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:2px solid #c9a24a;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+  .rx-k{background:#3a2c18 center/cover no-repeat}.rx-f{transform:rotateY(180deg);background:radial-gradient(circle at 50% 40%,#5a4524,#1d160c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center}
+  .rx-f img{max-width:86%;max-height:62%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.7))}.rx-f b{color:#f3dfa6;font-size:16px}
+  .rx-gold{font-size:20px;color:#ffd75e;text-align:center;font-weight:700}.rx-res{text-align:center}.rx-res div{margin:3px 0}
+  .rx-sp{position:absolute;width:6px;height:6px;border-radius:50%;background:#fff3b0;box-shadow:0 0 8px 2px #ffd75e;animation:rxsp 1.4s ease-out forwards;pointer-events:none}
+  @keyframes rxsp{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--x),var(--y)) scale(.3)}}
+  @media (max-width:640px){.rx-ch{grid-template-columns:1fr}.rx-art{height:170px}}`;
+  document.head.appendChild(css);
+
+  const KICK = { ancient: L('Ruinas antiguas', 'Ancient ruins'), war: L('Campo de batalla', 'Battlefield'), disaster: L('Entre los escombros', 'Among the rubble') };
+  function intro(r) {
+    const n = r.name.replace(/^Ruinas de |^Ruins of /, '');
+    if (r.kind === 'war') return L('La hierba aún no ha cubierto del todo las armas y los carros rotos. Algo de valor quedará entre los caídos.', 'Grass has not yet covered the weapons and broken carts. Something of value must lie among the fallen.');
+    if (r.kind === 'disaster') return L(`De ${n} solo quedan muros quemados y vigas caídas. Bajo los escombros puede haber algo que salvar.`, `Only burnt walls and fallen beams remain of ${n}. Something may still be saved under the rubble.`);
+    return L(`Tu gente aparta las enredaderas: entre las piedras caídas de ${n} se abre una entrada con relieves. Dentro, algo brilla.`, `Your people pull the vines aside: among the fallen stones of ${n} a carved doorway opens. Inside, something glitters.`);
+  }
+  function open(r, f, u) {
+    const img = art('ruinas_hallazgo') ? 'arte/ruinas_hallazgo.webp' : (typeof HIST_IMG !== 'undefined' && HIST_IMG.b_murallas) || '';
+    const opt = [
+      ['dig', '⛏️', L('Excavar a fondo', 'Dig deep'), L('La unidad pierde el resto del turno. Más oro y casi seguro una pieza para el palacio; puede haber un derrumbe.', 'The unit loses the rest of its turn. More gold and almost surely a piece for the palace; there may be a collapse.')],
+      ['quick', '💰', L('Saqueo rápido', 'Quick plunder'), L('Oro al momento y la unidad sigue su camino. Las piezas frágiles se suelen romper.', 'Gold right away and the unit moves on. Fragile pieces usually break.')],
+      ['study', '📜', L('Estudiar las inscripciones', 'Study the inscriptions'), L('Sin oro: tus sabios avanzan en la investigación y quizá hallen un mapa antiguo con otras ruinas.', 'No gold: your scholars advance research and may find an old map showing other ruins.')]
+    ];
+    showModal(`<div class="rx"><div class="rx-art" style="background-image:url('${img}')"><div class="rx-t"><small>${KICK[r.kind] || KICK.ancient}</small><h2>${r.name}</h2></div></div>
+      <p>${intro(r)}</p><div class="rx-ch">${opt.map(o => `<button class="rx-b" data-c="${o[0]}"><i>${o[1]}</i><b>${o[2]}</b><span>${o[3]}</span></button>`).join('')}</div></div>`, () => {
+      document.querySelectorAll('.rx-b').forEach(b => b.onclick = () => { try { sfx('click'); } catch (e) { } resolve(r, f, u, b.dataset.c, img); });
+    });
+  }
+  function resolve(r, f, u, ch, img) {
+    const rng = G.rng, base = 25 + Math.floor(rng() * 90) + (r.kind === 'ancient' ? 30 : 0), lines = [];
+    let gold = 0, it = null;
+    if (ch === 'dig') {
+      gold = Math.round(base * 1.5); if (rng() < .95) it = palaceGive(r.kind); u.mp = 0;
+      if (rng() < .2) { u.hp = Math.max(1, (u.hp || HP_MAX) - 3); lines.push(L('💥 Se hunde una galería: tu unidad sale herida.', '💥 A gallery collapses: your unit is hurt.')); }
+    } else if (ch === 'quick') {
+      gold = base; if (rng() < .35) it = palaceGive(r.kind);
+      else lines.push(L('Con las prisas, las piezas frágiles se rompen.', 'In the rush, the fragile pieces break.'));
+    } else {
+      const F = G.fac[f];
+      if (F.research && TECHS[F.research]) { const add = Math.max(6, Math.round(techCostOf(F.research) * .4)); F.rp = (F.rp || 0) + add; lines.push(L(`📜 +${add} de ciencia para ${TECHS[F.research].n}.`, `📜 +${add} science towards ${TECHS[F.research].n}.`)); }
+      else { F.score = (F.score || 0) + 6; lines.push(L('📜 Tus sabios descifran las inscripciones: +6 de influencia.', '📜 Your scholars decipher the inscriptions: +6 influence.')); }
+      if (rng() < .3) it = palaceGive(r.kind);
+      if (rng() < .7) { const m = oldMap(f, r); if (m) lines.push(L(`🗺️ Un mapa antiguo señala ${m.name}.`, `🗺️ An old map points to ${m.name}.`)); }
+    }
+    if ((ch === 'dig' || ch === 'quick') && rng() < .1) {
+      try { const v = addUnit(f, u.type, u.x, u.y); if (v) { v.mp = 0; lines.push(L('⚔️ Unos supervivientes de la zona se unen a ti.', '⚔️ Some local survivors join you.')); } } catch (e) { }
+    }
+    if (gold && typeof wOwn === 'function' && wOwn(f, 'gobekli')) gold *= 2;
+    G.fac[f].gold += gold;
+    try { updateVisibility(); updateTopbar(); refreshPanel(); } catch (e) { }
+    UI.dirty = true;
+    reveal(r, it, gold, lines, img);
+  }
+  // otro lugar que explorar: una ruina sin descubrir o un lugar olvidado nuevo, y la tierra a su alrededor
+  function oldMap(f, from) {
+    let best = null, bd = 1e9;
+    for (const q of G.ruins) { if (G.explored[gi(q.x, q.y)]) continue; const d = cheb(q.x, q.y, from.x, from.y); if (d < bd && d > 3) { bd = d; best = q; } }
+    if (!best || bd > 40) {
+      for (let k = 0; k < 400 && !best; k++) {
+        const x = nrmX(from.x + Math.round((G.rng() - .5) * 36)), y = Math.max(1, Math.min(MAP_H - 2, from.y + Math.round((G.rng() - .5) * 26))), i = gi(x, y), t = G.terrain[i];
+        if (G.explored[i] || isWaterT(t) || t === T.MOUNTAIN || t === T.SNOW || G.cmap.has(i) || cheb(x, y, from.x, from.y) < 6) continue;
+        best = ruinAdd(x, y, 'ancient', LOST[Math.floor(G.rng() * LOST.length)]);
+      }
+    }
+    if (!best) return null;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = nrmX(best.x + dx), y = best.y + dy; if (inB(x, y)) G.explored[gi(x, y)] = 1; }
+    best.seen = 1; G.terrV = (G.terrV || 0) + 1;
+    return best;
+  }
+  function reveal(r, it, gold, lines, img) {
+    const src = it && typeof HIST_IMG !== 'undefined' ? HIST_IMG[it.art] : '';
+    showModal(`<div class="rx" style="position:relative"><div class="rx-t" style="position:static;text-align:center"><small>${KICK[r.kind] || KICK.ancient}</small><h2>${it ? L('¡Hallazgo!', 'A find!') : r.name}</h2></div>
+      <div class="rx-card" id="rx-card"><div class="rx-in"><div class="rx-k" style="background-image:url('${img}')"></div>
+      <div class="rx-f">${it ? `${src ? `<img src="${src}" alt="">` : ''}<b>${it.title}</b><span class="dim">${L('Pasa a decorar tu palacio', 'It will adorn your palace')}</span>` : `<b>${L('Ninguna pieza de valor', 'No valuable piece')}</b><span class="dim">${L('Solo tierra y piedras rotas', 'Only dirt and broken stones')}</span>`}</div></div></div>
+      <div class="rx-gold" id="rx-g">${gold ? '+0 ' + L('de oro', 'gold') : ''}</div><div class="rx-res">${lines.map(s => `<div>${s}</div>`).join('')}</div>
+      <div class="mrow" style="justify-content:center">${it ? `<button class="btn" id="rx-pal">${L('Ver el palacio', 'See the palace')}</button>` : ''}<button class="btn primary" id="rx-ok">${L('Continuar', 'Continue')}</button></div></div>`, () => {
+      const card = document.getElementById('rx-card');
+      setTimeout(() => {
+        card.classList.add('flip'); try { sfx(it ? 'found' : 'click'); } catch (e) { }
+        if (it) setTimeout(() => { for (let k = 0; k < 18; k++) { const s = document.createElement('div'); s.className = 'rx-sp'; const a = k / 18 * 6.283, d = 90 + Math.random() * 70; s.style.left = '50%'; s.style.top = '45%'; s.style.setProperty('--x', Math.cos(a) * d + 'px'); s.style.setProperty('--y', Math.sin(a) * d + 'px'); card.appendChild(s); } }, 550);
+      }, 450);
+      if (gold) { const el = document.getElementById('rx-g'), t0 = now(); const step = () => { const p = Math.min(1, (now() - t0) / 1200); if (!el.isConnected) return; el.textContent = '+' + Math.round(gold * p) + ' ' + L('de oro', 'gold'); if (p < 1) requestAnimationFrame(step); }; setTimeout(step, 900); }
+      document.getElementById('rx-ok').onclick = () => { closeModal(); afterAction(true); };
+      const pal = document.getElementById('rx-pal'); if (pal) pal.onclick = () => { closeModal(); try { if (typeof showPalace === 'function') showPalace(); } catch (e) { } };
+    });
+  }
+  kick();
+  setInterval(() => { if (inGame() && ON()) kick(); }, 500);
+})();
+/* [/vista_campo] */
+
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -21333,13 +22299,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const EN = window.IMP_LANG === 'en';
   const L = EN ? {
     scout: 'Your scouts report the enemy is preparing', beats: 'Beaten by', rel: ['rumour', 'likely', 'very likely'],
-    terr: 'Ground', vang: 'Click one of your troops to send it to the front.', toFront: 'to the front', front: 'Front line',
+    terr: 'Ground', vang: 'You can choose which troop fights in front: click it (spears against riders, bows against slow troops…).', toFront: 'moves to the front line', front: 'Front line',
     win: (a, b) => `Your ${a} beats their ${b}!`, lose: (a, b) => `Their ${b} beats your ${a}`, tie: (a) => `Even clash: ${a} against ${a}`, even: (a, b) => `${a} against ${b}: even`,
     adapt: 'The enemy has read your plan', nobody: 'no order counters it',
     T: { open: 'open field: Charge +8 %', wood: 'woodland: Flank +8 %, Charge −6 %', high: 'high ground: Hold the line +8 %, Charge −6 %', snow: 'snow: Harass −6 %', sea: 'open sea' },
   } : {
     scout: 'Tus exploradores avisan: el enemigo prepara', beats: 'Lo vence', rel: ['rumor', 'probable', 'muy probable'],
-    terr: 'Terreno', vang: 'Pulsa una de tus tropas para mandarla a la vanguardia.', toFront: 'a la vanguardia', front: 'Vanguardia',
+    terr: 'Terreno', vang: 'Puedes elegir qué tropa pelea delante: pulsa sobre ella (lanzas contra jinetes, arcos contra lentos…).', toFront: 'pasa a primera línea', front: 'En primera línea',
     win: (a, b) => `¡Tu ${a} vence a su ${b}!`, lose: (a, b) => `Su ${b} vence a tu ${a}`, tie: (a) => `Choque igualado: ${a} contra ${a}`, even: (a, b) => `${a} contra ${b}: igualado`,
     adapt: 'El enemigo ha leído tu plan', nobody: 'ninguna orden la vence',
     T: { open: 'campo abierto: Carga +8 %', wood: 'bosque: Flanqueo +8 %, Carga −6 %', high: 'altura: Línea cerrada +8 %, Carga −6 %', snow: 'nieve: Hostigar −6 %', sea: 'mar abierto' },
@@ -21371,7 +22337,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function nextFoe(B, S, hs) {
     const fs = hs === 'a' ? 'd' : 'a', ff = stkFront(B[fs]); if (!ff) return null;
     const avail = btOrdersFor(ff.u.type, true).filter(k => TACT[k]);
-    let pick = _fp(ff.u, 'pick').pick, adapt = false;
+    let pick = (UNITS[ff.u.type].kind === 'sea' ? foePick(ff.u) : _fp(ff.u, 'pick')).pick, adapt = false;
     const hist = S.__hist || [];
     if (hist.length >= 2 && hist[hist.length - 1] === hist[hist.length - 2]) {   // repites la misma orden: el rival busca su contraria
       const c = counters(hist[hist.length - 1], avail); if (c.length && G.rng() < .55) { pick = c[Math.floor(G.rng() * c.length)]; adapt = true; }
@@ -21509,7 +22475,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // ---------- capa encima: estandartes, polvo, tropa señalada ----------
   function geom(B, ov) {
     const cssW = parseFloat(ov.style.width) || ov.clientWidth, cssH = parseFloat(ov.style.height) || ov.clientHeight, LH = 600, LW = Math.round(LH * cssW / cssH);
-    return { cssW, cssH, LW, LH, baseY: LH * .66, cxA: LW * .38, cxD: LW * .62 };
+    const __gp = window.__btGap ? __btGap(B) : 0; return { cssW, cssH, LW, LH, baseY: LH * .66, cxA: LW * (.38 - __gp), cxD: LW * (.62 + __gp) };
   }
   const SLOT = [[0, 0], [-175, -95], [-175, 80], [-345, -40], [-345, 118], [-480, 35]];
   function formations(B, S, GM, now) {
@@ -21519,7 +22485,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const S2 = B[side], n = S2.units.length, many = n > 3, front = side === 'a' ? snap.fa : snap.fd;
       S2.units.slice(0, 6).forEach((e, i) => {
         const hp = snap[side][i]; if (!(hp > 0)) return;
-        const U = UNITS[e.u.type], sea = U.kind === 'sea', slot = sea ? [SLOT[i][0] * 1.7, SLOT[i][1] * .6] : SLOT[i];
+        const U = UNITS[e.u.type], sea = U.kind === 'sea', slot = window.__btSlot ? __btSlot(e.u, SLOT[i], B, side, i) : (sea ? [SLOT[i][0] * 1.45, SLOT[i][1] * 1.25] : SLOT[i]);
         const mine = striking && i === front && ((side === 'a') === !!snap.hit), lunge = mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (sea ? 30 : 90) : 0;
         const sc = (sea ? 2.4 : 2.3) * (many ? .82 : 1) * (window.__btDepth ? __btDepth(GM.baseY + slot[1] * .82, GM.LH) : 1), fc = typeof formClass === 'function' ? formClass(e.u.type) : 0;
         const fim = !stkLead(e.u) && typeof formImg === 'function' ? formImg(e.u.owner, e.u.type) : null, hasForm = !!fim;
@@ -21755,7 +22721,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   if (typeof stkView !== 'function' || typeof stkPlay !== 'function' || typeof stkRound !== 'function') return;
   const EN = window.IMP_LANG === 'en';
   const L = EN ? {
-    battle: 'TO BATTLE!', perfect: 'PERFECT!', good: 'Good', miss: 'Off beat', strikeNow: 'Strike when the ring meets gold',
+    battle: 'TO BATTLE!', quick: 'Swift!', init: 'INITIATIVE', perfect: 'PERFECT!', good: 'Good', miss: 'Off beat', strikeNow: 'Strike when the ring meets gold',
     momentum: 'MOMENTUM', decisive: 'Decisive blow', decisiveBig: 'DECISIVE BLOW!', ready: 'Decisive blow ready! (D)',
     streak: n => `Streak ×${n}!`, down: 'Unit down!', lost: 'Unit lost',
     win: 'VICTORY', lose: 'DEFEAT', retreat: 'RETREAT', stars: ['Victory', 'No losses', 'Mastery'],
@@ -21763,7 +22729,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     vet: 'Veterans: +1 experience to every unit that fought', cont: 'Click to continue', keys: 'Keys: 1-9 orders · D decisive · Space strike',
     ranks: ['Recruit', 'Soldier', 'Veteran', 'Captain', 'Commander', 'General', 'Conqueror', 'Legend'],
   } : {
-    battle: '¡A LA BATALLA!', perfect: '¡PERFECTO!', good: 'Bien', miss: 'Sin ritmo', strikeNow: 'Golpea cuando el anillo toque el oro',
+    battle: '¡A LA BATALLA!', quick: '¡Rápido!', init: 'INICIATIVA', perfect: '¡PERFECTO!', good: 'Bien', miss: 'Sin ritmo', strikeNow: 'Golpea cuando el anillo toque el oro',
     momentum: 'ÍMPETU', decisive: 'Golpe decisivo', decisiveBig: '¡GOLPE DECISIVO!', ready: '¡Golpe decisivo listo! (D)',
     streak: n => `¡Racha ×${n}!`, down: '¡Unidad abatida!', lost: 'Unidad perdida',
     win: 'VICTORIA', lose: 'DERROTA', retreat: 'RETIRADA', stars: ['Victoria', 'Sin bajas', 'Maestría'],
@@ -21785,9 +22751,30 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // ======================= profundidad (filas de atrás más pequeñas) =======================
   // escala general 0,84 (las tropas ya no se amontonan) × profundidad suave
   const SCALE = .84;
-  window.__btDepth = (y, LH) => SCALE * clamp(1 + (y - LH * .66) / LH * .75, .86, 1.14);
+  window.__btDepth = (y, LH) => SCALE * (window.__btSceneK || 1) * clamp(1 + (y - LH * .66) / LH * .75, .86, 1.14);
   // caballería: el jinete con su caballo se quedaba enorme al lado de arqueros e infantes
   if (typeof window.__formK === 'function') { const _fk = window.__formK; window.__formK = function (im, type) { const k = _fk.apply(this, arguments); return (UNITS[type] && UNITS[type].mounted) ? k * .8 : k; }; }
+  // láminas nuevas de formación (24k2): sustituyen a las que se veían en columna de marcha, apelotonadas o cortadas.
+  // valor = altura de un soldado de pie en la lámina, en px sobre 300 de alto (como PERSON en retoque.js)
+  const FORM_NEW = { '3_0': 238, '4_0': 240, '5_0': 240, '5_2': 194 };
+  // láminas que se quedan pero se veían demasiado grandes (obús autopropulsado)
+  try { const _P = { '5_3': 150 }; for (const key in _P) { const [e, k] = key.split('_').map(Number), im = typeof FORM_IMG !== 'undefined' && FORM_IMG[e] && FORM_IMG[e][k]; if (im) im.__P = _P[key]; } } catch (e) { }
+  try { for (const key in FORM_NEW) { if (!FORM_NEW[key]) continue; const [e, k] = key.split('_').map(Number), old = typeof FORM_IMG !== 'undefined' && FORM_IMG[e] && FORM_IMG[e][k]; if (!old) continue; const im = new Image(); im.onload = () => { old.__P = FORM_NEW[key]; if (key !== '5_2') { old.src = im.src; return; }
+      // tanques: una sola máquina por unidad (el carro de delante de la lámina), para darle su tamaño real junto a la infantería
+      const r = im.naturalHeight / 360, W = im.naturalWidth, y0 = Math.round(128 * r), c = document.createElement('canvas'); c.width = W; c.height = im.naturalHeight - y0; const g = c.getContext('2d');
+      g.drawImage(im, 0, y0, Math.round(250 * r), c.height, 0, 0, Math.round(250 * r), c.height); const y1 = Math.round(168 * r); g.drawImage(im, Math.round(250 * r), y1, W - Math.round(250 * r), im.naturalHeight - y1, Math.round(250 * r), y1 - y0, W - Math.round(250 * r), im.naturalHeight - y1);
+      old.src = c.toDataURL('image/webp', .92); }; im.src = 'arte/f_' + key + '.webp'; } } catch (e) { }
+  // tiradores (arcos, armas de fuego, asedio, barcos, blindados): los dos bandos se separan más; cuerpo a cuerpo se quedan cerca
+  const shooter = u => { const U = UNITS[u.type] || {}; if (U.kind === 'sea') return true; if (U.leader) return false; const fc = typeof formClass === 'function' ? formClass(u.type) : 0, e = typeof eraOf === 'function' ? eraOf(u.owner) : 0; return fc === 1 || fc === 3 || !!U.siege || (fc === 0 && e >= 3) || (fc === 2 && e >= 6); };
+  window.__btGap = function (B) { if (B.__gap != null) { window.__btSceneK = B.__sk; return (window.__btGapNow = B.__gap); } let mach = 0; for (const s of ['a', 'd']) for (const e of B[s].units) if (bigMachine(e.u)) mach++; window.__btSceneK = B.__sk = mach ? .8 : 1; let n = 0, t = 0; for (const s of ['a', 'd']) for (const e of B[s].units) { if (UNITS[e.u.type].leader) continue; t++; if (shooter(e.u)) n++; } return (window.__btGapNow = B.__gap = t && n / t >= .6 ? .075 : 0); };
+  // máquinas grandes (barcos, tanques, obuses modernos): más separadas entre sí para que no se monten
+  // blindados y artillería moderna: una máquina grande por unidad
+  function bigMachine(u) { const U = UNITS[u.type] || {}; if (U.kind === 'sea' || U.leader) return false; const fc = typeof formClass === 'function' ? formClass(u.type) : 0, e = typeof eraOf === 'function' ? eraOf(u.owner) : 0; return (fc === 2 && e >= 6) || (fc === 3 && e >= 5); }
+  // huecos: con máquinas, la infantería va en una franja más al fondo y las máquinas en otra más cerca, sin pisarse
+  const FOOT = [[0, -78], [-175, -122], [-175, -34], [-340, -100], [-340, -12], [-480, -60]], MACH = [[-30, 112], [-300, 128], [-160, 158], [-430, 150], [-560, 120], [-250, 175]];
+  function layout(B, side) { const L = []; let nf = 0, nm = 0; const us = B[side].units.slice(0, 6), mix = us.some(e => bigMachine(e.u)) && us.some(e => !bigMachine(e.u) && !UNITS[e.u.type].leader); us.forEach(e => { L.push(!mix ? null : bigMachine(e.u) ? MACH[nm++] : FOOT[nf++]); }); return L; }
+  window.__btSlot = function (u, s, B, side, i) { const U = UNITS[u.type] || {}, kx = 1 - (window.__btGapNow || 0) * 2.4; let q = null; if (B && side) { B.__lay = B.__lay || {}; const L = B.__lay[side] || (B.__lay[side] = layout(B, side)); q = L[i]; } if (q) return [q[0] * kx, q[1]]; if (U.kind === 'sea') return [s[0] * 1.45 * kx, s[1] * 1.25]; if (bigMachine(u)) return [s[0] * 1.1 * kx, s[1] * 1.3]; return [s[0] * kx, s[1]]; };
+  if (typeof window.__formK === 'function') { const _fk2 = window.__formK; window.__formK = function (im, type) { if (im && im.__P) return Math.max(.72, Math.min(1.8, 258 / im.__P)); return _fk2.apply(this, arguments); }; }
 
   // ======================= fondos pintados: se precargan al abrir el juego =======================
   const FKEY = () => { const m = {}; try { m[T.GRASS] = 'pradera'; m[T.PLAINS] = 'llanura'; m[T.FOREST] = 'bosque'; m[T.JUNGLE] = 'jungla'; m[T.DESERT] = 'desierto'; m[T.HILLS] = 'colinas'; m[T.MOUNTAIN] = 'montana'; m[T.SNOW] = 'nieve'; m[T.TUNDRA] = 'nieve'; } catch (e) { } return m; };
@@ -21916,7 +22903,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     CAM.LW = LW; CAM.LH = LH; CAM.begin(B, S, hs);
     { const t0 = G.terrain[gi(B.x, B.y)], sea0 = UNITS[B.ev.at].kind === 'sea' || UNITS[B.ev.dt].kind === 'sea' || isWaterT(t0), key = sea0 ? 'mar' : FKEY()[t0], F = window.__btxFondos, im = F && key && F[key];
       BG.up = null; BG.ok = !key; BG.args = key ? { key, had: !!(im && im.complete && im.naturalWidth), W: LW, H: LH, ter: t0, sea: sea0, season: typeof seasonOf === 'function' ? seasonOf() : '', seed: B.x * 31 + B.y * 17 + G.turn } : null; if (key && !im) try { preFondos(); } catch (e) { } }
-    const T0 = performance.now(), baseY = LH * .66, cxA = LW * .38, cxD = LW * .62, fs = hs === 'a' ? 'd' : 'a';
+    const T0 = performance.now(), baseY = LH * .66, __gp = window.__btGap ? __btGap(B) : 0, cxA = LW * (.38 - __gp), cxD = LW * (.62 + __gp), fs = hs === 'a' ? 'd' : 'a';
     const ter = G.terrain[gi(B.x, B.y)], sea = UNITS[B.ev.at].kind === 'sea' || UNITS[B.ev.dt].kind === 'sea' || isWaterT(ter);
     const season = typeof seasonOf === 'function' ? seasonOf() : '';
     const lay = document.createElement('canvas'); lay.className = 'bta-lay'; lay.width = main.width; lay.height = main.height; lay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
@@ -21952,12 +22939,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       fire(a, bonus, now);
     };
     const fire = (a, bonus, now) => {
+      if (!a.dec && S.__pt && now - S.__pt < QUICK) { bonus += .04; addText(L.quick, a.x || LW / 2, (a.y || baseY) - 55, 20, '#9fe0a0', 800); }
       S.mode = 'plan'; RUN.side = hs; RUN.bonus = bonus; RUN.dec = !!a.dec;
       const imp0 = R.imp;
       try { inner.call(S, a.id, performance.now()); } finally { RUN.bonus = 0; RUN.dec = false; }
       R.rounds++;
       // ímpetu
-      if (a.dec) { R.imp = 0; R.decUsed++; CAM.zBoost = .14; CAM.kick = 1; fx.flash = .7; fx.flashCol = '255,210,120'; SFX.decisive(); addText(L.decisiveBig, LW / 2, LH * .3, 50, '#ffd36a', 1500, true); S.__slow = performance.now(); }
+      if (a.dec) { R.imp = 0; R.decUsed++; CAM.zBoost = .14; CAM.kick = 1; fx.flash = .7; fx.flashCol = '255,210,120'; SFX.decisive(); fx.cut = { t0: performance.now(), who: (() => { const f = stkFront(B[hs]); return f ? UNITS[f.u.type].n : ''; })() }; S.__slow = performance.now(); }
       else if (TACT[a.id] && S.foeOrder) {
         const o = tactOutcome(a.id, S.foeOrder); if (o > 0) R.tw++;
         if (o < 0) R.imp = 0; else R.imp = Math.min(3, R.imp + (o > 0 ? 1 : 0) + (a.perfect ? 1 : 0));
@@ -21969,6 +22957,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       S.choose = function (id, now) {
         if (S.mode !== 'plan' || B.over) return inner.apply(this, arguments);
         if (id === '__dec') { if (R.imp < 3) return; const ord = (S.avail || []).find(k => TACT[k]); if (!ord) return; SFX.swish(); fire({ id: ord, dec: true }, 0, now); return; }
+        if (id === 'convertir') { B.__convDone = true; S.avail = (S.avail || []).filter(q => q !== 'convertir'); const ff = stkFront(B[fs]); if (ff && !UNITS[ff.u.type].leader && UNITS[ff.u.type].kind === 'land' && !G.cmap.has(gi(B.x, B.y)) && G.rng() < .22 + .35 * (1 - ff.u.hp / HP_MAX)) S.__conv = ff.u; return inner.apply(this, arguments); }
         if (!TACT[id]) return inner.apply(this, arguments);
         SFX.swish();
         const fx0 = hs === 'a' ? cxD : cxA; aim = { id, t0: performance.now(), dur: 1050, x: fx0, y: baseY - 50, ticks: 0 }; S.mode = 'aim';
@@ -22079,7 +23068,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       // pantalla (HUD): destello, ímpetu, textos grandes
       g.setTransform(s, 0, 0, s, 0, 0);
       if (fx.flash > .01) { g.fillStyle = `rgba(${fx.flashCol},${fx.flash})`; g.fillRect(0, 0, LW, LH); fx.flash *= Math.exp(-dt * 9); }
-      if (hs && S.mode !== 'end') drawImpetu(g, now);
+      if (S.mode === 'plan' && prevMode !== 'plan') S.__pt = now; prevMode = S.mode;
+      if (hs && S.mode !== 'end') { drawImpetu(g, now); if (S.mode === 'plan' && !B.over) { drawInit(g, now); } drawRoster(g); }
+      if (fx.cut) drawCut(g, now);
       for (let i = fx.texts.length - 1; i >= 0; i--) { const T2 = fx.texts[i]; if (!T2.hud) continue; const a = (now - T2.t0) / T2.dur; if (a >= 1) { fx.texts.splice(i, 1); continue; } drawPop(g, T2, a); }
       if (hs && !COARSE && S.mode === 'plan' && now - T0 < 9000 && R.rounds < 2) { g.save(); g.globalAlpha = Math.min(1, (9000 - (now - T0)) / 800) * .85; g.font = 'italic 12px Georgia,serif'; g.textAlign = 'right'; g.fillStyle = '#e9e3d2'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(L.keys, LW - 16, LH - 96); g.restore(); }
       requestAnimationFrame(tick);
@@ -22089,6 +23080,40 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       g.save(); g.globalAlpha = al; g.translate(T2.x, T2.y - a * 26); g.scale(pop, pop); g.font = `700 ${T2.size}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = Math.max(3, T2.size / 7); g.strokeStyle = 'rgba(10,8,4,.85)'; g.lineJoin = 'round'; g.strokeText(T2.t, 0, 0);
       const gr = g.createLinearGradient(0, -T2.size / 2, 0, T2.size / 2); gr.addColorStop(0, '#fff8e0'); gr.addColorStop(.5, T2.col); gr.addColorStop(1, T2.col); g.fillStyle = gr; g.shadowColor = T2.col; g.shadowBlur = 16; g.fillText(T2.t, 0, 0); g.restore();
+    }
+    let prevMode = null;
+    const QUICK = 3200;
+    // iniciativa (como la barra de turno de los RPG): elegir rápido da +4 %
+    function drawInit(g, now) {
+      const t = S.__pt ? clamp(1 - (now - S.__pt) / QUICK, 0, 1) : 0; if (t <= 0) return;
+      const x = LW / 2 - 55, y = 125, w = 110; g.save(); g.font = '700 9px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#9fe0a0'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(L.init, LW / 2, y - 3); g.shadowBlur = 0;
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, w, 5); const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#4fae6a'); gr.addColorStop(1, '#b9f0a8'); g.fillStyle = gr; g.fillRect(x, y, w * t, 5); g.restore();
+    }
+    // mano/puntero dorado que bota sobre la vanguardia enemiga
+    function drawPointer(g, now) {
+      const X = hs === 'a' ? cxD : cxA, [px, py] = CAM.proj(X, baseY - 165); const b = Math.abs(Math.sin(now / 260)) * 8;
+      g.save(); g.translate(px / s, py / s - b); g.fillStyle = '#ffe9a0'; g.strokeStyle = '#3a2a10'; g.lineWidth = 2; g.shadowColor = 'rgba(255,210,90,.9)'; g.shadowBlur = 12;
+      g.beginPath(); g.moveTo(0, 14); g.lineTo(-11, -4); g.lineTo(-4, -4); g.lineTo(-4, -16); g.lineTo(4, -16); g.lineTo(4, -4); g.lineTo(11, -4); g.closePath(); g.fill(); g.stroke(); g.restore();
+    }
+    // fichas de tus tropas: nombre, vida y veteranía
+    function drawRoster(g) {
+      const side = B[hs], snap = B.snaps[B.snaps.length - 1], list = side.units.slice(0, 6), x = hs === 'a' ? 16 : LW - 216, y0 = 128, fr = hs === 'a' ? snap.fa : snap.fd;
+      g.save(); g.globalAlpha = .9;
+      list.forEach((e, i) => { const hp = Math.max(0, snap[hs][i]), y = y0 + i * 19, dead = !(hp > 0); g.fillStyle = i === fr ? 'rgba(60,48,18,.85)' : 'rgba(14,15,18,.72)'; g.fillRect(x, y, 200, 17); g.strokeStyle = i === fr ? '#d9a93f' : 'rgba(143,123,69,.6)'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, 199, 16);
+        g.font = '600 11px Georgia,serif'; g.textAlign = 'left'; g.fillStyle = dead ? '#777' : '#e9e3d2'; g.fillText((i === fr ? '▸ ' : '') + UNITS[e.u.type].n + (e.u.lvl ? ' ' + '★'.repeat(e.u.lvl) : ''), x + 5, y + 12);
+        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x + 128, y + 6, 66, 5); g.fillStyle = hp / HP_MAX > .5 ? '#6fbf5a' : hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(x + 128, y + 6, 66 * hp / HP_MAX, 5); });
+      g.restore();
+    }
+    // golpe decisivo: franja de lado a lado con el nombre de la tropa (como un «límite» de RPG)
+    function drawCut(g, now) {
+      const a = (now - fx.cut.t0) / 1500; if (a >= 1) { fx.cut = null; return; }
+      const inA = ease(Math.min(1, a / .18)), outA = a > .8 ? (a - .8) / .2 : 0, y = LH * .3, h = 74;
+      g.save(); g.globalAlpha = 1 - outA; g.translate((1 - inA) * -LW + outA * LW * .3, 0);
+      g.beginPath(); g.moveTo(0, y - h / 2 + 14); g.lineTo(LW, y - h / 2 - 14); g.lineTo(LW, y + h / 2 - 14); g.lineTo(0, y + h / 2 + 14); g.closePath();
+      const gr = g.createLinearGradient(0, y - h, 0, y + h); gr.addColorStop(0, 'rgba(60,20,4,.92)'); gr.addColorStop(.5, 'rgba(140,60,10,.95)'); gr.addColorStop(1, 'rgba(60,20,4,.92)'); g.fillStyle = gr; g.fill(); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.stroke();
+      for (let i = 0; i < 14; i++) { const lx = ((now / 2 + i * 97) % (LW + 200)) - 100; g.strokeStyle = 'rgba(255,220,140,.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(lx, y - 30); g.lineTo(lx + 60, y - 30); g.stroke(); }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 40px Georgia,serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,8,2,.9)'; g.strokeText(L.decisiveBig, LW / 2, y - 6); g.fillStyle = '#ffe9a8'; g.shadowColor = '#ffb030'; g.shadowBlur = 18; g.fillText(L.decisiveBig, LW / 2, y - 6);
+      g.shadowBlur = 0; g.font = 'italic 600 16px Georgia,serif'; g.fillStyle = '#f6dc8a'; g.fillText(fx.cut.who, LW / 2, y + 24); g.restore();
     }
     function drawImpetu(g, now) {
       const x = LW / 2, y = 78, full = R.imp >= 3;
@@ -22104,6 +23129,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     S.end = function () {
       if (S.ended) return _end.apply(this, arguments);
       const r = _end.apply(this, arguments);
+      try { const u = S.__conv; if (u && !u.dead && u.hp > 0 && u.owner !== B[hs].owner) { u.owner = B[hs].owner; u.hp = Math.max(2, u.hp); u.mp = 0; u.order = null; u.fort = false; note(u.owner, EN ? `Your monk converts an enemy ${UNITS[u.type].n}: it joins your ranks.` : `El monje convierte a ${UNITS[u.type].n} enemigo: se une a tus filas.`, u.x, u.y); try { updateVisibility(); UI.dirty = true; } catch (e) { } } } catch (e) { }
       try { if (hs) summary(); } catch (e) { console.error('hoja de batalla', e); }
       return r;
     };
@@ -22172,6 +23198,130 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (U.kind === 'sea') return Math.sin(now / 1100 + sd) * .05 + (f.flash ? Math.sin(now / 50) * .04 : 0);
     return (f.act || 0) * .03 * Math.sin(now / 140 + sd);
   };
+
+  // ======================= barcos en el agua =======================
+  // el casco se hunde un poco bajo la línea de flotación, con reflejo, espuma y estela; las unidades sueltas trotan
+  // barcos pintados para la batalla (perfil, sin agua): arte/b_<tipo>.webp; si falta, se usa la lámina de siempre
+  const SHIP_LEN = { trirreme: 1.05, carabela: .82, galeon: .98, fragata: 1.08, vapor: 1.08, destructor: 1.05, crucero: 1.12, portaaviones: 1.32 }, SHIP = {};
+  for (const t of Object.keys(SHIP_LEN)) { const im = new Image(); im.onload = () => { SHIP[t] = im; }; im.src = 'arte/b_' + t + '.webp'; }
+  window.__btDrawUnit = function (g, f, SC, now) {
+    const U = UNITS[f.type] || {}, dir = f.dir > 0 ? 'e' : 'w', tint = f.flash ? 'rgba(255,60,40,.55)' : null, bob = window.__btBob ? __btBob(f, now) : 0, roll = f.rot * .5 + (window.__btRoll ? __btRoll(f, now) : 0);
+    if (U.kind !== 'sea') return drawRot(g, f.type, dir, f.x, f.y, f.drop + bob, SC, f.alpha, tint, roll);
+    const H = 35 * SC, W = 40 * SC, back = f.dir > 0 ? -1 : 1, art = SHIP[f.type], useArt = !!(art && art.complete && art.naturalWidth);
+    const Lh = useArt ? W * (SHIP_LEN[f.type] || 1) : W * .72, hh = useArt ? Lh * art.naturalHeight / art.naturalWidth : H, yw = f.y + bob + f.drop - (useArt ? H * .05 : H * .11);
+    const wave = x => 2.2 * Math.sin(x * .09 + now / 260) + 1.2 * Math.sin(x * .23 - now / 410);
+    // sombra del casco en el agua
+    g.save(); g.globalAlpha = .3 * f.alpha; const sg = g.createRadialGradient(f.x, yw + 6, 2, f.x, yw + 6, Lh * .55); sg.addColorStop(0, 'rgba(4,18,30,.9)'); sg.addColorStop(1, 'rgba(4,18,30,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(f.x, yw + 7, Lh * .55, 10, 0, 0, 7); g.fill(); g.restore();
+    // casco por encima del agua (el agua tapa la quilla con una línea ondulada)
+    g.save(); g.beginPath(); g.moveTo(f.x - W * 2, yw - H * 4); g.lineTo(f.x + W * 2, yw - H * 4); for (let x = W * 2; x >= -W * 2; x -= 6) g.lineTo(f.x + x, yw + wave(x)); g.closePath(); g.clip();
+    let ok = true;
+    if (useArt) { g.globalAlpha = f.alpha; g.translate(f.x, yw + hh * .06); g.rotate(roll * .6); if (f.dir < 0) g.scale(-1, 1); if (tint) g.filter = 'sepia(1) saturate(3) hue-rotate(-35deg) brightness(1.15)'; g.drawImage(art, -Lh / 2, -hh, Lh, hh); g.filter = 'none'; }
+    else ok = drawRot(g, f.type, dir, f.x, f.y, f.drop + bob, SC, f.alpha, tint, roll);
+    g.restore();
+    // espuma a lo largo del casco, más fuerte en la proa; estela detrás
+    g.save(); g.globalAlpha = f.alpha; const sp = (f.act || 0) * 1.5 + .45, n = Math.max(6, Math.round(Lh / 9));
+    for (let k = 0; k <= n; k++) { const u = k / n, x = -Lh * .47 + u * Lh * .94, px = f.x + x, bow = f.dir > 0 ? u : 1 - u, fl = .5 + .5 * Math.sin(now / 170 + k * 1.9), r = 2 + 5 * bow * bow + 2 * fl; if (fl < .35 && bow < .6) continue;
+      g.fillStyle = `rgba(250,253,255,${.1 + .5 * bow * fl})`; g.beginPath(); g.ellipse(px, yw + 1.5 + wave(x) * .6, r * 1.7, r * .55, 0, 0, 7); g.fill(); }
+    { const bx = f.x - back * Lh * .47, r = 9 + (f.act || 0) * 16 + 3 * Math.sin(now / 140); g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(bx, yw, r * 1.5, r * .55, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.ellipse(bx - back * r * .8, yw - r * .35, r * .8, r * .5, 0, 0, 7); g.fill(); }
+    for (let q = 0; q < 8; q++) { const t = ((now / 1000 * sp + q / 8) % 1), x = f.x + back * (Lh * .46 + t * Lh * .75), w2 = 7 + t * 24; g.strokeStyle = `rgba(245,250,255,${.5 * (1 - t)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(x, yw + 2 + t * 5, w2, 2 + t * 3, 0, 0, Math.PI); g.stroke(); }
+    g.restore();
+    return ok;
+  };
+
+  // ======================= órdenes de mar =======================
+  // tres órdenes propias en piedra-papel-tijera, con nombre según la época; con almirante, una cuarta
+  const SEA_ORD = ['andanada', 'abordaje', 'barlovento', 'cruzar_t'];
+  TACT.andanada = { n: '', d: '', beats: ['abordaje', 'cruzar_t'] };
+  TACT.abordaje = { n: '', d: '', beats: ['barlovento'] };
+  TACT.barlovento = { n: '', d: '', beats: ['andanada'] };
+  TACT.cruzar_t = { n: '', d: '', beats: ['barlovento', 'abordaje'] };
+  const NAV = EN ? [
+    { andanada: ['Arrow volley', 'Archers and slingers sweep the enemy deck. Beats boarding; loses to the wind.'], abordaje: ['Ram', 'Ram and board them. Beats a ship that manoeuvres; the volley stops you.'], barlovento: ['Outmanoeuvre', 'Row around them and strike the side. Beats the volley; loses to the ram.'], cruzar_t: ['Line abreast', 'The admiral closes the fleet in a wall of rams. Beats manoeuvre and ramming; the volley breaks it.'] },
+    { andanada: ['Broadside', 'Every gun on one side at once. Beats boarding and crossing the T; loses to the weather gauge.'], abordaje: ['Board', 'Grapples and boarding party. Beats a ship that manoeuvres; the broadside stops you.'], barlovento: ['Weather gauge', 'Take the wind and choose the distance. Beats the broadside; loses to boarding.'], cruzar_t: ['Cross the T', 'The admiral puts the line across their bow. Beats the weather gauge and boarding; a broadside breaks it.'] },
+    { andanada: ['Gun salvo', 'Main battery salvo. Beats torpedoes and crossing the T; loses to evasion.'], abordaje: ['Torpedoes', 'Close in and launch torpedoes. Beats evasive action; the salvo stops you.'], barlovento: ['Evasive action', 'Zigzag at full speed. Beats the salvo; loses to torpedoes.'], cruzar_t: ['Cross the T', 'The admiral crosses their bow with the whole line. Beats evasion and torpedoes; a salvo breaks it.'] },
+  ] : [
+    { andanada: ['Lluvia de flechas', 'Arqueros y honderos barren la cubierta enemiga. Vence al espolonazo; pierde ante la maniobra.'], abordaje: ['Espolonazo', 'Embestir con el espolón y abordar. Vence a quien maniobra; la lluvia de flechas lo frena.'], barlovento: ['Maniobra de remo', 'Rodearlos a golpe de remo y buscar el costado. Vence a las flechas; pierde ante el espolonazo.'], cruzar_t: ['Línea de espolones', 'El almirante cierra la flota en un muro de espolones. Vence a la maniobra y al espolonazo; las flechas la rompen.'] },
+    { andanada: ['Andanada', 'Todos los cañones de una banda a la vez. Vence al abordaje y a cruzar la T; pierde ante quien gana el viento.'], abordaje: ['Abordaje', 'Garfios y gente de abordaje. Vence a quien maniobra; la andanada lo frena.'], barlovento: ['Ganar el viento', 'Tomar el barlovento y elegir la distancia. Vence a la andanada; pierde ante el abordaje.'], cruzar_t: ['Cruzar la T', 'El almirante atraviesa su proa con toda la línea. Vence al barlovento y al abordaje; una andanada la rompe.'] },
+    { andanada: ['Salva', 'Salva de la artillería principal. Vence a los torpedos y a cruzar la T; pierde ante la evasión.'], abordaje: ['Torpedos', 'Acercarse y lanzar torpedos. Vence a quien maniobra; la salva lo frena.'], barlovento: ['Maniobra evasiva', 'Zigzag a toda máquina. Vence a la salva; pierde ante los torpedos.'], cruzar_t: ['Cruzar la T', 'El almirante atraviesa su proa con toda la línea. Vence a la evasión y a los torpedos; una salva la rompe.'] },
+  ];
+  const navEra = owner => { let e = 0; try { e = eraOf(owner); } catch (er) { } return e <= 2 ? 0 : e <= 5 ? 1 : 2; };
+  function setNavNames(owner) { const N = NAV[navEra(owner)]; for (const k of SEA_ORD) { ORDER_NAME[k] = N[k][0]; ORDER_HELP[k] = N[k][0] + ': ' + N[k][1]; TACT[k].n = N[k][0]; TACT[k].d = N[k][1]; } }
+  setNavNames(-1);
+  const isSea = type => UNITS[type] && UNITS[type].kind === 'sea';
+  const _bof = btOrdersFor;
+  btOrdersFor = function (type, company) { return isSea(type) ? ['andanada', 'abordaje', 'barlovento'] : _bof.apply(this, arguments); };
+  const _so = stkOrders;
+  stkOrders = function (B, side, human) {
+    const L = _so.apply(this, arguments), f = stkFront(B[side]); if (!f || !isSea(f.u.type)) return L;
+    const out = ['andanada', 'abordaje', 'barlovento']; if (B[side].lead) out.push('cruzar_t');
+    for (const k of L) if (!['carga', 'sostener', 'hostigar', 'flanquear', 'andanada', 'abordaje', 'barlovento', 'cruzar_t'].includes(k)) out.push(k);
+    return out;
+  };
+  const _fp2 = foePick;
+  foePick = function (d, known) {
+    if (!d || !isSea(d.type)) return _fp2.apply(this, arguments);
+    if (window.__BTX && __BTX.pending && known === 'pick' && d === __BTX.pending.u) return _fp2.apply(this, arguments);   // la orden ya anunciada
+    const e = navEra(d.owner), w = { andanada: 1 + (e >= 1 ? 1.6 : .4), abordaje: 1 + (e === 0 ? 1.8 : e === 1 ? .6 : 1), barlovento: 1 + (e === 2 ? 1.2 : .7) };
+    const tot = w.andanada + w.abordaje + w.barlovento; let pick = 'andanada', fav = 'andanada', fm = 0;
+    let r = G.rng() * tot; for (const k in w) { r -= w[k]; if (r <= 0) { pick = k; break; } }
+    for (const k in w) if (w[k] > fm) { fm = w[k]; fav = k; }
+    return { pick, fav };
+  };
+  const _doi = drawOrderIcon;
+  // iconos pintados de las órdenes de mar (arte/o_<orden>.webp); si no han cargado, se dibujan a mano
+  const ICO = {}; for (const k of SEA_ORD) { const im = new Image(); im.onload = () => { ICO[k] = im; }; im.src = 'arte/o_' + k + '.webp'; }
+  drawOrderIcon = function (g, id, cx, cy, s, ink, gold) {
+    if (id === 'convertir' && !(typeof BT_GLYPH !== 'undefined' && BT_GLYPH.convertir)) {   // figura que se da la vuelta: flecha circular alrededor de un soldado
+      g.save(); g.translate(cx, cy); g.scale(s, s); g.fillStyle = gold || '#e6c15a'; g.strokeStyle = gold || '#e6c15a'; g.lineCap = 'round'; g.lineWidth = .07;
+      g.beginPath(); g.arc(0, -.16, .11, 0, 7); g.fill(); g.beginPath(); g.moveTo(-.13, .3); g.lineTo(-.1, .02); g.quadraticCurveTo(0, -.04, .1, .02); g.lineTo(.13, .3); g.closePath(); g.fill();
+      g.beginPath(); g.arc(0, .02, .4, -2.6, .9); g.stroke(); const ax = .4 * Math.cos(.9), ay = .02 + .4 * Math.sin(.9); g.beginPath(); g.moveTo(ax + .1, ay - .13); g.lineTo(ax, ay); g.lineTo(ax - .15, ay - .04); g.stroke(); g.restore(); return; }
+    if (!SEA_ORD.includes(id)) return _doi.apply(this, arguments);
+    if (ICO[id]) { const im = ICO[id], k = 1.08 * s / Math.max(im.naturalWidth, im.naturalHeight); g.save(); g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - im.naturalWidth * k / 2, cy - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); g.restore(); return; }
+    g.save(); g.translate(cx, cy); g.scale(s, s); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = ink; g.fillStyle = gold; g.lineWidth = .075;
+    if (id === 'andanada') { for (let q = 0; q < 3; q++) { const y = -.28 + q * .28; g.beginPath(); g.moveTo(-.46, y); g.lineTo(-.12, y); g.stroke(); g.beginPath(); g.arc(.12 + q * .06, y, .1, 0, 7); g.fill(); g.beginPath(); g.moveTo(.3 + q * .06, y - .1); g.lineTo(.46, y - .16); g.moveTo(.3 + q * .06, y + .1); g.lineTo(.46, y + .16); g.stroke(); } }
+    else if (id === 'abordaje') { g.beginPath(); g.moveTo(0, -.46); g.lineTo(0, .3); g.stroke(); g.beginPath(); g.arc(0, .06, .32, .15, Math.PI - .15); g.stroke(); g.beginPath(); g.moveTo(-.31, .12); g.lineTo(-.4, -.02); g.moveTo(.31, .12); g.lineTo(.4, -.02); g.stroke(); g.beginPath(); g.arc(0, -.46, .08, 0, 7); g.fill(); }
+    else if (id === 'barlovento') { g.beginPath(); g.moveTo(-.3, .4); g.lineTo(-.3, -.46); g.stroke(); g.beginPath(); g.moveTo(-.26, -.42); g.quadraticCurveTo(.5, -.1, -.26, .3); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-.5, .44); g.quadraticCurveTo(0, .34, .5, .44); g.stroke(); }
+    else { g.beginPath(); g.moveTo(-.46, -.34); g.lineTo(.46, -.34); g.stroke(); g.beginPath(); g.moveTo(0, -.2); g.lineTo(0, .46); g.stroke(); g.beginPath(); g.moveTo(-.12, .32); g.lineTo(0, .46); g.lineTo(.12, .32); g.stroke(); for (const x of [-.36, -.12, .12, .36]) { g.beginPath(); g.arc(x, -.34, .07, 0, 7); g.fill(); } }
+    g.restore();
+  };
+  // los nombres de las órdenes de mar siguen la época del jugador en cada batalla
+  { const _sv3 = stkView; stkView = function (B, S, hs) { try { const h = G.human >= 0 ? G.human : B.a.owner; setNavNames(h); } catch (e) { } const r = _sv3.apply(this, arguments);
+    try { const tip = BT.el && BT.el.querySelector('.btx-tip'); if (tip) { let n = 0; try { n = +localStorage.getItem('imp.vangTip') || 0; localStorage.setItem('imp.vangTip', n + 1); } catch (e) { } const mine = hs && B[hs] ? B[hs].units.filter(e => !UNITS[e.u.type].leader).length : 0; if (n >= 3 || mine < 2) tip.remove(); else setTimeout(() => { tip.style.transition = 'opacity .8s'; tip.style.opacity = '0'; setTimeout(() => tip.remove(), 900); }, 7000); } } catch (e) { }
+    return r; }; }
+
+  // ======================= cazas que interceptan =======================
+  // Un caza fortificado («Interceptar») en una ciudad o aeropuerto propio sale al paso de los aviones enemigos que
+  // atacan o bombardean dentro de su radio de acción. Un duelo de tres pasadas: si derriba al atacante, el ataque se anula;
+  // si solo lo daña, el ataque sigue con menos fuerza. Cada caza intercepta una vez por turno.
+  const IC = EN ? { lab: 'Intercept', hint: 'Stays on alert at this city or airfield and intercepts enemy aircraft in range', down: (a, b) => `Your ${a} shoots down an enemy ${b}!`, lost: (a, b) => `Your ${b} is shot down by an enemy ${a}.`, dmg: (a, b) => `Your ${a} intercepts an enemy ${b} and damages it.`, hurt: (a, b) => `Your ${b} gets past an enemy ${a}, damaged.`, cancel: 'Shot down before reaching the target.' }
+    : { lab: 'Interceptar', hint: 'Queda en alerta en esta ciudad o aeropuerto y sale contra los aviones enemigos a su alcance', down: (a, b) => `¡Tu ${a} derriba a un ${b} enemigo!`, lost: (a, b) => `Tu ${b} es derribado por un ${a} enemigo.`, dmg: (a, b) => `Tu ${a} intercepta a un ${b} enemigo y lo daña.`, hurt: (a, b) => `Tu ${b} pasa entre los cazas enemigos, tocado.`, cancel: 'Derribado antes de llegar al objetivo.' };
+  const canIcpt = v => v && !v.dead && v.hp > 0 && UNITS[v.type] && UNITS[v.type].kind === 'air' && !UNITS[v.type].missile && UNITS[v.type].d >= 8 && v.fort && isAirBase(v.owner, gi(v.x, v.y)) && v.icT !== G.turn;
+  function intercept(a, x, y) {
+    if (!a || UNITS[a.type].kind !== 'air' || G.__icpt === a) return true;
+    const foes = new Set(); for (const v of unitsAt(gi(x, y))) if (v.owner !== a.owner) foes.add(v.owner); try { const c = G.cmap.get(gi(x, y)); if (c) foes.add(c.owner); const o = bmbVictim(x, y); if (o >= 0) foes.add(o); } catch (e) { }
+    let best = null, bs = -1;
+    for (const v of G.units) if (foes.has(v.owner) && v.owner !== a.owner && atWar(v.owner, a.owner) && canIcpt(v)) { const r = Math.max(4, Math.min(KS(60), Math.floor((UNITS[v.type].mp || 600) / 3 / 2))); if (cheb(v.x, v.y, x, y) > r) continue; const sc = UNITS[v.type].a * v.hp; if (sc > bs) { bs = sc; best = v; } }
+    if (!best) return true;
+    best.icT = G.turn; G.__icpt = a;
+    const A = UNITS[best.type].a * (1 + .15 * (best.lvl || 0)), D = Math.max(1, UNITS[a.type].d * (1 + .15 * (a.lvl || 0))), p = A / (A + D), an = UNITS[best.type].n, bn = UNITS[a.type].n;
+    for (let k = 0; k < 3 && a.hp > 0 && best.hp > 0; k++) { if (G.rng() < p) a.hp -= HIT_DMG; else best.hp -= HIT_DMG; }
+    try { bmbBoom(x, y); } catch (e) { }
+    if (best.hp <= 0) { best.hp = 0; killUnit(best); }
+    if (a.hp <= 0) { a.hp = 0; note(best.owner, IC.down(an, bn), best.x, best.y); note(a.owner, IC.lost(an, bn), x, y); a.__icDown = true; killUnit(a); G.__icpt = null; return false; }
+    note(best.owner, IC.dmg(an, bn), best.x, best.y); note(a.owner, IC.hurt(an, bn), x, y);
+    return true;
+  }
+  if (typeof airStrike === 'function') { const _as = airStrike; airStrike = function (u, x, y) { const pre = typeof _as === 'function' && UNITS[u.type] && UNITS[u.type].kind === 'air' && UNITS[u.type].a > 0 && u.mp > 0 && cheb(u.x, u.y, x, y) <= airRange(u); if (pre && !intercept(u, x, y)) return { ok: true, msg: IC.cancel }; try { const r = _as.apply(this, arguments); return u.__icDown ? { ok: true, msg: IC.cancel } : r; } finally { if (G.__icpt === u) G.__icpt = null; } }; }
+  if (typeof bmbOrder === 'function') { const _bo = bmbOrder; bmbOrder = function (u, x, y) { if (UNITS[u.type] && UNITS[u.type].kind === 'air' && !bmbWhy(u, nrmX(x), y)) { if (!intercept(u, nrmX(x), y)) return { ok: true, msg: IC.cancel }; } try { return _bo.apply(this, arguments); } finally { if (G.__icpt === u) G.__icpt = null; } }; }
+  if (typeof renderUnitPanel === 'function') { const _rp = renderUnitPanel; renderUnitPanel = function (p, u) { const r = _rp.apply(this, arguments); try { if (u && UNITS[u.type] && UNITS[u.type].kind === 'air' && UNITS[u.type].d >= 8 && !UNITS[u.type].missile) for (const b of p.querySelectorAll('button.ibtn')) if (/^(Fortificar|Fortify)$/.test(b.dataset.lb || '')) { b.dataset.lb = IC.lab; b.title = IC.lab + ' — ' + IC.hint; b.onmouseenter = () => { const l = document.getElementById('ib-lab'); if (l) l.textContent = IC.lab + ' · ' + IC.hint; }; } } catch (e) { } return r; }; }
+
+  // ======================= monjes y médicos =======================
+  // Nunca pelean en la batalla de pila: se quedan detrás y solo arengan, convierten o curan (si están en la casilla o al lado).
+  // Si su ejército cae entero, caen con él.
+  const support = v => !!(UNITS[v.type] && (UNITS[v.type].monk || UNITS[v.type].healer));
+  if (typeof stkTileUnits === 'function') { const _stu = stkTileUnits; stkTileUnits = function () { const L = _stu.apply(this, arguments), F = L.filter(v => !support(v)); return F.length ? F : L; }; }
+  if (typeof stkOrders === 'function') { const _so2 = stkOrders; stkOrders = function (B, side, human) { const L = _so2.apply(this, arguments); try { const f = stkFront(B[side]), o = stkFront(B[side === 'a' ? 'd' : 'a']); if (human && f && o && supportNear(f.u, 'monk') && !L.includes('convertir') && UNITS[o.u.type].kind === 'land' && !UNITS[o.u.type].leader && !G.cmap.has(gi(B.x, B.y)) && !B.__convDone) { const i = L.indexOf('retirada'); i >= 0 ? L.splice(i, 0, 'convertir') : L.push('convertir'); } } catch (e) { } return L; }; }
+  if (typeof stkApply === 'function') { const _sa = stkApply; stkApply = function (B) { const r = _sa.apply(this, arguments); try { if (B.aWin) { const lost = B.d.units.every(e => e.u.dead || e.u.hp <= 0); if (lost) for (const v of unitsAt(gi(B.x, B.y)).slice()) if (v.owner === B.d.owner && !v.dead && support(v)) killUnit(v); } } catch (e) { } return r; }; }
 
   const css = document.createElement('style'); css.textContent = `
     #bt-ov .bt-ord button[data-ord]{transition:transform .12s,box-shadow .12s,filter .12s;position:relative}
