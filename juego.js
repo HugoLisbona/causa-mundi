@@ -19330,7 +19330,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k5";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k5b";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -21964,6 +21964,8 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const r = _rel.apply(this, arguments);
     try {
       if (!G || G.human < 0 || !u || u.x === ox && u.y === oy) return r;
+      // en la vista de mapa no se anima: repintar el mapa entero en cada fotograma la dejaba congelada a tirones (Sofía, 15-dic)
+      if (!ON()) { VC.an.delete(u.id); return r; }
       const dx = wrapDx(u.x - ox), dy = u.y - oy;
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 2) { VC.an.delete(u.id); return r; }
       const mine = u.owner === G.human;
