@@ -1886,6 +1886,7 @@ function computeCity(c) {
     if (!inB(x, y)) continue;
     const i = gi(x, y);
     if (G.tileCity[i] !== c.id) continue;
+    if (!isWaterT(G.terrain[i]) && G.tileOwner[i] !== c.owner) continue;   /* 24k7: la frontera manda */
     const occ = occupantFaction(i);
     if (occ >= 0 && occ !== c.owner && atWar(c.owner, occ)) continue;
     if (blk && isWaterT(G.terrain[i])) continue;
@@ -5868,7 +5869,7 @@ function startIsoScene(c, mine) {
   const tiles = [];
   for (let dy = -CVR; dy <= CVR; dy++) for (let dx = -CVR; dx <= CVR; dx++) {
     const x = c.x + dx, y = c.y + dy; if (!inB(x, y)) continue;
-    const i = gi(x, y), [cx, cy] = cvIsoXY(dx, dy), inWork = !!(dx || dy) && WORK_TILES.some(w => w[0] === dx && w[1] === dy) && G.tileCity[i] === c.id;
+    const i = gi(x, y), [cx, cy] = cvIsoXY(dx, dy), inWork = !!(dx || dy) && WORK_TILES.some(w => w[0] === dx && w[1] === dy) && G.tileCity[i] === c.id && (isWaterT(G.terrain[i]) || G.tileOwner[i] === c.owner);
     tiles.push({ dx, dy, i, cx, cy, inWork, worked: wset.has(i), y: G.terrain[i] });
   }
   // capa base: losa + terreno + rejilla
@@ -7448,6 +7449,13 @@ const PRJ_RAW = [
   /* [puntos_flojos] */ ["wieliczka","Minas de sal de Wieliczka",3,"W",20.05,49.98,"ingenieria","Galerías, capillas y lagos labrados en la sal bajo Cracovia: la sal pagó la universidad y los castillos del reino.",{"gold":1.04,"score":8}],
   ["socorro_viena","El socorro de Viena",4,"L",21.01,52.23,"mosquete","Juan III Sobieski marcha con los húsares alados desde Varsovia hasta el Kahlenberg y rompe el asedio otomano de 1683.",{"score":20,"prod":1.02},{"wp":[["Varsovia",21.01,52.23],["Cracovia",19.94,50.06],["Tarnowskie Góry",18.86,50.44],["Olomouc",17.25,49.59],["Tulln",16.05,48.33],["Kahlenberg",16.33,48.27]]}],
   ["gdynia","Puerto de Gdynia",6,"W",18.55,54.52,"motor","Una aldea de pescadores convertida en diez años en el mayor puerto del Báltico: la salida al mar de la Polonia renacida.",{"gold":1.03,"prod":1.02,"score":8}],
+  /* [arreglos 24k7 · expediciones] */
+  ['ponce_leon', ((window.IMP_LANG === 'en') ? "Ponce de León in Florida" : "Ponce de León en la Florida"), 3, 'S', -66.1, 18.47, 'navegacion', ((window.IMP_LANG === 'en') ? "Juan Ponce de León seeks the island of Bimini and the fountain of youth; at Easter 1513 he sights a new coast: Florida." : "Juan Ponce de León busca la isla de Bímini y la fuente de la eterna juventud; en Pascua Florida de 1513 avista una costa nueva: la Florida."), { score: 15, gold: 1.02 }, { wp: [['San Juan de Puerto Rico', -66.1, 18.47], ['Bímini', -79.3, 25.7], ['Pascua Florida (cabo Cañaveral)', -80.6, 28.4], ['Cayo Hueso', -81.8, 24.55], ['San Juan de Puerto Rico', -66.1, 18.47]] }],
+  ['balboa', ((window.IMP_LANG === 'en') ? "Balboa sights the South Sea" : "Balboa avista el Mar del Sur"), 3, 'L', -77.3, 8.1, 'cartografia', ((window.IMP_LANG === 'en') ? "Vasco Núñez de Balboa crosses the Darién jungle with native guides and in 1513 becomes the first European to see the Pacific from the Americas." : "Vasco Núñez de Balboa cruza las selvas del Darién con guías indígenas y en 1513 es el primer europeo que ve el Pacífico desde América."), { score: 15, sci: 1.02 }, { wp: [['Santa María la Antigua del Darién', -77.3, 8.1], ['Sierra del Darién', -77.8, 8.6], ['Golfo de San Miguel (Mar del Sur)', -78.4, 8.3]] }],
+  ['orellana', ((window.IMP_LANG === 'en') ? "Orellana discovers the Amazon" : "Orellana descubre el Amazonas"), 3, 'L', -78.5, -0.22, 'cartografia', ((window.IMP_LANG === 'en') ? "Francisco de Orellana descends from Quito down the Napo and follows the great river to the Atlantic (1541-1542): the first crossing of the Amazon." : "Francisco de Orellana baja desde Quito por el Napo y recorre el gran río hasta el Atlántico (1541-1542): la primera travesía del Amazonas."), { score: 25, sci: 1.03 }, { wp: [['Quito', -78.5, -0.22], ['Río Napo', -77.0, -0.9], ['Confluencia del Napo y el Amazonas', -73.0, -3.4], ['Río Negro (Manaos)', -60.0, -3.1], ['Desembocadura del Amazonas', -49.5, -0.2]] }],
+  ['hernando_soto', ((window.IMP_LANG === 'en') ? "Hernando de Soto on the Mississippi" : "Hernando de Soto en el Misisipi"), 3, 'L', -82.5, 27.9, 'cartografia', ((window.IMP_LANG === 'en') ? "From Tampa Bay to the Mississippi (1539-1542): the great entrada through the American southeast, among the chiefdoms of Coosa and Tuscaloosa." : "De la bahía de Tampa al Misisipi (1539-1542): la gran entrada por el sureste de Norteamérica, entre los reinos de Coosa y Tascalusa."), { score: 20, sci: 1.02 }, { wp: [['Bahía del Espíritu Santo (Tampa)', -82.5, 27.9], ['Apalache', -84.3, 30.4], ['Coosa', -84.9, 34.4], ['Mauvila', -87.8, 31.6], ['Río Misisipi', -90.6, 34.3]] }],
+  ['coronado', ((window.IMP_LANG === 'en') ? "Coronado seeks Cíbola" : "Coronado busca Cíbola"), 3, 'L', -104.9, 21.2, 'cartografia', ((window.IMP_LANG === 'en') ? "Francisco Vázquez de Coronado leaves Compostela after the seven cities of gold: he reaches the Zuni pueblos, sees the Grand Canyon and reaches the plains of Quivira (1540-1542)." : "Francisco Vázquez de Coronado sale de Compostela tras las siete ciudades de oro: llega a los pueblos zuñi, ve el Gran Cañón y alcanza las llanuras de Quivira (1540-1542)."), { score: 20, sci: 1.02 }, { wp: [['Compostela', -104.9, 21.2], ['Culiacán', -107.4, 24.8], ['Cíbola (Háwikuh)', -108.8, 35.1], ['Gran Cañón', -112.1, 36.1], ['Quivira', -98.0, 38.3]] }],
+  /* [/arreglos 24k7 · expediciones] */
 ];
 const PRJ = PRJ_RAW.map(r => { const E = r[2], k = r[3], x = r[9] || {}; const w = (k === 'C' || k === 'B') ? 120 + 20 * E : k === 'W' ? 120 + 45 * E : 0; return { id: r[0], n: r[1], era: E, kind: k, lon: r[4], lat: r[5], tech: r[6], d: r[7], fx: r[8], bld: x.bld, canal: x.canal, link: x.link, opens: x.opens, wp: x.wp, work: w, gold: (k === 'C' || k === 'B') ? 600 + 200 * E : k === 'W' ? 380 + 220 * E : 60 + 40 * E, upk: k === 'S' || k === 'L' ? 0 : k === 'W' ? 2 + E : 1 + Math.floor(E * 0.8) }; });
 // maravillas: efectos continuos x4, recompensa inmediata y consuelo para el pueblo
@@ -19329,7 +19337,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k6";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k7";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23662,7 +23670,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
           for (let f = 0; f < G.fac.length; f++) {
             const fs = G.fac[f]; if (!fs || fs.era == null) continue;
             const e = eraOf(f);
-            if (fs.era > e) fs.era = e;   // entró en una época sin tener ya ninguna técnica de ella (Agricultura volvió a la Antigüedad)
+            if (fs.era > e && typeof ERA_START_TURN !== 'undefined' && (G.turn || 1) < ERA_START_TURN[fs.era]) fs.era = e;   // entró antes de la fecha en una época sin tener ya ninguna técnica de ella (Agricultura volvió a la Antigüedad)
             else if (fs.era >= 1 && !eraReady(fs.era)) { fs.eraPend = fs.era; fs.era = fs.era - 1; }
           }
         } catch (e) { console.error('arreglos/carga época', e); }
@@ -23763,6 +23771,111 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
 })();
 /* [/arreglos 24k6] */
+
+/* [arreglos 24k7] Comentarios de Sofía del 15-dic por la noche (Persia aqueménida y Monarquía Hispánica). ES/EN.
+   Lo aplica aplicar_arreglos2.js (al final, antes de lang.js; además 3 cambios por anclas: casillas trabajables dentro
+   de la frontera, la vista de ciudad igual, y expediciones nuevas en PRJ_RAW).
+   1. Atacar: botón «Atacar» en el panel de la unidad cuando hay un enemigo al lado (pregunta por la guerra si hay paz).
+   2. Crecimiento en números enteros (la comida necesaria salía 43,2).
+   3. La frontera manda: solo se trabajan casillas de tierra dentro de tu territorio (el mar de la zona, sí).
+   4. Expediciones de Ponce de León, Balboa, Orellana, Hernando de Soto y Coronado (en PRJ_RAW).
+   5. Bogotá: desde 1538, si Bacatá sigue neutral y la Monarquía Hispánica está en América, Jiménez de Quesada la funda para España.
+   6. La civilización mesoamericana no se llama «Nueva España» (independiente) antes de 1810: mayas libres hasta entonces,
+      México insurgente 1810-1821, México independiente después. Si la juegas tú, la campaña no cambia. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const H = () => (typeof G !== 'undefined' && G ? G.human : -1);
+
+  // ---------- 2. crecimiento entero ----------
+  if (typeof growthNeed === 'function') { const _gn = growthNeed; growthNeed = function (c) { const v = _gn.apply(this, arguments); return typeof v === 'number' ? Math.round(v) : v; }; }
+
+  // ---------- 1. botón Atacar ----------
+  function targetsNear(u) {
+    const h = H(), out = []; if (!u || u.owner !== h || u.dead || !(u.mp > 0)) return out;
+    const U = UNITS[u.type]; if (!U || !(U.a > 0) || U.kind === 'air') return out;
+    for (const [dx, dy] of DIRS8) {
+      const x = nrmX(u.x + dx), y = u.y + dy; if (!inB(x, y)) continue; const i = gi(x, y);
+      const c = G.cmap.get(i), en = unitsAt(i).filter(v => v.owner !== h);
+      let o = c && c.owner !== h ? c.owner : en.length ? en[0].owner : -1; if (o < 0) continue;
+      if (U.kind !== 'sea' && isWaterT(G.terrain[i]) && !c) continue;
+      if (U.kind === 'sea' && !isWaterT(G.terrain[i]) && !c) continue;
+      const what = c ? c.name : (UNITS[en[0].type] ? UNITS[en[0].type].n : '?');
+      out.push({ x, y, o, what, peace: !isNeutral(o) && !atWar(h, o) });
+    }
+    return out.slice(0, 3);
+  }
+  if (typeof renderUnitPanel === 'function') {
+    const _ru = renderUnitPanel;
+    renderUnitPanel = function (p, u) {
+      const r = _ru.apply(this, arguments);
+      try {
+        const T = targetsNear(u); if (!T.length || !p) return r;
+        const row = document.createElement('div'); row.className = 'acts arr-atk'; row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
+        for (const t of T) {
+          const b = document.createElement('button'); b.className = 'btn sm ' + (t.peace ? '' : 'primary');
+          b.textContent = '⚔ ' + L('Atacar', 'Attack') + ' ' + t.what + (t.peace ? ' · ' + L('en paz', 'at peace') : '');
+          b.title = FACTIONS[t.o] ? FACTIONS[t.o].name : '';
+          b.onclick = () => { if (UI.sel !== u) UI.sel = u; commandTo(t.x, t.y); };
+          row.appendChild(b);
+        }
+        const first = p.querySelector('.acts'); if (first && first.parentNode) first.parentNode.insertBefore(row, first); else p.appendChild(row);
+      } catch (e) { console.error('arreglos2/atacar', e); }
+      return r;
+    };
+  }
+  // clic normal (izquierdo o toque) sobre un enemigo al lado de la unidad elegida = atacar
+  // (antes solo atacaban el clic derecho, arrastrar o las flechas; el clic normal quitaba la selección sin avisar)
+  if (typeof onTileClick === 'function') {
+    const _tc = onTileClick;
+    onTileClick = function (x, y) {
+      try {
+        const u = UI.sel;
+        if (!UI.mode && u && !u.dead && inB(x, y)) {
+          const tx = nrmX(x), t = targetsNear(u).find(q => q.x === tx && q.y === y);
+          if (t) { commandTo(tx, y); return; }
+        }
+      } catch (e) { console.error('arreglos2/clic', e); }
+      return _tc.apply(this, arguments);
+    };
+  }
+
+  // ---------- 5 y 6. América: Bogotá y México ----------
+  const yr = () => { try { return turnYear(); } catch (e) { return -9999; } };
+  function bogota() {
+    if (G.__bog || yr() < 1538) return;
+    const cat = FACTIONS.findIndex(F => F.key === 'cat'); if (cat < 0 || !G.fac[cat] || !G.fac[cat].alive) return;
+    const c = G.cities.find(q => (q.name === 'Bacatá' || q.name === 'Bogotá') && q.owner === NEUTRAL); if (!c) { G.__bog = 1; return; }
+    const inAm = G.cities.some(q => q.owner === cat && xToLon(q.x) < -30); if (!inAm) return;
+    G.__bog = 1;
+    for (const v of unitsAt(gi(c.x, c.y)).slice()) { try { removeUnit(v); } catch (e) { v.dead = true; } }
+    c.owner = cat; c.name = 'Bogotá'; delete c.style; delete c.tl; G._rc = null;
+    try { addUnit(cat, 'lancero', c.x, c.y); } catch (e) { /* ok */ }
+    try { computeTerritory(); } catch (e) { /* ok */ }
+    const txt = L('Gonzalo Jiménez de Quesada somete a los muiscas de Bacatá y funda Santafé de Bogotá para la Monarquía Hispánica (1538).', 'Gonzalo Jiménez de Quesada subdues the Muisca of Bacatá and founds Santafé de Bogotá for the Spanish Monarchy (1538).');
+    if (H() >= 0) { if (H() === cat) { try { evPush({ x: c.x, y: c.y, kind: 'ev_colon', img: 'ev_colon', kicker: L('Conquista', 'Conquest'), title: L('Santafé de Bogotá', 'Santafé de Bogotá'), text: txt, opts: [{ n: L('Adelante', 'Onward'), d: '' }] }); } catch (e) { note(cat, txt, c.x, c.y); } } else note(H(), txt, c.x, c.y); }
+  }
+  const MES = { free4: L('Mayas libres del Petén', 'Free Maya of the Petén'), adj: L('maya', 'Maya'), lead4: "Kan Ek'", free5: L('Mayas libres de Yucatán', 'Free Maya of Yucatán'), lead5: 'Jacinto Canek', ins: L('México insurgente', 'Insurgent Mexico'), insAdj: L('insurgente', 'insurgent') };
+  function mesName(f) {
+    const F = FACTIONS[f]; if (!F || F.key !== 'mes' || f === H() || !G.fac[f]) return;
+    const e = G.fac[f].era | 0, y = yr();
+    if (e === 4 || (e === 5 && y < 1810)) { F.name = e === 4 ? MES.free4 : MES.free5; F.adj = MES.adj; F.leader = e === 4 ? MES.lead4 : MES.lead5; }
+    else if (e === 5 && y < 1821) { F.name = MES.ins; F.adj = MES.insAdj; F.leader = 'Miguel Hidalgo'; }
+  }
+  if (typeof applySkin === 'function') { const _as = applySkin; applySkin = function (f, era) { const r = _as.apply(this, arguments); try { if (typeof G !== 'undefined' && G && G.fac) mesName(f); } catch (e) { /* ok */ } return r; }; }
+  if (typeof endTurn === 'function') {
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try { bogota(); } catch (e) { console.error('arreglos2/bogotá', e); }
+      try { const f = FACTIONS.findIndex(F => F.key === 'mes'); if (f >= 0 && G.fac[f] && G.fac[f].alive && f !== H() && (G.fac[f].era | 0) === 5) { const y = yr(); if ((y >= 1810 && !G.__mes1810) || (y >= 1821 && !G.__mes1821)) { if (y >= 1821) G.__mes1821 = 1; G.__mes1810 = 1; applySkin(f, 5); } } } catch (e) { /* ok */ }
+      return r;
+    };
+  }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function (fresh) { const r = _ia.apply(this, arguments); try { const f = FACTIONS.findIndex(F => F.key === 'mes'); if (f >= 0) mesName(f); bogota(); } catch (e) { /* ok */ } return r; }; }
+})();
+/* [/arreglos 24k7] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
