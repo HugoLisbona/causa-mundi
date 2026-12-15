@@ -1942,7 +1942,7 @@ function computeCity(c) {
   for (const mt of ['motor', 'petroleo', 'produccion_masa', 'electronica', 'satelites', 'renovables', 'inteligencia_artificial']) if (hasTech(c.owner, mt)) g = Math.floor(g * 1.1);
   if (c.bld.templo) g += (hasTech(c.owner, 'arquitectura') ? 2 : 0) + (hasTech(c.owner, 'reforma') ? 1 : 0);
   c.hap = cityHappiness(c);
-  if (c.hap.riot) { p = 0; g = Math.round(g * .5); }   // en disturbios se cobra la mitad
+  if (c.hap.riot) { p = Math.floor(p * .5); g = Math.round(g * .5); }   // en disturbios se cobra la mitad
   const S = TURN_ECON; // las cifras de la ciudad son por turno (3 meses)
   { const sp = civSpecial(c.owner) || {}; c.yf = f * S; c.yp = Math.round(p * S * (sp.prod || 1)); c.yg = Math.round(g * 0.15 * S * (sp.gold || 1)); c.ys = Math.round(cityScience(c) * S * (sp.sci || 1)) + (c.xsci || 0); }
   c.surplus = (f - 2 * c.size + Math.floor(nLuxury(c.owner) / 3)) * S;
@@ -2026,8 +2026,7 @@ function processCity(c) {
     }
   }
   if (c.build.kind === 'wealth') { const wg = Math.round(prod); fs.gold += wg; c.wealthGold = wg; c.stock = 0; return c; }   // riqueza: 1 de producción = 1 de oro
-  if (c.riot) return c;
-  c.stock += prod;
+  c.stock += prod;   /* 24k6: en disturbios se produce la mitad (computeCity) y lo pagado se termina */
   const cost = cityItemCost(c, c.build.kind, c.build.key);
   if (c.stock >= cost) {
     const done = { kind: c.build.kind, key: c.build.key };
@@ -14651,14 +14650,14 @@ function lootButtons(u, row) {
   const _cr = cmdRoad;
   cmdRoad = function (u) {
     if (u.owner === G.human) {
-      if (!hasTech(u.owner, 'rueda')) { sfx('error'); setStatus("Roads require The Wheel."); return; }
+      /* 24k6: caminos sin rueda */
       if (isRiver(gi(u.x, u.y)) && !hasTech(u.owner, 'construccion')) { sfx('error'); setStatus("Bridges require Construction."); return; }
     }
     return _cr.apply(this, arguments);
   };
   const _wr = workRoad;
   workRoad = function (u) {
-    if (!hasTech(u.owner, 'rueda')) return 'done';
+    /* 24k6: caminos sin rueda */
     if (isRiver(gi(u.x, u.y)) && !hasTech(u.owner, 'construccion')) return 'done';
     return _wr.apply(this, arguments);
   };
@@ -19378,7 +19377,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k5b";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k6";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -20731,6 +20730,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   } catch (e) { console.error('lujos_laminas', e); }
 })();
 
+/* [arreglos 24k6 · épocas] */ try { (function () { const EN = window.IMP_LANG === 'en';
+  if (TECHS.agricultura) TECHS.agricultura.era = 0; if (TECHS.escritura) TECHS.escritura.era = 0;
+  ERAS[0].d = EN ? 'Fire, bronze, the wheel, farming and writing: the foundations of every civilization.' : 'Fuego, bronce, rueda, agricultura y escritura: los cimientos de toda civilización.';
+  ERAS[1].d = EN ? 'Iron, philosophy, mathematics and great empires.' : 'Hierro, filosofía, matemáticas y grandes imperios.';
+  ERA_TXT[1] = EN ? 'With iron, coinage and sails, your people leave Antiquity behind. The Classical Age tree opens: philosophy, mathematics, fortifications and trade.' : 'Con el hierro, la moneda y las velas, tu pueblo deja atrás la Antigüedad. Se abre el árbol de la Época Clásica: filosofía, matemáticas, fortificaciones y comercio.';
+})(); } catch (e) { console.error('arreglos/épocas', e); }
+/* [/arreglos 24k6 · épocas] */
 /* [arbol_ciencia] Árbol de ciencia rehecho (ES/EN). Se añade antes de lang.js con aplicar_arbol.js; va el ÚLTIMO de la cadena
    (después de jugabilidad.js, puntos_flojos.js, eventos_epocas.js y caminos.js), porque reescribe TECHS ya completo.
    1. Dependencias lógicas, inspiradas en Civ III/IV: cada técnica sale de las anteriores (Bronce ← Alfarería, Imprenta ← Universidades
@@ -23538,6 +23544,273 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     };
   }
 })();
+
+/* [arreglos 24k6] Fallos de la partida de Sofía con Egipto (15-dic, 9 comentarios del botón Sugerir). ES/EN.
+   Lo aplica aplicar_arreglos_partida.js (al final de la cadena, antes de lang.js; además hace 4 cambios de código por anclas
+   y mete un bloque pequeño antes de [arbol_ciencia] para mover Agricultura y Escritura a la Antigüedad).
+   1. Caminos: el bloque viejo «carreteras: la rueda» seguía exigiendo la Rueda (los caminos sin rueda se abren desde el principio).
+   2. Disturbios: antes la ciudad producía 0 y ni siquiera terminaba lo ya comprado (santuarios «a 1 turno» para siempre;
+      un colono «a 90 turnos» = lo que faltaba ÷ 1). Ahora produce la mitad, lo pagado se termina y el panel lo avisa.
+   3. Göbekli Tepe y demás grandes obras: se levantan en su lugar histórico, a veces en tierras sin explorar. Al terminarlas
+      se descubre el lugar y el aviso lleva hasta él (también al cargar una partida).
+   4. Embajada con regalos: aceptar el tratado abre embajadas en los dos sentidos (ya se puede negociar).
+   5. Atacar a un pueblo con el que estás en paz: en vez de «no se puede», pregunta si declaras la guerra.
+   6. Épocas: Agricultura y Escritura pasan a la Antigüedad (el cambio de época llegaba en el 1600 a. C. por la Agricultura).
+      Además, el cambio de época (y de nombre de la civilización) espera a que el calendario se acerque a ella.
+      Las partidas guardadas que entraron antes de tiempo vuelven a su época.
+   7. Ánimo de la ciudad: se ve qué lujos llegan (vino…) y qué hacen; clic en «Ánimo» para el desglose.
+   8. Nombres de ciudades al cambiar de época: ya no se barajan (Menfis → Sais, Tebas → Menfis…) ni se repiten. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const H = () => (typeof G !== 'undefined' && G ? G.human : -1);
+
+  // ---------- 3. grandes obras: descubrir el lugar ----------
+  function prjXY(id) {
+    const s = G.proj && G.proj[id], p = PRJ_BY[id]; if (!s || !p) return null;
+    if (s.tx != null && s.ty != null) return [s.tx, s.ty];
+    try { return prjTile(p); } catch (e) { return null; }
+  }
+  function revealAround(x, y, r) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; G.explored[gi(nrmX(x + dx), yy)] = 1; }
+  }
+  if (typeof prjComplete === 'function') {
+    const _pc = prjComplete;
+    prjComplete = function (f, id) {
+      const was = G.proj && G.proj[id] && G.proj[id].st;
+      const r = _pc.apply(this, arguments);
+      try {
+        const s = G.proj[id], p = PRJ_BY[id];
+        if (f === H() && was === 'open' && s && s.st === 'done' && p && p.kind === 'W') {
+          const xy = prjXY(id);
+          if (xy) {
+            revealAround(xy[0], xy[1], 2);
+            try { updateVisibility(); } catch (e) { /* ok */ }
+            UI.dirty = true;
+            note(f, L(`${p.n} se alza en su lugar histórico: pulsa aquí para verla en el mapa.`, `${p.n} rises on its historic site: click here to see it on the map.`), xy[0], xy[1]);
+          }
+        }
+      } catch (e) { console.error('arreglos/obra', e); }
+      return r;
+    };
+  }
+
+  // ---------- 4. embajada con regalos ----------
+  try {
+    const ev = DIP_EVENTS.find(e => e.id === 'embajada');
+    if (ev && ev.opts && ev.opts[0] && !ev.opts[0].__emb) {
+      const fx0 = ev.opts[0].fx;
+      ev.opts[0].fx = function (o) {
+        const r = fx0.apply(this, arguments);
+        try {
+          const h = H(); G.env = G.env || {};
+          if (h >= 0 && o != null && o !== h) {
+            if (!envoyOf(o, h)) envoyFinish({ a: o, b: h });
+            if (!envoyOf(h, o)) envoyFinish({ a: h, b: o });
+            note(h, L(`Embajadas abiertas con ${FACTIONS[o].name}: ya podéis negociar.`, `Embassies opened with ${FACTIONS[o].name}: you can now negotiate.`));
+          }
+        } catch (e) { console.error('arreglos/embajada', e); }
+        return r;
+      };
+      ev.opts[0].__emb = true;
+      ev.opts[0].d = L('Relaciones +14, +25 de oro y embajadas en los dos sentidos (podréis negociar).', 'Relations +14, +25 gold and embassies both ways (you can negotiate).');
+    }
+  } catch (e) { console.error('arreglos/embajada', e); }
+
+  // ---------- 5. atacar a quien está en paz contigo ----------
+  function peaceTarget(u, x, y) {
+    const h = H(); if (!u || u.owner !== h || !inB(x, y)) return -1;
+    const U = UNITS[u.type]; if (!U || !(U.a > 0)) return -1;
+    const i = gi(nrmX(x), y), c = G.cmap.get(i);
+    let o = c ? c.owner : -1;
+    if (o < 0) { const en = unitsAt(i).filter(v => v.owner !== h); if (en.length) o = en[0].owner; }
+    if (o < 0 || o === h || isNeutral(o) || atWar(h, o) || !G.fac[o] || !G.fac[o].alive) return -1;
+    return o;
+  }
+  function askWar(o, then) {
+    const nm = FACTIONS[o].name;
+    confirmBox(L(`Estás en paz con ${nm}. Para atacar hay que declararles la guerra: se romperán vuestros acuerdos y os odiarán un tiempo. ¿Declarar la guerra?`,
+      `You are at peace with ${nm}. To attack you must declare war: your agreements will break and they will resent you for a while. Declare war?`),
+      L('Declarar guerra', 'Declare war'), () => {
+        declareWar(H(), o); try { sfx('warstart'); } catch (e) { /* ok */ }
+        try { updateVisibility(); } catch (e) { /* ok */ }
+        UI.dirty = true; then();
+      });
+  }
+  if (typeof commandTo === 'function') {
+    const _ct = commandTo;
+    commandTo = function (x, y) {
+      const a = arguments, self = this;
+      try { const u = UI.sel, o = peaceTarget(u, x, y); if (o >= 0) { askWar(o, () => _ct.apply(self, a)); return; } } catch (e) { /* sigue */ }
+      return _ct.apply(this, arguments);
+    };
+  }
+  if (typeof moveSelected === 'function') {
+    const _ms = moveSelected;
+    moveSelected = function (dx, dy) {
+      const a = arguments, self = this;
+      try { const u = UI.sel; if (u) { const o = peaceTarget(u, u.x + dx, u.y + dy); if (o >= 0) { askWar(o, () => _ms.apply(self, a)); return; } } } catch (e) { /* sigue */ }
+      return _ms.apply(this, arguments);
+    };
+  }
+
+  // ---------- 6. el cambio de época espera al calendario ----------
+  const SLACK = 15;   // ~190 años antes de la fecha de la época
+  const eraReady = (e) => !(e >= 1 && e <= 2 && typeof ERA_START_TURN !== 'undefined' && (G.turn || 1) < ERA_START_TURN[e] - SLACK);
+  if (typeof eraChange === 'function') {
+    const _ec = eraChange;
+    eraChange = function (f, e) {
+      try { if (!eraReady(e)) { G.fac[f].eraPend = Math.max(G.fac[f].eraPend || 0, e); return; } } catch (x) { /* sigue */ }
+      if (G.fac[f]) delete G.fac[f].eraPend;
+      return _ec.apply(this, arguments);
+    };
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try {
+        for (let f = 0; f < G.fac.length; f++) {
+          const fs = G.fac[f]; if (!fs || !fs.alive || !fs.eraPend) continue;
+          const e = Math.min(fs.eraPend, eraOf(f));
+          if (e <= (fs.era | 0)) { delete fs.eraPend; continue; }
+          if (eraReady(e)) { delete fs.eraPend; eraChange(f, e); }
+        }
+      } catch (x) { console.error('arreglos/época', x); }
+      return r;
+    };
+  }
+
+  // ---------- 8. nombres de ciudades al cambiar de época ----------
+  if (typeof applySkin === 'function') {
+    const _as = applySkin;
+    applySkin = function (f, era) {
+      const F = FACTIONS[f];
+      if (!F || F.neutral || F.key === 'car' || typeof G === 'undefined' || !G || !G.cities) return _as.apply(this, arguments);
+      const before = new Map(); for (const c of G.cities) if (c.owner === f) before.set(c, c.name);
+      const r = _as.apply(this, arguments);
+      try {
+        const now = F.curStart || [];
+        for (const [c, old] of before) {
+          if (c.name === old) continue;
+          const keepOld = now.includes(old);   // ese nombre sigue siendo de esta época: no se baraja
+          const dup = G.cities.some(d => d !== c && d.name === c.name);
+          if (keepOld || dup) c.name = old;
+        }
+      } catch (e) { console.error('arreglos/nombres', e); }
+      return r;
+    };
+  }
+
+  // ---------- al cargar: época adelantada, nombres repetidos, obras sin descubrir ----------
+  if (typeof initAfterLoad === 'function') {
+    const _ia = initAfterLoad;
+    initAfterLoad = function (fresh) {
+      if (!fresh) {
+        try {
+          for (let f = 0; f < G.fac.length; f++) {
+            const fs = G.fac[f]; if (!fs || fs.era == null) continue;
+            const e = eraOf(f);
+            if (fs.era > e) fs.era = e;   // entró en una época sin tener ya ninguna técnica de ella (Agricultura volvió a la Antigüedad)
+            else if (fs.era >= 1 && !eraReady(fs.era)) { fs.eraPend = fs.era; fs.era = fs.era - 1; }
+          }
+        } catch (e) { console.error('arreglos/carga época', e); }
+      }
+      const r = _ia.apply(this, arguments);
+      if (!fresh) {
+        try {
+          for (let f = 0; f < G.fac.length; f++) {
+            const F = FACTIONS[f]; if (!F || F.neutral) continue;
+            const mine = G.cities.filter(c => c.owner === f).sort((a, b) => a.id - b.id);
+            for (const c of mine) {
+              // dos ciudades tuyas con el mismo nombre: la más reciente lo conserva; la más antigua (renombrada al cambiar de época) recupera uno de la época
+              if (!mine.some(d => d !== c && d.name === c.name && d.id > c.id)) continue;
+              const free = (F.curStart || []).concat((SKIN_BASE[F.key] && SKIN_BASE[F.key].start) || []).find(n => n && !G.cities.some(d => d.name === n));
+              if (free) { if (f === H()) note(f, L(`${c.name} recupera su nombre: ${free}.`, `${c.name} gets its name back: ${free}.`), c.x, c.y); c.name = free; }
+            }
+          }
+          const h = H();
+          if (h >= 0 && G.proj) for (const id in G.proj) {
+            const s = G.proj[id], p = PRJ_BY[id];
+            if (!s || s.st !== 'done' || s.owner !== h || !p || p.kind !== 'W') continue;
+            const xy = prjXY(id); if (xy && !G.explored[gi(xy[0], xy[1])]) { revealAround(xy[0], xy[1], 2); note(h, L(`${p.n} se alza en su lugar histórico: pulsa aquí para verla en el mapa.`, `${p.n} rises on its historic site: click here to see it on the map.`), xy[0], xy[1]); }
+          }
+          try { updateVisibility(); } catch (e) { /* ok */ }
+          UI.dirty = true; try { refreshPanel(); } catch (e) { /* ok */ }
+        } catch (e) { console.error('arreglos/carga', e); }
+      }
+      return r;
+    };
+  }
+
+  // ---------- 2 y 7. panel de la ciudad: disturbios y lujos ----------
+  const css = () => {
+    if (document.getElementById('arr-css')) return;
+    const s = document.createElement('style'); s.id = 'arr-css';
+    s.textContent = `.cv-hap{cursor:pointer}.arr-lux{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;margin-top:2px}
+.arr-riot{color:#ef9a9a;font-weight:600;font-size:12px;margin-top:2px}
+.arr-hap{position:absolute;z-index:30;background:#15181d;border:1px solid #c9a85c;border-radius:6px;padding:10px 12px;width:330px;font-size:13px;line-height:1.45;box-shadow:0 8px 30px #000a;color:#e8e2d0}
+.arr-hap h4{margin:0 0 6px;font-size:14px;color:#e8c872;letter-spacing:.04em}.arr-hap table{width:100%;border-collapse:collapse}.arr-hap td{padding:1px 0}.arr-hap td:last-child{text-align:right;white-space:nowrap}
+.arr-hap .lx{display:inline-flex;align-items:center;gap:3px;margin:2px 6px 2px 0}.arr-hap .dim{opacity:.7}`;
+    document.head.appendChild(s);
+  };
+  function luxOf(f) { try { return RES_LUX.filter(k => hasRes(f, k)); } catch (e) { return []; } }
+  function hapBox(c, tile) {
+    const old = document.querySelector('.arr-hap'); if (old) { old.remove(); return; }
+    const hp = c.hap || cityHappiness(c), f = c.owner, lx = luxOf(f), Lx = lx.length;
+    const luxCalm = Math.min(Lx, 5) + (c.bld.mercado ? Math.min(Lx, 2) : 0), luxHappy = Lx ? Lx + (c.bld.mercado ? 1 : 0) : 0;
+    const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
+    const mil = Math.min(3, unitsAt(gi(c.x, c.y)).filter(u => UNITS[u.type].a > 0 && UNITS[u.type].kind === 'land').length);
+    const tpl = c.bld.templo ? 2 + (hasTech(f, 'filosofia') ? 1 : 0) : 0;
+    let h = `<h4>${L('ÁNIMO DE', 'MOOD OF')} ${c.name.toUpperCase()}</h4>
+      <div>${L('Felices', 'Happy')} <b>${hp.h}</b> · ${L('contentos', 'content')} <b>${hp.c}</b> · ${L('descontentos', 'unhappy')} <b>${hp.u}</b>${hp.riot ? ` · <b style="color:#ef9a9a">${L('DISTURBIOS', 'RIOTS')}</b>` : ''}</div>
+      <div class="dim" style="margin:4px 0 6px">${L(`Hasta 4 habitantes están conformes; desde el 5.º cada uno más es un descontento. Si hay más descontentos que felices, estallan disturbios: la ciudad produce la mitad, cobra la mitad y no investiga.`, `Up to 4 citizens are content; from the 5th on each extra one is unhappy. If unhappy outnumber happy, riots break out: the city produces half, collects half and does no research.`)}</div>
+      <table>${row(L('Templo', 'Temple'), tpl ? '−' + tpl + ' ' + L('descontentos', 'unhappy') : L('no hay', 'none'))}
+      ${row(L('Guarnición', 'Garrison'), mil ? '−' + mil : '0')}
+      ${row(L('Lujos', 'Luxuries'), Lx ? `−${luxCalm} ${L('descontentos', 'unhappy')}, +${luxHappy} ${L('felices', 'happy')}` : L('ninguno', 'none'))}
+      ${c.bld.mercado ? row(L('Mercado', 'Market'), L('reparte más los lujos', 'spreads luxuries further')) : ''}
+      ${c.fest && c.fest > G.turn ? row(L('Fiesta', 'Festival'), '−1') : ''}</table>
+      <div style="margin-top:6px">${Lx ? `${L('Lujos que llegan a todas tus ciudades', 'Luxuries reaching all your cities')}: ${lx.map(k => `<span class="lx">${resIco(k, 16)}${RES[k].n}</span>`).join('')}<div class="dim">${L('Cada lujo distinto calma a un descontento (hasta 5; 2 más con Mercado) y hace feliz a uno. Dos del mismo no suman.', 'Each different luxury calms one unhappy citizen (up to 5; 2 more with a Market) and makes one happy. Two of the same do not add up.')}</div>`
+        : `<span class="dim">${L('No te llega ningún lujo. Explota uno (vino, incienso, tintes…) con un obrero o consíguelo comerciando.', 'No luxury reaches you. Work one (wine, incense, dyes…) with a worker or get it by trade.')}</span>`}</div>`;
+    const box = document.createElement('div'); box.className = 'arr-hap'; box.innerHTML = h;
+    const host = document.getElementById('modal-box') || document.body; host.appendChild(box);
+    const R = tile.getBoundingClientRect(), HR = host.getBoundingClientRect(), k = HR.width / (host.offsetWidth || HR.width) || 1;
+    box.style.left = Math.max(4, (R.right - HR.left) / k - 330) + 'px'; box.style.top = Math.max(4, (R.top - HR.top) / k - box.offsetHeight - 6) + 'px';
+    setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!box.contains(ev.target)) { box.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
+  }
+  function decorate(c) {
+    css();
+    const tile = document.querySelector('#modal-box .cv-hap'); if (!tile || tile.dataset.arr) return; tile.dataset.arr = '1';
+    const lx = luxOf(c.owner);
+    if (lx.length) { const d = document.createElement('div'); d.className = 'arr-lux'; d.innerHTML = lx.slice(0, 6).map(k => resIco(k, 14)).join(''); d.title = lx.map(k => RES[k].n).join(', '); tile.appendChild(d); }
+    if (c.hap && c.hap.riot) { const d = document.createElement('div'); d.className = 'arr-riot'; d.textContent = L('⚠ Disturbios: produce la mitad', '⚠ Riots: half production'); tile.appendChild(d); }
+    tile.title = L('Pulsa para ver el desglose del ánimo y los lujos', 'Click for the mood and luxury breakdown');
+    tile.addEventListener('click', (e) => { e.stopPropagation(); hapBox(c, tile); });
+  }
+  if (typeof openCityView === 'function') {
+    const _ov = openCityView;
+    openCityView = function (c) {
+      const r = _ov.apply(this, arguments);
+      try { const o = document.querySelector('.arr-hap'); if (o) o.remove(); decorate(c); } catch (e) { console.error('arreglos/ciudad', e); }
+      return r;
+    };
+  }
+  // la cajita del panel lateral («Produciendo: … · 5 turnos»): en disturbios lo dice
+  if (typeof renderCityPanel === 'function') {
+    const _rc = renderCityPanel;
+    renderCityPanel = function (p, c) {
+      const r = _rc.apply(this, arguments);
+      try {
+        if (c && c.owner === H() && c.hap && c.hap.riot && p && !p.querySelector('.arr-riot')) {
+          const card = p.querySelector('.card.city') || p; const d = document.createElement('div'); d.className = 'arr-riot';
+          d.textContent = L('⚠ Disturbios: la ciudad produce la mitad y no investiga. Calma al pueblo con templo, guarnición, lujos o bajando impuestos.', '⚠ Riots: the city produces half and does no research. Calm people with a temple, garrison, luxuries or lower taxes.');
+          card.appendChild(d); css();
+        }
+      } catch (e) { /* ok */ }
+      return r;
+    };
+  }
+})();
+/* [/arreglos 24k6] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
