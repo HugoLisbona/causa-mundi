@@ -10466,7 +10466,7 @@ function renderCityPanel(p, c) {
   list.classList.add('pgrid');
   const mk = (kind, key, label, cost2, extra, miss) => {
     const cur = c.build && c.build.kind === kind && c.build.key === key, bad = miss && miss.length, tn = Math.max(1, Math.ceil((cost2 - (cur ? c.stock : 0)) / Math.max(1, c.yp)));
-    const b = el('button', 'btn pit' + (cur ? ' on' : '') + (bad ? ' disabled' : ''), `<span class="pit-n">${label}</span><span class="pit-c">${bad ? '<i class="ic ic-no"></i>' : cost2}</span>`);
+    const b = el('button', 'btn pit' + (cur ? ' on' : '') + (bad ? ' disabled' : ''), `<span class="pit-n">${label}</span><span class="pit-c">${bad ? '<i class="ic ic-no"></i>' : '<i class="ic ic-prod"></i>' + cost2 + '<em class="pit-tn">· ' + tn + (window.IMP_LANG === 'en' ? (tn === 1 ? ' turn' : ' turns') : (tn === 1 ? ' turno' : ' turnos')) + '</em>'}</span>`);
     try { const ic = itemIcon(kind, key, FACTIONS[c.owner].key, 96); ic.removeAttribute('class'); ic.classList.add('pit-i'); b.insertBefore(ic, b.firstChild); } catch (e) { b.insertBefore(el('span', 'pit-t', label), b.firstChild); }
     b.title = label + (bad ? ' · falta ' + resNames(miss) : ' · ' + cost2 + ' de producción, ' + tn + ' turnos ' + (extra || ''));
     if (bad) b.disabled = true;
@@ -10489,7 +10489,7 @@ function updateTopbar() {
   if (!G) return;
   const h = G.human, f = FACTIONS[h >= 0 ? h : 0], fs = G.fac[h >= 0 ? h : 0];
   $('tb-fac').innerHTML = `<span class="dot" style="background:${f.color}"></span><b>${f.name}</b>`;
-  $('tb-turn').textContent = `${dateLabel()} · Turno ${G.turn}`;
+  $('tb-turn').textContent = `${dateLabel()}`;
   const inc = factionIncome(h >= 0 ? h : 0);
   $('tb-gold').textContent = `oro ${Math.floor(fs.gold)} (${inc.net >= 0 ? '+' : ''}${inc.net})`;
   Music.setWar(h >= 0 && G.fac.some(x => x.alive && x.id !== h && atWar(h, x.id)));
@@ -19330,7 +19330,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k2";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k3";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -20446,6 +20446,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const pick = (L, key) => { const ok = L.filter(k => HIST_IMG[k]); return ok.length ? ok[hsh(key) % ok.length] : null; };
     window.campArtKey = function (i, e) { const k = FACTIONS[i] && FACTIONS[i].key; if (!k) return null; const c = ART_CIV[k] && ART_CIV[k][e]; return (c && HIST_IMG[c]) ? c : pick(regList(e, k), k + e); };
     window.campArt = function (i, e) { const k = campArtKey(i, e); return k ? HIST_IMG[k] : null; };
+    // lista de láminas propias de una civilización y época: la suya primero y luego las de su región (sin repetir)
+    window.campArtList = function (i, e) { const k = FACTIONS[i] && FACTIONS[i].key; if (!k) return []; const first = campArtKey(i, e), L = regList(e, k).filter(x => HIST_IMG[x] && x !== first); const r = hsh(k + e) % (L.length || 1); return (first ? [first] : []).concat(L.slice(r), L.slice(0, r)); };
+    const artFor = (seed) => { try { const L = campArtList(G.human, campEra(G.human)); return L.length ? L[hsh(String(seed)) % L.length] : 'ev_olimpiadas'; } catch (e) { return 'ev_olimpiadas'; } };
     for (const k in ERA_CAMP) (ERA_CAMP[k] || []).forEach((d, e) => { if (!d || e < 4) return; for (const ev of (d.events || [])) if (ev && (ev.img === 'leonardo' || /^ev_/.test(ev.img || ''))) { const L0 = regList(e, k).filter(x => x !== (ART_CIV[k] || {})[e]); const n = pick(L0.length ? L0 : (ART_ERA[e] || []), k + ':' + ev.id); if (n) ev.img = n; } });
 
     // ---- efectos de la opción de camino
@@ -20526,7 +20529,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
           campInit(); const d = campDef();
           if (d && d.stages && d.stages.length) {
             const C = G.camp, era = campEra(h); C.sg = C.sg || {}; C.eraWon = C.eraWon || {}; C.almost = C.almost || {};
-            if (!C.viaIntro) { C.viaIntro = G.turn; evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: TX.ui.title, title: TX.ev.introT, text: TX.ev.introX }); }
+            if (!C.viaIntro) { C.viaIntro = G.turn; evPush({ kind: 'ev_olimpiadas', img: artFor('intro'), kicker: TX.ui.title, title: TX.ev.introT, text: TX.ev.introX }); }
             C.peace = rivals(h).some(o => atWar(h, o.id)) ? 0 : (C.peace || 0) + 1;
             const k = Math.min(C.sg[era] || 0, d.stages.length - 1);
             if (!C.eraWon[era] && !C.won) {
@@ -20542,7 +20545,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
               if (msgs.length) {
                 const m = msgs[0], last = k === d.stages.length - 1;
                 const extra = msgs.slice(1).map(x => '\n\n' + TX.icon[x.p] + ' ' + TX.ev.hito + TX.path[x.p].toLowerCase() + ': ' + TX.hito[x.p][Math.min(era, 7)] + ' · ' + x.rw.join(' · ')).join('');
-                evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: TX.icon[m.p] + ' ' + TX.path[m.p] + ' · ' + dateLabel(G.turn), title: TX.ev.hito + TX.path[m.p].toLowerCase() + ': ' + TX.hito[m.p][Math.min(era, 7)],
+                evPush({ kind: 'ev_olimpiadas', img: artFor(m.p + G.turn), kicker: TX.icon[m.p] + ' ' + TX.path[m.p] + ' · ' + dateLabel(G.turn), title: TX.ev.hito + TX.path[m.p].toLowerCase() + ': ' + TX.hito[m.p][Math.min(era, 7)],
                   text: TX.ev.reward + ': ' + m.rw.join(' · ') + '\n\n' + (m.all && last ? TX.ev.grandWin : TX.ev.cover + (m.all && k > 0 ? ' ' + TX.ev.grandNext : '')) + extra });
               }
               // aviso de «¡casi!» (uno por turno)
@@ -20597,6 +20600,87 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       } catch (e) { console.error('caminos/objetivo', e); }
     };
   } catch (e) { console.error('caminos', e); }
+})();
+
+/* [lujos_laminas] láminas propias al empezar y comercio de lujos más necesario (herramientas/lujos_laminas.js) */
+(function () {
+  try {
+    const TX = {"want":"piden","lux":"lujos distintos","miss":"echa de menos los lujos","missN":"El pueblo de {c} echa de menos los lujos: pide {n} distintos y solo llegan {h}. Comercia o conquista vino, seda, especias… para calmarlo.","panel":"Demanda de lujos: cada ciudad grande pide una variedad de lujos que crece con su tamaño y con la época. Sin ella hay descontento; si la superas, la ciudad prospera (+1 contento y +15 % de oro). Los lujos importados cuentan un 50 % más.","yours":"Tus lujos (con importados): {v} · la ciudad más exigente pide {d} · ciudades con carencia: {m}"};
+    // ---- 1) láminas propias en los acontecimientos de inicio de partida
+    const GEN = new Set(['ev_olimpiadas', 'ev_magallanes', 'ev_cometa', 'venecia', 'c_venecia']);
+    function personalize(from) {
+      if (!G || G.human < 0 || G.rand || typeof campArtList !== 'function') return;
+      const L = campArtList(G.human, campEra(G.human)); if (!L.length) return;
+      let j = 0;
+      for (let i = from; i < G.advice.length; i++) { const ev = G.advice[i] && G.advice[i].event; if (ev && GEN.has(ev.img || ev.kind)) { ev.img = L[j % L.length]; j++; } }
+    }
+    const _sg = startGame;
+    startGame = function () { window.__lamStart = 1; let r; try { r = _sg.apply(this, arguments); } finally { window.__lamStart = 0; } try { personalize(0); } catch (e) { console.error('lujos_laminas/inicio', e); } return r; };
+    // los de los primeros turnos (historia y objetivo de época) también
+    const _ep = evPush;
+    evPush = function (ev) {
+      try { if (window.__lamStart && ev && G && G.human >= 0 && !G.rand && typeof campArtList === 'function' && GEN.has(ev.img || ev.kind)) { const L = campArtList(G.human, campEra(G.human)); if (L.length) { ev.img = L[(window.__lamStart - 1) % L.length]; window.__lamStart++; } } } catch (e) { }
+      try { if (!window.__lamStart && ev && G && G.human >= 0 && !G.rand && typeof campArtList === 'function' && GEN.has(ev.img || ev.kind) && (G.turn - (G.t0 || 1) <= 2 || /Objetivo de época|Era objective/.test(ev.kicker || ''))) { const L = campArtList(G.human, campEra(G.human)); if (L.length) ev.img = L.length > 1 ? L[1 + (G.advice.length + (ev.title || '').length) % (L.length - 1)] : L[0]; } } catch (e) { }
+      return _ep.apply(this, arguments);
+    };
+
+    // ---- 2) demanda de lujos
+    const ERA_ADD = [0, 0, 0, 1, 2, 3, 4, 4];
+    const imported = (f) => { let n = 0; for (const k of RES_LUX) if (!hasOwnRes(f, k) && hasRes(f, k)) n++; return n; };
+    const luxVal = (f) => { if (!G._luxV || G._luxV.t !== G.turn || G._luxV.n !== G.deals.length) G._luxV = { t: G.turn, n: G.deals.length, m: {} }; const m = G._luxV.m; if (m[f] == null) m[f] = Math.floor(nLuxury(f) + imported(f) * 0.5); return m[f]; };
+    const demand = (c) => { if (c.size < 5) return 0; const e = Math.min(7, (G.fac[c.owner] && G.fac[c.owner].era != null) ? G.fac[c.owner].era : eraOf(c.owner)); return 1 + Math.floor((c.size - 5) / 4) + ERA_ADD[e]; };
+    window.LUJOS = { demand, luxVal, imported };
+    const _ch = cityHappiness;
+    cityHappiness = function (c) {
+      const r = _ch.apply(this, arguments);
+      try {
+        if (!c || isNeutral(c.owner)) return r;
+        const d = demand(c); if (!d) return r;
+        const v = luxVal(c.owner);
+        if (v < d) { const add = Math.min(3, d - v), take = Math.min(add, r.c + r.h); if (!take) return r; const fromC = Math.min(take, r.c), fromH = take - fromC; const u = r.u + take; return Object.assign({}, r, { u, c: r.c - fromC, h: r.h - fromH, riot: u > (r.h - fromH) && u > 0, luxNeed: d, luxMiss: add }); }
+        if (v > d && r.u > 0) { const u = r.u - 1; return Object.assign({}, r, { u, c: r.c + 1, riot: u > r.h && u > 0, luxNeed: d, luxRich: 1 }); }
+        return Object.assign({}, r, { luxNeed: d, luxRich: v > d ? 1 : 0 });
+      } catch (e) { return r; }
+    };
+    const _cc = computeCity;
+    computeCity = function (c) {
+      const r = _cc.apply(this, arguments);
+      try { if (c && !isNeutral(c.owner)) { const d = demand(c); if (d && luxVal(c.owner) > d && c.yg > 0) c.yg = Math.round(c.yg * 1.15); } } catch (e) { }
+      return r;
+    };
+    // aviso (una vez por ciudad y nivel de demanda) cuando a una ciudad del jugador le faltan lujos
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try {
+        const h = G.human; if (h < 0 || G.over) return r; G.luxWarn = G.luxWarn || {};
+        const v = luxVal(h);
+        for (const c of G.cities) { if (c.owner !== h) continue; const d = demand(c); if (!d || v >= d) continue; const k = c.id + ':' + d; if (G.luxWarn[k]) continue; G.luxWarn[k] = 1; note(h, TX.missN.replace('{c}', c.name).replace('{n}', d).replace('{h}', v), c.x, c.y); break; }
+      } catch (e) { }
+      return r;
+    };
+    // la IA valora más los lujos que le faltan para sus ciudades
+    if (typeof tradeAssess === 'function') {
+      const _ta = tradeAssess;
+      tradeAssess = function (p, r, offer, ask) {
+        const v = _ta.apply(this, arguments);
+        try { if (v && typeof v.get === 'number') { const need = Math.max(0, ...G.cities.filter(c => c.owner === r).map(demand)) - luxVal(r); if (need > 0) { for (const k of (offer && offer.res) || []) if (RES[k] && RES[k].t === 'lux' && !hasRes(r, k)) v.get += 25 * Math.min(3, need); v.ok = v.get >= v.need; } } } catch (e) { }
+        return v;
+      };
+    }
+    // ventana del asesor de comercio: explica la demanda
+    const _sr = showResources;
+    showResources = function () {
+      const r = _sr.apply(this, arguments);
+      try {
+        const h = G.human, cs = G.cities.filter(c => c.owner === h), d = Math.max(0, ...cs.map(demand)), v = luxVal(h), m = cs.filter(c => demand(c) > v).length;
+        const p = document.querySelector('#modal-box .rsx-intro');
+        if (p) p.insertAdjacentHTML('afterend', '<p class="dim" style="margin:4px 0 8px"><b>🍷 ' + TX.panel + '</b><br>' + TX.yours.replace('{v}', v).replace('{d}', d).replace('{m}', m ? '<b style="color:#ff8a65">' + m + '</b>' : '0') + '</p>');
+        if (typeof fitModal === 'function') fitModal();
+      } catch (e) { console.error('lujos/panel', e); }
+      return r;
+    };
+  } catch (e) { console.error('lujos_laminas', e); }
 })();
 
 /* [arbol_ciencia] Árbol de ciencia rehecho (ES/EN). Se añade antes de lang.js con aplicar_arbol.js; va el ÚLTIMO de la cadena
@@ -20871,7 +20955,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   };
 })();
 
-/* [palacio 24k] Vista del palacio rehecha (ES/EN). Se añade antes de lang.js con aplicar_palacio.js.
+/* [palacio 24k] Vista del palacio rehecha (ES/EN). v2 (15-dic): el palacio se ve a su tamaño según el rango, con alas que se
+   pulsan; cada ala se ve por dentro (fondo pintado arte/pal_<ala>.webp) con lo conseguido colgado o expuesto y su ficha;
+   jardines con los recursos que tienes y su origen; trofeos de las unidades vencidas; botón Comprar en Ciudades. Se añade antes de lang.js con aplicar_palacio.js.
    1. Plano lógico: las siete salas se colocan alrededor del patio como en un plano (trono al fondo, jardines
       delante, galería y biblioteca a los lados…), con el palacio en el centro. Cada sala muestra su lámina,
       su nivel (4 rombos), lo que da y cuánto le falta para subir. Las salas sin construir salen apagadas.
@@ -21048,7 +21134,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (id === 'tesoros') {
       const k = P.bought | 0;
       return { lbl: L('Comprar una pieza', 'Buy a piece'), cost: Math.round((90 + 50 * k) * eraM(f)), wait, off: null,
-        txt: L('Un anticuario ofrece un objeto antiguo para tu gabinete.', 'An antique dealer offers an old object for your cabinet.'), go: () => { P.bought = k + 1; const it = palaceGive(['ancient', 'war', 'disaster'][Math.floor(G.rng() * 3)]); return it ? L('Comprado: ', 'Bought: ') + it.title : ''; } };
+        txt: L('Un anticuario ofrece un objeto antiguo para tu gabinete.', 'An antique dealer offers an old object for your cabinet.'), go: () => { P.bought = k + 1; const it = palaceGive(['ancient', 'war', 'disaster'][Math.floor(G.rng() * 3)]); if (it) { it.from = L('un anticuario', 'an antique dealer'); it.yr = dateLabel(G.turn); } return it ? L('Comprado: ', 'Bought: ') + it.title : ''; } };
     }
     if (id === 'trono') {
       const cs = factionCities(f);
@@ -21106,174 +21192,738 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     return `<canvas class="p2-pp" data-p="${k}" width="${s}" height="${s}"></canvas>`;
   }
   const pips = lv => `<span class="p2-pips">${[1, 2, 3, 4].map(k => `<i class="${k <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
+  // ---------- registro de logros (para que cada sala cuente lo conseguido) ----------
+  (function () {
+    // Trofeos: toda baja enemiga junto a una unidad o ciudad tuya cuenta (también la batalla de pilas, que se resuelve después).
+    const _ku = killUnit;
+    killUnit = function (u) {
+      try {
+        const h = G.human;
+        if (u && h >= 0 && u.owner !== h && u.owner >= 0) {
+          const near = G.units.some(v => v.owner === h && v !== u && Math.abs(v.y - u.y) <= 1 && Math.min(Math.abs(v.x - u.x), MAP_W - Math.abs(v.x - u.x)) <= 1)
+            || (G.cities || []).some(c => c.owner === h && Math.abs(c.y - u.y) <= 1 && Math.min(Math.abs(c.x - u.x), MAP_W - Math.abs(c.x - u.x)) <= 1);
+          if (near) { G.palace = G.palace || { items: [], wins: 0 }; const b = G.palace.beat = G.palace.beat || {}; b[u.type] = (b[u.type] || 0) + 1; }
+        }
+      } catch (e) { /* ok */ }
+      return _ku.apply(this, arguments);
+    };
+    const _rl = ruinLoot;
+    ruinLoot = function (r, f) {
+      const n0 = G.palace && G.palace.items ? G.palace.items.length : 0, nm = r && r.name, res = _rl.apply(this, arguments);
+      try { if (f === G.human && G.palace && G.palace.items.length > n0) { const it = G.palace.items[G.palace.items.length - 1]; it.from = nm; it.yr = dateLabel(G.turn); } } catch (e) { /* ok */ }
+      return res;
+    };
+  })();
+
+  // ---------- piezas de cada sala ----------
+  const BIO = {
+    m_hatshepsut: L('Faraona de Egipto (c. 1479–1458 a. C.). Reinó con títulos de rey, envió expediciones al país de Punt y levantó el templo de Deir el-Bahari.', 'Pharaoh of Egypt (c. 1479–1458 BC). She ruled with a king\'s titles, sent expeditions to the land of Punt and built the temple at Deir el-Bahari.'),
+    m_enheduanna: L('Sacerdotisa de Ur (c. 2285–2250 a. C.), hija de Sargón de Acad. Es la primera autora de la historia que firmó sus poemas.', 'High priestess of Ur (c. 2285–2250 BC), daughter of Sargon of Akkad. She is the first author in history to sign her poems.'),
+    m_amanirenas: L('Reina de Kush (s. I a. C.). Resistió a Roma en la frontera de Egipto y logró una paz favorable con Augusto.', 'Queen of Kush (1st century BC). She held Rome back on the Egyptian border and won a favourable peace from Augustus.'),
+    m_trung: L('Las hermanas Trưng (s. I) encabezaron la rebelión de Vietnam contra la dinastía Han y gobernaron como reinas.', 'The Trưng sisters (1st century) led Vietnam\'s rising against the Han dynasty and ruled as queens.'),
+    m_wuzetian: L('Wu Zetian (624–705), única emperatriz que gobernó China en su propio nombre. Impulsó los exámenes imperiales.', 'Wu Zetian (624–705), the only empress to rule China in her own name. She expanded the imperial examinations.'),
+    m_murasaki: L('Murasaki Shikibu (c. 973–1014), dama de la corte de Heian, escribió la «Historia de Genji», considerada la primera novela.', 'Murasaki Shikibu (c. 973–1014), lady of the Heian court, wrote "The Tale of Genji", often called the first novel.'),
+    m_raziya: L('Raziya (1205–1240), sultana de Delhi: la única mujer que ocupó ese trono. Gobernó a caballo y con turbante.', 'Raziya (1205–1240), sultan of Delhi: the only woman on that throne. She ruled on horseback and in a turban.'),
+    m_amina: L('Amina de Zazzau (s. XVI), reina guerrera hausa del norte de Nigeria. Amplió su reino y lo rodeó de murallas de barro.', 'Amina of Zazzau (16th century), Hausa warrior queen of northern Nigeria. She enlarged her realm and ringed it with earthen walls.'),
+    m_nzinga: L('Nzinga (1583–1663), reina de Ndongo y Matamba, en la actual Angola. Negoció y luchó durante décadas contra los portugueses.', 'Nzinga (1583–1663), queen of Ndongo and Matamba, in today\'s Angola. She negotiated and fought the Portuguese for decades.'),
+    m_sorjuana: L('Sor Juana Inés de la Cruz (1648–1695), poeta y pensadora de Nueva España. Defendió el derecho de las mujeres a estudiar.', 'Sor Juana Inés de la Cruz (1648–1695), poet and thinker of New Spain. She defended women\'s right to study.'),
+    m_lakshmibai: L('Lakshmibai (1828–1858), rani de Jhansi, una de las líderes de la rebelión india de 1857 contra la Compañía Británica.', 'Lakshmibai (1828–1858), Rani of Jhansi, one of the leaders of the Indian rising of 1857 against the British Company.'),
+    m_taytu: L('Taytu Betul (c. 1851–1918), emperatriz de Etiopía. Fundó Adís Abeba y fue clave en la victoria de Adua (1896).', 'Taytu Betul (c. 1851–1918), empress of Ethiopia. She founded Addis Ababa and was key to the victory at Adwa (1896).'),
+    ldr_mali_reina: L('Reina de la corte de Malí, el imperio del oro del Sahel.', 'A queen of the court of Mali, the gold empire of the Sahel.'),
+    ldr_mali_sabio: L('Un sabio de Tombuctú, ciudad de manuscritos, mezquitas y universidades en el Níger.', 'A scholar of Timbuktu, city of manuscripts, mosques and schools on the Niger.'),
+    mansa: L('Mansa Musa (c. 1280–1337), emperador de Malí. Su peregrinación a La Meca, cargada de oro, asombró al mundo.', 'Mansa Musa (c. 1280–1337), emperor of Mali. His gold-laden pilgrimage to Mecca astonished the world.'),
+    atahualpa: L('Atahualpa (c. 1502–1533), último soberano inca, apresado por Pizarro en Cajamarca.', 'Atahualpa (c. 1502–1533), last Inca ruler, captured by Pizarro at Cajamarca.'),
+    ldr_eskender: L('Eskender (1471–1494), emperador de Etiopía, uno de los reinos cristianos más antiguos del mundo.', 'Eskender (1471–1494), emperor of Ethiopia, one of the oldest Christian kingdoms in the world.'),
+    ldr_seongjong: L('Seongjong (1457–1494), rey de Joseon (Corea), promotor de las leyes y del saber confuciano.', 'Seongjong (1457–1494), king of Joseon (Korea), patron of law and Confucian learning.'),
+    ldr_ahuizotl: L('Ahuízotl (m. 1502), tlatoani mexica que llevó el imperio azteca a su mayor extensión.', 'Ahuitzotl (d. 1502), Mexica ruler who brought the Aztec empire to its greatest extent.'),
+    ldr_le_thanh_tong: L('Lê Thánh Tông (1442–1497), emperador de Đại Việt, legislador y poeta.', 'Lê Thánh Tông (1442–1497), emperor of Đại Việt, lawgiver and poet.'),
+    ldr_yoshitane: L('Ashikaga Yoshitane (1466–1523), shogun de Japón en la turbulenta época Sengoku.', 'Ashikaga Yoshitane (1466–1523), shogun of Japan in the turbulent Sengoku age.'),
+    ldr_qaitbay: L('Qaitbay (c. 1416–1496), sultán mameluco de Egipto, gran constructor de El Cairo y Alejandría.', 'Qaitbay (c. 1416–1496), Mamluk sultan of Egypt, great builder of Cairo and Alexandria.'),
+    ldr_sikandar: L('Sikandar Lodi (m. 1517), sultán de Delhi que fundó la ciudad de Agra.', 'Sikandar Lodi (d. 1517), sultan of Delhi who founded the city of Agra.'),
+    ldr_isabel_fernando: L('Isabel de Castilla y Fernando de Aragón, los Reyes Católicos, que patrocinaron el viaje de Colón (1492).', 'Isabella of Castile and Ferdinand of Aragon, the Catholic Monarchs, who sponsored Columbus\'s voyage (1492).'),
+    soliman: L('Solimán el Magnífico (1494–1566), sultán otomano, legislador y mecenas de Sinan.', 'Suleiman the Magnificent (1494–1566), Ottoman sultan, lawgiver and patron of Sinan.'),
+    gengis: L('Gengis Kan (1162–1227) unió a los mongoles y fundó el mayor imperio terrestre de la historia.', 'Genghis Khan (1162–1227) united the Mongols and founded the largest land empire in history.'),
+    sinan: L('Mimar Sinan (c. 1490–1588), arquitecto otomano de más de 300 obras, como la mezquita de Solimán.', 'Mimar Sinan (c. 1490–1588), Ottoman architect of over 300 works, such as the Süleymaniye mosque.'),
+    piri: L('Piri Reis (c. 1465–1553), almirante otomano; su mapa de 1513 muestra las costas de América.', 'Piri Reis (c. 1465–1553), Ottoman admiral; his 1513 map shows the coasts of the Americas.'),
+    zhenghe: L('Zheng He (1371–1433) dirigió siete grandes flotas chinas hasta la India, Arabia y África oriental.', 'Zheng He (1371–1433) led seven great Chinese fleets to India, Arabia and East Africa.'),
+  };
+  let _gp = null;
+  function personInfo(k) {
+    if (BIO[k]) return BIO[k];
+    if (!_gp) { _gp = {}; try { for (const t in GREAT_PEOPLE) for (const p of GREAT_PEOPLE[t]) _gp[p[0]] = `${p[1]} (${p[2]}), ${p[3]}.`; for (const id in DISCOVERERS) { const d = DISCOVERERS[id]; if (d && d.img && !_gp[d.img]) _gp[d.img] = `${d.name} (${d.years}), ${d.role}.`; if (d && d.img && d.say) _gp[d.img] += ` «${d.say}»`; } } catch (e) { /* ok */ } }
+    return _gp[k] || '';
+  }
+  const wonArt = (k) => (typeof WON_ART !== 'undefined' && WON_ART[k]) ? { url: WON_ART[k] } : hasArt('prj_' + k) ? { k: 'prj_' + k } : hasArt('b_' + k) ? { k: 'b_' + k } : { k: 'b_templo' };
+  function stagesDone(f) {
+    const out = []; try {
+      const key = FACTIONS[f].key, sg = (G.camp && G.camp.sg) || {};
+      for (const e of Object.keys(sg).map(Number).sort((a, b) => a - b)) {
+        const d = e === 3 ? CAMP[key] : (ERA_CAMP[key] || [])[e]; if (!d || !d.stages) continue;
+        const evs = (d.events || []).map(x => x.img).filter(k => k && hasArt(k)).concat(['ev_concilio', 'ev_olimpiadas', 'ev_torneo', 'ev_feria', 'ev_colon'].filter(hasArt));
+        d.stages.slice(0, sg[e]).forEach((st, j) => out.push({ k: evs[(out.length + j) % Math.max(1, evs.length)] || 'ev_concilio', t: st.name, s: (d.title || '') + (st.year ? ' · ' + (st.year < 0 ? -st.year + L(' a. C.', ' BC') : st.year) : ''), txt: st.text || '' }));
+        if (G.camp.eraWon && G.camp.eraWon[e]) out.push({ k: 'ev_olimpiadas', t: d.goalName || L('Objetivo de época', 'Era objective'), s: L('Objetivo de época cumplido', 'Era objective achieved'), txt: d.title || '' });
+      }
+    } catch (e) { /* ok */ }
+    return out;
+  }
+  function resOrigin(f, key) {
+    try {
+      const cs = factionCities(f); let best = null, bd = 1e9;
+      let col = false; for (let i = 0; i < G.res.length; i++) if (G.res[i] && RES_KEYS[G.res[i] - 1] === key && (G.tileOwner[i] === f || (G.imp && G.imp[i] === 4 && G.impOwner[i] === f))) { if (G.imp && G.imp[i] === 4) col = true; const tc = G.tileCity && G.tileCity[i] >= 0 ? cityById(G.tileCity[i]) : null; if (tc && tc.owner === f) { best = tc; break; } const x = i % MAP_W, y = (i / MAP_W) | 0; for (const c of cs) { const d = cheb(x, y, c.x, c.y); if (d < bd) { bd = d; best = c; } } }
+      if (col && best) return L(`Llega de una colonia cerca de ${best.name}.`, `It comes from a colony near ${best.name}.`);
+      if (best) return L(`Se cultiva o se extrae en tus tierras, junto a ${best.name}.`, `Grown or mined on your land, near ${best.name}.`);
+      for (const d of G.deals || []) { const o = d.a === f && d.rb.includes(key) ? d.b : d.b === f && d.ra.includes(key) ? d.a : null; if (o != null) return L(`Llega por comercio con ${FACTIONS[o].name}.`, `It arrives by trade with ${FACTIONS[o].name}.`); }
+    } catch (e) { /* ok */ }
+    return '';
+  }
+  // cada pieza: { k (lámina HIST_IMG) | url, obj (recorte de PAL_OBJ), t, s, txt, on: 'wall' | 'floor' }
+  function piecesOf(w, f) {
+    const P = G.palace || { items: [] }, id = w.id, out = [];
+    if (id === 'galeria') for (const it of w.items) out.push({ k: it[0], t: it[1], s: L('Retrato', 'Portrait'), txt: personInfo(it[0]), on: 'wall' });
+    else if (id === 'trono') { out.push(...stagesDone(f).map(p => Object.assign(p, { on: 'wall' }))); if (!out.length) for (const it of w.items) out.push({ k: it[0], t: it[1], s: L('Salón del Trono', 'Throne Room'), txt: '', on: 'wall' }); }
+    else if (id === 'saber') {
+      const own = techList(f); for (let i = own.length - 1; i >= 0; i--) { const tid = own[i], a = TECH_ART[tid], dsc = DISCOVERERS[tid]; if (!a && !dsc) continue;
+        out.push({ k: (dsc && hasArt(dsc.img)) ? dsc.img : a, t: (TECHS[tid] || {}).n || tid, s: dsc ? `${dsc.name} · ${dsc.years}` : L('Técnica descubierta', 'Discovered tech'), txt: dsc ? `${dsc.name}, ${dsc.role}: «${dsc.say}»` : '', on: 'wall' }); }
+    }
+    else if (id === 'capilla') {
+      for (const k of Object.keys(G.wonders || {})) { const c = G.cities.find(x => x.id === G.wonders[k]); if (!c || c.owner !== f || !BUILDINGS[k]) continue; out.push(Object.assign(wonArt(k), { t: BUILDINGS[k].n, s: c.name, txt: BUILDINGS[k].desc || '', on: 'wall' })); }
+      for (const pid of Object.keys(G.proj || {})) { const s = G.proj[pid], p = typeof PRJ_BY !== 'undefined' && PRJ_BY[pid]; if (!s || s.st !== 'done' || s.owner !== f || !p) continue; out.push(Object.assign(wonArt(pid), { t: p.n, s: L('Gran obra', 'Great work'), txt: p.d || '', on: 'wall' })); }
+      const tp = factionCities(f).filter(c => c.bld.templo); if (tp.length) out.push({ k: 'b_templo', t: L('Capilla real', 'Royal chapel'), s: L(`${tp.length} ${tp.length === 1 ? 'templo' : 'templos'} en tu reino`, `${tp.length} ${tp.length === 1 ? 'temple' : 'temples'} in your realm`), txt: tp.map(c => c.name).join(', '), on: 'floor', obj: 22 });
+    }
+    else if (id === 'tesoros') P.items.forEach((it, i) => out.push({ k: it.art, t: it.title, s: it.from ? (it.from + (it.yr ? ' · ' + it.yr : '')) : (it.kind === 'war' ? L('Campo de batalla', 'Battlefield') : it.kind === 'disaster' ? L('Entre escombros', 'From the rubble') : L('Ruinas antiguas', 'Ancient ruins')),
+      txt: it.from ? L(`Hallado en ${it.from}.`, `Found at ${it.from}.`) : '', on: 'floor', obj: POOL.tesoros[(hs(it.art) + i) % POOL.tesoros.length] }));
+    else if (id === 'trofeos') {
+      const b = P.beat || {}; const ks = Object.keys(b).filter(k => UNITS[k]).sort((x, y) => b[y] - b[x]);
+      ks.forEach((k, i) => { const U = UNITS[k]; out.push({ k: 'u_' + k, t: U.n, s: L(`${b[k]} ${b[k] === 1 ? 'vencido' : 'vencidos'}`, `${b[k]} defeated`), txt: L(`Ataque ${U.a} · defensa ${U.d}. Sus armas y estandartes cuelgan aquí desde tus victorias.`, `Attack ${U.a} · defence ${U.d}. Their weapons and banners hang here since your victories.`), on: 'floor', obj: POOL.trofeos[i % POOL.trofeos.length] }); });
+      if (!out.length) w.items.forEach((it, i) => out.push({ k: it[0], t: it[1], s: L('Trofeo', 'Trophy'), txt: '', on: 'floor', obj: POOL.trofeos[i % POOL.trofeos.length] }));
+    }
+    else if (id === 'jardines') {
+      const have = RES_KEYS.filter(k => hasRes(f, k));
+      for (const k of have) { const R = RES[k]; out.push({ url: (typeof RES_MED !== 'undefined' && RES_MED[k]) || null, k: 'r_' + k, t: R.n, s: R.t === 'lux' ? L('Lujo', 'Luxury') : L('Recurso', 'Resource'), txt: resOrigin(f, k), on: 'bed' }); }
+    }
+    return out;
+  }
+
+  // ---------- fondos de sala (arte/pal_<id>.webp) y huecos donde se cuelgan las piezas ----------
+  const ROOM_BG = { trono: 'arte/pal_trono.webp', galeria: 'arte/pal_galeria.webp', saber: 'arte/pal_saber.webp', trofeos: 'arte/pal_trofeos.webp', tesoros: 'arte/pal_tesoros.webp', capilla: 'arte/pal_capilla.webp', jardines: 'arte/pal_jardines.webp' };
+  // [x, y, ancho, 'b'] en % de la sala (medidos sobre las láminas pal_*.webp de 1200x800); 'b' = la pieza se apoya en una peana pintada
+  const WALL = {
+    trono: [[21, 31, 7], [30, 31, 7], [70, 31, 7], [79, 31, 7], [21, 48, 7], [30, 48, 7], [70, 48, 7], [79, 48, 7]],
+    galeria: [[23, 31, 7.5], [32, 31, 7.5], [41, 31, 7.5], [50, 31, 7.5], [59, 31, 7.5], [68, 31, 7.5], [77, 31, 7.5], [23, 48, 7.5], [32, 48, 7.5], [41, 48, 7.5], [50, 48, 7.5], [59, 48, 7.5], [68, 48, 7.5], [77, 48, 7.5]],
+    saber: [[27, 28, 7], [36, 28, 7], [45, 28, 7], [55, 28, 7], [64, 28, 7], [73, 28, 7], [27, 44, 6.5], [36, 44, 6.5], [64, 44, 6.5], [73, 44, 6.5]],
+    capilla: [[40, 42, 9], [50, 42, 9], [60, 42, 9], [40, 58, 9], [50, 58, 9], [60, 58, 9], [26, 42, 8], [26, 58, 8], [74, 42, 8], [74, 58, 8]],
+    def: [[21, 31, 7], [30, 31, 7], [70, 31, 7], [79, 31, 7], [21, 48, 7], [30, 48, 7], [70, 48, 7], [79, 48, 7]] };
+  const FLOOR = {
+    trofeos: [[15.5, 50.5, 9, 'b'], [26.5, 55.5, 10, 'b'], [37, 50.5, 9, 'b'], [50, 55.5, 11, 'b'], [63, 50.5, 9, 'b'], [73.5, 55.5, 10, 'b'], [84.5, 50.5, 9, 'b'], [30, 86, 8], [50, 89, 8], [70, 86, 8]],
+    tesoros: [[14.5, 51.5, 8, 'b'], [25.5, 56, 9, 'b'], [36.5, 51.5, 8, 'b'], [50, 56, 10, 'b'], [63.5, 51.5, 8, 'b'], [75, 56, 9, 'b'], [85.5, 51.5, 8, 'b'], [30, 86, 8], [50, 89, 8], [70, 86, 8]],
+    def: [[50, 82, 8], [30, 86, 8], [70, 86, 8], [15, 80, 8], [85, 80, 8]] };
+  const BED = [[50, 74, 11, 'b'], [30, 60.5, 9, 'b'], [70.5, 60.5, 9, 'b'], [16, 53, 8, 'b'], [85, 53, 8, 'b'], [24.5, 46, 7, 'b'], [77, 46, 7, 'b'], [33, 41.5, 6, 'b'], [69, 41.5, 6, 'b']];
+  const slotsFor = (id, on) => on === 'bed' ? BED : on === 'floor' ? (FLOOR[id] || FLOOR.def) : (WALL[id] || WALL.def);
 
   // ---------- estilos ----------
   const css = document.createElement('style');
   css.textContent = `
-  .pal2{width:1340px;max-width:100%;color:#eadfc6;font-family:inherit}
-  .pal2 .p2-head{position:relative;display:flex;align-items:center;gap:22px;padding:10px 18px;border:1px solid #6b5630;border-radius:6px;overflow:hidden;background:#1a140d;min-height:80px}
-  .pal2 .p2-head canvas.p2-bg{position:absolute;inset:0;width:100%;height:100%;opacity:.32;object-fit:cover;pointer-events:none}
-  .pal2 .p2-head::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(20,14,8,.92) 0%,rgba(20,14,8,.55) 45%,rgba(20,14,8,.85) 100%);pointer-events:none}
-  .pal2 .p2-head>*{position:relative;z-index:1}
-  .pal2 .p2-tit{flex:0 0 330px}
-  .pal2 .p2-tit small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#c9a95f}
-  .pal2 .p2-tit h2{margin:2px 0 3px;font-family:Georgia,serif;font-size:28px;color:#f6e2a8;letter-spacing:.03em}
-  .pal2 .p2-tit p{margin:0;font-size:13px;font-style:italic;color:#d8cbb0}
-  .pal2 .p2-rank{flex:1;min-width:0;padding:0 40px}
-  .pal2 .p2-steps{display:flex;justify-content:space-between;position:relative;margin:0 8px}
-  .pal2 .p2-steps::before{content:'';position:absolute;left:10px;right:10px;top:9px;height:3px;background:#4a3d27;border-radius:2px}
-  .pal2 .p2-steps .fill{position:absolute;left:10px;top:9px;height:3px;background:linear-gradient(90deg,#b8862f,#f3d88f);border-radius:2px}
-  .pal2 .p2-step{position:relative;text-align:center;width:120px;margin:0 -50px;font-size:12px;color:#a89a7c}
-  .pal2 .p2-step:first-child{margin-left:-50px}
-  .pal2 .p2-step i{display:block;width:21px;height:21px;margin:0 auto 4px;border-radius:50%;background:#2a2116;border:2px solid #6b5630;box-sizing:border-box}
-  .pal2 .p2-step.done i{background:#c99a42;border-color:#f3d88f}
-  .pal2 .p2-step.cur i{background:#f3d88f;border-color:#fff3c4;box-shadow:0 0 10px #f3d88f}
-  .pal2 .p2-step.cur{color:#f6e2a8;font-weight:600}
-  .pal2 .p2-rk{margin-top:8px;text-align:center;font-size:13px;color:#d8cbb0}
-  .pal2 .p2-rk b{color:#f3d88f}
-  .pal2 .p2-main{display:flex;gap:12px;margin-top:10px;align-items:stretch}
-  .pal2 .p2-plan{flex:0 0 852px;align-content:start;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,auto);gap:10px;padding:12px;border-radius:6px;
-    background:linear-gradient(90deg,transparent calc(50% - 7px),rgba(120,88,44,.5) calc(50% - 7px),rgba(120,88,44,.5) calc(50% + 7px),transparent calc(50% + 7px)),
-      linear-gradient(0deg,transparent calc(50% - 7px),rgba(120,88,44,.5) calc(50% - 7px),rgba(120,88,44,.5) calc(50% + 7px),transparent calc(50% + 7px)),
-      radial-gradient(ellipse at 50% 50%,#efe2c0 0%,#ddc99c 70%,#c9b07e 100%);
-    box-shadow:inset 0 0 0 4px #8a6d3e,inset 0 0 0 7px #e9dab4,inset 0 0 0 9px #8a6d3e,inset 0 0 40px rgba(90,60,20,.35)}
-  .pal2 .p2-room{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:grid;grid-template-columns:92px 1fr;grid-template-rows:auto auto 1fr auto;column-gap:8px;align-items:start;padding:7px 9px;border-radius:5px;background:#f7efdc;border:2px solid #a88a55;color:#3b2a14;min-height:118px;transition:transform .12s,box-shadow .12s}
-  .pal2 .p2-room:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(60,40,10,.35)}
-  .pal2 .p2-room.sel{border-color:#c4841c;box-shadow:0 0 0 3px #f3c45a,0 6px 16px rgba(60,40,10,.45)}
-  .pal2 .p2-room img.p2-ri{grid-row:1/5;align-self:center;height:96px;max-width:92px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(60,40,10,.35))}
-  .pal2 .p2-room.lv0{background:#ece0c6;border-style:dashed;border-color:#a8916a}
-  .pal2 .p2-room.lv0 img.p2-ri{filter:grayscale(1) sepia(.35) opacity(.42)}
-  .pal2 .p2-room.lv0::before{content:attr(data-nb);position:absolute;top:48px;left:10px;width:88px;text-align:center;transform:rotate(-8deg);padding:2px 0;background:#7a5a2a;color:#f6e9c8;font-size:10px;letter-spacing:.06em;text-transform:uppercase;border-radius:3px;white-space:nowrap;z-index:1}
-  .pal2 .p2-rt{display:flex;flex-direction:column;gap:3px}
-  .pal2 .p2-rt b{font-family:Georgia,serif;font-size:15.5px}
-  .pal2 .p2-pips{display:inline-flex;gap:3px}
-  .pal2 .p2-pips i{width:9px;height:9px;transform:rotate(45deg);background:#d9c9a3;border:1px solid #9b7f4f}
-  .pal2 .p2-pips i.on{background:#c4841c;border-color:#7a4f0c}
-  .pal2 .p2-rb{margin-top:4px;font-size:12.5px;line-height:1.28;color:#5a4423}
-  .pal2 .p2-rb.on{color:#2f5a1c;font-weight:600}
-  .pal2 .p2-bar{width:100%;height:6px;margin-top:5px;align-self:end;border-radius:3px;background:#d9c9a3;overflow:hidden}
-  .pal2 .p2-bar i{display:block;height:100%;background:linear-gradient(90deg,#b8862f,#e3b54e)}
-  .pal2 .p2-bl{font-size:11.5px;color:#6b5330;margin-top:3px}
-  .pal2 .p2-ctr{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#3b2a14}
-  .pal2 .p2-ctr{background:radial-gradient(ellipse at 50% 50%,#efe2c0 55%,rgba(239,226,192,0) 72%)}.pal2 .p2-ctr img{width:100%;max-height:110px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(60,40,10,.4))}
-  .pal2 .p2-ctr span{font-family:Georgia,serif;font-size:14px;margin-top:2px;color:#5a4423;font-style:italic}
-  .pal2 .p2-sum{background:rgba(52,38,20,.94);border:2px solid #8a6d3e;border-radius:5px;padding:8px 10px;color:#eadfc6;font-size:12px;line-height:1.3}
-  .pal2 .p2-sum h4{margin:0 0 6px;font-family:Georgia,serif;font-size:15px;color:#f3d88f}
-  .pal2 .p2-sum ul{margin:0;padding-left:14px}.pal2 .p2-sum li{margin:1px 0}
-  .pal2 .p2-sum .dim{color:#bfae8a;font-style:italic}
-  .pal2 .p2-det{flex:1;min-width:0;position:relative;border:1px solid #6b5630;border-radius:6px;background:linear-gradient(180deg,#221a10,#16110b)}
-  .pal2 .p2-in{position:absolute;inset:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:#6b5630 transparent}
-  .pal2 .p2-dh{display:flex;align-items:center;gap:12px}
-  .pal2 .p2-dh img{height:70px}
-  .pal2 .p2-dh h3{margin:0;font-family:Georgia,serif;font-size:22px;color:#f6e2a8}
-  .pal2 .p2-dh .t{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;color:#c9a95f;text-transform:uppercase;letter-spacing:.08em}
-  .pal2 .p2-det p.d{margin:0;font-size:13px;line-height:1.35;color:#d8cbb0}
-  .pal2 .p2-box{border:1px solid #4a3d27;border-radius:5px;padding:6px 10px;background:rgba(255,240,200,.04)}
-  .pal2 .p2-box h4{margin:0 0 4px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#c9a95f}
-  .pal2 .p2-box .v{font-size:14.5px;color:#f1e6cb}
-  .pal2 .p2-box .v.on{color:#b9e08f}
-  .pal2 .p2-box .s{font-size:12.5px;color:#bfae8a;margin-top:3px}
-  .pal2 .p2-box .p2-bar{background:#3a2f1e;height:8px}
-  .pal2 .p2-box .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-  .pal2 .p2-act{display:flex;align-items:center;gap:10px;justify-content:space-between}
-  .pal2 .p2-act .btn{white-space:nowrap}
-  .pal2 .p2-col{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
-  .pal2 .p2-col figure{margin:0;width:64px;text-align:center}
-  .pal2 .p2-col figure canvas,.pal2 .p2-col figure img{display:block;margin:0 auto;border:2px solid #8a6d3e;border-radius:3px;background:#2a2116;max-width:60px}
-  .pal2 .p2-col figure img{border:none;background:none}
-  .pal2 .p2-col figcaption{font-size:10px;line-height:1.2;color:#d8cbb0;margin-top:2px}
-  .pal2 .p2-col figure.empty span{display:block;width:56px;height:56px;margin:0 auto;border:2px dashed #4a3d27;border-radius:3px}
-  .pal2 .p2-more{font-size:12px;color:#bfae8a;align-self:center}
-  @media (max-width:760px){.pal2 .p2-room{grid-template-columns:64px 1fr}.pal2 .p2-room img.p2-ri{height:64px;max-width:64px}
-    .pal2{width:auto}.pal2 .p2-head{flex-wrap:wrap}.pal2 .p2-tit{flex:1 1 100%}.pal2 .p2-step{width:70px;margin:0 -25px;font-size:10px}.pal2 .p2-step:first-child{margin-left:-25px}
-    .pal2 .p2-main{flex-direction:column}.pal2 .p2-in{position:static}.pal2 .p2-plan{flex:none;grid-template-columns:repeat(2,1fr)}.pal2 .p2-ctr{grid-column:1/3;order:-1}
-    .pal2 .p2-room{min-height:0}.pal2 .p2-rank{padding:0}.pal2 .p2-step{font-size:0 !important}.pal2 .p2-step.cur{font-size:11px !important;white-space:nowrap}
+  .pal3{width:1340px;max-width:100%;color:#eadfc6}
+  .pal3 .p2-head{position:relative;display:flex;align-items:center;gap:22px;padding:10px 18px;border:1px solid #6b5630;border-radius:6px;overflow:hidden;background:#1a140d;min-height:78px}
+  .pal3 .p2-head canvas.p2-bg{position:absolute;inset:0;width:100%;height:100%;opacity:.32;pointer-events:none}
+  .pal3 .p2-head::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(20,14,8,.92) 0%,rgba(20,14,8,.55) 45%,rgba(20,14,8,.85) 100%);pointer-events:none}
+  .pal3 .p2-head>*{position:relative;z-index:1}
+  .pal3 .p2-tit{flex:0 0 330px}
+  .pal3 .p2-tit small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#c9a95f}
+  .pal3 .p2-tit h2{margin:2px 0 3px;font-family:Georgia,serif;font-size:28px;color:#f6e2a8;letter-spacing:.03em}
+  .pal3 .p2-tit p{margin:0;font-size:13px;font-style:italic;color:#d8cbb0}
+  .pal3 .p2-rank{flex:1;min-width:0;padding:0 40px}
+  .pal3 .p2-steps{display:flex;justify-content:space-between;position:relative;margin:0 8px}
+  .pal3 .p2-steps::before{content:'';position:absolute;left:10px;right:10px;top:9px;height:3px;background:#4a3d27;border-radius:2px}
+  .pal3 .p2-steps .fill{position:absolute;left:10px;top:9px;height:3px;background:linear-gradient(90deg,#b8862f,#f3d88f);border-radius:2px}
+  .pal3 .p2-step{position:relative;text-align:center;width:120px;margin:0 -50px;font-size:12px;color:#a89a7c}
+  .pal3 .p2-step i{display:block;width:21px;height:21px;margin:0 auto 4px;border-radius:50%;background:#2a2116;border:2px solid #6b5630;box-sizing:border-box}
+  .pal3 .p2-step.done i{background:#c99a42;border-color:#f3d88f}
+  .pal3 .p2-step.cur i{background:#f3d88f;border-color:#fff3c4;box-shadow:0 0 10px #f3d88f}
+  .pal3 .p2-step.cur{color:#f6e2a8;font-weight:600}
+  .pal3 .p2-rk{margin-top:8px;text-align:center;font-size:13px;color:#d8cbb0}
+  .pal3 .p2-rk b{color:#f3d88f}
+  .pal3 .p3-main{display:flex;gap:12px;margin-top:10px;align-items:stretch}
+  .pal3 .p3-stage{flex:0 0 840px;height:560px;position:relative;border-radius:6px;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 62%,#f2e6c6 0%,#e2cfa2 48%,#c9ad78 78%,#a98a55 100%);box-shadow:inset 0 0 0 4px #8a6d3e,inset 0 0 0 7px #e9dab4,inset 0 0 0 9px #8a6d3e,inset 0 0 50px rgba(90,60,20,.4)}
+  .pal3 .p3-plot{position:absolute;left:50%;top:54%;width:800px;height:500px;transform:translate(-50%,-50%);border:2px dashed rgba(120,88,44,.45);border-radius:50%}
+  .pal3 .p3-plot span{position:absolute;left:50%;bottom:-2px;transform:translate(-50%,100%);font-size:11px;color:#7a5f36;font-style:italic;white-space:nowrap}
+  .pal3 .p3-pal{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);transition:width .4s}
+  .pal3 .p3-pal img{display:block;width:100%;filter:drop-shadow(0 8px 10px rgba(60,40,10,.45))}
+  .pal3 .p3-pin{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;z-index:2}
+  .pal3 .p3-pin .dot{width:30px;height:30px;border-radius:50%;background:#2a2116;border:2px solid #f3d88f;box-shadow:0 0 0 3px rgba(243,216,143,.35),0 3px 8px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font:700 14px Georgia,serif;color:#f6e2a8;transition:transform .15s}
+  .pal3 .p3-pin:hover .dot{transform:scale(1.18)}
+  .pal3 .p3-pin .lb{background:rgba(32,24,14,.88);color:#f6e9c8;border-radius:4px;padding:2px 8px;font-size:12px;white-space:nowrap;text-align:center;line-height:1.3}
+  .pal3 .p3-pin .lb small{display:block;color:#d9b45d;font-size:10.5px}
+  .pal3 .p3-pin.lv0 .dot{background:#6b6253;border-color:#cbbf9f;color:#efe6d0;box-shadow:none}
+  .pal3 .p3-pin.lv0 .lb{background:rgba(70,62,50,.8)}
+  .pal3 .p3-tip{position:absolute;left:14px;bottom:12px;font-size:12.5px;color:#5a4423;font-style:italic}
+  .pal3 .p3-side{flex:1;min-width:0;position:relative;border:1px solid #6b5630;border-radius:6px;background:linear-gradient(180deg,#221a10,#16110b)}
+  .pal3 .p2-in{position:absolute;inset:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:#6b5630 transparent}
+  .pal3 .p3-rl{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:46px 1fr auto;gap:2px 10px;align-items:center;padding:5px 8px;border:1px solid #4a3d27;border-radius:5px;background:rgba(255,240,200,.04)}
+  .pal3 .p3-rl:hover{border-color:#c9a95f;background:rgba(255,240,200,.09)}
+  .pal3 .p3-rl img{grid-row:1/3;height:44px;width:46px;object-fit:contain}
+  .pal3 .p3-rl.lv0 img{filter:grayscale(1) opacity(.5)}
+  .pal3 .p3-rl b{font-family:Georgia,serif;font-size:14.5px;color:#f1e6cb}
+  .pal3 .p3-rl .e{grid-column:2/4;font-size:12px;color:#b9e08f}.pal3 .p3-rl .e.off{color:#a89a7c}
+  .pal3 .p2-pips{display:inline-flex;gap:3px}
+  .pal3 .p2-pips i{width:9px;height:9px;transform:rotate(45deg);background:#5a4a30;border:1px solid #9b7f4f}
+  .pal3 .p2-pips i.on{background:#e3a83a;border-color:#f3d88f}
+  .pal3 .p2-box{border:1px solid #4a3d27;border-radius:5px;padding:6px 10px;background:rgba(255,240,200,.04)}
+  .pal3 .p2-box h4{margin:0 0 4px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#c9a95f}
+  .pal3 .p2-box .v{font-size:14px;color:#f1e6cb}.pal3 .p2-box .v.on{color:#b9e08f}
+  .pal3 .p2-box .s{font-size:12.5px;color:#bfae8a;margin-top:3px}
+  .pal3 .p2-bar{width:100%;height:8px;margin-top:5px;border-radius:3px;background:#3a2f1e;overflow:hidden}
+  .pal3 .p2-bar i{display:block;height:100%;background:linear-gradient(90deg,#b8862f,#e3b54e)}
+  .pal3 .p2-box .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .pal3 .p2-act{display:flex;align-items:center;gap:10px;justify-content:space-between}
+  .pal3 .p2-act .btn{white-space:nowrap}
+  .pal3 .p3-rh{display:flex;align-items:center;gap:10px}
+  .pal3 .p3-rh h3{margin:0;font-family:Georgia,serif;font-size:21px;color:#f6e2a8}
+  .pal3 .p3-rh .t{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:12.5px;color:#c9a95f;text-transform:uppercase;letter-spacing:.08em}
+  .pal3 .p3-room{flex:0 0 840px;height:560px;position:relative;border-radius:6px;overflow:hidden;background:#3a2c1a center/100% 100% no-repeat;box-shadow:inset 0 0 0 3px #8a6d3e}
+  .pal3 .p3-room::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 60%,rgba(0,0,0,.35) 100%);pointer-events:none}
+  .pal3 .p3-room .fb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.25}.pal3 .p3-room .fb img{height:80%}
+  .pal3 .p3-pc{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;transform:translate(-50%,-50%);z-index:1;transition:transform .15s,filter .15s}
+  .pal3 .p3-pc.bt{transform:translate(-50%,-100%)}.pal3 .p3-pc.bt:hover,.pal3 .p3-pc.bt.sel{transform:translate(-50%,-100%) scale(1.08)}
+  .pal3 .p3-pc:hover,.pal3 .p3-pc.sel{transform:translate(-50%,-50%) scale(1.08);filter:drop-shadow(0 0 8px #f3d88f)}
+  .pal3 .p3-pc.wall .fr{padding:5px;background:linear-gradient(135deg,#f3d88f,#a8762a 40%,#f0cf7c 60%,#8a5a1a);box-shadow:0 6px 10px rgba(0,0,0,.45);border-radius:2px}
+  .pal3 .p3-room.r-capilla .p3-pc.wall .fr canvas,.pal3 .p3-room.r-capilla .p3-pc.wall .fr img{aspect-ratio:4/3 !important}
+  .pal3 .p3-pc.wall .fr canvas,.pal3 .p3-pc.wall .fr img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border:1px solid #5a3a10;background:#2a2116}
+  .pal3 .p3-pc.floor{display:flex;flex-direction:column;align-items:center}
+  .pal3 .p3-pc.floor img{display:block;width:100%;height:auto;max-height:110px;object-fit:contain;filter:drop-shadow(0 6px 5px rgba(0,0,0,.5))}
+  .pal3 .p3-pc.floor .ped{width:80%;height:14px;margin-top:-2px;background:linear-gradient(180deg,#e8dcc0,#a8957a);border-radius:2px;box-shadow:0 5px 8px rgba(0,0,0,.45)}
+  .pal3 .p3-pc.bed{display:flex;flex-direction:column;align-items:center}
+  .pal3 .p3-pc.bed .pl{width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid #6b8a3a;box-shadow:0 0 0 3px rgba(60,100,30,.6),0 8px 8px rgba(0,0,0,.35);background:#4a6a2a}
+  .pal3 .p3-pc.bed .pl img,.pal3 .p3-pc.bed .pl canvas{width:100%;height:100%;object-fit:cover;display:block}
+  .pal3 .p3-pc .cap{opacity:0;transition:opacity .15s;position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;z-index:3;background:rgba(32,24,14,.85);color:#f6e9c8;font-size:10.5px;line-height:1.2;padding:1px 6px;border-radius:3px;text-align:center;white-space:nowrap}
+  .pal3 .p3-pc:hover .cap,.pal3 .p3-pc.sel .cap{opacity:1}
+  .pal3 .p3-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:60%;text-align:center;background:rgba(32,24,14,.82);color:#f6e9c8;padding:12px 18px;border-radius:6px;font-size:14px;z-index:1}
+  .pal3 .p3-pg{position:absolute;bottom:10px;right:12px;z-index:2;display:flex;gap:6px;align-items:center;color:#f6e9c8;font-size:12px;background:rgba(32,24,14,.8);padding:3px 6px;border-radius:4px}
+  .pal3 .p3-card{border:1px solid #8a6d3e;border-radius:5px;padding:8px;background:rgba(255,240,200,.06)}
+  .pal3 .p3-card .ci{display:flex;justify-content:center}.pal3 .p3-card .ci canvas,.pal3 .p3-card .ci img{max-width:100%;max-height:190px;border:2px solid #8a6d3e;border-radius:3px}
+  .pal3 .p3-card h4{margin:6px 0 2px;font-family:Georgia,serif;font-size:17px;color:#f6e2a8;letter-spacing:0;text-transform:none}
+  .pal3 .p3-card .s{font-size:12px;color:#c9a95f}.pal3 .p3-card p{margin:5px 0 0;font-size:13px;line-height:1.4;color:#e4d8bd}
+  @media (max-width:760px){
+    .pal3{width:auto}.pal3 .p2-head{flex-wrap:wrap}.pal3 .p2-tit{flex:1 1 100%}.pal3 .p2-rank{padding:6px 0 0;flex:1 1 100%;order:3}.pal3 .p2-step{font-size:0 !important;width:62px;margin:0 -6px}.pal3 .p2-step.cur{font-size:11px !important;white-space:nowrap}
+    .pal3 .p3-main{flex-direction:column}.pal3 .p3-stage,.pal3 .p3-room{flex:none;width:100%;height:auto;aspect-ratio:3/2}.pal3 .p3-plot{width:92%;height:92%}
+    .pal3 .p3-pin .lb{font-size:9px;padding:1px 4px}.pal3 .p3-pin .lb small{display:none}.pal3 .p3-pin .dot{width:22px;height:22px;font-size:11px}
+    .pal3 .p3-side{min-height:0}.pal3 .p2-in{position:static}.pal3 .p3-pc .cap{display:none}
   }`;
   document.head.appendChild(css);
 
   // ---------- la vista ----------
-  let selRoom = null;
-  showPalace = function (room) {
-    const f = G.human; if (f == null || f < 0) return;
-    dirty();
-    const W = palaceWings(f), byId = {}; W.forEach(w => { byId[w.id] = w; });
-    const total = W.reduce((a, w) => a + w.lv, 0), max = W.length * 4, fac = FACTIONS[f], pv = palaceView(f), V = values(f);
-    if (room && byId[room]) selRoom = room;
-    if (!selRoom || !byId[selRoom]) {   // por defecto, la sala más cerca de subir
-      let best = null, bp = -1; for (const w of W) { const p = prog(w, V); if (w.lv < 4 && p.pct > bp) { bp = p.pct; best = w.id; } }
-      selRoom = best || 'trono';
-    }
-    const ri = RANKS.filter(r => total >= r[0]).length - 1, rk = RANKS[ri], nxr = RANKS[ri + 1];
+  let selPiece = 0, page = 0, curRoom = null;
+  const PIN = { trono: [50, 30], galeria: [24, 40], saber: [76, 40], capilla: [14, 64], tesoros: [86, 64], trofeos: [33, 80], jardines: [64, 86] };
+  function header(f, W, total, max, pv, back) {
+    const ri = RANKS.filter(r => total >= r[0]).length - 1, rk = RANKS[ri], nxr = RANKS[ri + 1], fac = FACTIONS[f];
     const fillPct = Math.min(100, (ri + (nxr ? (total - rk[0]) / (nxr[0] - rk[0]) : 0)) / (RANKS.length - 1) * 100);
-    const head = `<header class="p2-head"><canvas class="p2-bg" id="p2-bg" width="1340" height="110"></canvas>
+    return { ri, rk, html: `<header class="p2-head"><canvas class="p2-bg" id="p2-bg" width="1340" height="110"></canvas>
       <div class="p2-tit"><small>${L('Palacio de', 'Palace of')} ${fac.name}</small><h2>${rk[1]}</h2><p>${pv.n ? L('Con vistas a ', 'Overlooking ') + pv.n + '. ' : ''}${L('Cada sala refleja cómo gobiernas.', 'Each room reflects how you rule.')}</p></div>
       <div class="p2-rank"><div class="p2-steps"><span class="fill" style="width:calc(${fillPct}% - ${fillPct / 100 * 20}px)"></span>${RANKS.map((r, k) => `<div class="p2-step ${k < ri ? 'done' : k === ri ? 'cur' : ''}"><i></i>${r[1]}</div>`).join('')}</div>
       <div class="p2-rk">${L('Niveles de sala', 'Room levels')}: <b>${total} / ${max}</b>${nxr ? ' · ' + L(`faltan <b>${nxr[0] - total}</b> para «${nxr[1]}»`, `<b>${nxr[0] - total}</b> more for "${nxr[1]}"`) : ' · ' + L('rango máximo', 'top rank')}</div></div>
-      <button class="btn" id="m-close">${L('Cerrar', 'Close')}</button></header>`;
-    const idx = Math.min(15, Math.floor(total * 0.55 + eraOf(f) * 1.4 + Math.min(3, factionCities(f).length / 3)));
-    const src = total >= 26 ? PAL_BIG : total >= 22 ? PAL_ALT : PAL_PH[idx];
-    const tile = (id) => {
-      const w = byId[id]; if (!w) return '<div></div>';
-      const p = prog(w, V), ef = efShort(id, w.lv), nx = efNext(id, w.lv);
-      const bl = p.nx == null ? L('Nivel máximo', 'Max level') : p.plants ? L('Falta otro cultivo de lujo', 'Needs another luxury crop') : `${p.val} / ${p.nx} ${UNIT[id]}`;
-      return `<button class="p2-room lv${w.lv} ${id === selRoom ? 'sel' : ''}" data-room="${id}" data-nb="${TIER[0]}" title="${RN[id]}">
-        <img class="p2-ri" src="${PAL_WING[WI[id]]}" alt="">
-        <div class="p2-rt"><b>${RN[id]}</b>${pips(w.lv)}</div>
-        <div class="p2-rb ${ef ? 'on' : ''}">${ef || (nx ? L(`Nivel ${nx[0]}: `, `Level ${nx[0]}: `) + EFS[id](EF[id](nx[0])) : '')}</div>
-        <div class="p2-bar"><i style="width:${p.pct}%"></i></div><div class="p2-bl">${bl}</div></button>`;
-    };
-    const lv = {}; W.forEach(w => { lv[w.id] = w.lv; });
-    const act = IDS.map(id => efShort(id, lv[id] || 0)).filter(Boolean);
-    const sum = `<div class="p2-sum"><h4>${L('Lo que te da tu palacio', 'What your palace gives you')}</h4>${act.length ? `<ul>${act.map(t => `<li>${t}</li>`).join('')}</ul>` : `<div class="dim">${L('Todavía nada: sube cualquier sala a nivel 1.', 'Nothing yet: raise any room to level 1.')}</div>`}
-      <div class="dim" style="margin-top:6px">${L('Cada nivel nuevo, además, se celebra con oro y prestigio.', 'Each new level is also celebrated with gold and prestige.')}</div></div>`;
-    const plan = `<div class="p2-plan">${tile('galeria')}${tile('trono')}${tile('saber')}${tile('capilla')}
-      <div class="p2-ctr"><img src="${src}" alt=""><span>${L('El patio', 'The courtyard')} · ${rk[1]}</span></div>${tile('tesoros')}${tile('trofeos')}${tile('jardines')}${sum}</div>`;
-    showModal(`<div class="palace pal2">${head}<div class="p2-main">${plan}<aside class="p2-det" id="p2-det">${detail(byId[selRoom], V, f)}</aside></div></div>`, () => {
-      $$('m-close').onclick = closeModal;
-      try { const hc = histCanvas(pv.k, 1340, 110); hc.className = 'p2-bg'; $$('p2-bg').replaceWith(hc); } catch (e) { /* ok */ }
-      document.querySelectorAll('#modal-box .p2-room').forEach(b => b.onclick = () => {
-        sfx('click'); selRoom = b.dataset.room;
-        document.querySelectorAll('#modal-box .p2-room').forEach(x => x.classList.toggle('sel', x === b));
-        $$('p2-det').innerHTML = detail(byId[selRoom], V, f); wireDet(); fitModal();
-      });
-      wireDet();
-    }, true);
-    UI.mnav = null;
-  };
-  // la barra de ministerios (Guerra, Hacienda… Palacio) sigue saliendo arriba
-  { const sm = showPalace; showPalace = function () { UI.mnav = 'pal'; return sm.apply(this, arguments); }; }
-
-  function detail(w, V, f) {
-    if (!w) return '';
-    const id = w.id, p = prog(w, V), ef = efText(id, w.lv), nx = efNext(id, w.lv), [hint, btns] = howTo(w, V, f), a = CD[id] ? actOf(id, f) : null;
-    const gold = G.fac[f].gold, nr = nearRuin(f);
+      ${back ? `<button class="btn" id="p3-back">${L('← Volver al palacio', '← Back to the palace')}</button>` : ''}<button class="btn" id="m-close">${L('Cerrar', 'Close')}</button></header>` };
+  }
+  function roomBox(w, V, f) {
+    const id = w.id, p = prog(w, V), ef = efText(id, w.lv), nx = efNext(id, w.lv), [hint, btns] = howTo(w, V, f), a = CD[id] ? actOf(id, f) : null, gold = G.fac[f].gold;
     const nextBox = p.nx == null ? `<div class="v">${L('Nivel máximo: la sala está completa.', 'Max level: the room is complete.')}</div>`
       : `<div class="v">${p.plants ? L('Necesitas otro cultivo de lujo para el siguiente nivel', 'You need another luxury crop for the next level') : `${p.val} / ${p.nx} ${UNIT[id]}`}</div><div class="p2-bar"><i style="width:${p.pct}%"></i></div>
         <div class="s">${L(`Nivel ${w.lv + 1}`, `Level ${w.lv + 1}`)} (${TIER[w.lv + 1]}): ${nx && nx[0] === w.lv + 1 ? nx[1] : nx ? L(`mismo efecto; en el nivel ${nx[0]}: ${nx[1]}`, `same effect; at level ${nx[0]}: ${nx[1]}`) : L('más prestigio', 'more prestige')} · ${L(`celebración: +${60 + 40 * (w.lv + 1)} de oro`, `celebration: +${60 + 40 * (w.lv + 1)} gold`)}</div>`;
     const bt = btns.map(k => k === 'ruin' ? `<button class="btn" data-p2go="ruin">${L('Ir a la ruina más cercana', 'Go to the nearest ruin')}</button>` : `<button class="btn" data-p2go="${k}">${GO[k][0]}</button>`).join('');
     const actBox = a ? `<div class="p2-box"><h4>${L('Acción', 'Action')}</h4><div class="p2-act"><div><div class="v">${a.lbl}</div><div class="s">${a.txt}</div></div>
       <button class="btn primary" id="p2-do" ${a.off || a.wait || gold < a.cost ? 'disabled' : ''}>${a.off ? a.off : a.wait ? L(`En ${a.wait} turnos`, `In ${a.wait} turns`) : `${a.cost} ${L('oro', 'gold')}`}</button></div>
-      ${!a.off && !a.wait && gold < a.cost ? `<div class="s">${L(`Tienes ${gold} de oro.`, `You have ${gold} gold.`)}</div>` : ''}</div>` : '';
-    const its = w.items || [], shown = its.slice(0, 11), empties = Math.max(0, Math.min((w.slots || 8), its.length + 2, 11) - shown.length);
-    const col = `<div class="p2-box"><h4>${L('Colección', 'Collection')} (${its.length})</h4><div class="p2-col">${shown.map((it, i) => `<figure>${piece(it[0], 56, id, i)}<figcaption>${it[1]}</figcaption></figure>`).join('')}${Array.from({ length: empties }, () => '<figure class="empty"><span></span></figure>').join('')}${its.length > shown.length ? `<span class="p2-more">+${its.length - shown.length}</span>` : ''}</div>
-      ${its.length ? '' : `<div class="s">${L('Aún vacía.', 'Still empty.')}</div>`}</div>`;
-    return `<div class="p2-in"><div class="p2-dh"><img src="${PAL_WING[WI[id]]}" alt=""><div><h3>${RN[id]}</h3><div class="t">${pips(w.lv)} ${TIER[w.lv]} · ${L('nivel', 'level')} ${w.lv}/4</div></div></div>
-      <p class="d">${RD[id]}</p>
-      <div class="p2-box"><h4>${L('Ahora te da', 'Gives you now')}</h4><div class="v ${ef ? 'on' : ''}">${ef || L('Nada todavía', 'Nothing yet')}</div>
-      <h4 style="margin-top:7px">${L('Siguiente nivel', 'Next level')}</h4>${nextBox}</div>
-      <div class="p2-box"><h4>${L('Cómo avanzar', 'How to advance')}</h4><div class="s" style="font-size:13px;color:#d8cbb0">${hint}</div>${bt ? `<div class="acts">${bt}</div>` : ''}</div>
-      ${actBox}${col}</div>`;
+      ${!a.off && !a.wait && gold < a.cost ? `<div class="s">${L(`Tienes ${Math.floor(gold)} de oro.`, `You have ${Math.floor(gold)} gold.`)}</div>` : ''}</div>` : '';
+    return `<div class="p3-rh"><img src="${PAL_WING[WI[id]]}" alt="" style="height:58px"><div><h3>${RN[id]}</h3><div class="t">${pips(w.lv)} ${TIER[w.lv]} · ${L('nivel', 'level')} ${w.lv}/4</div></div></div>
+      <div class="p2-box"><h4>${L('Ahora te da', 'Gives you now')}</h4><div class="v ${ef ? 'on' : ''}">${ef || L('Nada todavía', 'Nothing yet')}</div><h4 style="margin-top:7px">${L('Siguiente nivel', 'Next level')}</h4>${nextBox}</div>
+      <div class="p2-box"><h4>${L('Cómo avanzar', 'How to advance')}</h4><div class="s" style="font-size:13px;color:#d8cbb0">${hint}</div>${bt ? `<div class="acts">${bt}</div>` : ''}</div>${actBox}`;
   }
-  function wireDet() {
-    document.querySelectorAll('#p2-det .p2-pc').forEach(c => { const s = +c.dataset.s || 56, cc = histCanvas(c.dataset.k, s, s); cc.className = 'p2-pc'; c.replaceWith(cc); });
-    document.querySelectorAll('#p2-det .p2-pp').forEach(c => { try { advPlaque(c, c.dataset.p.replace(/^[a-z]_/, '')); } catch (e) { /* ok */ } });
-    document.querySelectorAll('#p2-det [data-p2go]').forEach(b => b.onclick = () => {
+  function card(pc) {
+    if (!pc) return '';
+    const img = pc.url ? `<img src="${pc.url}" alt="">` : hasArt(pc.k) ? `<canvas class="p3-ci" data-k="${pc.k}" width="300" height="200"></canvas>` : (pc.obj != null ? `<img src="${PAL_OBJ[pc.obj]}" alt="" style="border:none">` : '');
+    return `<div class="p3-card" id="p3-card"><div class="ci">${img}</div><h4>${pc.t}</h4>${pc.s ? `<div class="s">${pc.s}</div>` : ''}${pc.txt ? `<p>${pc.txt}</p>` : ''}</div>`;
+  }
+  function pieceHTML(pc, slot, i, sel) {
+    const [x, y, wd, bt] = slot, cls = (pc.on === 'floor' ? 'floor' : pc.on === 'bed' ? 'bed' : 'wall') + (bt ? ' bt' : '');
+    let inner;
+    if (cls.startsWith('wall')) inner = `<div class="fr">${pc.url ? `<img src="${pc.url}" alt="">` : `<canvas class="p3-art" data-k="${pc.k}" width="120" height="150"></canvas>`}</div>`;
+    else if (cls.startsWith('floor')) inner = `<img src="${PAL_OBJ[pc.obj != null ? pc.obj : 7]}" alt="">${bt ? '' : '<div class="ped"></div>'}`;
+    else inner = `<div class="pl">${pc.url ? `<img src="${pc.url}" alt="">` : `<canvas class="p3-art" data-k="${pc.k}" width="100" height="100"></canvas>`}</div>`;
+    return `<button class="p3-pc ${cls} ${sel ? 'sel' : ''}" data-pc="${i}" style="left:${x}%;top:${y}%;width:${wd}%">${inner}<span class="cap">${pc.t}</span></button>`;
+  }
+
+  showPalace = function (room) {
+    const f = G.human; if (f == null || f < 0) return;
+    dirty();
+    const W = palaceWings(f), byId = {}; W.forEach(w => { byId[w.id] = w; });
+    const total = W.reduce((a, w) => a + w.lv, 0), max = W.length * 4, pv = palaceView(f), V = values(f);
+    if (room !== curRoom) { selPiece = 0; page = 0; }
+    curRoom = room && byId[room] ? room : null;
+    const H = header(f, W, total, max, pv, !!curRoom);
+    let main;
+    if (!curRoom) {
+      const idx = Math.min(15, Math.floor(total * 0.55 + eraOf(f) * 1.4 + Math.min(3, factionCities(f).length / 3)));
+      const src = total >= 26 ? PAL_BIG : total >= 22 ? PAL_ALT : PAL_PH[idx], wpx = Math.round(300 + 480 * total / max);
+      const pins = IDS.map(id => { const w = byId[id], [px, py] = PIN[id]; return `<button class="p3-pin lv${w.lv}" data-room="${id}" style="left:${px}%;top:${py}%"><span class="dot">${w.lv}</span><span class="lb">${RN[id]}<small>${TIER[w.lv]}</small></span></button>`; }).join('');
+      const lv = {}; W.forEach(w => { lv[w.id] = w.lv; });
+      const act = IDS.map(id => efShort(id, lv[id] || 0)).filter(Boolean);
+      const list = IDS.map(id => { const w = byId[id], e = efShort(id, w.lv), p = prog(w, V); return `<button class="p3-rl lv${w.lv}" data-room="${id}"><img src="${PAL_WING[WI[id]]}" alt=""><b>${RN[id]}</b>${pips(w.lv)}<span class="e ${e ? '' : 'off'}">${e || TIER[0]}${p.nx != null ? ` · ${p.val}/${p.nx}` : ''}</span></button>`; }).join('');
+      main = `<div class="p3-stage"><div class="p3-plot"><span>${L('Solar del palacio imperial', 'Grounds of the imperial palace')}</span></div><div class="p3-pal" style="width:${wpx}px"><img src="${src}" alt="">${pins}</div>
+          <div class="p3-tip">${L('Pulsa un ala para entrar y ver lo que guarda.', 'Click a wing to go in and see what it holds.')}</div></div>
+        <aside class="p3-side"><div class="p2-in"><div class="p2-box"><h4>${L('Lo que te da tu palacio', 'What your palace gives you')}</h4>${act.length ? act.map(t => `<div class="v on" style="font-size:13px">· ${t}</div>`).join('') : `<div class="s">${L('Todavía nada: sube cualquier sala a nivel 1.', 'Nothing yet: raise any room to level 1.')}</div>`}</div>${list}</div></aside>`;
+    } else {
+      const w = byId[curRoom], pcs = piecesOf(w, f);
+      const groups = {}; pcs.forEach((p, i) => { (groups[p.on] = groups[p.on] || []).push(i); });
+      let per = 0; for (const on in groups) per = Math.max(per, Math.ceil(groups[on].length / slotsFor(curRoom, on).length));
+      const pages = Math.max(1, per); page = Math.min(page, pages - 1);
+      let hs = ''; for (const on in groups) { const sl = slotsFor(curRoom, on), g = groups[on].slice(page * sl.length, (page + 1) * sl.length); g.forEach((i, j) => { hs += pieceHTML(pcs[i], sl[j], i, i === selPiece); }); }
+      const empty = pcs.length ? '' : `<div class="p3-empty">${L('Esta sala aún está vacía. ', 'This room is still empty. ')}${howTo(w, V, f)[0]}</div>`;
+      const pg = pages > 1 ? `<div class="p3-pg"><button class="btn sm" id="p3-prev" ${page ? '' : 'disabled'}>‹</button>${page + 1} / ${pages}<button class="btn sm" id="p3-next" ${page < pages - 1 ? '' : 'disabled'}>›</button></div>` : '';
+      main = `<div class="p3-room r-${curRoom}" id="p3-room" style="background-image:url(${ROOM_BG[curRoom]})"><div class="fb"><img src="${PAL_WING[WI[curRoom]]}" alt=""></div>${hs}${empty}${pg}</div>
+        <aside class="p3-side"><div class="p2-in">${card(pcs[selPiece])}${roomBox(w, V, f)}<div class="s" style="font-size:12px;color:#a89a7c">${RD[curRoom]}</div></div></aside>`;
+      showPalace._pcs = pcs;
+    }
+    showModal(`<div class="palace pal3">${H.html}<div class="p3-main">${main}</div></div>`, () => {
+      $$('m-close').onclick = closeModal;
+      if ($$('p3-back')) $$('p3-back').onclick = () => { sfx('click'); showPalace(); };
+      try { const hc = histCanvas(pv.k, 1340, 110); hc.className = 'p2-bg'; $$('p2-bg').replaceWith(hc); } catch (e) { /* ok */ }
+      document.querySelectorAll('#modal-box [data-room]').forEach(b => b.onclick = () => { sfx('click'); showPalace(b.dataset.room); });
+      // si el fondo pintado existe, se quita la silueta de respaldo
+      const rm = $$('p3-room'); if (rm) { const im = new Image(); im.onload = () => { const fb = rm.querySelector('.fb'); if (fb) fb.remove(); }; im.src = ROOM_BG[curRoom]; }
+      document.querySelectorAll('#modal-box .p3-art').forEach(c => { const cc = histCanvas(c.dataset.k, +c.width, +c.height); cc.className = 'p3-art'; c.replaceWith(cc); });
+      wireSide();
+      document.querySelectorAll('#modal-box .p3-pc').forEach(b => b.onclick = () => {
+        sfx('click'); selPiece = +b.dataset.pc; document.querySelectorAll('#modal-box .p3-pc').forEach(x => x.classList.toggle('sel', x === b));
+        const old = $$('p3-card'), nw = document.createElement('div'); nw.innerHTML = card((showPalace._pcs || [])[selPiece]);
+        if (old) old.replaceWith(nw.firstChild); else document.querySelector('#modal-box .p2-in').prepend(nw.firstChild); wireSide();
+      });
+      if ($$('p3-prev')) $$('p3-prev').onclick = () => { page--; showPalace(curRoom); };
+      if ($$('p3-next')) $$('p3-next').onclick = () => { page++; showPalace(curRoom); };
+    }, true);
+    UI.mnav = null;
+  };
+  { const sm = showPalace; showPalace = function () { UI.mnav = 'pal'; return sm.apply(this, arguments); }; }
+  function wireSide() {
+    document.querySelectorAll('#modal-box canvas.p3-ci').forEach(c => { const cc = histCanvas(c.dataset.k, 300, 200); cc.className = 'p3-ci'; c.replaceWith(cc); });
+    document.querySelectorAll('#modal-box [data-p2go]').forEach(b => b.onclick = () => {
       sfx('click'); const k = b.dataset.p2go; closeModal();
       if (k === 'ruin') { const r = nearRuin(G.human); if (r) { centerOn(r.x, r.y); UI.selTile = { x: r.x, y: r.y }; UI.dirty = true; } return; }
       GO[k][1]();
     });
-    const d = $$('p2-do'); if (d) d.onclick = () => doAct(selRoom);
+    const d = $$('p2-do'); if (d) d.onclick = () => doAct(curRoom);
   }
+
+  // ---------- Ciudades: comprar lo que se produce desde la lista ----------
+  const _sc = showCities;
+  showCities = function () {
+    const r = _sc.apply(this, arguments);
+    try {
+      const f = G.human, gold = G.fac[f].gold;
+      document.querySelectorAll('#modal-box .cities [data-p]').forEach(b => {
+        const c = cityById(Number(b.dataset.p)); if (!c || b.parentNode.querySelector('[data-buy]')) return;
+        const cost = buyCost(c), nb = document.createElement('button');
+        nb.className = 'btn sm' + (cost > 0 && gold >= cost ? ' primary' : ''); nb.dataset.buy = c.id;
+        nb.textContent = cost > 0 ? L(`Comprar ${cost}`, `Buy ${cost}`) : L('Comprar', 'Buy');
+        nb.title = cost > 0 ? (gold >= cost ? L(`Termina ya «${itemName(c, c.build.kind, c.build.key)}» por ${cost} de oro`, `Finish "${itemName(c, c.build.kind, c.build.key)}" now for ${cost} gold`) : L(`Cuesta ${cost} de oro y tienes ${Math.floor(gold)}`, `Costs ${cost} gold and you have ${Math.floor(gold)}`)) : L('Nada que comprar: elige antes qué producir', 'Nothing to buy: choose what to produce first');
+        if (!(cost > 0 && gold >= cost)) nb.disabled = true;
+        nb.onclick = () => { if (buyBuild(c)) { sfx('found'); try { updateTopbar(); refreshPanel(); } catch (e) { /* ok */ } showCities(); } else sfx('error'); };
+        b.after(document.createTextNode(' ')); b.parentNode.appendChild(nb);
+      });
+    } catch (e) { /* ok */ }
+    return r;
+  };
+})();
+
+/* [asesores 24k3] Asesores con peso (ES/EN). Se añade antes de lang.js con aplicar_asesores.js. Reaplicable.
+   1. Comercio y ultramar: el ministerio de Exploración pasa a ser de Comercio (con un mercader o mercadera
+      de cada civilización, retratos en arte/com_<civ>.webp). Con quién negociar y qué (solo lo visto en el mapa,
+      por espías o por embajada), rutas en peligro (corsarios, epidemias, bloqueos, acuerdos cortados),
+      escolta de convoyes, cuarentena de puertos, lujos que piden las ciudades y lujo de moda. Siguen las
+      colonias, las expediciones y las corrientes.
+   2. Lujos: la demanda de lujos es de lujos_laminas.js (hilo de campañas, window.LUJOS); el asesor la muestra.
+      Aquí se añade el lujo de moda: cada cierto tiempo un lujo se pone de moda en el mundo; quien lo tiene gana
+      un contento por ciudad y oro, y se cotiza más en los tratos.
+   3. Obras e ingeniería: plan de obras con tareas concretas sobre el mapa (explotar recursos, regar, minas,
+      aserraderos, carreteras entre ciudades), botón para asignar el obrero libre más cercano o todo el plan,
+      lista de obreros y cuadrillas para las grandes obras («con 3 obreros más, 8 turnos en vez de 20»).
+   4. Culto y fe: mapa de la fe (ciudades propias en peligro y ajenas ganables), misiones con oro,
+      festividades, peregrinos (oro por las ciudades del mundo que siguen tu fe si tienes santuarios)
+      y progreso hacia la victoria de la fe. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const TE = () => (typeof TURN_ECON === 'number' ? TURN_ECON : 3);
+  const plural = (n, a, b) => n === 1 ? a : b;
+
+  // ================= 0. mercaderes por civilización =================
+  // [nombre, título es, título en, años, bio es, bio en, arte]
+  const MERC = {
+    cat: ['Simón Ruiz', 'mercader y banquero de Medina del Campo', 'merchant and banker of Medina del Campo', '1525–1597', 'Llevó lanas, tintes y letras de cambio de Castilla a Flandes, Florencia y Lisboa.', 'Carried wool, dyes and bills of exchange from Castile to Flanders, Florence and Lisbon.'],
+    isl: ['Gracia Mendes Nasi', 'banquera y naviera de Estambul', 'banker and shipowner of Istanbul', '1510–1569', 'Dirigió una red de comercio de especias y paños de Lisboa a Estambul y protegió a los perseguidos.', 'Ran a spice and cloth trading network from Lisbon to Istanbul and sheltered the persecuted.'],
+    bud: ['Wu Bingjian (Howqua)', 'mercader del Cohong de Cantón', 'Cohong merchant of Canton', '1769–1843', 'El comerciante más rico de su tiempo: té y seda a cambio de la plata del mundo.', 'The richest merchant of his day: tea and silk for the silver of the world.'],
+    pro: ['Hildebrand Veckinchusen', 'mercader de la Hansa', 'merchant of the Hanseatic League', 'h. 1370–1426', 'Comerció pieles, cera y paño entre Brujas, Lübeck, Riga y Nóvgorod.', 'Traded furs, wax and cloth between Bruges, Lübeck, Riga and Novgorod.'],
+    mes: ['Xochiquetzal de Tlatelolco', 'pochteca, mercadera de larga distancia', 'pochteca, long-distance trader', 's. XV', 'Las pochtecas llevaban cacao, plumas y jade por toda Mesoamérica, y de paso traían noticias.', 'Pochteca traders carried cacao, feathers and jade across Mesoamerica, bringing news as well.'],
+    afr: ['Mwana Mkisi', 'mercadera swahili de Kilwa', 'Swahili merchant of Kilwa', 's. XV', 'Oro de Zimbabue, marfil y perlas por porcelana china y tejidos de la India en la costa swahili.', 'Zimbabwean gold, ivory and pearls for Chinese porcelain and Indian cloth on the Swahili coast.'],
+    ind: ['Virji Vora', 'mercader de Surat', 'merchant of Surat', 'h. 1590–1670', 'Llamado «el hombre más rico del mundo»: algodón, especias y préstamos a la Compañía de las Indias.', 'Called "the richest man in the world": cotton, spices and loans to the East India Company.'],
+    fra: ['Jacques Cœur', 'mercader y tesorero del rey', 'merchant and royal treasurer', '1395–1456', 'Abrió a Francia el comercio con el Levante desde Montpellier.', 'Opened Levant trade to France from Montpellier.'],
+    ing: ['Josiah Child', 'gobernador de la Compañía de las Indias Orientales', 'governor of the East India Company', '1630–1699', 'Defendió el comercio libre de intereses bajos y la expansión de la Compañía.', 'Argued for free trade at low interest and expanded the Company.'],
+    jap: ['Suminokura Ryōi', 'mercader de los barcos del sello rojo', 'red-seal ship merchant', '1554–1614', 'Fletó barcos a Annam y abrió canales en Kioto para el comercio.', 'Sent ships to Annam and dug canals in Kyoto for trade.'],
+    sea: ['Okya Phra Khlang', 'ministro de comercio y tesoro de Ayutthaya', 'minister of trade and treasury of Ayutthaya', 's. XVII', 'Desde el puerto de Ayutthaya negociaba con persas, chinos, holandeses y japoneses.', 'From the port of Ayutthaya he dealt with Persians, Chinese, Dutch and Japanese.'],
+    ita: ['Marco Polo', 'mercader y viajero de Venecia', 'Venetian merchant and traveller', '1254–1324', 'Recorrió la Ruta de la Seda hasta la corte de Kublai Kan.', 'Travelled the Silk Road to the court of Kublai Khan.', 'polo'],
+    gre: ['Pasión', 'banquero de El Pireo', 'banker of Piraeus', 's. IV a. C.', 'Esclavo liberado que llegó a ser el banquero más rico de Atenas.', 'A freed slave who became the richest banker in Athens.'],
+    per: ['Khwaja Nazar', 'mercader armenio de Nueva Julfa', 'Armenian merchant of New Julfa', 'm. 1636', 'Organizó el comercio de la seda persa desde Isfahán hasta Venecia y Ámsterdam.', 'Organised the Persian silk trade from Isfahan to Venice and Amsterdam.'],
+    egy: ['Hatshepsut', 'faraona que envió la expedición al Punt', 'pharaoh who sent the Punt expedition', '1479–1458 a. C.', 'Sus barcos volvieron del Punt con incienso, mirra, ébano y oro.', 'Her ships returned from Punt with incense, myrrh, ebony and gold.', 'm_hatshepsut'],
+    mso: ['Ea-nasir', 'mercader de cobre de Ur', 'copper merchant of Ur', 'h. 1750 a. C.', 'Traía cobre de Dilmun; hoy es famoso por la tablilla de queja de un cliente.', 'Brought copper from Dilmun; famous today for a customer\'s complaint tablet.'],
+    usa: ['John Jacob Astor', 'comerciante de pieles', 'fur trader', '1763–1848', 'Unió las pieles del Pacífico con los mercados de Cantón y Nueva York.', 'Linked Pacific furs with the markets of Canton and New York.'],
+    bra: ['Delmiro Gouveia', 'comerciante e industrial del sertón', 'merchant and industrialist of the sertão', '1863–1917', 'Exportó cueros y levantó la primera hidroeléctrica del nordeste.', 'Exported hides and built the first hydroelectric plant in the northeast.'],
+    mal: ['Wangara de Tombuctú', 'mercader del oro y la sal', 'gold and salt merchant', 's. XIV', 'Los mercaderes wangara llevaban el oro del Níger y la sal del Sáhara.', 'Wangara merchants carried the gold of the Niger and the salt of the Sahara.'],
+    vie: ['Bà Chúa Kho', 'señora de los graneros de Hội An', 'lady of the granaries of Hội An', 's. XI', 'En Vietnam los mercados eran cosa de mujeres: ella organizó graneros y comercio de arroz.', 'In Vietnam markets were run by women: she organised granaries and the rice trade.'],
+    rus: ['Afanasi Nikitin', 'mercader de Tver', 'merchant of Tver', 'm. 1475', 'Viajó a la India por el Volga y Persia y escribió «Viaje más allá de tres mares».', 'Travelled to India by the Volga and Persia and wrote "Journey Beyond Three Seas".'],
+    kor: ['Im Sang-ok', 'mercader de Uiju', 'merchant of Uiju', '1779–1855', 'Dominó el comercio de ginseng con la China Qing.', 'Dominated the ginseng trade with Qing China.'],
+    por: ['Fernão Mendes Pinto', 'mercader y aventurero', 'merchant and adventurer', 'h. 1509–1583', 'Comerció de Malaca a Japón y lo contó en su «Peregrinación».', 'Traded from Malacca to Japan and told it in his "Pilgrimage".'],
+    ned: ['Isaac Le Maire', 'mercader de Ámsterdam', 'merchant of Amsterdam', '1558–1624', 'Fundador de la Compañía de las Indias Orientales y de una ruta nueva al Pacífico.', 'Co-founder of the Dutch East India Company and of a new route to the Pacific.'],
+    pol: ['Jan Boner', 'mercader y banquero de Cracovia', 'merchant and banker of Kraków', '1462–1523', 'Comerció plomo, sal y paños y financió a los reyes Jagellón.', 'Traded lead, salt and cloth and financed the Jagiellonian kings.'],
+    car: ['Hannón el Navegante', 'navegante y mercader cartaginés', 'Carthaginian navigator and merchant', 's. V a. C.', 'Fundó factorías comerciales en la costa atlántica de África.', 'Founded trading posts on the Atlantic coast of Africa.'],
+  };
+  const comAdv = (f) => { const k = FACTIONS[f].key, m = MERC[k]; if (!m) return null; return { name: m[0], title: L(m[1], m[2]), years: m[3], bio: L(m[4], m[5]), look: { skin: '#c69c74', hair: '#2a1e14', beard: 'none', hat: 'none', robe: '#7a4a1a', accent: '#d4af37' } }; };
+  try {
+    for (const k in MERC) { const m = MERC[k], key = m[6] || ('com_' + k); HIST_IMG[key] = HIST_IMG[key] || ('arte/' + key + '.webp'); ADV_IMG[m[0]] = key; }
+    if (typeof HIST_SCENES !== 'undefined' && HIST_SCENES.delete) for (const k in MERC) HIST_SCENES.delete('com_' + k);
+  } catch (e) { }
+  const _ao = advisorOf;
+  advisorOf = function (f, field) { if (field === 'nav') { const a = comAdv(f); if (a) return a; } return _ao.apply(this, arguments); };
+
+  // ministerio y botón
+  try {
+    ADV_FIELDS.nav = { n: L('Comercio y ultramar', 'Trade and overseas'), icon: '<i class="ic ic-oro"></i>' };
+    MINISTRY.nav = { t: L('Ministerio de Comercio y Ultramar', 'Ministry of Trade and Overseas'),
+      d: L('Con quién comerciar y qué, las rutas que corren peligro, los lujos que pide tu pueblo, las colonias y las expediciones.', 'Whom to trade with and what, the routes at risk, the luxuries your people want, colonies and expeditions.'),
+      fn: [[L('Recursos y acuerdos', 'Resources and deals'), '', 'res', L('Recursos y acuerdos', 'Resources and deals')], [L('Corrientes y rutas', 'Currents and routes'), '', 'routes', L('Ver corrientes y rutas', 'See currents and routes')]] };
+    CMD_GLYPH.comercio = 'arte/g_comercio.webp';
+    for (const A of [TB_BTNS, MN_ITEMS]) for (const it of A) { if (it[0] === 'btn-nav') { it[2] = 'comercio'; it[3] = L('Comercio', 'Trade'); } else if (it[0] === 'nav') { it[1] = 'comercio'; it[2] = L('Comercio', 'Trade'); } }
+  } catch (e) { }
+
+  // ================= 1. datos de comercio =================
+  const known = (h) => G.fac.filter(x => x.alive && x.id !== h && !isNeutral(x.id) && !x.dormant && G.contact[h][x.id]).map(x => x.id);
+  const intelOK = (h, o) => { const it = G.fac[h].intel && G.fac[h].intel[o]; return !!(it && G.turn - it.t <= 24) || !!(typeof envoyOf === 'function' && envoyOf(h, o)); };
+  // recursos de otra civilización que conocemos: casillas suyas que hemos visto, o todo si hay espías o embajada
+  function knownResOf(h, o) {
+    const all = intelOK(h, o), out = new Set();
+    for (let i = 0; i < G.res.length; i++) {
+      if (!G.res[i]) continue;
+      const own = G.tileOwner[i] === o || (G.imp[i] === 4 && G.impOwner[i] === o); if (!own) continue;
+      if (!all && !(G.explored && G.explored[i])) continue;
+      const k = RES_KEYS[G.res[i] - 1]; if (!resKnown(h, k)) continue; out.add(k);
+    }
+    return [...out];
+  }
+  const resW = (h, k) => { const R = RES[k]; return (R.t === 'lux' ? 3 + (R.spice ? 1 : 0) : R.t === 'str' ? 2.5 : 1) + (G.moda && G.moda.k === k ? 2 : 0); };
+  function bestSwap(h, o) {
+    if (!canTrade(h, o)) return null;
+    const theirs = ownedResList(o).filter(k => !hasRes(h, k) && !resSupply(o, h, k) && knownResOf(h, o).includes(k)).sort((a, b) => resW(h, b) - resW(h, a));
+    const mine = ownedResList(h).filter(k => !hasRes(o, k) && !resSupply(h, o, k));
+    if (!theirs.length) return null;
+    const ask = { gold: 0, map: false, res: [theirs[0]], tech: [] };
+    let best = null, err = null;
+    for (const k of mine) { const off = { gold: 0, map: false, res: [k], tech: [] }; const e = validTrade(h, o, off, ask); if (e) { err = err || e; continue; } const a = tradeAssess(h, o, off, ask), r = a.get / Math.max(1, a.need); if (!best || r > best.r) best = { off, ask, r }; }
+    if (!best) { const off = { gold: 0, map: false, res: [], tech: [] }; const a = tradeAssess(h, o, off, ask); let g = Math.ceil(Math.max(10, a.need - a.get) / 10) * 10; off.gold = g; const e = g <= G.fac[h].gold ? validTrade(h, o, off, ask) : L('No tienes oro suficiente para comprarlo.', 'You do not have enough gold to buy it.'); if (!e) best = { off, ask, r: 1, gold: true }; else err = err || e; }
+    return best || (err ? { err, want: theirs[0] } : null);
+  }
+  const chips = (ks) => ks.map(k => `<span class="cm-chip${G.moda && G.moda.k === k ? ' moda' : ''}" title="${RES[k].n}">${resIco(k, 16)}${RES[k].n}</span>`).join('');
+
+  // ---------- lujos: demanda de las ciudades y lujo de moda ----------
+  // la demanda de lujos la pone lujos_laminas.js (hilo de campañas): aquí solo se lee; si no está, no hay demanda
+  const LJ = () => window.LUJOS || null;
+  function luxDemand(c) { const J = LJ(); return J ? J.demand(c) : 0; }
+  const luxHave = (f) => { const J = LJ(); return J ? J.luxVal(f) : nLuxury(f); };
+  // lujo de moda: quien lo tiene gana un contento en cada ciudad
+  const _ch = cityHappiness;
+  cityHappiness = function (c) {
+    const r = _ch.apply(this, arguments);
+    try {
+      if (!c || c.owner < 0 || isNeutral(c.owner) || !(G.moda && G.moda.k && G.moda.until > G.turn) || !hasRes(c.owner, G.moda.k) || r.u <= 0) return r;
+      const u = r.u - 1; return Object.assign({}, r, { u, c: r.c + 1, riot: u > r.h && u > 0, moda: 1 });
+    } catch (e) { return r; }
+  };
+  function modaTurn() {
+    if (!G || !G.res) return; const h = G.human;
+    if (G.moda && G.moda.until > G.turn) return;
+    if (G.turn < 6) return;
+    const inWorld = new Set(); for (let i = 0; i < G.res.length; i++) if (G.res[i] && G.tileOwner[i] >= 0) inWorld.add(RES_KEYS[G.res[i] - 1]);
+    const pool = RES_LUX.filter(k => inWorld.has(k) && (!G.moda || G.moda.k !== k) && (h < 0 || resKnown(h, k)));
+    if (!pool.length) return;
+    const k = pool[Math.floor(G.rng() * pool.length)];
+    G.moda = { k, until: G.turn + 28 + Math.floor(G.rng() * 10) };
+    if (h >= 0) {
+      const has = hasRes(h, k), owners = G.fac.filter(x => x.alive && x.id !== h && !isNeutral(x.id) && G.contact[h][x.id] && hasOwnRes(x.id, k)).map(x => FACTIONS[x.id].name);
+      evPush({ kind: 'ev_moda', img: 'polo', kicker: L('Comercio · ', 'Trade · ') + dateLabel(), title: L(`La moda del ${RES[k].n.toLowerCase()}`, `The ${RES[k].n} craze`),
+        text: L(`En todas las cortes y mercados del mundo se pide ${RES[k].n.toLowerCase()}. Mientras dure la moda, quien lo tenga gana un contento en cada ciudad y más oro, y los demás pagarán bien por él.\n\n`, `Every court and market in the world wants ${RES[k].n}. While the craze lasts, whoever has it gains one content citizen in each city and more gold, and others will pay well for it.\n\n`) +
+          (has ? L('Lo tienes: tus ciudades lo celebran.', 'You have it: your cities celebrate.') : owners.length ? L(`No lo tienes. Lo controlan: ${owners.join(', ')}. Tu asesor de Comercio te dirá cómo conseguirlo.`, `You do not have it. It is held by: ${owners.join(', ')}. Your Trade adviser will tell you how to get it.`) : L('No lo tienes y nadie que conozcas lo vende: quizá una colonia…', 'You do not have it and nobody you know sells it: perhaps a colony…')) });
+    }
+  }
+  // los lujos se pagan mejor: con la moda se cotiza más alto
+  const _vr = valueReceive; valueReceive = function (r, p, items) { let v = _vr.apply(this, arguments); try { if (G.moda && G.moda.until > G.turn && (items.res || []).includes(G.moda.k) && !hasRes(r, G.moda.k)) v += 40; } catch (e) { } return v; };
+  const _vg = valueGive; valueGive = function (r, p, items) { let v = _vg.apply(this, arguments); try { if (G.moda && G.moda.until > G.turn && (items.res || []).includes(G.moda.k)) v += 30; } catch (e) { } return v; };
+
+  // ---------- corsarios, escolta y cuarentena ----------
+  const warships = (f) => G.units.filter(u => u.owner === f && UNITS[u.type].kind === 'sea' && UNITS[u.type].a > 0).length;
+  const escortCost = (f) => Math.round((2 + eraOf(f)) * TE() / 3 * 2);
+  const quaCost = (f) => Math.round((1 + eraOf(f)) * TE() / 3 * 2);
+  function raidInfo(f) { const n = nSpice(f); if (n < 1) return null; const gap = Math.max(5, Math.round((40 - n * 6) / 3)); const left = (gap - ((G.turn + 1) % gap)) % gap; const loss = Math.min(Math.floor(G.fac[f].gold * 0.25), 40 + n * 25); return { n, gap, left, loss }; }
+  function escortMul(f) { const fs = G.fac[f]; let m = 1; if (fs.escolta) m *= .3; const w = warships(f); if (w >= 3) m *= .7; else if (w >= 1) m *= .85; return m; }
+  spiceRaid = function () {
+    const f = G.human; if (f < 0 || !G.fac[f] || G.over) return;
+    try { modaTurn(); } catch (e) { }
+    const R = raidInfo(f); if (!R) return;
+    if (G.turn < 4 || (G.turn + 1) % R.gap !== 0) return;
+    const m = escortMul(f), loss = Math.round(R.loss * m);
+    const raid = (G.turn * 7919) % 3;
+    const who = EN ? ['Barbary corsairs', 'China Sea pirates', 'English and Dutch privateers'][raid] : ['corsarios berberiscos', 'piratas del mar de China', 'corsarios ingleses y holandeses'][raid];
+    const keep = G.fac[f].gold >= 60;
+    G.fac[f].gold -= keep ? loss : 0;
+    const esc = G.fac[f].escolta ? L(' Tu escolta rechaza a la mayoría de los barcos.', ' Your escort drives off most of their ships.') : warships(f) ? L(' Tus buques de guerra salvan parte de la carga.', ' Your warships save part of the cargo.') : L(' Sin escolta, los convoyes van desarmados: tu asesor de Comercio puede organizarla.', ' Without escort the convoys are defenceless: your Trade adviser can organise one.');
+    evPush({ kind: 'ev_vuelta', img: 'ev_magallanes', title: L('Piratas en la ruta de las especias', 'Pirates on the spice route'),
+      text: L(`Los ${who} asaltan los convoyes de especias que controlas (${R.n} tipo${R.n > 1 ? 's' : ''}). ${keep ? 'Pierdes ' + loss + ' de oro en mercancías.' : 'Tu tesoro es tan escaso que apenas hay botín.'}`, `${who} attack the spice convoys you control (${R.n} kind${R.n > 1 ? 's' : ''}). ${keep ? 'You lose ' + loss + ' gold in goods.' : 'Your treasury is so poor there is hardly any loot.'}`) + esc,
+      kicker: L('Comercio y piratería · ', 'Trade and piracy · ') + dateLabel() });
+  };
+  const _dr = diseaseRisk; diseaseRisk = function (c, d) { let p = _dr.apply(this, arguments); try { if (c && G.fac[c.owner] && G.fac[c.owner].cuarentena && (c.bld.puerto || c.bld.mercado)) p *= .35; } catch (e) { } return p; };
+
+  // ================= 4 (antes, por ingresos). fe: peregrinos =================
+  const SACRED = () => (typeof WFX !== 'undefined') ? Object.keys(WFX).filter(k => /de fe|faith/i.test(WFX[k])) : [];
+  function sanctuaries(f) {
+    const out = []; const cs = G.cities.filter(c => c.owner === f); const cap = cs[0];
+    if (cap && cap.bld.templo) out.push(L(`templo mayor de ${cap.name}`, `great temple of ${cap.name}`));
+    for (const c of cs) if (c.bld.catedral_gotica) out.push(L(`catedral de ${c.name}`, `cathedral of ${c.name}`));
+    for (const id of SACRED()) if (typeof wOwn === 'function' && wOwn(f, id)) out.push(PRJ_BY[id] ? PRJ_BY[id].n : id);
+    return out;
+  }
+  function pilgrims(f) {
+    if (!G.rel || !G.rel.state) return { gold: 0, foreign: 0, own: 0, sanct: [] };
+    const r = G.rel.state[f]; if (!r) return { gold: 0, foreign: 0, own: 0, sanct: [] };
+    const sanct = sanctuaries(f);
+    const foreign = G.cities.filter(c => c.owner !== f && !isNeutral(c.owner) && relOfCity(c) === r).length;
+    const own = G.cities.filter(c => c.owner === f && relOfCity(c) === r && ((c.fth || {})[r] || 0) >= 60).length;
+    const gold = sanct.length ? Math.min(30, Math.round((foreign * .6 + own * .25) * Math.min(3, sanct.length) * TE() / 3)) : 0;
+    return { gold, foreign, own, sanct };
+  }
+  const _fi = factionIncome;
+  factionIncome = function (f) {
+    const r = _fi.apply(this, arguments);
+    try {
+      const fs = G.fac[f]; let g = 0, u = 0;
+      if (G.moda && G.moda.until > G.turn && hasRes(f, G.moda.k)) g += 2 * TE();
+      if (!isNeutral(f)) g += pilgrims(f).gold;
+      if (fs.escolta) u += escortCost(f);
+      if (fs.cuarentena) u += quaCost(f);
+      r.gold += g; r.upkeep += u; r.net = r.gold - r.upkeep; r.extra = { g, u };
+    } catch (e) { }
+    return r;
+  };
+
+  // ================= 3. obras: plan de obras =================
+  const isFreeW = (u) => isWorkerU(u) && !u.dead && !(u.order && typeof u.order === 'object' && (u.order.t === 'obra' || u.order.plan));
+  const freeWorkers = (f) => G.units.filter(u => u.owner === f && isFreeW(u));
+  function tilesOf(c) { const out = []; const R = 2; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = nrmX(c.x + dx), y = c.y + dy; if (!inB(x, y)) continue; const i = gi(x, y); if (G.tileCity[i] === c.id && !G.cmap.has(i)) out.push(i); } return out; }
+  function canImpTile(f, i, key) { const I = IMPROV[key]; if (!I) return false; const t = G.terrain[i]; if (!I.ok(t, i) || G.imp[i] === I.id || G.cmap.has(i)) return false; if (I.tech && !hasTech(f, I.tech)) return false; if (key === 'explotacion' && !resKeyAt(i, f)) return false; if (G.imp[i] === 7 && I.id !== 7) return false; if ((G.imp[i] === 3 || G.imp[i] === 4 || G.imp[i] === 6) && I.id !== 3 && I.id !== 4 && I.id !== 6) return false; if (key === 'riego' && typeof riegoOK === 'function' && !riegoOK(f, i)) return false; return true; }
+  const busyTile = (f, i) => G.units.some(u => u.owner === f && u.order && typeof u.order === 'object' && u.order.plan === i);
+  function obrasPlan(f) {
+    const cs = G.cities.filter(c => c.owner === f), T = [];
+    const nm = (i) => { const k = resKeyAt(i, f); return k ? RES[k].n : ''; };
+    for (const c of cs) {
+      const ts = tilesOf(c);
+      for (const i of ts) if (resKeyAt(i, f) && canImpTile(f, i, 'explotacion')) T.push({ k: 'explotacion', i, c, s: 9 + (RES[resKeyAt(i, f)].t === 'lux' ? 3 : 0), t: L(`Explotar ${nm(i)} junto a ${c.name}`, `Develop ${nm(i)} near ${c.name}`), why: L('duplica su rendimiento', 'doubles its yield') });
+      const hungry = (c.surplus != null ? c.surplus <= 0 : false) || c.size >= 6;
+      if (hungry) { const i = ts.find(i => canImpTile(f, i, 'riego') && !G.imp[i]); if (i != null) T.push({ k: 'riego', i, c, s: c.surplus <= 0 ? 8 : 4, t: L(`Regar campos de ${c.name}`, `Irrigate fields of ${c.name}`), why: c.surplus <= 0 ? L('la ciudad no crece por falta de comida', 'the city is not growing for lack of food') : L('más comida para seguir creciendo', 'more food to keep growing') }); }
+      const lowP = (c.yp || 0) < 2 + c.size / 2;
+      if (lowP) { const i = ts.find(i => canImpTile(f, i, 'mina') && !G.imp[i]); if (i != null) T.push({ k: 'mina', i, c, s: 6, t: L(`Mina en las colinas de ${c.name}`, `Mine in the hills of ${c.name}`), why: L('produce poco', 'low production') });
+        else { const j = ts.find(i => canImpTile(f, i, 'aserradero') && !G.imp[i]); if (j != null) T.push({ k: 'aserradero', i: j, c, s: 5, t: L(`Aserradero en los bosques de ${c.name}`, `Sawmill in the woods of ${c.name}`), why: L('produce poco', 'low production') }); } }
+    }
+    // carreteras: ciudades fuera de la red principal, unidas a la más cercana de la red en la misma tierra
+    try {
+      const comp = new Map(); let id = 0;
+      for (const c of cs) { const s = gi(c.x, c.y); if (comp.has(s)) continue; id++; const q = [s]; comp.set(s, id); while (q.length) { const i = q.pop(), x = i % MAP_W, y = (i / MAP_W) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = nrmX(x + dx), ny = y + dy; if (!inB(nx, ny)) continue; const j = gi(nx, ny); if (!comp.has(j) && (G.road[j] || G.cmap.has(j))) { comp.set(j, id); q.push(j); } } } }
+      const cnt = {}; for (const c of cs) { const k = comp.get(gi(c.x, c.y)); cnt[k] = (cnt[k] || 0) + 1; }
+      const main = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+      for (const c of cs) { if (comp.get(gi(c.x, c.y)) === main) continue; let best = null, bd = 1e9; for (const d of cs) { if (comp.get(gi(d.x, d.y)) !== main || G.landId[gi(d.x, d.y)] !== G.landId[gi(c.x, c.y)]) continue; const dd = cheb(c.x, c.y, d.x, d.y); if (dd < bd) { bd = dd; best = d; } } if (best && bd <= KS(16)) T.push({ k: 'road', i: gi(c.x, c.y), c, d: best, s: 7, t: L(`Carretera de ${c.name} a ${best.name}`, `Road from ${c.name} to ${best.name}`), why: L(`${bd} casillas: comercio y tropas entre ambas`, `${bd} tiles: trade and troops between them`) }); }
+    } catch (e) { }
+    T.sort((a, b) => b.s - a.s);
+    const seen = new Set(); return T.filter(t => { const k = t.k + ':' + t.i; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+  }
+  function assignTask(f, t, pool) {
+    if (busyTile(f, t.i)) return 'busy';
+    const x = t.i % MAP_W, y = (t.i / MAP_W) | 0;
+    const ws = (pool || freeWorkers(f)).filter(u => G.landId[gi(u.x, u.y)] === G.landId[t.i] || UNITS[u.type].kind !== 'land').sort((a, b) => cheb(a.x, a.y, x, y) - cheb(b.x, b.y, x, y));
+    const u = ws[0]; if (!u) return null;
+    if (t.k === 'road') { u.order = { t: 'goto', tx: x, ty: y, then: 'roadto', plan: t.i }; u.planRoad = [t.d.x, t.d.y]; }
+    else u.order = { t: 'goto', tx: x, ty: y, then: 'imp', k: t.k, plan: t.i };
+    u.fort = false; u.sleep = false; u.icool = 0;
+    try { processOrders(u); } catch (e) { }
+    if (pool) pool.splice(pool.indexOf(u), 1);
+    return u;
+  }
+  // la orden «roadto» del plan recibe su destino al llegar a la primera ciudad
+  const _po = processOrders;
+  processOrders = function (u) {
+    try { if (u && u.order && typeof u.order === 'object' && u.order.t === 'roadto' && u.order.tx == null) { if (u.planRoad) { u.order.tx = u.planRoad[0]; u.order.ty = u.planRoad[1]; delete u.planRoad; } else u.order = null; } } catch (e) { }
+    const pl = u && u.order && typeof u.order === 'object' ? u.order.plan : null;
+    const r = _po.apply(this, arguments);
+    try { if (pl != null && u.order && typeof u.order === 'object' && u.order.plan == null && (u.order.t === 'imp' || u.order.t === 'roadto')) u.order.plan = pl; if (pl != null && !u.order && !u.dead) u.order = 'auto'; } catch (e) { }
+    return r;
+  };
+  function workerSummary(f) {
+    const ws = G.units.filter(u => u.owner === f && isWorkerU(u) && !u.dead), S = { all: ws.length, auto: 0, obra: 0, plan: 0, orden: 0, idle: 0 };
+    for (const u of ws) { const o = u.order; if (!o) S.idle++; else if (o === 'auto') S.auto++; else if (o.t === 'obra') S.obra++; else if (o.plan != null) S.plan++; else S.orden++; }
+    return S;
+  }
+  const r1 = (f) => (1 + (hasTech(f, 'ingenieria') ? 1 : 0) + (FACTIONS[f].key === 'ing' ? 1 : 0));
+  function crewRows(f) {
+    return prjActive(f).map(id => PRJ_BY[id]).filter(p => p && !p.wp).map(p => {
+      const S = prjStats(f, p); if (!S.left) return '';
+      const per = r1(f), free = freeWorkers(f).length, k = Math.min(free, Math.max(2, Math.min(4, Math.ceil(S.left / per / 8))));
+      const now = S.rate ? Math.ceil(S.left / S.rate) : null, w = Math.ceil(S.left / (S.rate + k * per));
+      return `<div class="ob-row"><div><b>${p.n}</b> <span class="dim">· ${S.pct} % · ${S.on} ${plural(S.on, L('obrero', 'worker'), L('obreros', 'workers'))}</span><div class="dim">${now ? L(`Al ritmo actual, ${now} turnos.`, `At the current pace, ${now} turns.`) : L('Nadie trabaja en ella.', 'Nobody is working on it.')} ${k ? L(`Con ${k} obreros más, unos <b>${w}</b> turnos (más el camino).`, `With ${k} more workers, about <b>${w}</b> turns (plus travel).`) : L('No te quedan obreros libres: construye más.', 'You have no free workers left: build more.')}</div></div>${k ? `<button class="btn sm primary" data-crew="${p.id}:${k}">${L('Enviar', 'Send')} ${k}</button>` : ''}</div>`;
+    }).join('');
+  }
+  function obrasHTML(f) {
+    const plan = obrasPlan(f), S = workerSummary(f), msg = UI.obMsg ? `<p class="warn">${UI.obMsg}</p>` : ''; UI.obMsg = null;
+    const rows = plan.map((t, q) => { const busy = busyTile(f, t.i); return `<div class="ob-row"><div><b>${t.t}</b><div class="dim">${t.why}</div></div>${busy ? `<span class="dim">${L('En curso', 'Under way')}</span>` : `<button class="btn sm" data-oblook="${t.i}">${L('Ver', 'View')}</button> <button class="btn sm primary" data-obtask="${q}">${L('Asignar', 'Assign')}</button>`}</div>`; }).join('');
+    const crew = crewRows(f);
+    return `<div class="ob-plan advops"><h4>${L('Plan de obras', 'Works plan')}</h4>${msg}<div class="dim">${L(`${S.all} obreros: ${S.auto} en automático, ${S.plan} con tareas del plan, ${S.obra} en grandes obras, ${S.orden} con órdenes tuyas y <b>${S.idle} parados</b>.`, `${S.all} workers: ${S.auto} automatic, ${S.plan} on plan tasks, ${S.obra} on great works, ${S.orden} under your orders and <b>${S.idle} idle</b>.`)}${S.idle ? ` <button class="btn sm" data-obidle="1">${L('Poner a los parados en automático', 'Set idle workers to automatic')}</button>` : ''}</div>
+      ${rows ? rows + `<div class="ob-all"><button class="btn primary" data-oball="1">${L('Asignar todo el plan', 'Assign the whole plan')}</button><span class="dim">${L('Cada tarea se da al obrero libre más cercano (no a los que están en grandes obras ni con tareas del plan).', 'Each task goes to the nearest free worker (not those on great works or plan tasks).')}</span></div>` : `<p class="dim">${L('Nada urgente: tus tierras están bien trabajadas.', 'Nothing urgent: your lands are well worked.')}</p>`}
+      ${crew ? `<h4>${L('Cuadrillas para las grandes obras', 'Crews for great works')}</h4>${crew}` : ''}</div>`;
+  }
+  const _ar = advisorRecs;
+  advisorRecs = function (f, k) {
+    const R = _ar.apply(this, arguments);
+    try {
+      if (k === 'obr') { const S = workerSummary(f), need = obrasPlan(f).filter(t => !busyTile(f, t.i)).length; const free = freeWorkers(f).filter(u => !u.order || u.order === 'auto').length; if (need > free + 1) { const cs = G.cities.filter(c => c.owner === f && canBuild(c, 'unit', 'obrero') && c.build !== 'obrero').sort((a, b) => b.yp - a.yp); if (cs[0] && !R.some(r => /obrero|worker/i.test(r.b))) R.unshift({ t: L(`El plan tiene ${need} tareas y solo ${free} obreros libres.`, `The plan has ${need} tasks and only ${free} free workers.`), b: L(`Obrero en ${cs[0].name}`, `Worker in ${cs[0].name}`), fn: () => setBuild(cs[0], 'unit', 'obrero') }); } }
+      if (k === 'nav') { const cs = G.cities.filter(c => c.owner === f && !c.bld.mercado && canBuild(c, 'building', 'mercado') && tilesOf(c).some(i => { const r = resKeyAt(i, f); return r && RES[r].t === 'lux'; })); if (cs[0]) R.unshift({ t: L(`${cs[0].name} tiene lujos pero no Mercado: sin él no puedes venderlos.`, `${cs[0].name} has luxuries but no Market: without it you cannot sell them.`), b: L(`Mercado en ${cs[0].name}`, `Market in ${cs[0].name}`), fn: () => setBuild(cs[0], 'building', 'mercado') }); }
+    } catch (e) { }
+    return R.slice(0, 3);
+  };
+
+  // ================= 4. fe: mapa, misiones y festividades =================
+  const missionCost = (f, c) => Math.round((30 + 12 * eraOf(f)) * (c.owner === f ? 1 : 1.6));
+  const festCost = (f) => Math.round(12 + 6 * G.cities.filter(c => c.owner === f).length + 6 * eraOf(f));
+  function faithMap(f) {
+    const r = G.rel && G.rel.state[f]; if (!r) return { risk: [], gain: [] };
+    const mine = G.cities.filter(c => c.owner === f), risk = [], gain = [];
+    for (const c of mine) { const th = c.fth || {}, me = th[r] || 0; let ok = null, ov = 0; for (const k in th) if (k !== r && th[k] > ov) { ov = th[k]; ok = k; } if (relOfCity(c) !== r || (ok && ov >= 10 && me - ov < 15) || me < 25) risk.push({ c, me, ok: ov >= 10 ? ok : null, ov }); }
+    for (const c of G.cities) { if (c.owner === f || isNeutral(c.owner) || relOfCity(c) === r) continue; if (!mine.some(m => cheb(m.x, m.y, c.x, c.y) <= KS(14))) continue; if (!G.contact[f][c.owner]) continue; const th = c.fth || {}, me = th[r] || 0, top = Math.max(0, ...Object.values(th)); gain.push({ c, me, top }); }
+    risk.sort((a, b) => (a.me - a.ov) - (b.me - b.ov)); gain.sort((a, b) => (b.me - b.top) - (a.me - a.top));
+    return { risk: risk.slice(0, 5), gain: gain.slice(0, 5), r };
+  }
+  function doMission(f, c) {
+    const r = G.rel && G.rel.state[f], cost = missionCost(f, c); if (!r) return L('Tu pueblo no tiene religión de Estado.', 'Your people have no state religion.');
+    if ((c.misT || 0) > G.turn) return L(`Ya hay una misión en ${c.name}.`, `There is already a mission in ${c.name}.`);
+    if (G.fac[f].gold < cost) return L('No tienes oro suficiente.', 'Not enough gold.');
+    G.fac[f].gold -= cost; c.fth = c.fth || {}; c.fth[r] = Math.min(100, (c.fth[r] || 0) + (c.owner === f ? 25 : 20)); c.misT = G.turn + 6; for (const k in c.fth) if (k !== r) c.fth[k] = Math.max(0, c.fth[k] - (c.owner === f ? 10 : 8));
+    if (c.owner !== f && G.attitude[c.owner] && G.rel.state[c.owner] !== r) G.attitude[c.owner][f] = Math.max(-100, G.attitude[c.owner][f] - 4);
+    return null;
+  }
+  function festDo(f) {
+    const fs = G.fac[f], cost = festCost(f), r = G.rel && G.rel.state[f];
+    if ((fs.festT || 0) > G.turn) return L(`La próxima festividad podrá celebrarse en ${fs.festT - G.turn} turnos.`, `The next festival can be held in ${fs.festT - G.turn} turns.`);
+    if (fs.gold < cost) return L('No tienes oro suficiente.', 'Not enough gold.');
+    fs.gold -= cost; fs.festT = G.turn + 16;
+    for (const c of G.cities) if (c.owner === f) { c.fest = Math.max(c.fest || 0, G.turn + 6); if (r) { c.fth = c.fth || {}; c.fth[r] = Math.min(100, (c.fth[r] || 0) + 5); } computeCity(c); }
+    return null;
+  }
+  function feHTML(f) {
+    const M = faithMap(f), P = pilgrims(f), fs = G.fac[f], msg = UI.feMsg ? `<p class="warn">${UI.feMsg}</p>` : ''; UI.feMsg = null;
+    if (!M.r) return `<div class="fe-plan advops"><p class="dim">${L('Aún no hay religión de Estado: adopta una para que tu fe se juegue.', 'No state religion yet: adopt one so your faith comes into play.')}</p></div>`;
+    const RN = relName(M.r), on = (fs.festT || 0) > G.turn;
+    const risk = M.risk.map(x => `<div class="ob-row"><div><b>${x.c.name}</b><div class="dim">${relOfCity(x.c) !== M.r ? L(`Sigue ${relName(relOfCity(x.c))}: está descontenta.`, `Follows ${relName(relOfCity(x.c))}: it is unhappy.`) : x.ok ? L(`${RN} ${Math.round(x.me)} contra ${relName(x.ok)} ${Math.round(x.ov)}: puede cambiar de fe.`, `${RN} ${Math.round(x.me)} against ${relName(x.ok)} ${Math.round(x.ov)}: it may change faith.`) : L(`Fe débil (${Math.round(x.me)}): cualquier predicador vecino puede ganársela.`, `Weak faith (${Math.round(x.me)}): any neighbouring preacher could win it over.`)}</div></div>${(x.c.misT || 0) > G.turn ? `<span class="dim">${L('Misión en curso', 'Mission under way')}</span>` : `<button class="btn sm primary" data-mis="${x.c.id}">${L('Misión', 'Mission')} · ${missionCost(f, x.c)} <i class="ic ic-oro"></i></button>`}</div>`).join('');
+    const gain = M.gain.map(x => `<div class="ob-row"><div><b>${x.c.name}</b> <span class="dim">(${FACTIONS[x.c.owner].name})</span><div class="dim">${L(`Tu fe ${Math.round(x.me)} · la suya ${Math.round(x.top)}. Si la tuya gana, la ciudad puede seguirte y hasta pasarse a ti.`, `Your faith ${Math.round(x.me)} · theirs ${Math.round(x.top)}. If yours wins, the city may follow you and even join you.`)}</div></div>${(x.c.misT || 0) > G.turn ? `<span class="dim">${L('Misión en curso', 'Mission under way')}</span>` : `<button class="btn sm" data-mis="${x.c.id}">${L('Misioneros', 'Missionaries')} · ${missionCost(f, x.c)} <i class="ic ic-oro"></i></button>`}</div>`).join('');
+    let prog = '';
+    try { if (window.CAMINOS) { const C = window.CAMINOS; prog = L(`<b>Camino de la fe:</b> fe media ${C.feMedia(f)} · ${C.devotas(f)} ciudades devotas con templo · ${C.conversos(f)} ciudades extranjeras convertidas.`, `<b>Path of faith:</b> average faith ${C.feMedia(f)} · ${C.devotas(f)} devout cities with a temple · ${C.conversos(f)} foreign cities converted.`); } } catch (e) { }
+    return `<div class="fe-plan advops"><h4>${L('Mapa de la fe', 'Map of faith')} · ${RN}</h4>${msg}${prog ? `<div class="dim">${prog}</div>` : ''}
+      <div class="fe-cols"><div><h5>${L('Ciudades tuyas en peligro', 'Your cities at risk')}</h5>${risk || `<p class="dim">${L('Ninguna: tu fe está firme.', 'None: your faith is firm.')}</p>`}</div><div><h5>${L('Ciudades vecinas que podrías ganar', 'Neighbouring cities you could win')}</h5>${gain || `<p class="dim">${L('Ninguna a tu alcance.', 'None within reach.')}</p>`}</div></div>
+      <div class="ob-row"><div><b>${L('Festividad', 'Festival')}</b><div class="dim">${L('Procesiones, mercados y banquetes: un contento más en todas tus ciudades durante 6 turnos y +5 de fe.', 'Processions, fairs and feasts: one more content citizen in all your cities for 6 turns and +5 faith.')}</div></div>${on ? `<span class="dim">${L(`Otra en ${fs.festT - G.turn} turnos`, `Next in ${fs.festT - G.turn} turns`)}</span>` : `<button class="btn sm primary" data-fest="1">${L('Celebrar', 'Celebrate')} · ${festCost(f)} <i class="ic ic-oro"></i></button>`}</div>
+      <div class="ob-row"><div><b>${L('Peregrinos', 'Pilgrims')}</b><div class="dim">${P.sanct.length ? L(`Santuarios: ${P.sanct.join(', ')}. Vienen de ${P.foreign} ciudades extranjeras de tu fe y de ${P.own} ciudades tuyas devotas.`, `Shrines: ${P.sanct.join(', ')}. They come from ${P.foreign} foreign cities of your faith and ${P.own} devout cities of yours.`) : L('Sin santuario no hay peregrinos: un templo en la capital, una catedral o una maravilla sagrada los atraen.', 'Without a shrine there are no pilgrims: a temple in the capital, a cathedral or a sacred wonder attracts them.')}</div></div><b>+${P.gold} <i class="ic ic-oro"></i></b></div></div>`;
+  }
+
+  // ================= 1 (panel). comercio =================
+  function comercioHTML(h) {
+    const msg = UI.cmMsg ? `<p class="warn">${UI.cmMsg}</p>` : ''; UI.cmMsg = null;
+    const ks = known(h);
+    const rows = ks.map(o => {
+      const F = FACTIONS[o], war = atWar(h, o), info = intelOK(h, o), kr = knownResOf(h, o), they = kr.filter(k => !hasRes(h, k));
+      const lack = info ? ownedResList(h).filter(k => !hasRes(o, k)) : null;
+      const sw0 = war ? null : bestSwap(h, o), sw = sw0 && !sw0.err ? sw0 : null, blk = sw0 && sw0.err ? sw0 : null;
+      const needEnv = blk && !envoyOf(h, o) && /diplom/i.test(blk.err), envQ = G.envQ && G.envQ.find(z => z.a === h && z.b === o);
+      const score = they.filter(k => RES[k].t === 'lux' && !resSupply(o, h, k)).length * 3 + they.length + (sw ? 6 : blk ? 2 : 0) - (war ? 20 : 0);
+      const offer = sw ? (sw.gold ? `${sw.off.gold} <i class="ic ic-oro"></i>` : RES[sw.off.res[0]].n) : '';
+      const verdict = sw ? (sw.r >= 1 ? `<b style="color:#81c784">${L('aceptarían', 'they would accept')}</b>` : sw.r > .8 ? `<b style="color:#ffd54f">${L('casi', 'almost')}</b>` : `<b style="color:#ffb74d">${L('piden más', 'they want more')}</b>`) : '';
+      return { score, h: `<tr><td><span class="dot" style="background:${F.color}"></span><b>${F.name}</b>${war ? ` <span class="warn">${L('en guerra', 'at war')}</span>` : ''}<div class="dim">${info ? L('espías o embajada', 'spies or embassy') : L('solo lo visto en el mapa', 'only what you have seen on the map')}</div></td>
+        <td>${they.length ? they.map(k => { const w = resSupply(o, h, k); return w ? `<span class="cm-chip off" title="${w}">${resIco(k, 16)}${RES[k].n}</span>` : chips([k]); }).join('') + (they.some(k => resSupply(o, h, k)) ? `<div class="dim">${L('en gris: hoy no llega (sin mercado o sin ruta)', 'greyed: cannot reach you today (no market or no route)')}</div>` : '') : `<span class="dim">${kr.length ? L('nada que te falte', 'nothing you lack') : L('sin informe: explora sus tierras o envía espías', 'no report: explore their lands or send spies')}</span>`}</td>
+        <td>${lack == null ? `<span class="dim">${L('¿? envía un diplomático', '? send a diplomat')}</span>` : lack.length ? chips(lack) : `<span class="dim">${L('nada', 'nothing')}</span>`}</td>
+        <td>${sw ? `<div>${L('Tu', 'Your')} ${offer} ${L('por su', 'for their')} <b>${RES[sw.ask.res[0]].n}</b> · ${verdict}</div><button class="btn sm primary" data-cneg="${o}" data-cofr="${sw.gold ? 'g' + sw.off.gold : sw.off.res[0]}" data-cask="${sw.ask.res[0]}">${L('Negociar', 'Negotiate')}</button>` : war ? '' : needEnv ? `<div class="dim">${L(`Para su ${RES[blk.want].n} hace falta un diplomático allí.`, `Their ${RES[blk.want].n} needs a diplomat there.`)}</div>${envQ ? `<span class="dim">${L('Diplomático en camino', 'Diplomat on the way')}</span>` : `<button class="btn sm primary" data-cenv="${o}">${L('Enviar diplomático', 'Send diplomat')} · ${envoyCost(h, o)} <i class="ic ic-oro"></i></button>`}` : `${blk ? `<div class="dim">${blk.err}</div>` : ''}<button class="btn sm" data-cneg="${o}">${L('Negociar', 'Negotiate')}</button>`}</td></tr>` };
+    }).sort((a, b) => b.score - a.score).slice(0, 7).map(x => x.h).join('');
+    // lujos
+    const Lx = luxHave(h), cs = G.cities.filter(c => c.owner === h), wanting = cs.filter(c => luxDemand(c) > Lx), maxD = Math.max(0, ...cs.map(luxDemand));
+    const moda = G.moda && G.moda.until > G.turn ? G.moda.k : null;
+    const luxTxt = `<div class="cm-lux"><b>${L('Lujos', 'Luxuries')}:</b> ${L(`tienes ${nLuxury(h)} distintos (valen ${Lx} con los importados).`, `you have ${nLuxury(h)} different ones (worth ${Lx} with imports).`)} ${wanting.length ? `<span class="warn">${L(`${wanting.length} ${plural(wanting.length, 'ciudad pide', 'ciudades piden')} más variedad (hasta ${maxD}): ${wanting.slice(0, 4).map(c => c.name).join(', ')}. Cada lujo que falta es un descontento.`, `${wanting.length} ${plural(wanting.length, 'city wants', 'cities want')} more variety (up to ${maxD}): ${wanting.slice(0, 4).map(c => c.name).join(', ')}. Each missing luxury is one unhappy citizen.`)}</span>` : L('Tus ciudades están bien surtidas.', 'Your cities are well supplied.')} ${(LJ() ? L('Las ciudades grandes piden más variedad cuanto mayores son y más avanzada la época; los lujos importados cuentan un 50 % más. Si superas lo que piden, prosperan.', 'Big cities want more variety the bigger they are and the later the era; imported luxuries count 50% more. Above their demand, they prosper.') : '')}${moda ? `<div>${L('De moda en el mundo', 'In fashion worldwide')}: ${chips([moda])} ${hasRes(h, moda) ? `<b style="color:#81c784">${L('lo tienes: +1 contento por ciudad y más oro', 'you have it: +1 content per city and more gold')}</b>` : `<span class="warn">${L('no lo tienes', 'you do not have it')}</span>`} <span class="dim">(${L('hasta', 'until')} ${G.moda.until - G.turn} ${L('turnos', 'turns')})</span></div>` : ''}</div>`;
+    // peligros
+    const D = [], fs = G.fac[h];
+    const R = raidInfo(h); if (R) D.push(`<b>${L('Corsarios', 'Corsairs')}:</b> ${L(`con ${R.n} ${plural(R.n, 'especia', 'especias')}, el próximo asalto llega en unos ${R.left || R.gap} turnos y puede costarte ${Math.round(R.loss * escortMul(h))} de oro.`, `with ${R.n} ${plural(R.n, 'spice', 'spices')}, the next raid comes in about ${R.left || R.gap} turns and may cost you ${Math.round(R.loss * escortMul(h))} gold.`)}`);
+    for (const c of cs) if (c.bld.puerto && isBlockaded(c)) D.push(`<b>${L('Bloqueo', 'Blockade')}:</b> ${L(`${c.name} está bloqueada: su comercio por mar está cortado.`, `${c.name} is blockaded: its sea trade is cut.`)}`);
+    for (const d of dealsOf(h)) { const o = d.a === h ? d.b : d.a, get = d.a === h ? d.rb : d.ra; const cut = get.map(k => [k, resSupply(o, h, k)]).filter(x => x[1]); for (const [k, w] of cut.slice(0, 1)) D.push(`<b>${L('Acuerdo cortado', 'Deal cut')}:</b> ${RES[k].n} ${L('de', 'from')} ${FACTIONS[o].name}: ${w}.`); }
+    const partners = new Set(dealsOf(h).map(d => d.a === h ? d.b : d.a));
+    const EP = []; for (const o of ks.slice().sort((a, b) => (partners.has(b) ? 1 : 0) - (partners.has(a) ? 1 : 0))) { const ill = G.cities.filter(c => c.owner === o && c.ill && (c.bld.puerto || c.bld.mercado)); if (!ill.length || !(partners.has(o) || cs.some(c => c.bld.puerto))) continue; const c = ill[0]; EP.push(`<b>${L('Epidemia', 'Epidemic')}:</b> ${L(`${DISEASES[c.ill.id].n} en ${c.name} (${FACTIONS[o].name}). ${partners.has(o) ? 'Comercias con ellos: tus' : 'Tus'} puertos y mercados pueden traerla.`, `${DISEASES[c.ill.id].n} in ${c.name} (${FACTIONS[o].name}). ${partners.has(o) ? 'You trade with them: your' : 'Your'} ports and markets may bring it home.`)}`); }
+    D.push(...EP.slice(0, 2)); if (EP.length > 2) D.push(L(`Y epidemias en ${EP.length - 2} civilizaciones más: la cuarentena protege de todas.`, `And epidemics in ${EP.length - 2} more civilisations: quarantine protects against all of them.`));
+    { const ill = cs.filter(c => c.ill); if (ill.length) D.push(`<b>${L('Epidemia en casa', 'Epidemic at home')}:</b> ${ill.map(c => c.name).join(', ')}.`); }
+    const tog = `<div class="cm-tog"><div class="ob-row"><div><b>${L('Escolta de convoyes', 'Convoy escort')}</b><div class="dim">${L(`Buques armados acompañan a tus mercantes: los corsarios se llevan un 70 % menos. Cuesta ${escortCost(h)} de oro por turno. Tus buques de guerra (${warships(h)}) ya ayudan algo.`, `Armed ships sail with your merchants: corsairs take 70% less. Costs ${escortCost(h)} gold per turn. Your warships (${warships(h)}) already help a little.`)}</div></div><button class="btn sm ${fs.escolta ? 'primary' : ''}" data-ctog="escolta">${fs.escolta ? L('Activa', 'On') : L('Organizar', 'Organise')}</button></div>
+      <div class="ob-row"><div><b>${L('Cuarentena en puertos y mercados', 'Quarantine in ports and markets')}</b><div class="dim">${L(`Los barcos y caravanas esperan antes de entrar: el riesgo de contagio baja a un tercio. Cuesta ${quaCost(h)} de oro por turno.`, `Ships and caravans wait before entering: the risk of contagion drops to a third. Costs ${quaCost(h)} gold per turn.`)}</div></div><button class="btn sm ${fs.cuarentena ? 'primary' : ''}" data-ctog="cuarentena">${fs.cuarentena ? L('Activa', 'On') : L('Decretar', 'Decree')}</button></div></div>`;
+    return `<div class="cm-plan advops">${msg}${luxTxt}
+      <h4>${L('Con quién comerciar', 'Whom to trade with')}</h4>${rows ? `<table class="dip cm-t"><tr><th>${L('Civilización', 'Civilisation')}</th><th>${L('Tiene y te falta', 'Has what you lack')}</th><th>${L('Le falta y tú tienes', 'Lacks what you have')}</th><th>${L('Mejor trato', 'Best deal')}</th></tr>${rows}</table>` : `<p class="dim">${L('Aún no conoces a nadie con quien comerciar: explora.', 'You do not know anyone to trade with yet: explore.')}</p>`}
+      <h4>${L('Rutas en peligro', 'Routes at risk')}</h4>${D.length ? `<ul class="rep">${D.slice(0, 6).map(t => `<li>${t}</li>`).join('')}</ul>` : `<p class="dim">${L('Ninguna ruta corre peligro ahora mismo.', 'No route is at risk right now.')}</p>`}${tog}</div>`;
+  }
+
+  // ---- informe del ministro de comercio
+  const _nr = nationalReport;
+  nationalReport = function (f, k) {
+    const r = _nr.apply(this, arguments);
+    if (k !== 'nav') return r;
+    try { const tr = tradeIncome(f), cl = colonyStats(f), cs = G.cities.filter(c => c.owner === f);
+      return [L(`Comercio: +${tr.city} de oro entre tus ciudades y +${tr.ext} con otras civilizaciones por turno.`, `Trade: +${tr.city} gold between your cities and +${tr.ext} with other civilisations per turn.`), L(`${dealsOf(f).length} ${plural(dealsOf(f).length, 'acuerdo', 'acuerdos')} · ${cs.filter(c => c.bld.mercado).length} de ${cs.length} ciudades con mercado · ${cs.filter(c => c.bld.puerto).length} puertos.`, `${dealsOf(f).length} ${plural(dealsOf(f).length, 'deal', 'deals')} · ${cs.filter(c => c.bld.mercado).length} of ${cs.length} cities with a market · ${cs.filter(c => c.bld.puerto).length} ports.`), cl.n ? L(`${cl.n} colonias, ${cl.d} defendidas.`, `${cl.n} colonies, ${cl.d} defended.`) : L('Sin colonias: los obreros pueden fundarlas sobre recursos que te falten.', 'No colonies: workers can found them on resources you lack.')].concat(r.filter(t => /%|barco|ship|Navegaci|Navigation/.test(t)).slice(0, 2));
+    } catch (e) { return r; }
+  };
+
+  // ---- inyección en el panel del ministerio
+  const css = document.createElement('style');
+  css.textContent = `.cm-plan,.ob-plan,.fe-plan{display:block!important;margin:12px 0;padding:10px 12px;border:1px solid rgba(217,180,93,.3);border-radius:6px;background:rgba(0,0,0,.16)}
+  .cm-plan h4,.ob-plan h4,.fe-plan h4{margin:12px 0 6px;color:#e8cf8a;font-family:Georgia,serif;font-size:17px}.fe-plan h5{margin:6px 0;color:#cdb98a;font-size:14px}
+  .cm-t td{vertical-align:top;padding:6px 8px}.cm-t td .btn{margin-top:4px}.cm-chip{display:inline-flex;align-items:center;gap:3px;margin:1px 6px 1px 0;white-space:nowrap}.cm-chip.moda{color:#ffd36a;font-weight:700}.cm-chip.off{opacity:.42}
+  .cm-lux{line-height:1.5}.ob-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}.ob-row>div:first-child{flex:1}
+  .ob-all{display:flex;align-items:center;gap:12px;margin-top:8px}.fe-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.fe-cols{grid-template-columns:1fr}.cm-t th:nth-child(3),.cm-t td:nth-child(3){display:none}}`;
+  document.head.appendChild(css);
+
+  const _sa = showAdvisors;
+  showAdvisors = function (kk) {
+    const ret = _sa.apply(this, arguments);
+    try {
+      const box = document.getElementById('modal-box'), body = box && box.querySelector('.adv-cards .ac-body'); if (!body || !G || G.human < 0) return ret;
+      const f = G.human, tab = UI.advTab, d = document.createElement('div');
+      if (tab === 'nav') d.innerHTML = comercioHTML(f); else if (tab === 'obr') d.innerHTML = obrasHTML(f); else if (tab === 'fe') d.innerHTML = feHTML(f); else return ret;
+      const anchor = body.querySelector('.worksbtn') || body.querySelector('.advrec');
+      if (anchor && tab !== 'fe') anchor.after(d.firstElementChild); else body.appendChild(d.firstElementChild);
+      const redraw = () => { try { updateTopbar(); } catch (e) { } UI.dirty = true; showAdvisors(); };
+      box.querySelectorAll('[data-cneg]').forEach(b => b.onclick = () => { const o = +b.dataset.cneg; closeModal(); TRADE.o = o; TRADE.offer = { gold: 0, map: false, res: [], tech: [] }; TRADE.ask = { gold: 0, map: false, res: [], tech: [] }; TRADE.msg = ''; if (b.dataset.cask) { TRADE.ask.res = [b.dataset.cask]; const of = b.dataset.cofr; if (of && of[0] === 'g') TRADE.offer.gold = +of.slice(1); else if (of) TRADE.offer.res = [of]; } sfx('click'); showTrade(o, true); });
+      box.querySelectorAll('[data-cenv]').forEach(b => b.onclick = () => { const e = trainEnvoy(f, +b.dataset.cenv); UI.cmMsg = e || L('El diplomático sale hacia su corte: con él podrás negociar lujos y recursos estratégicos.', 'The diplomat sets out for their court: with them you can trade luxuries and strategic resources.'); sfx(e ? 'error' : 'found'); redraw(); });
+      box.querySelectorAll('[data-ctog]').forEach(b => b.onclick = () => { const k = b.dataset.ctog; G.fac[f][k] = !G.fac[f][k]; sfx('click'); redraw(); });
+      box.querySelectorAll('[data-obtask]').forEach(b => b.onclick = () => { const t = obrasPlan(f)[+b.dataset.obtask]; const u = t && assignTask(f, t); UI.obMsg = u === 'busy' ? L('Ya hay un obrero en esa tarea.', 'A worker is already on that task.') : u ? L(`Un obrero va de camino: ${t.t.toLowerCase()}.`, `A worker is on the way: ${t.t}.`) : L('No hay obreros libres en esa tierra: construye uno.', 'No free workers on that landmass: build one.'); sfx(u && u !== 'busy' ? 'found' : 'error'); redraw(); });
+      box.querySelectorAll('[data-oball]').forEach(b => b.onclick = () => { const pool = freeWorkers(f); let n = 0; for (const t of obrasPlan(f)) { if (!pool.length) break; const u = assignTask(f, t, pool); if (u && u !== 'busy') n++; } UI.obMsg = n ? L(`${n} ${plural(n, 'obrero sale', 'obreros salen')} a cumplir el plan.`, `${n} ${plural(n, 'worker sets', 'workers set')} out to carry out the plan.`) : L('No quedan obreros libres para el plan.', 'No free workers left for the plan.'); sfx(n ? 'found' : 'error'); redraw(); });
+      box.querySelectorAll('[data-obidle]').forEach(b => b.onclick = () => { for (const u of G.units) if (u.owner === f && isWorkerU(u) && !u.order) { u.order = 'auto'; u.sleep = false; u.icool = 0; } sfx('click'); redraw(); });
+      box.querySelectorAll('[data-oblook]').forEach(b => b.onclick = () => { const i = +b.dataset.oblook; closeModal(); try { centerOn(i % MAP_W, (i / MAP_W) | 0); } catch (e) { } UI.dirty = true; });
+      box.querySelectorAll('[data-crew]').forEach(b => b.onclick = () => { const [id, k] = b.dataset.crew.split(':'); const p = PRJ_BY[id], [tx, ty] = prjTile(p); const ws = freeWorkers(f).sort((a, c) => cheb(a.x, a.y, tx, ty) - cheb(c.x, c.y, tx, ty)).slice(0, +k); for (const u of ws) { u.order = { t: 'obra', id }; u.fort = false; u.sleep = false; try { processOrders(u); } catch (e) { } } UI.obMsg = L(`${ws.length} obreros van a ${p.n}.`, `${ws.length} workers head for ${p.n}.`); sfx('found'); redraw(); });
+      box.querySelectorAll('[data-mis]').forEach(b => b.onclick = () => { const c = cityById(+b.dataset.mis); const e = c && doMission(f, c); UI.feMsg = e || L(`Los misioneros llegan a ${c.name}: la fe crece allí.`, `Missionaries reach ${c.name}: faith grows there.`); sfx(e ? 'error' : 'found'); redraw(); });
+      box.querySelectorAll('[data-fest]').forEach(b => b.onclick = () => { const e = festDo(f); UI.feMsg = e || L('¡Festividad en todo el reino! El pueblo celebra durante 6 turnos.', 'Festival across the realm! The people celebrate for 6 turns.'); sfx(e ? 'error' : 'found'); redraw(); });
+      try { fitModal(); } catch (e) { }
+    } catch (e) { console.warn('asesores', e); }
+    return ret;
+  };
+  window.ASESORES = { obrasPlan, faithMap, pilgrims, knownResOf, bestSwap, luxDemand, modaTurn, raidInfo };
 })();
 
 /* [vista_campo 24k] Vista de campo con más vida (ES/EN). Se añade antes de lang.js con aplicar_vista_campo.js.
@@ -21582,6 +22232,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     ctx.restore(); return true;
   };
+  // mejoras del terreno (granjas, minas, viñedos…): en la vista de campo, más grandes (al 55 % se perdían junto a árboles y ciudades)
+  if (typeof window.__n1pieces === 'function' && !window.__n1pieces.__vc) { const _np = window.__n1pieces; window.__n1pieces = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    if (!ON() || ts < 54 || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = Math.max(p0 || .55, .9); try { return _np.apply(this, arguments); } finally { window.N1V.pieces = p0; } }; window.__n1pieces.__vc = 1; }
   window.__vcPila = (ts) => ON() && ts >= 54 && !!window.__BB && window.__BB.on;
   // se pinta justo antes del relieve de cada casilla; en la vista de campo el relieve viejo (manchas de colina, texturas) ya no hace falta
   const _dtd = drawTerrainDeco;
@@ -21664,7 +22317,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const _q = window.__bbQ;
     window.__bbQ = function (ctx, ax, ay, f, hit) {
       const tag = VC.cur || VC.tag;
+      // figuras con el pie en la bruma del horizonte: no se pintan (antes asomaban árboles fantasma). Por el pie, no por
+      // la altura: una ciudad alta cerca del horizonte se ve entera, sin recortar
+      let hz = 1;
+      try { if (ON() && UI.cam.ts >= 54) { const fr = ay / viewSize().h; if (fr < .02) return true; if (fr < .065) { const t = (fr - .02) / .045; hz = t * t * (3 - 2 * t); } } } catch (e) { }
       const ok = _q.apply(this, arguments);
+      // en la franja del horizonte la figura aparece entera pero tenue (sin cortarla por arriba); fuera de ella, opaca
+      if (ok && hz < 1) { const Q = window.__BB.Q, it = Q[Q.length - 1]; if (it && it.f === f) { it.f = (g) => { g.globalAlpha = hz; return f(g); }; f = it.f; } }
       if (ok && tag) {
         const Q = window.__BB.Q, it = Q[Q.length - 1];
         if (it && it.f === f) {
@@ -21709,7 +22368,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const NS = 7, sh = ts * .045;
     for (let k = 0; k < NS; k++) {
       const y0 = by + k * sh, jx = Math.sin(t * 2.2 + k * 1.7 + ph) * ts * .035 + Math.sin(t * 3.7 + k * 2.9) * ts * .012;
-      g.save(); g.beginPath(); g.rect(it.ax - W, y0, W * 2, sh * .62); g.clip(); g.globalAlpha *= .2 * (1 - k / NS); g.filter = 'blur(1.2px) brightness(.55) saturate(.55)';
+      g.save(); g.beginPath(); g.rect(it.ax - W, y0, W * 2, sh * .75); g.clip(); g.globalAlpha *= .15 * (1 - k / NS); g.filter = 'blur(1.2px) brightness(.55) saturate(.55)';
       g.translate(jx, 0); place(true); f0(g); g.restore();
     }
     // parte sumergida: turbia, del color del agua
@@ -21722,9 +22381,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       g.beginPath(); g.moveTo(x0, by - sp * .25); g.quadraticCurveTo(x0 - ts * .08, by - sp * .5, x0 - ts * .16, by - sp * .3); g.moveTo(x0, by + sp * .3); g.quadraticCurveTo(x0 - ts * .08, by + sp * .55, x0 - ts * .16, by + sp * .4); g.stroke(); }
     g.restore();
     // espuma en la línea de flotación
-    g.save(); const sw = Math.sin(t * 2.3 + ph); g.globalAlpha = .55; g.fillStyle = 'rgba(244,250,248,.9)';
-    g.beginPath(); g.ellipse(it.ax, by + ts * .005, ts * (.3 + sw * .015), ts * .03, roll, 0, 7); g.fill();
-    g.globalAlpha = .3; g.beginPath(); g.ellipse(it.ax - ts * .38, by + ts * .01, ts * .14, ts * .025, 0, 0, 7); g.fill(); g.restore();
+    g.save(); const sw = Math.sin(t * 2.3 + ph); g.globalAlpha = .28; g.fillStyle = 'rgba(236,246,244,.8)';
+    g.beginPath(); g.ellipse(it.ax, by + ts * .005, ts * (.26 + sw * .015), ts * .016, roll, 0, 7); g.fill();
+    g.globalAlpha = .18; g.beginPath(); g.ellipse(it.ax - ts * .38, by + ts * .01, ts * .14, ts * .025, 0, 0, 7); g.fill(); g.restore();
   }
   function paintFig(g, it, tag, f0) {
     const t0 = performance.now();
@@ -21732,6 +22391,10 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   VC.pt = 0; VC.ema = 0; VC.slow = 0;
   function paintFig0(g, it, tag, f0) {
+    // láminas limpias de motas blancas (retoques_ui): se sustituye la fuente al pintar esta figura
+    const CU = window.__cleanUnit; if (CU && tag.kind === 'unit' && !g.__cuOn) { const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); g.__cuOn = 1;
+      g.drawImage = function (im) { if (im instanceof HTMLCanvasElement && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = CU(im); return di.apply(this, a); } return di.apply(this, arguments); };
+      try { return paintFig0(g, it, tag, f0); } finally { if (own) g.drawImage = di; else delete g.drawImage; delete g.__cuOn; } }
     const t = now() / 1000;
     if (tag.kind === 'unit') {
       const u = tag.u, ts = tag.ts, U = UNITS[u.type] || {}, a = animOf(u), ph = (u.id * 1.37) % 6.28;
@@ -22003,8 +22666,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       g.fillStyle = sg; g.fillRect(0, 0, W, hzp);
       const hc = VC.haze, rgb = (a) => `rgba(${hc[0]},${hc[1]},${hc[2]},${a})`;
       g.fillStyle = rgb(1); g.fillRect(0, hzp - 1, W, H - hzp + 1);
-      // las figuras de pie (árboles, ciudades) no asoman en la bruma del horizonte
-      const bbc = document.getElementById('map-bb'); if (bbc) { const mk = `linear-gradient(to bottom, transparent 0, transparent ${hzp + 8}px, #000 ${hzp + Math.round(mr.height * .14)}px)`; if (bbc.style.maskImage !== mk) { bbc.style.webkitMaskImage = mk; bbc.style.maskImage = mk; } }
+      const bbc = document.getElementById('map-bb'); if (bbc && bbc.style.maskImage) { bbc.style.webkitMaskImage = ''; bbc.style.maskImage = ''; }
       return;
     }
     const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#5d86ad'); gr.addColorStop(.55, '#a9c2cf'); gr.addColorStop(1, '#e3dcc6');
@@ -22241,6 +22903,101 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   setInterval(() => { if (inGame() && ON()) kick(); }, 500);
 })();
 /* [/vista_campo] */
+
+/* [retoques_ui 24k3] Retoques pedidos por Sofía (15-dic):
+   · iconos pintados nuevos: Culto (manos rezando) y Diplomacia (apretón de manos sobre fondo oscuro)
+   · Sugerir, Pantalla grande e «Invítame a un café» salen de la barra superior y pasan al menú (☰ arriba a la derecha),
+     como iconos con su nombre al pasar el ratón
+   · barcos y unidades: se borran motas blancas sueltas (restos del recorte) sin tocar velas ni ropa clara
+   Vale para es y en (window.IMP_LANG). Reaplicable: aplicar_retoques_ui.js renueva el bloque. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  // enlace de donación (Stripe de Sofía). Si se deja vacío, el botón del café no aparece.
+  const CAFE_URL = 'https://buy.stripe.com/3cI8wR2RygiDgyN8vo97G0g';
+  const T = EN
+    ? { sug: 'Suggest an improvement or report a bug', full: 'Full screen (Shift+F)', cafe: 'Buy me a coffee: support the game', row: 'More' }
+    : { sug: 'Sugerir una mejora o avisar de un fallo', full: 'Pantalla grande (Mayús+F)', cafe: 'Invítame a un café: apoya el juego', row: 'Más' };
+
+  // ---------- 1. iconos de Culto y Diplomacia
+  try {
+    CMD_GLYPH.culto = 'arte/i_culto.webp'; CMD_GLYPH.dip = 'arte/i_dip.webp';
+    for (const r of TB_BTNS) if (r[0] === 'btn-fe') r[2] = 'culto';
+    for (const r of MN_ITEMS) if (r[0] === 'fe') r[1] = 'culto';
+    const fix = () => {
+      for (const [id, k] of [['btn-fe', 'culto'], ['btn-dip', 'dip']]) {
+        const i = document.querySelector('#' + id + ' .ib-i'); if (i) i.style.setProperty('--g', 'url(' + CMD_GLYPH[k] + ')');
+      }
+    };
+    fix(); setTimeout(fix, 1500);
+    const _sm = setupMinistries; setupMinistries = function () { const r = _sm.apply(this, arguments); try { fix(); } catch (e) { } return r; };
+  } catch (e) { console.warn('retoques_ui iconos', e); }
+
+  // ---------- 2. Sugerir · Pantalla grande · Café: fuera de la barra, dentro del menú
+  const css = document.createElement('style');
+  css.textContent = `#topbar #btn-sug,#topbar #btn-full{display:none!important}
+    #mm-ico{display:flex;gap:14px;justify-content:center;align-items:center;margin:4px 0 2px}
+    #mm-ico button{width:50px;height:50px;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;transition:transform .12s,filter .12s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+    #mm-ico button:hover{transform:scale(1.1);filter:drop-shadow(0 0 6px rgba(240,200,110,.7))}
+    #mm-ico img{width:100%;height:100%;display:block;pointer-events:none}
+    #modal-box .mcol #mm-full{display:none}
+    .pit .pit-tn{font-style:normal;opacity:.75;font-size:.9em;margin-left:4px;white-space:nowrap;text-transform:none;letter-spacing:0}
+    .pit .pit-c{white-space:nowrap}.pit .pit-c .ic-prod{margin-right:1px;width:.95em;height:.95em}`;
+  document.head.appendChild(css);
+  function iconRow() {
+    const col = document.querySelector('#modal-box .mcol'); if (!col || document.getElementById('mm-ico')) return;
+    const row = document.createElement('div'); row.id = 'mm-ico'; row.setAttribute('aria-label', T.row);
+    const mk = (img, tt, fn) => { const b = document.createElement('button'); b.type = 'button'; b.title = tt; b.setAttribute('aria-label', tt); b.innerHTML = '<img alt="" src="' + img + '">'; b.onclick = (e) => { e.stopPropagation(); try { sfx('click'); } catch (er) { } fn(); }; row.appendChild(b); };
+    if (typeof window.abrirSugerencia === 'function') mk('arte/i_sugerir.webp', T.sug, () => { try { closeModal(); } catch (e) { } window.abrirSugerencia(); });
+    if (typeof toggleFull === 'function') mk('arte/i_pantalla.webp', T.full, () => toggleFull());
+    if (CAFE_URL) mk('arte/i_cafe.webp', T.cafe, () => window.open(CAFE_URL, '_blank', 'noopener'));
+    col.insertBefore(row, col.firstChild);
+  }
+  const _mn = showMenu; showMenu = function () { const r = _mn.apply(this, arguments); try { iconRow(); } catch (e) { console.warn('retoques_ui menú', e); } return r; };
+
+  // ---------- 3. motas blancas en las láminas de unidades y barcos
+  // Solo se borran manchas claras PEQUEÑAS (≤ 90 px) que tocan lo transparente: restos del recorte entre jarcias,
+  // en la punta del bauprés o junto a los remos. Velas, banderas y ropa clara son manchas grandes y no se tocan.
+  const CLEAN = new WeakMap();
+  function cleanUnit(src) {
+    if (CLEAN.has(src)) return CLEAN.get(src);
+    let out = src;
+    try {
+      const W = src.width, H = src.height;
+      if (W >= 40 && H >= 40 && W * H <= 400 * 400) {
+        const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(src, 0, 0); const id = g.getImageData(0, 0, W, H), d = id.data, N = W * H;
+        const wh = (i) => { const a = d[i * 4 + 3]; if (a < 40) return false; const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2]; const mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn > 188 && mx - mn < 46; };
+        const tr = (i) => d[i * 4 + 3] < 40;
+        const lab = new Uint8Array(N); let n = 0; const st = [], comp = [];
+        for (let s = 0; s < N; s++) {
+          if (lab[s] || !wh(s)) continue;
+          comp.length = 0; st.push(s); lab[s] = 1; let edge = false, big = false;
+          while (st.length) {
+            const p = st.pop(); comp.push(p); if (comp.length > 90) big = true;
+            const x = p % W, y = (p / W) | 0;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+              if (!dx && !dy) continue; const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) { edge = true; continue; }
+              const q = yy * W + xx; if (tr(q)) { edge = true; continue; } if (!lab[q] && wh(q)) { lab[q] = 1; st.push(q); }
+            }
+          }
+          if (!big && edge) { for (const p of comp) d[p * 4 + 3] = 0; n += comp.length; }
+        }
+        if (n) { g.putImageData(id, 0, 0); out = c; }
+      }
+    } catch (e) { out = src; }
+    CLEAN.set(src, out); if (out !== src) CLEAN.set(out, out); return out;
+  }
+  window.__cleanUnit = cleanUnit;
+  const _dmu = drawMapUnit;
+  drawMapUnit = function (ctx) {
+    if (!ctx || ctx.__ruOn) return _dmu.apply(this, arguments);
+    const o = ctx.drawImage, own = Object.prototype.hasOwnProperty.call(ctx, 'drawImage'); ctx.__ruOn = 1;
+    ctx.drawImage = function (im) { if (im instanceof HTMLCanvasElement && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = cleanUnit(im); return o.apply(this, a); } return o.apply(this, arguments); };
+    try { return _dmu.apply(this, arguments); } finally { if (own) ctx.drawImage = o; else delete ctx.drawImage; delete ctx.__ruOn; }
+  };
+})();
+/* [/retoques_ui] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
