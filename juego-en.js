@@ -19378,7 +19378,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k3";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k4";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23046,6 +23046,97 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   };
 })();
 /* [/retoques_ui] */
+
+/* [cronista] crónicas periódicas de la época: carrera hacia la victoria y rankings (ES/EN) */
+(function () {
+  try {
+    const CRON = [[{"id":"enheduanna","img":"m_enheduanna","n":"Enheduanna","r":"high priestess of Ur, the first known author","pref":["isl","per","mso"],"say":["I write on clay tablets what the gods allow mortals to see.","Cities rise and fall like the waters of the Euphrates. This is what I have seen."]},{"id":"ptahhotep","img":"cr_ptahhotep","n":"Ptahhotep","r":"vizier and sage of Memphis","pref":["egy","afr"],"say":["Listen, my son: the wise man tells what he sees without flattering kings.","I sent the scribes to measure the strength of every people, as one measures the Nile flood."]}],[{"id":"plinio","img":"cr_plinio","n":"Pliny the Elder","r":"Roman naturalist and historian","pref":["cat","ita","gre","fra","car"],"say":["Nothing is so great or so wonderful that it was not once seen small. Let us see how each people grows.","As in my Natural History, I have noted all that travellers and merchants report."]},{"id":"banzhao","img":"cr_banzhao","n":"Ban Zhao","r":"historian of the Han court","pref":["bud","kor","vie","jap"],"say":["I finish the history my brother began: kingdoms are measured by their virtue and their granaries.","On bamboo slips it is written who rises and who fades under Heaven."]},{"id":"simaqian","img":"cr_simaqian","n":"Sima Qian","r":"Grand Historian of the Han","pref":["bud","ind","sea"],"say":["I examine what lies between Heaven and men, and what changes from past to present.","The Records forgive no one: here is the rank of every ruling house."]}],[{"id":"ibnjaldun","img":"cr_ibnjaldun","n":"Ibn Khaldun","r":"historian and scholar of the Maghreb","pref":["isl","car","mso","afr","mal","per"],"say":["Dynasties are born, grow and age like men. Let us see what age yours has reached.","A people's cohesion decides its fate more than gold. Still, I have counted the gold too."]},{"id":"anacomnena","img":"cr_anacomnena","n":"Anna Komnene","r":"Byzantine princess and historian","pref":["gre","rus","ita","pol","pro"],"say":["Time sweeps all things into oblivion; I save them by writing them down.","From the Purple I watch every realm. This is what they are worth today."]},{"id":"murasaki","img":"m_murasaki","n":"Murasaki Shikibu","r":"lady of the Heian court and writer","pref":["jap","kor","bud"],"say":["Maple leaves fall and kingdoms change colour. I note what is whispered at court.","No one says it aloud, but everyone watches who is ahead."]}],[{"id":"guamanpoma","img":"cr_guamanpoma","n":"Guaman Poma de Ayala","r":"Andean chronicler","pref":["bra","mes","usa","por","cat"],"say":["I write to the king so he knows how the world truly fares, not how he is told.","I have walked from town to town with my drawings. This is what I saw."]},{"id":"leon","img":"cr_leon","n":"Leo Africanus","r":"traveller and geographer of Granada and Fez","pref":["afr","mal","isl","car","ita","mso"],"say":["I have crossed desert and sea; I have served sultans and popes. I tell you what their realms are worth.","In the markets of Timbuktu and Rome they talk of the same thing: who rules and who pays."]}],[{"id":"sorjuana","img":"m_sorjuana","n":"Sor Juana Inés de la Cruz","r":"poet and scholar of New Spain","pref":["cat","mes","bra","por","usa","fra"],"say":["Books and news from all the world reach my cell. With them I keep the tally.","It is better to know than to rule; but since you rule, see how you fare."]},{"id":"evliya","img":"cr_evliya","n":"Evliya Çelebi","r":"Ottoman traveller","pref":["isl","per","rus","pol","mso","gre"],"say":["Forty years of travel and ten volumes: no one has seen more of the world than I.","In every caravanserai they tell me who prospers. I have set it all in order."]}],[{"id":"equiano","img":"cr_equiano","n":"Olaudah Equiano","r":"writer and abolitionist","pref":["afr","ing","usa","bra","ned"],"say":["I have seen the world from a ship's hold and from London drawing rooms. I know what every empire weighs.","The wealth of nations has a price that is missing from their ledgers. Here are the ledgers."]},{"id":"seacole","img":"cr_seacole","n":"Mary Seacole","r":"Jamaican nurse and traveller","pref":["ing","usa","bra","rus","fra"],"say":["From the Caribbean to Crimea I have nursed soldiers of many flags. This is what they told me.","Generals boast; the wounded tell the truth. Here it is."]}],[{"id":"marti","img":"cr_marti","n":"José Martí","r":"Cuban poet and chronicler","pref":["cat","usa","bra","mes","por"],"say":["I write chronicles for the newspapers of our America: the world moves fast.","To be educated is the only way to be free. Let us see who learns fastest."]},{"id":"wells","img":"cr_wells","n":"Ida B. Wells","r":"investigative journalist","pref":["usa","ing","afr"],"say":["The way to right wrongs is to turn the light of truth upon them. Here are the facts.","I have checked every figure. The powerful cannot say I lie."]},{"id":"luxun","img":"cr_luxun","n":"Lu Xun","r":"Chinese writer and chronicler","pref":["bud","jap","kor","vie","sea"],"say":["Hope is like a path in the countryside: it is made by walking. Let us see who walks furthest.","I write to wake the sleepers. Look where you stand."]}],[{"id":"gellhorn","img":"cr_gellhorn","n":"Martha Gellhorn","r":"war correspondent","pref":["usa","ing","fra","cat","pro"],"say":["I have been on every front that mattered. I tell you how the world stands, without frills.","Official communiqués lie. My notebooks do not."]},{"id":"kapuscinski","img":"cr_kapuscinski","n":"Ryszard Kapuściński","r":"reporter of five continents","pref":["pol","rus","afr","ind","mes"],"say":["To understand the world you must go and see it. I came back with this in my notebook.","Powers change places faster than their governments believe."]}]], TX = {"kick":"📜 Chronicle","title":"The state of the world, according to {n}","race":"The race to victory","you":"You","stage":"stage {k} of {n}: “{s}” · {a} of {b} requirements","pathT":"Paths","paths":{"com":"trade","dip":"diplomacy","fe":"faith"},"front":"Ahead on their goals","youPos":"You are {p} of {n} toward your era objective.","rank":"Rankings","rk":{"pow":"Power","sci":"Science","gold":"Wealth","pop":"Population","trade":"Trade","faith":"Faith"},"lead":"leader:","unknown":"a distant people","up":"up","down":"down","bestUp":"Since my last chronicle you have gained ground in {r}.","worstDown":"Careful: you have lost places in {r}.","steady":"Since my last chronicle, your place has not changed.","first":"This is my first chronicle of this era. I will return in a while.","close":"I will return with more news.","topOne":"You lead in {r}! All eyes are on you.","ok":"Thank you, chronicler"}, IMGS = ["cr_ptahhotep","cr_plinio","cr_banzhao","cr_simaqian","cr_ibnjaldun","cr_anacomnena","cr_guamanpoma","cr_leon","cr_evliya","cr_equiano","cr_seacole","cr_marti","cr_wells","cr_luxun","cr_gellhorn","cr_kapuscinski"], ORD = (n => n + ([, 'st', 'nd', 'rd'][(n % 100 >> 3 ^ 1) && n % 10] || 'th'));
+    for (const k of IMGS) if (typeof HIST_IMG !== 'undefined' && !HIST_IMG[k]) HIST_IMG[k] = 'arte/' + k + '.webp';
+    const EVERY = 16, FIRST = 8;   // turnos entre crónicas; la primera llega a los 8 turnos de empezar la época
+    const rivals = () => G.fac.filter(o => o && o.alive && !isNeutral(o.id) && !o.dormant);
+    const known = (o) => o === G.human || !!(G.contact && G.contact[G.human] && G.contact[G.human][o]);
+    const nm = (o) => known(o) ? FACTIONS[o].name : TX.unknown;
+    const own = (o) => G.cities.filter(c => c.owner === o);
+    const safe = (fn, d) => { try { const v = fn(); return (typeof v === 'number' && isFinite(v)) ? v : d; } catch (e) { return d; } };
+    const RK = {
+      pow: o => safe(() => powerIndex(o), 0),
+      sci: o => safe(() => techList(o).length, 0),
+      gold: o => safe(() => G.fac[o].gold + 8 * ((typeof factionIncome === 'function' && (factionIncome(o) || {}).net) || 0), 0),
+      pop: o => own(o).reduce((s, c) => s + c.size, 0),
+      trade: o => safe(() => (window.CAMINOS ? CAMINOS.socios(o) : 0) * 10 + own(o).filter(c => c.bld.mercado || c.bld.puerto).length, 0),
+      faith: o => { const r = G.rel && G.rel.state ? G.rel.state[o] : null; if (!r) return own(o).filter(c => c.bld.templo).length; return G.cities.filter(c => !isNeutral(c.owner) && relOfCity(c) === r).length * 2 + own(o).filter(c => c.bld.templo).length; },
+    };
+    // avance hacia el objetivo de época (0..1): etapas cumplidas + parte de la etapa en curso
+    function goal(o) {
+      try {
+        const d = campDefOf(o); if (!d || !d.stages || !d.stages.length) return null; const N = d.stages.length;
+        if (o === G.human) { const p = campProgress(o), a = p.items.filter(i => i.ok).length; return { v: (p.stage + (p.done ? 1 : a / Math.max(1, p.items.length))) / N, k: p.stage, N, s: p.st.name, a, b: p.items.length }; }
+        let k = 0, fr = 0;
+        for (; k < N; k++) { const it = d.stages[k].items.map(x => { const h = x.have(o); return Math.min(1, h / Math.max(1, x.need)); }); const ok = it.every(x => x >= 1); if (!ok) { fr = it.reduce((s, x) => s + x, 0) / Math.max(1, it.length); break; } }
+        return { v: Math.min(1, (k + fr) / N), k, N };
+      } catch (e) { return null; }
+    }
+    function pickCron(era) {
+      const L = CRON[Math.max(0, Math.min(CRON.length - 1, era))] || CRON[0], key = FACTIONS[G.human].key, n = (G.cron.n[era] = (G.cron.n[era] || 0));
+      const mine = L.filter(c => c.pref.includes(key)), rest = L.filter(c => !c.pref.includes(key)), ord = mine.concat(rest);
+      G.cron.n[era]++; return ord[n % ord.length];
+    }
+    const bar = (v) => '<span style="display:inline-block;width:90px;height:7px;background:#1e2127;border:1px solid #3a3f48;vertical-align:middle;margin:0 6px"><span style="display:block;height:100%;width:' + Math.round(Math.max(2, v * 100)) + '%;background:#d9a93f"></span></span>';
+    function chronicle() {
+      const h = G.human, era = campEra(h), cr = pickCron(era), R = rivals(), ids = R.map(o => o.id), n = ids.length;
+      const rows = []; let html = '<div style="font-style:italic;margin-bottom:8px">«' + cr.say[(G.cron.n[era] - 1) % cr.say.length] + '»</div>';
+      // carrera hacia la victoria
+      const gs = ids.map(o => [o, goal(o)]).filter(x => x[1]).sort((a, b) => b[1].v - a[1].v), my = gs.find(x => x[0] === h);
+      html += '<div style="font-variant:small-caps;letter-spacing:.05em;color:#e9c36a;margin-top:4px">' + TX.race + '</div>';
+      if (my) {
+        const g = my[1]; html += '<div><b>' + TX.you + '</b>' + bar(g.v) + TX.stage.replace('{k}', g.k + 1).replace('{n}', g.N).replace('{s}', g.s).replace('{a}', g.a).replace('{b}', g.b) + '</div>';
+        const ht = (G.camp && G.camp.hito) || {}; const ps = ['com', 'dip', 'fe'].map(p => { let d = ''; for (let s = 0; s < g.N; s++) d += (ht[era + '_' + s] || {})[p] ? '●' : (s <= g.k ? '○' : '·'); return TX.paths[p] + ' ' + d; });
+        if (window.CAMINOS) html += '<div class="dim" style="font-size:14px">' + TX.pathT + ': ' + ps.join(' · ') + '</div>';
+        html += '<div>' + TX.youPos.replace('{p}', ORD(gs.findIndex(x => x[0] === h) + 1)).replace('{n}', gs.length) + '</div>';
+      }
+      const top = gs.filter(x => x[0] !== h).slice(0, 3);
+      if (top.length) html += '<div class="dim" style="font-size:14px">' + TX.front + ': ' + top.map(x => nm(x[0]) + ' ' + Math.round(x[1].v * 100) + ' %').join(' · ') + '</div>';
+      // rankings
+      const pos = {}; html += '<div style="font-variant:small-caps;letter-spacing:.05em;color:#e9c36a;margin-top:8px">' + TX.rank + '</div><div style="display:grid;grid-template-columns:auto auto 1fr;gap:1px 12px;font-size:15px">';
+      for (const k in RK) {
+        const s = ids.map(o => [o, RK[k](o)]).sort((a, b) => b[1] - a[1]); if (!s.length || s[0][1] <= 0) continue;
+        const p = s.findIndex(x => x[0] === h) + 1; pos[k] = p; const prev = G.cron.pos && G.cron.pos[k];
+        const dlt = prev && prev !== p ? (p < prev ? ' <span style="color:#8bc34a">▲' + (prev - p) + '</span>' : ' <span style="color:#ff8a65">▼' + (p - prev) + '</span>') : '';
+        html += '<span>' + TX.rk[k] + '</span><b>' + ORD(p) + '/' + n + dlt + '</b><span class="dim">' + (s[0][0] === h ? '' : TX.lead + ' ' + nm(s[0][0])) + '</span>';
+      }
+      html += '</div>';
+      // comentario del cronista
+      let say = '';
+      const lead = Object.keys(pos).filter(k => pos[k] === 1);
+      if (G.cron.pos && G.cron.era === era) {
+        const ch = Object.keys(pos).map(k => [k, (G.cron.pos[k] || pos[k]) - pos[k]]), up = ch.filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), dn = ch.filter(x => x[1] < 0).sort((a, b) => a[1] - b[1]);
+        if (up.length) say += TX.bestUp.replace('{r}', up.slice(0, 2).map(x => TX.rk[x[0]].toLowerCase()).join(', ')) + ' ';
+        if (dn.length) say += TX.worstDown.replace('{r}', dn.slice(0, 2).map(x => TX.rk[x[0]].toLowerCase()).join(', ')) + ' ';
+        if (!say) say = TX.steady + ' ';
+      } else say = TX.first + ' ';
+      if (lead.length) say += TX.topOne.replace('{r}', lead.slice(0, 2).map(k => TX.rk[k].toLowerCase()).join(', ')) + ' ';
+      html += '<div style="margin-top:8px">' + say + (G.cron.era === era ? TX.close : '') + '</div>';
+      html = html.replace(/<div style="/g, '<span style="display:block;').replace(/<div class="dim" style="/g, '<span class="dim" style="display:block;').replace(/<div>/g, '<span style="display:block">').replace(/<\/div>/g, '</span>');   // va dentro de un <p>
+      G.cron.pos = pos; G.cron.era = era; G.cron.last = G.turn;
+      evPush({ e32: 'p0', kind: 'ev_olimpiadas', img: (HIST_IMG[cr.img] ? cr.img : 'ev_olimpiadas'), kicker: TX.kick + ' · ' + dateLabel(G.turn), title: TX.title.replace('{n}', cr.n), sub: cr.n + ', ' + cr.r, text: html });
+    }
+    window.cronista = chronicle;
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try {
+        if (G && !G.over && G.human >= 0 && G.fac[G.human] && G.fac[G.human].alive && G.camp) {
+          G.cron = G.cron || { n: {} }; G.cron.n = G.cron.n || {};
+          const era = campEra(G.human), t0 = (G.camp.base && G.camp.base[era] && G.camp.base[era].t) || G.cron.t0 || G.turn;
+          if (G.cron.eraSeen !== era) { G.cron.eraSeen = era; G.cron.t0 = G.turn; G.cron.last = null; }
+          const since = G.cron.last == null ? G.turn - G.cron.t0 : G.turn - G.cron.last, need = G.cron.last == null ? FIRST : EVERY;
+          if (since >= need) chronicle();
+        }
+      } catch (e) { console.error('cronista', e); }
+      return r;
+    };
+  } catch (e) { console.error('cronista', e); }
+})();
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
