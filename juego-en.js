@@ -19378,7 +19378,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k4";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k5";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23136,6 +23136,405 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       return r;
     };
   } catch (e) { console.error('cronista', e); }
+})();
+
+/* [sugerencias 24k5] Sugerencias de Sofía del 15-dic (ES/EN). Se añade antes de lang.js con aplicar_sugerencias.js, AL FINAL
+   de la cadena (después de cronista.js). Reaplicable: el bloque va entre esta marca y la de cierre.
+   1. Mosqueteros: el Mosquete pasa a la época de los Descubrimientos. Estaba en la de las Luces y, en 1492, costaba ×6 por ir
+      una época por delante del calendario (unos 600 turnos): se empezaba con mosqueteros pero no se podían hacer.
+   2. Palacio: el edificio ocupa casi todo el marco y los nombres de las alas solo salen al pasar el ratón (o sobre la lista).
+   3. Ministerios: cerrar arriba a la derecha (el botón de abajo tapaba el contenido), retrato pequeño, secciones plegables
+      que se abren solas si caben (sin scroll), y fuera los botones repetidos de otras pestañas.
+   4. Ciudades: lista desplegable para elegir qué producir en cada fila, con los turnos (sustituye al botón «Producir»).
+   5. Panel de la ciudad (vista de campo): la lista «Producir» y la línea «Produciendo» solo dicen los turnos, sin martillos.
+   6. Objetivo: dos columnas y la línea de acontecimientos plegada, para que quepa sin scroll. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en';
+  const L = (es, en) => EN ? en : es;
+  const tt = n => EN ? (n === 1 ? '1 turn' : n + ' turns') : (n === 1 ? '1 turno' : n + ' turnos');
+
+  // ---------- 1. mosquete en Descubrimientos ----------
+  try { if (TECHS.mosquete && (TECHS.mosquete.era || 0) > 3) TECHS.mosquete.era = 3; } catch (e) { /* ok */ }
+
+  // ---------- estilos ----------
+  const css = document.createElement('style'); css.id = 'sug24k5-css';
+  css.textContent = `
+  /* 2. palacio */
+  .pal3 .p3-plot{display:none}
+  .pal3 .p3-pal{top:50%}
+  .pal3 .p3-stage,.pal3 .p3-room{height:min(560px,calc(100vh - 240px))}
+  .pal3 .p3-pin .lb{opacity:0;pointer-events:none;position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;transition:opacity .15s;z-index:3}
+  .pal3 .p3-pin:hover,.pal3 .p3-pin.hl{z-index:4}
+  .pal3 .p3-pin:hover .lb,.pal3 .p3-pin:focus-visible .lb,.pal3 .p3-pin.hl .lb{opacity:1}
+  .pal3 .p3-pin.hl .dot{transform:scale(1.22)}
+  .pal3 .p3-pin .dot{width:26px;height:26px;font-size:13px}
+  .pal3 .p3-rl.hl{border-color:#c9a95f;background:rgba(255,240,200,.09)}
+  /* 3. ministerios */
+  #mz .min-nav,#mz > h2{position:relative}
+  #mz .sg-x{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;right:0;top:50%;transform:translateY(-50%);padding:6px 14px;border:1px solid #8a6d3e;border-radius:4px;font:600 12px var(--sans,inherit);letter-spacing:.08em;text-transform:uppercase;color:#efe3c4;background:rgba(32,24,14,.7)}
+  #mz .sg-x:hover{border-color:#f3d88f;color:#fff3c4}
+  #mz .sg-hide{display:none!important}
+  #mz .adv > h2,#mz .cities > h2{margin-bottom:4px}
+  #mz .min-sub{margin:0 0 8px;font-size:13px;max-width:none}
+  #mz .advcard.big .ac-por{flex:0 0 78px;width:78px}
+  #mz .advcard.big .ac-por canvas,#mz .advcard.big .ac-por img{width:78px!important;height:auto!important}
+  #mz .advcard.big .ac-por canvas.portrait:not(.histimg){aspect-ratio:auto}
+  #mz .sg-sec{margin:6px 0 0;border:1px solid #4a3d2766;border-radius:5px;background:rgba(255,240,200,.025)}
+  #mz .sg-sec > summary{cursor:pointer;list-style:none;padding:6px 10px;font:600 14px Georgia,serif;color:#e0c37a;display:flex;align-items:center;gap:8px}
+  #mz .sg-sec > summary::-webkit-details-marker{display:none}
+  #mz .sg-sec > summary::before{content:'▸';font-size:12px;color:#c9a95f;transition:transform .15s}
+  #mz .sg-sec[open] > summary::before{transform:rotate(90deg)}
+  #mz .sg-sec > summary .sg-n{font:400 12px var(--sans,inherit);color:#a89a7c}
+  #mz .sg-sec > .sg-in{padding:0 10px 8px}
+  #mz .sg-sec > .sg-in > h4:first-child{display:none}
+  #mz .dcards .dc-por canvas{width:50px!important;height:auto!important}
+  #mz .dcards .dc-acts .btn.sm{padding:3px 7px;font-size:11px}
+  #mz .dcards .dc-acts{gap:4px}
+  /* 4. ciudades */
+  #modal-box .cities .sg-prod{display:flex;align-items:center;gap:6px;white-space:nowrap}
+  #modal-box .cities .sg-prod select{max-width:230px;background:#1c1710;color:#efe3c4;border:1px solid #8a6d3e;border-radius:4px;padding:3px 4px;font-size:13px}
+  #modal-box .cities .sg-prod .sg-t{font-size:12px;color:#c9a95f}
+  #modal-box .cities .ctwrap{width:100%;max-width:none}
+  #modal-box .cities .ctab{width:100%}
+  #modal-box .cities .sg-prod canvas,#modal-box .cities .sg-prod img{flex:0 0 auto}
+  /* 6. objetivo */
+  #mz.sg-goal{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);column-gap:26px;align-items:start}
+  #mz.sg-goal > .sg-col{min-width:0}
+  #mz.sg-goal > h2{grid-column:1/-1}
+  #mz.sg-goal .sg-3{display:flex!important;flex-direction:column;gap:6px}
+  #mz.sg-goal .sg-3 > div{min-height:0!important}
+  #mz.sg-goal .fd-evbox{max-height:260px;overflow:auto}`;
+  document.head.appendChild(css);
+
+  // ---------- 2. palacio ----------
+  if (typeof showPalace === 'function') {
+    const _sp = showPalace;
+    showPalace = function (room) {
+      const r = _sp.apply(this, arguments);
+      try {
+        const pal = document.querySelector('#modal-box .p3-pal');
+        if (pal) {
+          // de 560 a 760 px según los niveles de sala (antes 300–780: con 15/28 se quedaba en ~560 dentro de un marco de 840)
+          const f = G.human, W = palaceWings(f), tot = W.reduce((a, w) => a + w.lv, 0), max = W.length * 4;
+          const st = pal.parentElement, sw = st ? st.clientWidth : 840;
+          pal.style.width = Math.round(sw * (0.84 + 0.14 * tot / max)) + 'px';
+          const pin = id => pal.querySelector(`.p3-pin[data-room="${id}"]`);
+          document.querySelectorAll('#modal-box .p3-rl[data-room]').forEach(b => {
+            b.addEventListener('mouseenter', () => { const p = pin(b.dataset.room); if (p) p.classList.add('hl'); });
+            b.addEventListener('mouseleave', () => { const p = pin(b.dataset.room); if (p) p.classList.remove('hl'); });
+          });
+          pal.querySelectorAll('.p3-pin[data-room]').forEach(p => {
+            const rl = document.querySelector(`#modal-box .p3-rl[data-room="${p.dataset.room}"]`);
+            p.addEventListener('mouseenter', () => rl && rl.classList.add('hl'));
+            p.addEventListener('mouseleave', () => rl && rl.classList.remove('hl'));
+          });
+        }
+      } catch (e) { console.error('sugerencias/palacio', e); }
+      return r;
+    };
+  }
+
+  // ---------- 3. ministerios: sin botones repetidos ----------
+  try {
+    const drop = (k, keys) => { const m = MINISTRY[k]; if (m && m.fn) for (const it of m.fn) if (keys.includes(it[2])) { it.length = 2; } };
+    drop('eco', ['res']);              // «Asesor de comercio: recursos» = pestaña Comercio
+    drop('fe', ['cities', 'palace']);  // «Ver ciudades» y «Visitar el palacio» = pestañas Ciudades y Palacio
+  } catch (e) { /* ok */ }
+
+  // secciones plegables: se abren solas, de arriba abajo, las que caben sin scroll;
+  // lo que el jugador abre o cierra se recuerda mientras dura la partida
+  const OPEN = new Map();
+  function sec(title, nodes, key, n) {
+    const d = document.createElement('details'); d.className = 'sg-sec'; d.dataset.k = key;
+    const s = document.createElement('summary'); s.innerHTML = `<span>${title}</span>${n ? `<span class="sg-n">${n}</span>` : ''}`; d.appendChild(s);
+    const box = document.createElement('div'); box.className = 'sg-in'; d.appendChild(box);
+    nodes[0].parentNode.insertBefore(d, nodes[0]); nodes.forEach(x => box.appendChild(x));
+    d.addEventListener('toggle', () => { if (d.__auto) return; OPEN.set(key, d.open); });
+    return d;
+  }
+  const txt = e => (e && e.textContent || '').replace(/\s+/g, ' ').trim();
+  function foldAdvisor(adv, tab) {
+    if (!adv || adv.dataset.sg) return; adv.dataset.sg = '1';
+    const body = adv.querySelector('.ac-body'); if (!body) return;
+    const S = [];
+    // bloques con títulos h4 (comercio, obras, fe): cada h4 abre una sección
+    body.querySelectorAll(':scope > .advops, :scope > .cm-plan, :scope > .ob-plan, :scope > .fe-plan').forEach(box => {
+      const hs = [...box.children].filter(x => x.tagName === 'H4');
+      hs.forEach((h, i) => {
+        const nodes = []; let x = h;
+        while (x && (x === h || x.tagName !== 'H4')) { nodes.push(x); x = x.nextElementSibling; }
+        const rows = nodes.reduce((a, y) => a + (y.classList && y.classList.contains('ob-row') ? 1 : 0), 0);
+        const t = txt(h); S.push(sec(t, nodes, tab + ':' + t, rows ? '(' + rows + ')' : ''));
+      });
+      // colonias posibles: <b>título</b> al principio
+      if (!hs.length && box.classList.contains('colsites')) { const b = box.querySelector(':scope > b'); if (b) { const t = txt(b); b.remove(); S.push(sec(t, [...box.children].length ? [box] : [box], tab + ':' + t)); } }
+      // culto: explicación larga y cambio de religión
+      if (!hs.length && box.querySelector(':scope > .relchips')) {
+        const ps = [...box.children].filter(y => y.tagName === 'P');
+        if (ps[0] && ps[0].textContent.length > 120) { const t = L('Cómo funciona la fe', 'How faith works'); S.push(sec(t, [ps[0]], tab + ':how')); }
+        const ch = box.querySelector(':scope > .relchips'), lb = ch.previousElementSibling;
+        const t = lb && lb.tagName === 'P' ? txt(lb).replace(/:$/, '') : L('Adoptar otra religión de Estado', 'Adopt another state religion');
+        if (lb && lb.tagName === 'P') lb.remove(); S.push(sec(t, [ch], tab + ':rel'));
+      }
+    });
+    if (!S.length) return;
+    const box = document.getElementById('modal-box'); if (!box) return;
+    // lo visible es la caja del modal (sin su margen inferior); #mz es más alto que ella
+    // medido en píxeles de maqueta: el modal puede estar a media animación (escalado)
+    const fits = () => { const R = box.getBoundingClientRect(), k = R.height / (box.offsetHeight || 1) || 1; let b = 0; for (const x of adv.children) { if (x.offsetParent) b = Math.max(b, x.getBoundingClientRect().bottom); } return (b - R.top) / k <= box.clientHeight - 40; };
+    // se cierran todas y se abren de arriba abajo las que quepan (las explicaciones, al final); lo que eligió el jugador se respeta
+    S.forEach(d => { d.__auto = 1; d.open = OPEN.has(d.dataset.k) ? OPEN.get(d.dataset.k) : false; });
+    // se decide cuando la ventana ya está maquetada (retratos y tablas terminan de pintarse un instante después)
+    setTimeout(() => {
+      if (!adv.isConnected) return;
+      const auto = S.filter(d => !OPEN.has(d.dataset.k)), how = auto.filter(d => /:how$/.test(d.dataset.k));
+      for (const d of auto.filter(x => !how.includes(x)).concat(how)) { d.open = true; if (!fits()) d.open = false; }
+      setTimeout(() => S.forEach(d => { d.__auto = 0; }), 0);
+    }, 120);
+  }
+  // «Cerrar» arriba a la derecha: el de abajo se quedaba flotando encima del contenido
+  function closeTop(mz) {
+    const mc = document.getElementById('m-close'); if (!mc || mz.querySelector('.sg-x')) return;
+    const row = mc.closest('.mrow'); if (!row || !mz.contains(row) || row.querySelectorAll('button').length !== 1) return;
+    const host = mz.querySelector(':scope > .min-nav') || mz.querySelector(':scope > h2, :scope > .adv > h2, :scope > .cities > h2'); if (!host) return;
+    if (host.tagName === 'H2') host.style.position = 'relative';
+    const x = document.createElement('button'); x.className = 'sg-x'; x.textContent = mc.textContent.trim() + ' ✕'; x.onclick = () => mc.click();
+    host.appendChild(x); row.classList.add('sg-hide');
+  }
+  function tidyDip() {
+    const b = document.getElementById('m-res'); if (b && document.querySelector('#mz .dcards')) b.remove();   // «Recursos» = Comercio › Recursos y acuerdos
+  }
+
+  // ---------- 4. ciudades: desplegable de producción ----------
+  function itemsOf(c) {
+    const out = [], cur = c.build;
+    const add = (kind, key, name, cost) => {
+      const miss = itemMissing(c, kind, key); if (miss && miss.length) return;
+      const on = cur && cur.kind === kind && cur.key === key, n = Math.max(1, Math.ceil((cost - (on ? c.stock : 0)) / Math.max(1, c.yp)));
+      out.push({ kind, key, name, n, on });
+    };
+    for (const key of BUILDING_ORDER) if (canBuildBase(c, 'building', key)) add('building', key, bName(c, key), cityItemCost(c, 'building', key));
+    for (const key of UNIT_ORDER) if (canBuildBase(c, 'unit', key)) add('unit', key, UNITS[key].n, unitCost(c.owner, key));
+    return out;
+  }
+  function prodSelects() {
+    const tab = document.querySelector('#modal-box .cities .ctab'); if (!tab || tab.dataset.sg) return; tab.dataset.sg = '1';
+    const ths = [...tab.querySelectorAll('tr:first-child th')], pi = ths.findIndex(th => /Produc/i.test(th.textContent));
+    tab.querySelectorAll('tr.crow').forEach(tr => {
+      const c = cityById(Number(tr.dataset.id)); if (!c || pi < 0) return;
+      const td = tr.children[pi], pb = tr.querySelector('[data-p]'); if (!td) return;
+      computeCity(c);
+      const its = itemsOf(c), wealth = c.build && c.build.kind === 'wealth';
+      const curIt = its.find(x => x.on);
+      const o = (v, t, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${t}</option>`;
+      let h = c.build ? '' : o('', L('— elegir —', '— choose —'), true);
+      const grp = (kind, lab) => { const g = its.filter(x => x.kind === kind); return g.length ? `<optgroup label="${lab}">${g.map(x => o(kind + ':' + x.key, `${x.name} · ${tt(x.n)}`, x.on)).join('')}</optgroup>` : ''; };
+      h += grp('building', L('Edificios', 'Buildings')) + grp('unit', L('Unidades', 'Units'));
+      h += o('wealth:riqueza', L('Riqueza (producción → oro)', 'Wealth (production → gold)'), wealth);
+      // lo que se construye y no está en la lista (maravillas, proyectos…)
+      if (c.build && !wealth && !curIt) h = o('', `${itemName(c, c.build.kind, c.build.key)}`, true) + h;
+      const ico = td.querySelector('.cico');
+      td.innerHTML = '';
+      const w = document.createElement('span'); w.className = 'sg-prod';
+      w.innerHTML = `<select title="${L('Qué produce', 'What it produces')}">${h}</select>`;
+      if (ico) w.insertBefore(ico, w.firstChild);
+      td.appendChild(w);
+      const sel = w.querySelector('select');
+      sel.onchange = () => {
+        const [kind, key] = sel.value.split(':'); if (!kind) return;
+        if (kind === 'wealth') { c.build = { kind: 'wealth', key: 'riqueza' }; c.autoQ = false; }
+        else if (!setBuild(c, kind, key)) { sfx('error'); return; }
+        sfx('click'); try { updateTopbar(); refreshPanel(); } catch (e) { /* ok */ }
+        showCities();
+      };
+      if (pb) { const prev = pb.previousSibling; pb.remove(); if (prev && prev.nodeType === 3) prev.remove(); }
+    });
+  }
+  if (typeof showCities === 'function') {
+    const _sc = showCities;
+    showCities = function () { const r = _sc.apply(this, arguments); try { prodSelects(); } catch (e) { console.error('sugerencias/ciudades', e); } return r; };
+  }
+
+  // ---------- 5. panel de la ciudad: solo turnos ----------
+  if (typeof renderCityPanel === 'function') {
+    const _rc = renderCityPanel;
+    renderCityPanel = function (p, c) {
+      const r = _rc.apply(this, arguments);
+      try {
+        p.querySelectorAll('.pit .pit-c').forEach(s => { const tn = s.querySelector('.pit-tn'); if (tn) s.innerHTML = `<em class="pit-tn">${tn.textContent.replace(/^\s*·\s*/, '')}</em>`; });
+        // «Produciendo: X 3/34 (5 t.)» → «Produciendo: X · 5 turnos»
+        p.querySelectorAll('.card.city > .dim').forEach(d => {
+          if (!d.querySelector('b') || !/\d+\/\d+/.test(d.textContent)) return;
+          d.innerHTML = d.innerHTML.replace(/\s*(\d+)\/(\d+)\s*\(([^)]*)\)\s*$/, (m, a, b, t) => {
+            const n = parseInt(t, 10); return ' · ' + (isNaN(n) ? t : tt(n));
+          });
+        });
+      } catch (e) { /* ok */ }
+      return r;
+    };
+  }
+
+  // ---------- 6. objetivo en dos columnas ----------
+  function goal2(mz) {
+    if (!mz || mz.dataset.sg || mz.querySelector('.min-nav') || !mz.querySelector('.fd-goal')) return;
+    const kids = [...mz.children], h3 = kids.filter(x => x.tagName === 'H3');
+    const three = kids.find(x => x.tagName === 'DIV' && x.children.length >= 3 && [...x.children].every(y => y.querySelector('ul.fd-goal')));
+    if (!three || h3.length < 3) return;
+    mz.dataset.sg = '1';
+    const iThree = kids.indexOf(three), hPaths = h3.filter(x => kids.indexOf(x) < iThree).pop();
+    const iPaths = kids.indexOf(hPaths);
+    // derecha: «Tres caminos» (título, explicación, tarjetas y esfera de influencia)
+    let iEnd = iThree + 1; while (kids[iEnd] && kids[iEnd].tagName === 'P') iEnd++;
+    const right = kids.slice(iPaths, iEnd), head = kids[0].tagName === 'H2' ? kids[0] : null;
+    const mrow = kids.find(x => x.classList && x.classList.contains('mrow'));
+    const left = kids.filter(x => x !== head && x !== mrow && !right.includes(x));
+    three.classList.add('sg-3');
+    const cl = document.createElement('div'), cr = document.createElement('div'); cl.className = cr.className = 'sg-col';
+    left.forEach(x => cl.appendChild(x)); right.forEach(x => cr.appendChild(x));
+    mz.insertBefore(cl, mrow || null); mz.insertBefore(cr, mrow || null); mz.classList.add('sg-goal');
+    // línea de acontecimientos plegada
+    const ev = cl.querySelector('.fd-evbox');
+    if (ev) { const h = ev.previousElementSibling; if (h && h.tagName === 'H3') { const d = document.createElement('details'); d.className = 'sg-sec'; d.innerHTML = `<summary>${h.innerHTML}</summary>`; const box = document.createElement('div'); box.className = 'sg-in'; d.appendChild(box); h.replaceWith(d); box.appendChild(ev); } }
+  }
+
+  // ---------- enganche: cada vez que se pinta una ventana ----------
+  let busy = false;
+  const run = () => {
+    if (busy) return; busy = true;
+    try {
+      const mz = document.getElementById('mz');
+      if (mz) {
+        const adv = mz.querySelector(':scope > .adv'), on = mz.querySelector('.min-nav .mn-b.on');
+        if (adv) foldAdvisor(adv, on ? on.dataset.mn : '?');
+        tidyDip(); goal2(mz); prodSelects(); closeTop(mz);
+      }
+    } catch (e) { console.error('sugerencias', e); }
+    busy = false;
+  };
+  const boot = () => {
+    const box = document.getElementById('modal-box') || document.getElementById('modal');
+    if (!box) return setTimeout(boot, 500);
+    new MutationObserver(() => run()).observe(box, { childList: true, subtree: true });
+  };
+  boot();
+})();
+/* [/sugerencias] */
+
+/* [unidades_historicas] Unidades por fechas históricas y unidades propias de cada pueblo (ES/EN). 15-dic, para 24k6.
+   Se añade antes de lang.js con aplicar_unidades.js (node aplicar_unidades.js in out). Va después de arbol_ciencia.js
+   y de sugerencias.js (24k5: Mosquete en Descubrimientos). Reaplicable: renueva su bloque.
+   1. Fechas: Espadachín con el Bronce (espadas de bronce, II milenio a. C.); Elefante con la Equitación (época clásica, no
+      con el Pastoreo); Catapulta con las Matemáticas (Siracusa, 399 a. C.; ya no espera a la Edad Media); Legionario con la
+      Metalurgia (hierro, Roma); Destructor con el Petróleo (1900-1914, no después de 1936); Paracaidista con el Bombardeo
+      estratégico (1936-1945, no con los primeros aviones).
+   2. Unidades propias: Elefante (India, Sudeste asiático, Vietnam, Persia hasta los sasánidas, Kush y Axum, Cartago y el
+      Egipto, Grecia y Mesopotamia helenísticos); Legionario (Roma); Arquero de arco largo (Inglaterra y Japón).
+      En América no hay caballos hasta los españoles: Mesoamérica no hace jinetes hasta las Luces (1650).
+   3. Fuera de su pueblo o de su época no se pueden producir; si un acontecimiento o una maravilla las regala, se da la
+      equivalente (Legionario → Espadachín, Elefante → Caballero o Lancero, Arco largo → Arquero).
+   4. Arco largo sirve a todos: arqueros y ballesteros un 15 % más baratos. En el árbol, las unidades propias salen marcadas. */
+(function () {
+  const EN = window.IMP_LANG === 'en'; const L = (es, en) => EN ? en : es;
+  if (typeof UNITS === 'undefined' || typeof TECHS === 'undefined') return;
+  const setTech = (u, t) => { if (UNITS[u] && TECHS[t]) UNITS[u].tech = t; };
+  setTech('espadachin', 'bronce');
+  setTech('elefante', 'equitacion');
+  setTech('catapulta', 'matematicas');
+  setTech('legionario', 'metalurgia');
+  setTech('destructor', 'petroleo');
+  setTech('paracaidista', 'bombardeo');
+  if (UNITS.legionario) Object.assign(UNITS.legionario, { a: 5, d: 3, cost: 24 });
+  if (window.UNIT_SUCC) { window.UNIT_SUCC.legionario = 'hombre_armas'; }
+  // «Desbloquea» de cada técnica, rehecho desde UNITS (quita las unidades que se movieron)
+  for (const id in TECHS) {
+    const T0 = TECHS[id]; T0.unl = (T0.unl || []).filter(s => !String(s).startsWith('u:'));
+    for (const k in UNITS) if (UNITS[k].tech === id && !UNITS[k].hidden) T0.unl.push('u:' + k);
+  }
+  if (TECHS.arco_largo) TECHS.arco_largo.fx = L('Arqueros y ballesteros un 15 % más baratos. Ingleses y japoneses: arqueros de arco largo.', 'Archers and crossbowmen 15% cheaper. English and Japanese: longbowmen.');
+  if (TECHS.equitacion) TECHS.equitacion.desc = L('Jinetes y, en Asia y África, elefantes de guerra.', 'Horsemen and, in Asia and Africa, war elephants.');
+
+  // épocas por año: 0 Antigüedad, 1 Clásica (−804), 2 Media (506), 3 Descubrimientos (1492), 4 Luces (1650), 5 Industrial (1780), 6 Moderna (1880), 7 (1936)
+  const EY = [-804, 506, 1492, 1650, 1780, 1880, 1936];
+  function histEra() { let y; try { y = turnYear(); } catch (e) { return 3; } let e = 0; for (const t of EY) if (y >= t) e++; return e; }
+  // civ: [primera época, última época]; until: técnica que la deja obsoleta; alt: lo que se da en su lugar
+  const CIVU = {
+    elefante: { civs: { ind: [0, 7], sea: [0, 7], vie: [0, 7], per: [0, 2], afr: [0, 2], car: [0, 1], egy: [1, 1], gre: [1, 1], mso: [1, 1] }, until: 'bayoneta', alt: ['caballero', 'lancero'],
+      who: L('India, Sudeste asiático, Vietnam, Persia, Kush y Axum, Cartago y los reinos helenísticos', 'India, Southeast Asia, Vietnam, Persia, Kush and Aksum, Carthage and the Hellenistic kingdoms') },
+    legionario: { civs: { ita: [1, 2] }, alt: ['espadachin', 'lancero'], who: L('Roma', 'Rome') },
+    arquero_largo: { civs: { ing: [2, 7], jap: [2, 7] }, alt: ['arquero'], who: L('Inglaterra y Japón', 'England and Japan') },
+  };
+  const NOHORSE = { mes: 4, usa: 3, bra: 3 }; // sin caballos antes de esa época (América)
+  window.UNIT_CIVS = CIVU;
+  function unitAllowed(f, type) {
+    const U = UNITS[type], F = FACTIONS[f]; if (!U || !F) return true;
+    const k = F.key, e = histEra();
+    if (U.mounted && NOHORSE[k] != null && e < NOHORSE[k]) return false;
+    const R = CIVU[type]; if (!R) return true;
+    const w = R.civs[k]; if (!w || e < w[0] || e > w[1]) return false;
+    if (R.until && G && G.fac && G.fac[f] && hasTech(f, R.until)) return false;
+    return true;
+  }
+  window.unitAllowed = unitAllowed;
+
+  // producir; la unidad propia sustituye a la genérica (Roma hace legionarios, no espadachines)
+  const REPL = { espadachin: 'legionario' };
+  const _cbb = canBuildBase;
+  canBuildBase = function (c, kind, key) {
+    if (kind === 'unit' && c && !unitAllowed(c.owner, key)) return false;
+    if (kind === 'unit' && c && REPL[key] && unitAllowed(c.owner, REPL[key]) && _cbb.call(this, c, kind, REPL[key])) return false;
+    return _cbb.apply(this, arguments);
+  };
+  // la IA de los pueblos con elefantes también los hace (antes siempre elegía jinetes)
+  const _sb = setBuild;
+  setBuild = function (c, kind, key) {
+    try { if (kind === 'unit' && c && c.owner !== G.human && (key === 'caballero' || key === 'caballero_pesado') && unitAllowed(c.owner, 'elefante') && canBuild(c, 'unit', 'elefante') && G.rng() < 0.5) key = 'elefante'; } catch (e) { /* ok */ }
+    return _sb.call(this, c, kind, key);
+  };
+  // regalos de acontecimientos, maravillas y expediciones: la unidad equivalente
+  const _au = addUnit;
+  addUnit = function (f, type, x, y) {
+    try {
+      if (G && G.fac && UNITS[type] && !unitAllowed(f, type)) {
+        const R = CIVU[type], alts = (R && R.alt) || ['lancero'];
+        const t2 = alts.find(t => UNITS[t] && unitAllowed(f, t) && (!UNITS[t].tech || hasTech(f, UNITS[t].tech))) || alts.find(t => UNITS[t] && unitAllowed(f, t)) || 'lancero';
+        type = t2;
+      }
+    } catch (e) { /* sigue con la original */ }
+    return _au.call(this, f, type, x, y);
+  };
+  // Arco largo: arqueros más baratos para todos
+  const _ucost = unitCost;
+  unitCost = function (f, type) {
+    const c = _ucost.apply(this, arguments);
+    if ((type === 'arquero' || type === 'ballestero' || type === 'arquero_largo' || type === 'hondero') && G && G.fac && G.fac[f] && hasTech(f, 'arco_largo')) return Math.max(1, Math.round(c * 0.85));
+    return c;
+  };
+  // ventanas de descubrimiento: solo las unidades que puede hacer quien juega
+  if (typeof unlockChips === 'function') {
+    const _uc2 = unlockChips;
+    unlockChips = function (id) {
+      const r = _uc2.apply(this, arguments);
+      try { if (G && G.human >= 0) return r.filter(u => u.kind !== 'unit' || unitAllowed(G.human, u.key)); } catch (e) { /* ok */ }
+      return r;
+    };
+  }
+  // árbol: las unidades propias salen marcadas (★ si es tuya; «solo …» si no)
+  if (typeof showTech === 'function') {
+    const _st = showTech;
+    showTech = function () {
+      const keep = {};
+      try {
+        const f = G.human;
+        for (const k in CIVU) if (UNITS[k]) {
+          keep[k] = UNITS[k].n;
+          const mine = !!CIVU[k].civs[FACTIONS[f].key];
+          UNITS[k].n = mine ? '★ ' + keep[k] : keep[k] + ' (' + L('solo ', 'only ') + CIVU[k].who + ')';
+        }
+      } catch (e) { /* ok */ }
+      try { return _st.apply(this, arguments); } finally { for (const k in keep) UNITS[k].n = keep[k]; }
+    };
+  }
 })();
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
