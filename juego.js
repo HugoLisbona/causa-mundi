@@ -1730,7 +1730,7 @@ function conquestEvent(c, old) {
   const opts = [{ n: 'Conservarla', d: 'La ciudad pasa a ser tuya con sus habitantes.' }, { n: 'Conservarla y renombrarla', d: 'Le das un nombre propio.' }, { n: 'Arrasarla', d: 'Desaparece del mapa; botín de oro, pero el mundo te teme (relaciones −8).' }];
   const fns = [() => {}, () => { const cc = cityById(id); if (cc) renameCity(cc); }, () => { const cc = cityById(id); if (!cc) return; G.fac[h].gold += 20 * cc.size + 20; for (let q = 0; q < G.fac.length; q++) if (q !== h && !isNeutral(q) && G.attitude[q]) G.attitude[q][h] = Math.max(-100, G.attitude[q][h] - 8); note(h, `${cc.name} ha sido arrasada.`, cc.x, cc.y); razeCity(cc); }];
   if (gift != null) { opts.push({ n: 'Regalarla a ' + FACTIONS[gift].name, d: 'Relaciones +25 con ellos.' }); fns.push(() => { const cc = cityById(id); if (!cc) return; cc.owner = gift; G.attitude[gift][h] = Math.min(100, G.attitude[gift][h] + 25); note(h, `${cc.name} pasa a ${FACTIONS[gift].name}.`, cc.x, cc.y); computeTerritory(); }); }
-  evPush({ kind: 'ev_torneo', img: 'ev_concilio', kicker: 'Conquista', title: `${c.name} ha caído`, text: `Tus tropas ocupan ${c.name} (${c.size} de población), antes en manos de ${FACTIONS[old].name}. ¿Qué haces con la ciudad?`, city: c.id, opts, fns });
+  evPush({ kind: 'ev_torneo', img: 'ev2_conquista', kicker: 'Conquista', title: `${c.name} ha caído`, text: `Tus tropas ocupan ${c.name} (${c.size} de población), antes en manos de ${FACTIONS[old].name}. ¿Qué haces con la ciudad?`, city: c.id, opts, fns });
 }
 function checkEliminated(f) {
   const fs = G.fac[f];
@@ -1741,7 +1741,7 @@ function checkEliminated(f) {
   for (const u of G.units.filter(u => u.owner === f)) removeUnit(u);
   for (let o = 0; o < G.fac.length; o++) { G.warSince[f][o] = G.warSince[o][f] = 0; }
   G.log.push({ turn: G.turn, text: `¡La civilización ${FACTIONS[f].adj} ha sido eliminada!` });
-  if (f !== G.human && G.human >= 0 && typeof evPush === 'function') { try { evPush({ kind: 'ev_concilio', img: 'ev_concilio', kicker: 'Fin de una civilización', title: `${FACTIONS[f].name} ha desaparecido`, text: `Su última ciudad ha caído y ya no queda ningún colono: ${FACTIONS[f].name} deja de existir como potencia. ${G.contact[G.human][f] ? 'Sus tierras y sus rutas quedan abiertas a quien se atreva a ocuparlas.' : ''}` }); } catch (e) { console.error(e); } }
+  if (f !== G.human && G.human >= 0 && typeof evPush === 'function') { try { evPush({ kind: 'ev_concilio', img: 'ev2_fin_civ', kicker: 'Fin de una civilización', title: `${FACTIONS[f].name} ha desaparecido`, text: `Su última ciudad ha caído y ya no queda ningún colono: ${FACTIONS[f].name} deja de existir como potencia. ${G.contact[G.human][f] ? 'Sus tierras y sus rutas quedan abiertas a quien se atreva a ocuparlas.' : ''}` }); } catch (e) { console.error(e); } }
 }
 
 // ---------- ciudades ----------
@@ -3062,7 +3062,7 @@ function spiceRaid() {
   const who = ['corsarios berberiscos', 'piratas del mar de China', 'corsarios ingleses y holandeses'][raid];
   const keep = G.fac[f].gold >= 60;
   G.fac[f].gold -= keep ? loss : 0;
-  evPush({ kind: 'ev_vuelta', img: 'ev_magallanes', title: 'Piratas en la ruta de las especias',
+  evPush({ kind: 'ev_vuelta', img: 'ev2_piratas_especias', title: 'Piratas en la ruta de las especias',
     text: `Los ${who} asaltan los convoyes de pimienta, clavo y canela que controlas (${n} tipo${n > 1 ? 's' : ''} de especia). ${keep ? 'Pierdes ' + loss + ' de oro en mercancías.' : 'Tu tesoro es tan escaso que apenas hay botín.'} Las especias valen más que el oro: toda potencia las quiere y nadie las deja pasar sin pelear.`,
     kicker: 'Comercio y piratería · ' + dateLabel() });
 }
@@ -4506,7 +4506,7 @@ function neutralTurn() {
     for (const nm of R.from) { const c = G.cities.find(q => q.owner === NEUTRAL && q.name === nm); if (!c) continue; const t = nearestTargetCity(c, f); if (!t) continue; neutralArmy(c, f, R.title); launched++; }
     if (!launched) return; // todavía no hay nada alcanzable por tierra: se reintenta
     G.raidDone[k] = 1;
-    if (f === G.human) evPush({ kind: 'ev_torneo', img: 'ev_torneo', kicker: 'Alerta militar', title: R.title, text: R.text + '\n\nTu asesor militar te recomienda reforzar las guarniciones cercanas.' });
+    if (f === G.human) evPush({ kind: 'ev_torneo', img: 'ev2_alerta_militar', kicker: 'Alerta militar', title: R.title, text: R.text + '\n\nTu asesor militar te recomienda reforzar las guarniciones cercanas.' });
     else note(G.human, `${R.title}: las ciudades libres se arman contra ${FACTIONS[f].name}.`);
   });
   // provocación: una civilización que se instala junto a una ciudad neutral puede atraer a su ejército
@@ -4515,7 +4515,7 @@ function neutralTurn() {
     for (const F of G.fac) { if (!F.alive || isNeutral(F.id)) continue;
       const near = G.cities.some(q => q.owner === F.id && cheb(q.x, q.y, c.x, c.y) <= KS(6) && G.landId[gi(q.x, q.y)] === G.landId[gi(c.x, c.y)]);
       if (near && G.rng() < 0.25) { G.raidCool[c.id] = G.turn + 40; neutralArmy(c, F.id, 'provocación');
-        if (F.id === G.human) evPush({ kind: 'ev_torneo', img: 'ev_torneo', kicker: 'Alerta militar', title: `${c.name} se arma`, text: `Los habitantes de ${c.name} ven con recelo tu expansión junto a sus tierras y han levantado un ejército. Se dirige hacia tus ciudades.` }); break; } }
+        if (F.id === G.human) evPush({ kind: 'ev_torneo', img: 'ev2_ciudad_se_arma', kicker: 'Alerta militar', title: `${c.name} se arma`, text: `Los habitantes de ${c.name} ven con recelo tu expansión junto a sus tierras y han levantado un ejército. Se dirige hacia tus ciudades.` }); break; } }
   }
   // marcha de los ejércitos
   const ctx = { costMaps: new Map() };
@@ -6885,23 +6885,23 @@ function attAdj(o, d) { const h = G.human; G.attitude[o][h] = Math.max(-100, Mat
 function payGold(n) { const fs = G.fac[G.human]; fs.gold = Math.max(0, fs.gold - n); }
 function growSome(n) { const cs = G.cities.filter(c => c.owner === G.human); if (cs.length) { const c = cs[Math.floor(G.rng() * cs.length)]; c.size += n; return c.name; } return ''; }
 const DIP_EVENTS = [
-  { id: 'embajada', img: 'ev_olimpiadas', need: 0, title: o => `Embajada de ${o}`, text: o => `Un embajador de ${o} llega con regalos y propone un tratado de amistad y comercio entre ambos pueblos.`,
+  { id: 'embajada', img: 'ev2_embajada_amistad', need: 0, title: o => `Embajada de ${o}`, text: o => `Un embajador de ${o} llega con regalos y propone un tratado de amistad y comercio entre ambos pueblos.`,
     opts: [{ n: 'Aceptar el tratado', d: 'Relaciones +14 y +25 de oro.', fx: o => { attAdj(o, 14); G.fac[G.human].gold += 25; } }, { n: 'Recibirlos con frialdad', d: 'Relaciones −8.', fx: o => attAdj(o, -8) }] },
-  { id: 'frontera', img: 'ev_torneo', need: 0, title: o => `Incidente en la frontera con ${o}`, text: o => `Una partida armada de ${o} ha cruzado tus fronteras y ha saqueado unas granjas. Sus enviados dicen que fue un malentendido.`,
+  { id: 'frontera', img: 'ev2_frontera', need: 0, title: o => `Incidente en la frontera con ${o}`, text: o => `Una partida armada de ${o} ha cruzado tus fronteras y ha saqueado unas granjas. Sus enviados dicen que fue un malentendido.`,
     opts: [{ n: 'Aceptar sus disculpas', d: 'Relaciones +6.', fx: o => attAdj(o, 6) }, { n: 'Exigir una compensación', d: '+45 de oro, relaciones −12.', fx: o => { G.fac[G.human].gold += 45; attAdj(o, -12); } }, { n: 'Responder con una advertencia', d: 'Relaciones −20; te respetarán más.', fx: o => { attAdj(o, -20); influence(G.human, 3); } }] },
-  { id: 'boda', img: 'ev_concilio', need: 60, title: o => `Una boda con ${o}`, text: o => `La corte de ${o} propone casar a un príncipe con una noble de tu casa para sellar la paz entre las dos coronas. Los festejos costarán dinero.`,
+  { id: 'boda', img: 'ev2_boda', need: 60, title: o => `Una boda con ${o}`, text: o => `La corte de ${o} propone casar a un príncipe con una noble de tu casa para sellar la paz entre las dos coronas. Los festejos costarán dinero.`,
     opts: [{ n: 'Celebrar la boda', d: '−60 de oro, relaciones +28.', fx: o => { payGold(60); attAdj(o, 28); } }, { n: 'Declinar con cortesía', d: 'Relaciones −4.', fx: o => attAdj(o, -4) }] },
-  { id: 'refugiados', img: 'ev_hambre', need: 0, title: o => `Refugiados de ${o}`, text: o => `Miles de campesinos huyen de la persecución en ${o} y piden asilo en tus tierras.`,
+  { id: 'refugiados', img: 'ev2_refugiados', need: 0, title: o => `Refugiados de ${o}`, text: o => `Miles de campesinos huyen de la persecución en ${o} y piden asilo en tus tierras.`,
     opts: [{ n: 'Acogerlos', d: 'Una ciudad crece +1; relaciones con ' + 'ellos −12.', fx: o => { const n = growSome(1); attAdj(o, -12); note(G.human, `Los refugiados se instalan en ${n}.`); } }, { n: 'Cerrar la frontera', d: 'Relaciones +6 con su gobierno.', fx: o => attAdj(o, 6) }] },
-  { id: 'tributo', img: 'ev_torneo', need: 0, hostile: true, title: o => `${o} exige tributo`, text: o => `Los enviados de ${o}, desdeñosos, reclaman un tributo de 40 monedas «por la paz de las fronteras».`,
+  { id: 'tributo', img: 'ev2_tributo', need: 0, hostile: true, title: o => `${o} exige tributo`, text: o => `Los enviados de ${o}, desdeñosos, reclaman un tributo de 40 monedas «por la paz de las fronteras».`,
     opts: [{ n: 'Pagar el tributo', d: '−40 de oro, relaciones +10.', fx: o => { payGold(40); attAdj(o, 10); } }, { n: 'Negarse', d: 'Relaciones −15 y riesgo de guerra.', fx: o => attAdj(o, -15) }] },
-  { id: 'hambruna', img: 'ev_hambre', need: 30, title: o => `${o} pasa hambre`, text: o => `Las cosechas de ${o} han fallado y su corte suplica grano. Tus graneros podrían socorrerles.`,
+  { id: 'hambruna', img: 'ev2_hambruna_vecino', need: 30, title: o => `${o} pasa hambre`, text: o => `Las cosechas de ${o} han fallado y su corte suplica grano. Tus graneros podrían socorrerles.`,
     opts: [{ n: 'Enviar grano', d: '−30 de oro, relaciones +20.', fx: o => { payGold(30); attAdj(o, 20); } }, { n: 'Venderles el grano caro', d: '+30 de oro, relaciones −6.', fx: o => { G.fac[G.human].gold += 30; attAdj(o, -6); } }, { n: 'Rechazar', d: 'Relaciones −10.', fx: o => attAdj(o, -10) }] },
-  { id: 'espia', img: 'ev_incendio', need: 0, title: o => `Capturan a un espía de ${o}`, text: o => `Tus guardias han detenido a un agente de ${o} tomando notas junto a tus murallas.`,
+  { id: 'espia', img: 'ev2_espia', need: 0, title: o => `Capturan a un espía de ${o}`, text: o => `Tus guardias han detenido a un agente de ${o} tomando notas junto a tus murallas.`,
     opts: [{ n: 'Ejecutarlo', d: 'Relaciones −20, tu pueblo se siente seguro (+3 de influencia).', fx: o => { attAdj(o, -20); influence(G.human, 3); } }, { n: 'Devolverlo con una advertencia', d: 'Relaciones +8.', fx: o => attAdj(o, 8) }] },
-  { id: 'alianza', img: 'ev_concilio', need: 0, third: true, title: (o, t) => `${o} propone una liga contra ${t}`, text: (o, t) => `${o} te invita a una liga secreta contra ${t}, cuya ambición amenaza el equilibrio del mundo.`,
+  { id: 'alianza', img: 'ev2_alianza', need: 0, third: true, title: (o, t) => `${o} propone una liga contra ${t}`, text: (o, t) => `${o} te invita a una liga secreta contra ${t}, cuya ambición amenaza el equilibrio del mundo.`,
     opts: [{ n: 'Unirse a la liga', d: 'Relaciones con el proponente +22; con el otro −25.', fx: (o, t) => { attAdj(o, 22); attAdj(t, -25); } }, { n: 'Mantenerse neutral', d: 'Sin cambios.', fx: () => {} }, { n: 'Avisar al amenazado', d: 'Relaciones con él +20, con el proponente −18.', fx: (o, t) => { attAdj(t, 20); attAdj(o, -18); } }] },
-  { id: 'peregrinos', img: 'ev_concilio', need: 0, title: o => `Peregrinos de ${o}`, text: o => `Una larga caravana de peregrinos de ${o} atraviesa tus tierras camino de un santuario lejano. Piden salvoconducto y protección.`,
+  { id: 'peregrinos', img: 'ev2_peregrinos', need: 0, title: o => `Peregrinos de ${o}`, text: o => `Una larga caravana de peregrinos de ${o} atraviesa tus tierras camino de un santuario lejano. Piden salvoconducto y protección.`,
     opts: [{ n: 'Escoltarlos', d: '−15 de oro, relaciones +16.', fx: o => { payGold(15); attAdj(o, 16); } }, { n: 'Cobrarles peaje', d: '+30 de oro, relaciones −10.', fx: o => { G.fac[G.human].gold += 30; attAdj(o, -10); } }] },
 ];
 function dipOffer() {
@@ -6971,7 +6971,7 @@ function festivalOffer() {
 }
 const FEST_OPTS = [
   { id: 'juegos', img: 'ev_olimpiadas', n: 'Grandes Juegos', cost: 70, d: 'Competiciones atléticas con invitados de todas las naciones: +8 de relaciones con todos, +1 ciudadano feliz en la ciudad durante 12 turnos.' },
-  { id: 'concilio', img: 'ev_concilio', n: 'Concilio de dogmas de fe', cost: 50, d: 'Define la doctrina: +12 con quienes comparten tu fe, −6 con los demás; la ciudad se calma.' },
+  { id: 'concilio', img: 'ev2_concilio_fe', n: 'Concilio de dogmas de fe', cost: 50, d: 'Define la doctrina: +12 con quienes comparten tu fe, −6 con los demás; la ciudad se calma.' },
   { id: 'torneo', img: 'ev_torneo', n: 'Torneo y feria', cost: 40, d: 'Justas y mercado: +30 de oro de la feria, +3 de relaciones con todos.' },
 ];
 function faith(f) { const k = famKey(FACTIONS[f].key); return k === 'cat' || k === 'pro' || k === 'fra' || k === 'ing' ? 'cri' : k; }
@@ -7022,7 +7022,7 @@ function exploreMilestones(u) {
   if (U.kind === 'sea') {
     fs.sh = fs.sh || 0;
     if (lon <= -60) fs.sh |= 1; if (lon >= 95) fs.sh |= 2; if (lat <= -28) fs.sh |= 4;
-    if (fs.sh === 7 && first('vuelta', true)) { fs.gold += 60; if (typeof G.pa !== 'undefined' && G.pa[fs.id] && G.pa[fs.id].includes('vuelta_mundo')) { try { prjState('vuelta_mundo').step[fs.id] = 99; prjComplete(fs.id, 'vuelta_mundo'); } catch (er) { } } influence(fs.id, 25); if (u.owner === G.human) evPush({ x: u.x, y: u.y, kind: 'ev_vuelta', img: 'ev_magallanes', title: '¡La vuelta al mundo!', text: 'Tus naves han navegado las aguas de América, de Asia y del extremo sur: la Tierra es una esfera y está a nuestro alcance. Recibes 60 de oro y gran prestigio.' }); else evLog(`${FACTIONS[u.owner].name} completa la vuelta al mundo.`); }
+    if (fs.sh === 7 && first('vuelta', true)) { fs.gold += 60; if (typeof G.pa !== 'undefined' && G.pa[fs.id] && G.pa[fs.id].includes('vuelta_mundo')) { try { prjState('vuelta_mundo').step[fs.id] = 99; prjComplete(fs.id, 'vuelta_mundo'); } catch (er) { } } influence(fs.id, 25); if (u.owner === G.human) evPush({ x: u.x, y: u.y, kind: 'ev_vuelta', img: 'ev2_vuelta_mundo', title: '¡La vuelta al mundo!', text: 'Tus naves han navegado las aguas de América, de Asia y del extremo sur: la Tierra es una esfera y está a nuestro alcance. Recibes 60 de oro y gran prestigio.' }); else evLog(`${FACTIONS[u.owner].name} completa la vuelta al mundo.`); }
   }
 }
 
@@ -7084,7 +7084,7 @@ function relFound(id) {
     const opts = [{ n: 'Adoptar la nueva fe', d: 'Pasa a ser tu religión de Estado: tus templos difundirán esta fe.' }, { n: 'Mantener nuestra religión', d: 'Seguimos con ' + relName(cur) + '.' }, { n: 'Perseguirla', d: 'Se prohíbe en tus tierras: su influencia decae, pero crece la tensión con quienes la siguen.' }];
     const fns = [() => relAdopt(h, id), () => {}, () => { G.rel.persec[h] = id; note(h, `Persigues el ${relName(id)} en tus tierras.`); }];
     if (relDefault(h, turnYear()) === id) { opts.length = 1; fns.length = 1; }
-    evPush({ kind: 'ev_concilio', img: 'ev_concilio', kicker: 'Religión', x: best ? best.x : null, y: best ? best.y : null, title: `Nace el ${R.n}`, text: `${best ? 'En ' + best.name + ', ' : ''}surge una nueva fe, el ${R.n}. Cada pueblo puede seguir la suya, adoptar esta o perseguirla.`, opts, fns });
+    evPush({ kind: 'ev_concilio', img: 'ev2_religion', kicker: 'Religión', x: best ? best.x : null, y: best ? best.y : null, title: `Nace el ${R.n}`, text: `${best ? 'En ' + best.name + ', ' : ''}surge una nueva fe, el ${R.n}. Cada pueblo puede seguir la suya, adoptar esta o perseguirla.`, opts, fns });
   }
 }
 function relCityTurn(c, srcCache) {
@@ -7129,7 +7129,7 @@ function relTurn() {
     const old = c.owner; c.owner = to; c.build = null; c.stock = 0; computeTerritory(); G._rc = null; G.terrV++;
     const txt = `${c.name} abraza el ${relName(c.rel)} y pasa de ${FACTIONS[old].name} a ${FACTIONS[to].name}.`;
     note(old, `¡${txt}`, c.x, c.y); note(to, `¡${txt}`, c.x, c.y);
-    if (old === G.human || to === G.human) evPush({ kind: 'ev_concilio', img: 'ev_concilio', kicker: 'Fe y política', x: c.x, y: c.y, title: `${c.name} cambia de bando por la fe`, text: `${txt} La influencia de la religión extranjera ha podido más que la lealtad al Estado.` });
+    if (old === G.human || to === G.human) evPush({ kind: 'ev_concilio', img: 'ev2_fe_politica', kicker: 'Fe y política', x: c.x, y: c.y, title: `${c.name} cambia de bando por la fe`, text: `${txt} La influencia de la religión extranjera ha podido más que la lealtad al Estado.` });
   }
 }
 function relPanelHtml(f) {
@@ -7192,7 +7192,7 @@ function emergeCiv(f) {
   const names = take.map(c => c.name).slice(0, 4).join(', ');
   const msg = `${D.txt} Sus primeras ciudades: ${names}.`;
   note(G.human, `Surge una nueva civilización: ${D.n}.`, take[0].x, take[0].y);
-  evPush({ kind: 'ev_concilio', img: 'ev_concilio', kicker: 'Nace una civilización', x: take[0].x, y: take[0].y, title: `Surge ${D.n}`, text: msg });
+  evPush({ kind: 'ev_concilio', img: 'ev2_nace_civ', kicker: 'Nace una civilización', x: take[0].x, y: take[0].y, title: `Surge ${D.n}`, text: msg });
   if (G.human >= 0) updateVisibility();
   return true;
 }
@@ -7219,7 +7219,7 @@ function rebelTurn() {
     const who = revive ? FACTIONS[to].name : 'ciudades independientes';
     const txt = `Años de descontento general rompen la unidad de ${FACTIONS[f].name}: ${rebels.map(c => c.name).join(', ')} se rebelan y proclaman ${revive ? 'la independencia como ' + who : 'su independencia'}.`;
     note(f, txt, rebels[0].x, rebels[0].y); if (revive) note(to, txt, rebels[0].x, rebels[0].y);
-    if (f === G.human || to === G.human || G.contact[G.human][f]) evPush({ kind: 'ev_hambre', img: 'ev_hambre', kicker: 'Rebelión', x: rebels[0].x, y: rebels[0].y, title: `Secesión en ${FACTIONS[f].name}`, text: txt });
+    if (f === G.human || to === G.human || G.contact[G.human][f]) evPush({ kind: 'ev_hambre', img: 'ev2_secesion', kicker: 'Rebelión', x: rebels[0].x, y: rebels[0].y, title: `Secesión en ${FACTIONS[f].name}`, text: txt });
     if (G.human >= 0) updateVisibility();
   }
 }
@@ -7907,15 +7907,15 @@ function dipTurn() {
         const price = Math.max(30, Math.min(G.fac[o].gold | 0, Math.round(valueReceive(o, h, { res: [want] }) * 0.9)));
         if (price >= 30) {
           const O = { res: [want] }, A = { gold: price };
-          evPush({ kind: 'ev_embajador', img: 'ev_embajada', kicker: 'Diplomacia', title: `${FACTIONS[o].name} desea ${RES[want].n}`, text: `Sus mercaderes ofrecen ${price} de oro al turno por un acuerdo para comprar ${RES[want].n} de tus tierras. Un trato mejora la amistad; si lo rechazas, no se olvidarán.`,
+          evPush({ kind: 'ev_embajador', img: 'ev2_embajada', kicker: 'Diplomacia', title: `${FACTIONS[o].name} desea ${RES[want].n}`, text: `Sus mercaderes ofrecen ${price} de oro al turno por un acuerdo para comprar ${RES[want].n} de tus tierras. Un trato mejora la amistad; si lo rechazas, no se olvidarán.`,
             opts: [{ n: 'Aceptar el trato', d: `+${price} de oro y mejor actitud` }, { n: 'Rechazar', d: 'Relaciones −3' }],
             fns: [() => { if (!validTrade(h, o, O, A)) applyTrade(h, o, O, A); }, () => attAdj(o, -3)] });
           G.fac[o].aiWait = 12; continue;
         }
       }
     }
-    if (r > 0.94 && att >= 30 && !passOK(o, h)) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev_embajada', kicker: 'Diplomacia', title: `${FACTIONS[x].name} propone un acuerdo de paso`, text: 'Quieren que sus caravanas y tropas crucen las fronteras del otro en son de paz.', opts: [{ n: 'Aceptar', d: 'Pueden cruzar vuestras tierras y vosotros las suyas' }, { n: 'Rechazar', d: 'Sin consecuencias' }], fns: [() => { dipInit(); G.pass[pk2(h, x)] = G.turn; note(h, `Acuerdo de paso con ${FACTIONS[x].name}.`); }, () => {}] }); G.fac[o].aiWait = 10; }
-    else if (r > 0.91 && att >= 45 && !allied(o, h) && G.fac.some(x => x.alive && x.id !== o && x.id !== h && atWar(o, x.id))) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev_embajada', kicker: 'Diplomacia', title: `${FACTIONS[x].name} propone una alianza`, text: 'Están en guerra y buscan un socio fiable: compartiríais mapas y os ayudaríais en las guerras del otro.', opts: [{ n: 'Aceptar la alianza', d: 'Entras en sus guerras si te lo piden' }, { n: 'Rechazar', d: 'Relaciones −2' }], fns: [() => { dipInit(); G.ally[pk2(h, x)] = G.turn; note(h, `Alianza con ${FACTIONS[x].name}.`); for (const e of G.fac) if (e.alive && e.id !== h && atWar(x, e.id) && !atWar(h, e.id) && !isNeutral(e.id)) declareWar(h, e.id); }, () => attAdj(x, -2)] }); G.fac[o].aiWait = 14; }
+    if (r > 0.94 && att >= 30 && !passOK(o, h)) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev2_paso', kicker: 'Diplomacia', title: `${FACTIONS[x].name} propone un acuerdo de paso`, text: 'Quieren que sus caravanas y tropas crucen las fronteras del otro en son de paz.', opts: [{ n: 'Aceptar', d: 'Pueden cruzar vuestras tierras y vosotros las suyas' }, { n: 'Rechazar', d: 'Sin consecuencias' }], fns: [() => { dipInit(); G.pass[pk2(h, x)] = G.turn; note(h, `Acuerdo de paso con ${FACTIONS[x].name}.`); }, () => {}] }); G.fac[o].aiWait = 10; }
+    else if (r > 0.91 && att >= 45 && !allied(o, h) && G.fac.some(x => x.alive && x.id !== o && x.id !== h && atWar(o, x.id))) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev2_alianza', kicker: 'Diplomacia', title: `${FACTIONS[x].name} propone una alianza`, text: 'Están en guerra y buscan un socio fiable: compartiríais mapas y os ayudaríais en las guerras del otro.', opts: [{ n: 'Aceptar la alianza', d: 'Entras en sus guerras si te lo piden' }, { n: 'Rechazar', d: 'Relaciones −2' }], fns: [() => { dipInit(); G.ally[pk2(h, x)] = G.turn; note(h, `Alianza con ${FACTIONS[x].name}.`); for (const e of G.fac) if (e.alive && e.id !== h && atWar(x, e.id) && !atWar(h, e.id) && !isNeutral(e.id)) declareWar(h, e.id); }, () => attAdj(x, -2)] }); G.fac[o].aiWait = 14; }
   }
 }
 
@@ -8115,19 +8115,19 @@ const CAMP = {
         items: [{ t: 'Roma bajo tu protección', need: 1, have: f => own(f, 'Roma') }, { t: 'Ciudades con Iglesia', need: 8, have: nTemplo }, { t: 'Ciudades en total', need: 18, have: nTotal }] },
     ],
     events: [
-      { id: 'c1', t: 2, img: 'gran_capitan', title: 'Los tercios y la herencia del Gran Capitán', text: 'Muere el rey Fernando y el cardenal Cisneros gobierna en nombre de un joven heredero, Carlos de Gante. Los veteranos del Gran Capitán, vencedor en Ceriñola y Garellano, han hecho de la infantería española la más temida de Europa. La Corona libera fondos para tus ciudades.', fx: { gold: 30 } },
-      { id: 'c1b', t: 12, img: 'carlos', title: 'Carlos llega a España', text: 'El nuevo rey desembarca en Asturias hablando mal castellano y rodeado de consejeros flamencos. Las Cortes protestan, pero su herencia (Castilla, Aragón, Nápoles, los Países Bajos y las Indias) lo convierte en el príncipe más poderoso de la cristiandad.', fx: { score: 8 } },
-      { id: 'c2', t: 26, img: 'fugger', title: 'Los Fugger compran el Imperio', text: 'El banquero Jakob Fugger ofrece financiar la elección imperial de tu rey frente a Francisco I, a cambio de minas y privilegios. Las arcas se llenan, pero los príncipes alemanes miran con recelo.',
+      { id: 'c1', t: 2, img: 'ev2_tercios', title: 'Los tercios y la herencia del Gran Capitán', text: 'Muere el rey Fernando y el cardenal Cisneros gobierna en nombre de un joven heredero, Carlos de Gante. Los veteranos del Gran Capitán, vencedor en Ceriñola y Garellano, han hecho de la infantería española la más temida de Europa. La Corona libera fondos para tus ciudades.', fx: { gold: 30 } },
+      { id: 'c1b', t: 12, img: 'ev2_carlos_llega', title: 'Carlos llega a España', text: 'El nuevo rey desembarca en Asturias hablando mal castellano y rodeado de consejeros flamencos. Las Cortes protestan, pero su herencia (Castilla, Aragón, Nápoles, los Países Bajos y las Indias) lo convierte en el príncipe más poderoso de la cristiandad.', fx: { score: 8 } },
+      { id: 'c2', t: 26, img: 'ev2_fugger', title: 'Los Fugger compran el Imperio', text: 'El banquero Jakob Fugger ofrece financiar la elección imperial de tu rey frente a Francisco I, a cambio de minas y privilegios. Las arcas se llenan, pero los príncipes alemanes miran con recelo.',
         opts: [{ n: 'Aceptar el préstamo', d: '+120 de oro · los protestantes te ven peor', fx: { gold: 120, att: { 3: -15 } } }, { n: 'Rechazar la ayuda', d: 'Prestigio ante los príncipes alemanes', fx: { score: 8, att: { 3: 10 } } }] },
-      { id: 'c2b', t: 31, at: { lon: -96.1, lat: 19.2, r: 6, need: 'unit' }, img: 'tenoch', title: 'Cortés desembarca en Veracruz', text: 'Con apenas quinientos hombres, once naves y diecisiete caballos, Hernán Cortés quema sus barcos y se interna hacia Tenochtitlán. Su baza: las alianzas con los pueblos sometidos por los mexicas.', fx: { gold: 40, bp: 20 } },
-      { id: 'c3', t: 62, at: { lon: 127, lat: 2, r: 14, need: 'ship' }, img: 'ev_magallanes', title: 'Elcano regresa a Sanlúcar', text: 'Una sola nao, la Victoria, vuelve de la primera vuelta al mundo con las bodegas llenas de clavo. Las especias pagan la expedición entera y el mundo sabe ahora que es redondo.', fx: { gold: 50, score: 15, unit: 'colono' } },
-      { id: 'c3b', t: 56, at: { lon: -99.1, lat: 19.4, r: 4, need: 'unit', after: 'c2b' }, img: 'tenoch', title: 'Cae Tenochtitlán', text: 'Tras un asedio de tres meses y una epidemia de viruela que diezma a los defensores, la capital mexica se rinde. Sobre sus ruinas nacerá la Ciudad de México y el virreinato de Nueva España.', fx: { gold: 80, score: 10 } },
-      { id: 'c4', t: 121, at: { lon: -75, lat: 10, r: 60, need: 'city' }, img: 'ev_vuelta', title: 'Las Indias dan su primer oro', text: 'Los conquistadores envían a Sevilla los tesoros de los imperios del Nuevo Mundo. Cuantas más ciudades tengas allí, mayor será el flujo de plata hacia la Corona.', fx: { gold: 60, goldPerAmerica: 25 } },
-      { id: 'c4b', t: 181, at: { lon: -78.5, lat: -7.2, r: 6, need: 'unit' }, img: 'atahualpa', title: 'Pizarro captura a Atahualpa', text: 'En Cajamarca, ciento sesenta españoles capturan al Inca en una emboscada. Su rescate, una sala llena de oro y dos de plata, es el mayor botín de la historia. El Tahuantinsuyo, desgarrado por una guerra civil, se derrumba.', fx: { gold: 120, score: 12 } },
-      { id: 'c5', t: 277, img: 'loyola', title: 'Nace la Compañía de Jesús', text: 'Ignacio de Loyola funda una orden de soldados de la fe, maestros y misioneros. Escuelas y colegios florecen en tus ciudades, aunque el norte protestante se endurece.', fx: { grow: 3, att: { 3: -10 } } },
-      { id: 'c6', t: 337, img: 'ev_concilio', title: 'El Concilio de Trento', text: 'Los obispos se reúnen para responder a la Reforma. Puedes endurecer la doctrina o buscar la concordia con los reformadores.',
+      { id: 'c2b', t: 31, at: { lon: -96.1, lat: 19.2, r: 6, need: 'unit' }, img: 'ev2_veracruz', title: 'Cortés desembarca en Veracruz', text: 'Con apenas quinientos hombres, once naves y diecisiete caballos, Hernán Cortés quema sus barcos y se interna hacia Tenochtitlán. Su baza: las alianzas con los pueblos sometidos por los mexicas.', fx: { gold: 40, bp: 20 } },
+      { id: 'c3', t: 62, at: { lon: 127, lat: 2, r: 14, need: 'ship' }, img: 'ev2_elcano', title: 'Elcano regresa a Sanlúcar', text: 'Una sola nao, la Victoria, vuelve de la primera vuelta al mundo con las bodegas llenas de clavo. Las especias pagan la expedición entera y el mundo sabe ahora que es redondo.', fx: { gold: 50, score: 15, unit: 'colono' } },
+      { id: 'c3b', t: 56, at: { lon: -99.1, lat: 19.4, r: 4, need: 'unit', after: 'c2b' }, img: 'ev2_tenochtitlan_cae', title: 'Cae Tenochtitlán', text: 'Tras un asedio de tres meses y una epidemia de viruela que diezma a los defensores, la capital mexica se rinde. Sobre sus ruinas nacerá la Ciudad de México y el virreinato de Nueva España.', fx: { gold: 80, score: 10 } },
+      { id: 'c4', t: 121, at: { lon: -75, lat: 10, r: 60, need: 'city' }, img: 'ev2_indias_oro', title: 'Las Indias dan su primer oro', text: 'Los conquistadores envían a Sevilla los tesoros de los imperios del Nuevo Mundo. Cuantas más ciudades tengas allí, mayor será el flujo de plata hacia la Corona.', fx: { gold: 60, goldPerAmerica: 25 } },
+      { id: 'c4b', t: 181, at: { lon: -78.5, lat: -7.2, r: 6, need: 'unit' }, img: 'ev2_cajamarca', title: 'Pizarro captura a Atahualpa', text: 'En Cajamarca, ciento sesenta españoles capturan al Inca en una emboscada. Su rescate, una sala llena de oro y dos de plata, es el mayor botín de la historia. El Tahuantinsuyo, desgarrado por una guerra civil, se derrumba.', fx: { gold: 120, score: 12 } },
+      { id: 'c5', t: 277, img: 'ev2_jesuitas', title: 'Nace la Compañía de Jesús', text: 'Ignacio de Loyola funda una orden de soldados de la fe, maestros y misioneros. Escuelas y colegios florecen en tus ciudades, aunque el norte protestante se endurece.', fx: { grow: 3, att: { 3: -10 } } },
+      { id: 'c6', t: 337, img: 'ev2_trento', title: 'El Concilio de Trento', text: 'Los obispos se reúnen para responder a la Reforma. Puedes endurecer la doctrina o buscar la concordia con los reformadores.',
         opts: [{ n: 'Contrarreforma firme', d: '+20 de influencia · los protestantes te ven mucho peor', fx: { score: 20, att: { 3: -25 } } }, { n: 'Vía conciliadora', d: '+40 de oro · mejora la relación con los protestantes', fx: { gold: 40, att: { 3: 20 } } }] },
-      { id: 'c6b', t: 349, at: { lon: -65.7, lat: -19.6, r: 6, need: 'unit' }, img: 'ev_vuelta', title: 'La montaña de plata de Potosí', text: 'Un indio descubre filones de plata en el Cerro Rico. Pronto Potosí será una de las mayores ciudades del mundo y su plata financiará las guerras del rey.', fx: { gold: 100, goldPerAmerica: 15 } },
+      { id: 'c6b', t: 349, at: { lon: -65.7, lat: -19.6, r: 6, need: 'unit' }, img: 'ev2_potosi', title: 'La montaña de plata de Potosí', text: 'Un indio descubre filones de plata en el Cerro Rico. Pronto Potosí será una de las mayores ciudades del mundo y su plata financiará las guerras del rey.', fx: { gold: 100, goldPerAmerica: 15 } },
     ],
   },
   isl: {
@@ -8144,17 +8144,17 @@ const CAMP = {
         items: [{ t: 'Roma bajo la Media Luna', need: 1, have: f => own(f, 'Roma') }, { t: 'Ciudades en total', need: 18, have: nTotal }] },
     ],
     events: [
-      { id: 'i1', t: 3, img: 'selim', title: 'Selim proclama la yihad', text: 'Con El Cairo en tu poder, el sultán proclama la guerra santa contra los cristianos de España y de Alemania y corta todas las rutas de las caravanas que unen Asia con Europa. Los mercaderes budistas no podrán comerciar con ellos mientras dure la guerra.', fx: { gold: 40 } },
-      { id: 'i2', t: 40, img: 'ibrahim', title: 'Solimán y su gran visir', text: 'Muere Selim y su hijo Solimán ocupa el trono. Confía la administración a Ibrahim Pasha, antiguo esclavo griego. Los impuestos se ordenan y los arsenales trabajan sin descanso.', fx: { gold: 60, bp: 30 } },
-      { id: 'i2b', t: 44, img: 'soliman', title: 'Cae Belgrado', text: 'El primer gran golpe de Solimán: la llave del Danubio cae tras un asedio con artillería. Hungría queda al alcance del sultán.', fx: { score: 10, gold: 40 } },
-      { id: 'i3', t: 72, img: 'soliman', title: 'Cae Rodas', text: 'Tras un largo asedio, los Caballeros de San Juan abandonan la isla con honores. Tus flotas dominan el Egeo y el Mediterráneo oriental.', fx: { score: 12, unit: 'caballero' } },
-      { id: 'i4', t: 116, img: 'ibrahim', title: 'La victoria de Mohács', text: 'El ejército otomano aplasta al rey de Hungría en una sola tarde. El camino hacia Viena y el Danubio queda abierto.', fx: { gold: 100, att: { 0: -10 } } },
-      { id: 'i4b', t: 146, img: 'soliman', title: 'Barbarroja, señor del Mediterráneo', text: 'El corsario Hayreddin Barbarroja entra al servicio del sultán y funda la regencia de Argel. Las flotas cristianas ya no son dueñas del mar.', fx: { gold: 60, score: 10 } },
-      { id: 'i5', t: 153, img: 'ev_concilio', title: 'Ante las murallas de Viena', text: 'El sultán llega hasta el corazón de Europa central. El otoño avanza y los suministros escasean: ¿asedias hasta el final o consolidas lo ganado?',
+      { id: 'i1', t: 3, img: 'ev2_selim', title: 'Selim proclama la yihad', text: 'Con El Cairo en tu poder, el sultán proclama la guerra santa contra los cristianos de España y de Alemania y corta todas las rutas de las caravanas que unen Asia con Europa. Los mercaderes budistas no podrán comerciar con ellos mientras dure la guerra.', fx: { gold: 40 } },
+      { id: 'i2', t: 40, img: 'ev2_soliman_ibrahim', title: 'Solimán y su gran visir', text: 'Muere Selim y su hijo Solimán ocupa el trono. Confía la administración a Ibrahim Pasha, antiguo esclavo griego. Los impuestos se ordenan y los arsenales trabajan sin descanso.', fx: { gold: 60, bp: 30 } },
+      { id: 'i2b', t: 44, img: 'ev2_belgrado', title: 'Cae Belgrado', text: 'El primer gran golpe de Solimán: la llave del Danubio cae tras un asedio con artillería. Hungría queda al alcance del sultán.', fx: { score: 10, gold: 40 } },
+      { id: 'i3', t: 72, img: 'ev2_rodas', title: 'Cae Rodas', text: 'Tras un largo asedio, los Caballeros de San Juan abandonan la isla con honores. Tus flotas dominan el Egeo y el Mediterráneo oriental.', fx: { score: 12, unit: 'caballero' } },
+      { id: 'i4', t: 116, img: 'ev2_mohacs', title: 'La victoria de Mohács', text: 'El ejército otomano aplasta al rey de Hungría en una sola tarde. El camino hacia Viena y el Danubio queda abierto.', fx: { gold: 100, att: { 0: -10 } } },
+      { id: 'i4b', t: 146, img: 'ev2_barbarroja', title: 'Barbarroja, señor del Mediterráneo', text: 'El corsario Hayreddin Barbarroja entra al servicio del sultán y funda la regencia de Argel. Las flotas cristianas ya no son dueñas del mar.', fx: { gold: 60, score: 10 } },
+      { id: 'i5', t: 153, img: 'ev2_viena1529', title: 'Ante las murallas de Viena', text: 'El sultán llega hasta el corazón de Europa central. El otoño avanza y los suministros escasean: ¿asedias hasta el final o consolidas lo ganado?',
         opts: [{ n: 'Asediar con todo', d: '+20 de influencia · −40 de oro', fx: { score: 20, gold: -40 } }, { n: 'Retirada ordenada', d: '+50 de oro', fx: { gold: 50 } }] },
-      { id: 'i5b', t: 250, img: 'soliman', title: 'Preveza: el mar es nuestro', text: 'La flota otomana derrota a la Liga Santa de Carlos V y del papa. Durante tres décadas el Mediterráneo oriental será un lago turco.', fx: { score: 15, gold: 70 } },
-      { id: 'i6', t: 300, img: 'ebussuud', title: 'Ebussuud armoniza ley y fe', text: 'El gran muftí reforma la ley del imperio y concilia las costumbres de cada provincia con la fe. Las ciudades prosperan en paz social.', fx: { grow: 2, gold: 40 } },
-      { id: 'i7', t: 360, img: 'taqi', title: 'Astrónomos al servicio del sultán', text: 'Los sabios de Estambul mejoran el calendario y las tablas astronómicas. La navegación y la artillería ganan precisión.', fx: { bp: 80 } },
+      { id: 'i5b', t: 250, img: 'ev2_preveza', title: 'Preveza: el mar es nuestro', text: 'La flota otomana derrota a la Liga Santa de Carlos V y del papa. Durante tres décadas el Mediterráneo oriental será un lago turco.', fx: { score: 15, gold: 70 } },
+      { id: 'i6', t: 300, img: 'ev2_ebussuud', title: 'Ebussuud armoniza ley y fe', text: 'El gran muftí reforma la ley del imperio y concilia las costumbres de cada provincia con la fe. Las ciudades prosperan en paz social.', fx: { grow: 2, gold: 40 } },
+      { id: 'i7', t: 360, img: 'ev2_taqi', title: 'Astrónomos al servicio del sultán', text: 'Los sabios de Estambul mejoran el calendario y las tablas astronómicas. La navegación y la artillería ganan precisión.', fx: { bp: 80 } },
     ],
   },
   bud: {
@@ -8171,17 +8171,17 @@ const CAMP = {
         items: [{ t: 'Oro acumulado por comercio', need: 2800, have: f => Math.floor(G.camp.earn[f] || 0) }, { t: 'Lujos distintos controlados', need: 5, have: nLuxury }, { t: 'Malaca en tu poder', need: 1, have: f => own(f, 'Malaca') }, { t: 'Ciudades con Pagoda', need: 8, have: nTemplo }] },
     ],
     events: [
-      { id: 'b1', t: 2, img: 'zhenghe', title: 'El imperio cerrado', text: 'Las flotas del tesoro de Zheng He son solo un recuerdo: la corte ha prohibido la navegación de altura. Tus ciudades florecen de puertas adentro, pero la seda y el té esperan compradores.', fx: { gold: 20 } },
-      { id: 'b2', t: 9, img: 'polo', title: 'Los barbarrojos llegan a Cantón', text: 'Naves portuguesas fondean en la costa sur y piden permiso para comerciar. Abrir un puerto traería riqueza; cerrar la puerta mantiene la armonía.',
+      { id: 'b1', t: 2, img: 'ev2_imperio_cerrado', title: 'El imperio cerrado', text: 'Las flotas del tesoro de Zheng He son solo un recuerdo: la corte ha prohibido la navegación de altura. Tus ciudades florecen de puertas adentro, pero la seda y el té esperan compradores.', fx: { gold: 20 } },
+      { id: 'b2', t: 9, img: 'ev2_canton', title: 'Los barbarrojos llegan a Cantón', text: 'Naves portuguesas fondean en la costa sur y piden permiso para comerciar. Abrir un puerto traería riqueza; cerrar la puerta mantiene la armonía.',
         opts: [{ n: 'Abrir Cantón al comercio', d: '+80 de oro · mejora la relación con los católicos', fx: { gold: 80, att: { 0: 15 } } }, { n: 'Mantener el cierre', d: '+10 de influencia · relación fría con los católicos', fx: { score: 10, att: { 0: -10 } } }] },
-      { id: 'b2b', t: 56, img: 'jiajing', title: 'Asciende el emperador Jiajing', text: 'Muere sin hijos el emperador Zhengde y la corte elige a un primo de catorce años. La Gran Controversia de los Ritos enfrenta al joven emperador con los altos funcionarios y consolida un poder personal cada vez más aislado.', fx: { score: 8 } },
-      { id: 'b3', t: 60, img: 'zhang', title: 'La reforma del látigo único', text: 'Se unifican los impuestos en plata y se sanea la hacienda. Los funcionarios cobran con orden y el tesoro respira.', fx: { gold: 70, bp: 30 } },
-      { id: 'b4', t: 121, img: 'wang', title: 'Unidad de pensamiento y acción', text: 'El filósofo Wang Yangming enseña que el saber solo vale si se practica. Escuelas y templos se llenan de discípulos.', fx: { grow: 3 } },
-      { id: 'b5', t: 181, img: 'li', title: 'El gran compendio de las hierbas', text: 'Los médicos catalogan miles de plantas y remedios. Tus ciudades crecen sanas y tus sabios avanzan en el estudio.', fx: { bp: 60, grow: 1 } },
-      { id: 'b6', t: 265, img: 'yu', title: 'Los piratas wokou', text: 'Flotas de saqueadores devastan la costa. Puedes pagarles un tributo para que se retiren o reforzar las guarniciones costeras.',
+      { id: 'b2b', t: 56, img: 'ev2_jiajing', title: 'Asciende el emperador Jiajing', text: 'Muere sin hijos el emperador Zhengde y la corte elige a un primo de catorce años. La Gran Controversia de los Ritos enfrenta al joven emperador con los altos funcionarios y consolida un poder personal cada vez más aislado.', fx: { score: 8 } },
+      { id: 'b3', t: 60, img: 'ev2_latigo_unico', title: 'La reforma del látigo único', text: 'Se unifican los impuestos en plata y se sanea la hacienda. Los funcionarios cobran con orden y el tesoro respira.', fx: { gold: 70, bp: 30 } },
+      { id: 'b4', t: 121, img: 'ev2_wang_yangming', title: 'Unidad de pensamiento y acción', text: 'El filósofo Wang Yangming enseña que el saber solo vale si se practica. Escuelas y templos se llenan de discípulos.', fx: { grow: 3 } },
+      { id: 'b5', t: 181, img: 'ev2_bencao', title: 'El gran compendio de las hierbas', text: 'Los médicos catalogan miles de plantas y remedios. Tus ciudades crecen sanas y tus sabios avanzan en el estudio.', fx: { bp: 60, grow: 1 } },
+      { id: 'b6', t: 265, img: 'ev2_wokou', title: 'Los piratas wokou', text: 'Flotas de saqueadores devastan la costa. Puedes pagarles un tributo para que se retiren o reforzar las guarniciones costeras.',
         opts: [{ n: 'Pagar tributo', d: '−50 de oro', fx: { gold: -50, score: 5 } }, { n: 'Reforzar la costa', d: 'Un arquero nuevo y +10 de influencia', fx: { unit: 'arquero', score: 10 } }] },
-      { id: 'b7', t: 337, img: 'cailun', title: 'Papel, porcelana y seda', text: 'Las mercancías chinas inundan los mercados del mundo y la plata americana llega a raudales a tus puertos.', fx: { gold: 100 } },
-      { id: 'b8', t: 397, img: 'yu', title: 'Altan Khan ante Pekín', text: 'El jefe mongol de los tümed arrasa los alrededores de la capital. Hay que elegir entre guerra y apertura de mercados fronterizos de caballos.',
+      { id: 'b7', t: 337, img: 'ev2_porcelana_seda', title: 'Papel, porcelana y seda', text: 'Las mercancías chinas inundan los mercados del mundo y la plata americana llega a raudales a tus puertos.', fx: { gold: 100 } },
+      { id: 'b8', t: 397, img: 'ev2_altan_khan', title: 'Altan Khan ante Pekín', text: 'El jefe mongol de los tümed arrasa los alrededores de la capital. Hay que elegir entre guerra y apertura de mercados fronterizos de caballos.',
         opts: [{ n: 'Abrir mercados de caballos', d: '+60 de oro · un caballero', fx: { gold: 60, unit: 'caballero' } }, { n: 'Reforzar la Gran Muralla', d: '+20 de influencia · −40 de oro', fx: { score: 20, gold: -40 } }] },
     ],
   },
@@ -8199,18 +8199,18 @@ const CAMP = {
         items: [{ t: 'Ciudades con Iglesia', need: 12, have: nTemplo }, { t: 'Humanismo', need: 1, have: f => hasT(f, 'humanismo') }, { t: 'Gdansk (la Hansa) en tu poder', need: 1, have: f => own(f, 'Gdansk') }, { t: 'Ciudades en total', need: 16, have: nTotal }] },
     ],
     events: [
-      { id: 'p1', t: 10, img: 'lutero', title: 'Las noventa y cinco tesis', text: 'El 31 de octubre, un monje clava sus tesis contra las indulgencias en la puerta de la iglesia de Wittenberg. En pocas semanas están impresas en toda Alemania. ¿Apoyas abiertamente a Lutero o prefieres una reforma prudente?',
+      { id: 'p1', t: 10, img: 'ev2_tesis', title: 'Las noventa y cinco tesis', text: 'El 31 de octubre, un monje clava sus tesis contra las indulgencias en la puerta de la iglesia de Wittenberg. En pocas semanas están impresas en toda Alemania. ¿Apoyas abiertamente a Lutero o prefieres una reforma prudente?',
         opts: [{ n: 'Apoyar a Lutero', d: '+15 de influencia · ciudades crecen · los católicos te ven mucho peor', fx: { score: 15, grow: 2, att: { 0: -20 } } }, { n: 'Reforma prudente', d: '+30 de oro · relación más templada con los católicos', fx: { gold: 30, att: { 0: 10 } } }] },
-      { id: 'p2', t: 44, img: 'melanchthon', title: 'La Dieta de Worms', text: 'Lutero se niega a retractarse ante el emperador y es declarado proscrito. Felipe Melanchthon organiza la enseñanza de la nueva doctrina y las universidades se llenan.', fx: { bp: 40 } },
-      { id: 'p3', t: 67, img: 'gutenberg', title: 'La imprenta lleva la Biblia al pueblo', text: 'El Nuevo Testamento en alemán se vende por decenas de miles. La imprenta se convierte en tu arma más poderosa.', fx: { bp: 60, gold: 30 } },
-      { id: 'p4', t: 97, img: 'durero', title: 'La guerra de los campesinos', text: 'Los campesinos alemanes se alzan reclamando la libertad cristiana. Puedes reprimirlos o negociar con ellos.',
+      { id: 'p2', t: 44, img: 'ev2_worms1521', title: 'La Dieta de Worms', text: 'Lutero se niega a retractarse ante el emperador y es declarado proscrito. Felipe Melanchthon organiza la enseñanza de la nueva doctrina y las universidades se llenan.', fx: { bp: 40 } },
+      { id: 'p3', t: 67, img: 'ev2_imprenta_pueblo', title: 'La imprenta lleva la Biblia al pueblo', text: 'El Nuevo Testamento en alemán se vende por decenas de miles. La imprenta se convierte en tu arma más poderosa.', fx: { bp: 60, gold: 30 } },
+      { id: 'p4', t: 97, img: 'ev2_campesinos', title: 'La guerra de los campesinos', text: 'Los campesinos alemanes se alzan reclamando la libertad cristiana. Puedes reprimirlos o negociar con ellos.',
         opts: [{ n: 'Reprimir la revuelta', d: 'Un lancero nuevo y +5 de influencia', fx: { unit: 'lancero', score: 5 } }, { n: 'Negociar', d: '−40 de oro · las ciudades crecen', fx: { gold: -40, grow: 2 } }] },
       { id: 'p5', t: 105, img: 'erasmo', title: 'Erasmo y el humanismo', text: 'El príncipe de los humanistas anima a volver a las fuentes. Tus sabios beben de la sabiduría antigua.', fx: { bp: 40, score: 10 } },
       { id: 'p6', t: 151, img: 'melanchthon', title: 'Los príncipes protestan en Espira', text: 'Los príncipes luteranos protestan formalmente contra la prohibición de la Reforma: nace el nombre «protestantes». Tu causa gana legitimidad en toda Alemania.', fx: { score: 15, att: { 0: -15 } } },
       { id: 'p6b', t: 169, img: 'lutero', title: 'La Liga de Esmalcalda', text: 'Los príncipes y ciudades protestantes se unen en una alianza defensiva frente al emperador. Por primera vez la Reforma tiene un brazo armado.', fx: { score: 12, unit: 'lancero' } },
-      { id: 'p6c', t: 229, img: 'erasmo', title: 'Calvino en Ginebra', text: 'Un joven teólogo francés publica la «Institución de la religión cristiana» y organiza una ciudad según la nueva fe. La Reforma se vuelve internacional.', fx: { bp: 50, score: 8 } },
-      { id: 'p7', t: 337, img: 'ev_concilio', title: 'Trento responde a la Reforma', text: 'La Iglesia católica se reorganiza con el Concilio de Trento. Tu causa ya no es una rebelión sino una confesión.', fx: { gold: 40, att: { 0: -10 } } },
-      { id: 'p8', t: 457, img: 'lutero', title: 'La paz de Augsburgo', text: 'Los príncipes del Imperio obtienen el derecho a elegir la religión de sus territorios: «cuius regio, eius religio». La Reforma está asegurada.', fx: { gold: 80, score: 20 } },
+      { id: 'p6c', t: 229, img: 'ev2_calvino', title: 'Calvino en Ginebra', text: 'Un joven teólogo francés publica la «Institución de la religión cristiana» y organiza una ciudad según la nueva fe. La Reforma se vuelve internacional.', fx: { bp: 50, score: 8 } },
+      { id: 'p7', t: 337, img: 'ev2_trento', title: 'Trento responde a la Reforma', text: 'La Iglesia católica se reorganiza con el Concilio de Trento. Tu causa ya no es una rebelión sino una confesión.', fx: { gold: 40, att: { 0: -10 } } },
+      { id: 'p8', t: 457, img: 'ev2_augsburgo', title: 'La paz de Augsburgo', text: 'Los príncipes del Imperio obtienen el derecho a elegir la religión de sus territorios: «cuius regio, eius religio». La Reforma está asegurada.', fx: { gold: 80, score: 20 } },
     ],
   },
   fra: {
@@ -8227,16 +8227,16 @@ const CAMP = {
         items: [{ t: 'Ciudades con Catedral', need: 8, have: nTemplo }, { t: 'Cartografía', need: 1, have: f => hasT(f, 'cartografia') }, { t: 'Ciudades con puerto', need: 3, have: f => nBld('puerto')(f) }, { t: 'Ciudades en total', need: 16, have: nTotal }] },
     ],
     events: [
-      { id: 'f1', t: 4, img: 'leonardo', title: 'Leonardo en Amboise', text: 'El rey invita a Leonardo da Vinci a su corte y le regala el castillo de Clos Lucé. Los artistas italianos llegan en tropel y el Renacimiento echa raíces en Francia.', fx: { bp: 40, score: 8 } },
-      { id: 'f2', t: 24, img: 'ev_torneo', title: 'El Campo del Paño de Oro', text: 'Francisco I y Enrique VIII de Inglaterra se encuentran con fastuosos pabellones, justas y banquetes. Se pierde más oro en lujo que en política, pero cada rey quiere el favor del otro.',
+      { id: 'f1', t: 4, img: 'ev2_amboise', title: 'Leonardo en Amboise', text: 'El rey invita a Leonardo da Vinci a su corte y le regala el castillo de Clos Lucé. Los artistas italianos llegan en tropel y el Renacimiento echa raíces en Francia.', fx: { bp: 40, score: 8 } },
+      { id: 'f2', t: 24, img: 'ev2_pano_oro', title: 'El Campo del Paño de Oro', text: 'Francisco I y Enrique VIII de Inglaterra se encuentran con fastuosos pabellones, justas y banquetes. Se pierde más oro en lujo que en política, pero cada rey quiere el favor del otro.',
         opts: [{ n: 'Buscar la amistad inglesa', d: '+40 de oro · mejores relaciones con Inglaterra', fx: { gold: 40, att: { 8: 12 } } }, { n: 'Exhibir tu poder', d: '+10 de influencia', fx: { score: 10 } }] },
-      { id: 'f3', t: 32, img: 'ev_concilio', title: 'La derrota de Pavía', text: 'Francisco I es capturado por las tropas del emperador Carlos. Su famosa carta a su madre resume el desastre: se ha perdido todo menos el honor. El reino pide un rescate enorme.',
+      { id: 'f3', t: 32, img: 'ev2_pavia', title: 'La derrota de Pavía', text: 'Francisco I es capturado por las tropas del emperador Carlos. Su famosa carta a su madre resume el desastre: se ha perdido todo menos el honor. El reino pide un rescate enorme.',
         opts: [{ n: 'Pagar el rescate', d: '−60 de oro · +12 de influencia', fx: { gold: -60, score: 12 } }, { n: 'Reorganizar el ejército', d: 'Un caballero nuevo · −20 de oro', fx: { unit: 'caballero', gold: -20 } }] },
-      { id: 'f4', t: 68, at: { lon: -64, lat: 48, r: 7, need: 'unit' }, img: 'ev_colon', title: 'Jacques Cartier en el San Lorenzo', text: 'El piloto de Saint-Malo remonta el gran río y reclama para Francia las tierras de Canadá. Las pieles y el bacalao enriquecen a los puertos de Normandía y de Bretaña.', fx: { gold: 50, score: 10, unit: 'colono' } },
-      { id: 'f5', t: 100, img: 'erasmo', title: 'Rabelais y el Colegio de Francia', text: 'El rey funda lectores reales que enseñan hebreo, griego y matemáticas fuera de la tutela de la Sorbona. Rabelais se ríe de todos con Gargantúa.', fx: { bp: 40, score: 8 } },
-      { id: 'f6', t: 230, img: 'ev_concilio', title: 'Las guerras de religión', text: 'Católicos y hugonotes se enfrentan en un conflicto que desangra al reino. Tu corona puede imponer la unidad de fe o buscar una tregua.',
+      { id: 'f4', t: 68, at: { lon: -64, lat: 48, r: 7, need: 'unit' }, img: 'ev2_cartier', title: 'Jacques Cartier en el San Lorenzo', text: 'El piloto de Saint-Malo remonta el gran río y reclama para Francia las tierras de Canadá. Las pieles y el bacalao enriquecen a los puertos de Normandía y de Bretaña.', fx: { gold: 50, score: 10, unit: 'colono' } },
+      { id: 'f5', t: 100, img: 'ev2_colegio_francia', title: 'Rabelais y el Colegio de Francia', text: 'El rey funda lectores reales que enseñan hebreo, griego y matemáticas fuera de la tutela de la Sorbona. Rabelais se ríe de todos con Gargantúa.', fx: { bp: 40, score: 8 } },
+      { id: 'f6', t: 230, img: 'ev2_relig_fr', title: 'Las guerras de religión', text: 'Católicos y hugonotes se enfrentan en un conflicto que desangra al reino. Tu corona puede imponer la unidad de fe o buscar una tregua.',
         opts: [{ n: 'Buscar la tregua', d: '+12 de influencia · las ciudades crecen', fx: { score: 12, grow: 2 } }, { n: 'Imponer la unidad', d: '+70 de oro · peores relaciones con los protestantes', fx: { gold: 70, att: { 3: -15, 8: -10 } } }] },
-      { id: 'f7', t: 324, img: 'ev_concilio', title: 'El Edicto de Nantes', text: 'Enrique IV concede a los hugonotes libertad de culto y pone fin a las guerras de religión. Francia se recompone y puede mirar de nuevo hacia el mar.', fx: { gold: 60, score: 15 } },
+      { id: 'f7', t: 324, img: 'ev2_nantes', title: 'El Edicto de Nantes', text: 'Enrique IV concede a los hugonotes libertad de culto y pone fin a las guerras de religión. Francia se recompone y puede mirar de nuevo hacia el mar.', fx: { gold: 60, score: 15 } },
     ],
   },
   jap: {
@@ -8253,9 +8253,9 @@ const CAMP = {
         items: [{ t: 'Ciudades en total', need: 16, have: nTotal }, { t: 'Ciudades con puerto', need: 5, have: f => nBld('puerto')(f) }, { t: 'Lujos distintos controlados', need: 3, have: nLuxury }] },
     ],
     events: [
-      { id: 'j1', t: 5, img: 'kioto', title: 'Kioto en ruinas', text: 'La corte vive de la caridad mientras los daimyō guerrean. Quien proteja al emperador ganará prestigio.', fx: { score: 5 } },
-      { id: 'j2', t: 30, img: 'ev_colon', title: 'Los barcos del sur', text: 'Naves portuguesas llegan a Tanegashima con arcabuces. Los herreros japoneses los copian en pocos años.', fx: { gold: 40 } },
-      { id: 'j3', t: 120, img: 'ev_concilio', title: 'Las lecciones de Nobunaga', text: 'Un joven señor de Owari reforma el ejército y derrota a clanes mucho mayores.', fx: { score: 10 } },
+      { id: 'j1', t: 5, img: 'ev2_kioto_ruinas', title: 'Kioto en ruinas', text: 'La corte vive de la caridad mientras los daimyō guerrean. Quien proteja al emperador ganará prestigio.', fx: { score: 5 } },
+      { id: 'j2', t: 30, img: 'ev2_tanegashima', title: 'Los barcos del sur', text: 'Naves portuguesas llegan a Tanegashima con arcabuces. Los herreros japoneses los copian en pocos años.', fx: { gold: 40 } },
+      { id: 'j3', t: 120, img: 'ev2_nobunaga', title: 'Las lecciones de Nobunaga', text: 'Un joven señor de Owari reforma el ejército y derrota a clanes mucho mayores.', fx: { score: 10 } },
     ],
   },
   sea: {
@@ -8273,8 +8273,8 @@ const CAMP = {
     ],
     events: [
       { id: 's1', t: 5, img: 'malaca', title: 'Malaca, el estrecho de las especias', text: 'Cientos de barcos al año pagan tasas en el puerto del sultán. Quien lo controle será inmensamente rico.', fx: { gold: 30 } },
-      { id: 's2', t: 30, img: 'gama', title: 'Los portugueses en el estrecho', text: 'Albuquerque ataca Malaca con cañones y galeones. El mundo de las especias cambia.', fx: { score: 5 } },
-      { id: 's3', t: 120, img: 'ev_colon', title: 'La plata de Manila', text: 'Los galeones de Acapulco cargan sedas y especias en el Pacífico.', fx: { gold: 60 } },
+      { id: 's2', t: 30, img: 'ev2_malaca1511', title: 'Los portugueses en el estrecho', text: 'Albuquerque ataca Malaca con cañones y galeones. El mundo de las especias cambia.', fx: { score: 5 } },
+      { id: 's3', t: 120, img: 'ev2_manila', title: 'La plata de Manila', text: 'Los galeones de Acapulco cargan sedas y especias en el Pacífico.', fx: { gold: 60 } },
     ],
   },
   ing: {
@@ -8291,15 +8291,15 @@ const CAMP = {
         items: [{ t: 'Ciudades en el Nuevo Mundo', need: 2, have: nAmer }, { t: 'Ciudades con puerto', need: 6, have: f => nBld('puerto')(f) }, { t: 'Construcción naval', need: 1, have: f => hasT(f, 'construccion_naval') }, { t: 'Ciudades en total', need: 16, have: nTotal }] },
     ],
     events: [
-      { id: 'i1', t: 5, img: 'ev_torneo', title: 'Wolsey gobierna en nombre del rey', text: 'El cardenal Wolsey dirige la política exterior y la justicia mientras Enrique caza y organiza torneos. Su ambición no tiene límites, pero Inglaterra gana peso en Europa.', fx: { gold: 30 } },
-      { id: 'i2', t: 24, img: 'ev_torneo', title: 'El Campo del Paño de Oro', text: 'Enrique VIII y Francisco I de Francia compiten en lujo y justas. El rey inglés pierde un combate de lucha cuerpo a cuerpo y la amistad no sobrevive a la política.',
+      { id: 'i1', t: 5, img: 'ev2_wolsey', title: 'Wolsey gobierna en nombre del rey', text: 'El cardenal Wolsey dirige la política exterior y la justicia mientras Enrique caza y organiza torneos. Su ambición no tiene límites, pero Inglaterra gana peso en Europa.', fx: { gold: 30 } },
+      { id: 'i2', t: 24, img: 'ev2_pano_oro', title: 'El Campo del Paño de Oro', text: 'Enrique VIII y Francisco I de Francia compiten en lujo y justas. El rey inglés pierde un combate de lucha cuerpo a cuerpo y la amistad no sobrevive a la política.',
         opts: [{ n: 'Buscar la paz con Francia', d: '+40 de oro · mejores relaciones con Francia', fx: { gold: 40, att: { 7: 12 } } }, { n: 'Mostrar fuerza', d: '+10 de influencia', fx: { score: 10 } }] },
-      { id: 'i3', t: 68, img: 'ev_concilio', title: 'El Acta de Supremacía', text: 'Enrique se proclama jefe supremo de la Iglesia de Inglaterra tras la negativa del papa a anular su matrimonio. Las rentas de la Iglesia pasan a la corona.',
+      { id: 'i3', t: 68, img: 'ev2_supremacia', title: 'El Acta de Supremacía', text: 'Enrique se proclama jefe supremo de la Iglesia de Inglaterra tras la negativa del papa a anular su matrimonio. Las rentas de la Iglesia pasan a la corona.',
         opts: [{ n: 'Tomar la Iglesia', d: '+80 de oro · los católicos te ven mucho peor', fx: { gold: 80, att: { 0: -20 } } }, { n: 'Negociar con Roma', d: '+10 de influencia · mejor relación con los católicos', fx: { score: 10, att: { 0: 10 } } }] },
-      { id: 'i4', t: 76, img: 'ev_hambre', title: 'La disolución de los monasterios', text: 'La corona se queda con tierras y bienes de los monasterios y los vende a la nueva nobleza. Las arcas se llenan, pero el norte se alza en la Peregrinación de Gracia.', fx: { gold: 70, score: 5 } },
-      { id: 'i5', t: 252, at: { lon: -122.5, lat: 38, r: 8, need: 'seen' }, img: 'ev_magallanes', title: 'Drake da la vuelta al mundo', text: 'El corsario regresa a Plymouth con las bodegas llenas de plata española. La reina lo nombra caballero a bordo del Golden Hind.', fx: { gold: 80, score: 15 } },
-      { id: 'i6', t: 284, img: 'ev_concilio', title: 'La Armada Invencible', text: 'Los vientos y los brulotes de Drake dispersan la gran flota de Felipe II en el Canal. Inglaterra se convierte en una potencia marítima respetada.', fx: { gold: 60, score: 25, att: { 0: -10 } } },
-      { id: 'i7', t: 312, img: 'ev_olimpiadas', title: 'Shakespeare y el Globo', text: 'Los teatros de Londres llenan de público la orilla sur del Támesis. La lengua inglesa gana prestigio y las ciudades, vida cultural.', fx: { bp: 40, score: 10 } },
+      { id: 'i4', t: 76, img: 'ev2_monasterios', title: 'La disolución de los monasterios', text: 'La corona se queda con tierras y bienes de los monasterios y los vende a la nueva nobleza. Las arcas se llenan, pero el norte se alza en la Peregrinación de Gracia.', fx: { gold: 70, score: 5 } },
+      { id: 'i5', t: 252, at: { lon: -122.5, lat: 38, r: 8, need: 'seen' }, img: 'ev2_drake', title: 'Drake da la vuelta al mundo', text: 'El corsario regresa a Plymouth con las bodegas llenas de plata española. La reina lo nombra caballero a bordo del Golden Hind.', fx: { gold: 80, score: 15 } },
+      { id: 'i6', t: 284, img: 'ev2_armada', title: 'La Armada Invencible', text: 'Los vientos y los brulotes de Drake dispersan la gran flota de Felipe II en el Canal. Inglaterra se convierte en una potencia marítima respetada.', fx: { gold: 60, score: 25, att: { 0: -10 } } },
+      { id: 'i7', t: 312, img: 'ev2_globo', title: 'Shakespeare y el Globo', text: 'Los teatros de Londres llenan de público la orilla sur del Támesis. La lengua inglesa gana prestigio y las ciudades, vida cultural.', fx: { bp: 40, score: 10 } },
     ],
   },
   mes: {
@@ -8318,10 +8318,10 @@ const CAMP = {
     events: [
       { id: 'm1', t: 4, img: 'tenoch', title: 'Señales en el cielo', text: 'Cometas, un templo incendiado y un lamento nocturno inquietan a los sacerdotes. Moctezuma consulta a los adivinos.', opts: [{ n: 'Redoblar las ofrendas', d: '+10 de influencia', fx: { score: 10 } }, { n: 'Reforzar las guarniciones', d: 'Un lancero nuevo y +30 de oro', fx: { unit: 'lancero', gold: 30 } }] },
       { id: 'm2', t: 40, img: 'tenoch', title: 'Los mercados de Tlatelolco', text: 'Decenas de miles de personas acuden cada día al gran mercado: cacao, jade, plumas y mantas llenan los puestos.', fx: { gold: 70 } },
-      { id: 'm3', t: 75, img: 'ev_colon', title: 'Los forasteros de la costa', text: 'Mensajeros de la costa de Veracruz traen noticias de extranjeros blancos con grandes bestias y bastones de trueno. ¿Los recibes con regalos o con armas?', opts: [{ n: 'Recibirlos con regalos', d: '−40 de oro · mejora la relación con los católicos', fx: { gold: -40, att: { 0: 15 } } }, { n: 'Prepararse para la guerra', d: '+15 de influencia', fx: { score: 15, att: { 0: -15 } } }] },
-      { id: 'm4', t: 130, img: 'ev_peste', title: 'La viruela', text: 'Una enfermedad desconocida diezma las ciudades. Los curanderos hacen lo que pueden.', fx: { gold: -30, score: 5 } },
-      { id: 'm5', t: 200, img: 'ev_concilio', title: 'Los sabios del calendario', text: 'Los astrónomos afinan el cómputo de los ciclos y los sacerdotes reforman los festivales.', fx: { bp: 50, score: 10 } },
-      { id: 'm6', t: 320, img: 'ev_hambre', title: 'Maíz y chinampas', text: 'Nuevas chinampas extienden los cultivos sobre el lago: la población crece.', fx: { grow: 2 } },
+      { id: 'm3', t: 75, img: 'ev2_forasteros_mexica', title: 'Los forasteros de la costa', text: 'Mensajeros de la costa de Veracruz traen noticias de extranjeros blancos con grandes bestias y bastones de trueno. ¿Los recibes con regalos o con armas?', opts: [{ n: 'Recibirlos con regalos', d: '−40 de oro · mejora la relación con los católicos', fx: { gold: -40, att: { 0: 15 } } }, { n: 'Prepararse para la guerra', d: '+15 de influencia', fx: { score: 15, att: { 0: -15 } } }] },
+      { id: 'm4', t: 130, img: 'ev2_viruela', title: 'La viruela', text: 'Una enfermedad desconocida diezma las ciudades. Los curanderos hacen lo que pueden.', fx: { gold: -30, score: 5 } },
+      { id: 'm5', t: 200, img: 'ev2_maya_cal', title: 'Los sabios del calendario', text: 'Los astrónomos afinan el cómputo de los ciclos y los sacerdotes reforman los festivales.', fx: { bp: 50, score: 10 } },
+      { id: 'm6', t: 320, img: 'ev2_chinampas', title: 'Maíz y chinampas', text: 'Nuevas chinampas extienden los cultivos sobre el lago: la población crece.', fx: { grow: 2 } },
     ],
   },
   afr: {
@@ -8339,10 +8339,10 @@ const CAMP = {
     ],
     events: [
       { id: 'a1', t: 5, img: 'kilwa', title: 'La costa suajili', text: 'Mercaderes de Kilwa y Mombasa cargan oro de Zimbabue y marfil en dhows que cruzan el Índico hasta la India. Los portugueses ya los acechan.', fx: { gold: 60 } },
-      { id: 'a2', t: 40, img: 'gama', title: 'Los portugueses en el Índico', text: 'Naves con cañones bombardean puertos de la costa. ¿Pactas con ellos o los combates?', opts: [{ n: 'Pactar un tratado', d: '+70 de oro · mejora la relación con los católicos', fx: { gold: 70, att: { 0: 12 } } }, { n: 'Reforzar los puertos', d: '+15 de influencia', fx: { score: 15, att: { 0: -10 } } }] },
-      { id: 'a3', t: 90, img: 'mansa', title: 'Caravanas de oro', text: 'Grandes caravanas atraviesan el Sahel y el Nilo con oro, sal y manuscritos. Las ciudades florecen.', fx: { gold: 80 } },
-      { id: 'a4', t: 140, img: 'ev_concilio', title: 'Jesuitas en el altiplano', text: 'Misioneros llegan a la corte etíope. Puedes aceptarlos o mantener tu propia Iglesia.', opts: [{ n: 'Recibirlos', d: '+10 de influencia', fx: { score: 10 } }, { n: 'Rechazarlos', d: '+50 de oro', fx: { gold: 50 } }] },
-      { id: 'a5', t: 230, img: 'ev_hambre', title: 'Hambruna en el Sahel', text: 'Sequías devastan las llanuras. Abrir los graneros salvará vidas.', fx: { gold: -30, score: 8 } },
+      { id: 'a2', t: 40, img: 'ev2_mombasa', title: 'Los portugueses en el Índico', text: 'Naves con cañones bombardean puertos de la costa. ¿Pactas con ellos o los combates?', opts: [{ n: 'Pactar un tratado', d: '+70 de oro · mejora la relación con los católicos', fx: { gold: 70, att: { 0: 12 } } }, { n: 'Reforzar los puertos', d: '+15 de influencia', fx: { score: 15, att: { 0: -10 } } }] },
+      { id: 'a3', t: 90, img: 'ev2_caravana_oro', title: 'Caravanas de oro', text: 'Grandes caravanas atraviesan el Sahel y el Nilo con oro, sal y manuscritos. Las ciudades florecen.', fx: { gold: 80 } },
+      { id: 'a4', t: 140, img: 'ev2_jesuitas_andes', title: 'Jesuitas en el altiplano', text: 'Misioneros llegan a la corte etíope. Puedes aceptarlos o mantener tu propia Iglesia.', opts: [{ n: 'Recibirlos', d: '+10 de influencia', fx: { score: 10 } }, { n: 'Rechazarlos', d: '+50 de oro', fx: { gold: 50 } }] },
+      { id: 'a5', t: 230, img: 'ev2_sahel', title: 'Hambruna en el Sahel', text: 'Sequías devastan las llanuras. Abrir los graneros salvará vidas.', fx: { gold: -30, score: 8 } },
       { id: 'a6', t: 330, img: 'kilwa', title: 'La ciudad de coral', text: 'Los palacios de piedra de Kilwa se amplían con nuevas mezquitas y mercados.', fx: { bp: 40, grow: 1 } },
     ],
   },
@@ -8360,12 +8360,12 @@ const CAMP = {
         items: [{ t: 'Ciudades en total', need: 14, have: nTotal }, { t: 'Ciudades con Templo', need: 8, have: nTemplo }, { t: 'Cartografía', need: 1, have: f => hasT(f, 'cartografia') }] },
     ],
     events: [
-      { id: 'n1', t: 4, img: 'delhi', title: 'El sultán de Delhi', text: 'Ibrahim Lodi gobierna con mano dura y los nobles afganos conspiran. El norte espera un cambio.', fx: { score: 5 } },
-      { id: 'n2', t: 40, img: 'gama', title: 'Goa y Calicut', text: 'Los portugueses fundan factorías en la costa de Malabar y compran pimienta a precios altos.', opts: [{ n: 'Comerciar con ellos', d: '+70 de oro · mejora la relación con los católicos', fx: { gold: 70, att: { 0: 12 } } }, { n: 'Cerrarles el acceso', d: '+12 de influencia', fx: { score: 12, att: { 0: -10 } } }] },
-      { id: 'n3', t: 80, img: 'delhi', title: 'Babur baja desde Kabul', text: 'Un príncipe timúrida con cañones y arcabuces cruza el Hindú Kush: batalla de Panipat. El Gran Mogol sentará las bases de un imperio.', fx: { gold: 40, score: 10 } },
-      { id: 'n4', t: 150, img: 'ev_concilio', title: 'Akbar y la tolerancia', text: 'Un joven emperador convoca a sabios de todas las religiones para dialogar. La administración se reorganiza.', fx: { bp: 50, score: 10 } },
-      { id: 'n5', t: 240, img: 'ev_colon', title: 'Las rutas de las especias', text: 'Barcos cargados de pimienta, canela y algodón zarpan hacia Arabia y el sudeste asiático.', fx: { gold: 90 } },
-      { id: 'n6', t: 340, img: 'ev_hambre', title: 'Hambruna en el Decán', text: 'El monzón falla y las cosechas se pierden. Abrir los graneros cuesta oro pero salva vidas.', fx: { gold: -35, score: 8 } },
+      { id: 'n1', t: 4, img: 'ev2_sultan_delhi', title: 'El sultán de Delhi', text: 'Ibrahim Lodi gobierna con mano dura y los nobles afganos conspiran. El norte espera un cambio.', fx: { score: 5 } },
+      { id: 'n2', t: 40, img: 'ev2_goa_calicut', title: 'Goa y Calicut', text: 'Los portugueses fundan factorías en la costa de Malabar y compran pimienta a precios altos.', opts: [{ n: 'Comerciar con ellos', d: '+70 de oro · mejora la relación con los católicos', fx: { gold: 70, att: { 0: 12 } } }, { n: 'Cerrarles el acceso', d: '+12 de influencia', fx: { score: 12, att: { 0: -10 } } }] },
+      { id: 'n3', t: 80, img: 'ev2_babur', title: 'Babur baja desde Kabul', text: 'Un príncipe timúrida con cañones y arcabuces cruza el Hindú Kush: batalla de Panipat. El Gran Mogol sentará las bases de un imperio.', fx: { gold: 40, score: 10 } },
+      { id: 'n4', t: 150, img: 'ev2_akbar', title: 'Akbar y la tolerancia', text: 'Un joven emperador convoca a sabios de todas las religiones para dialogar. La administración se reorganiza.', fx: { bp: 50, score: 10 } },
+      { id: 'n5', t: 240, img: 'ev2_especias_india', title: 'Las rutas de las especias', text: 'Barcos cargados de pimienta, canela y algodón zarpan hacia Arabia y el sudeste asiático.', fx: { gold: 90 } },
+      { id: 'n6', t: 340, img: 'ev2_decan', title: 'Hambruna en el Decán', text: 'El monzón falla y las cosechas se pierden. Abrir los graneros cuesta oro pero salva vidas.', fx: { gold: -35, score: 8 } },
     ],
   },
 };
@@ -8669,7 +8669,7 @@ function campTurn() {
   if (!G.camp.won && !G.over) {
     const p = campProgress(G.human);
     if (p.done) {
-      if (p.last && d.era) { G.camp.eraWon = G.camp.eraWon || {}; const ek = campEra(G.human); if (!G.camp.eraWon[ek]) { G.camp.eraWon[ek] = true; influence(G.human, 40); evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: 'Objetivo de época', title: `${d.goalName}: ¡cumplido!`, text: `Has completado el objetivo de ${ERAS[ek].n}. +40 de influencia. Sigue progresando hacia la siguiente época.` }); } }
+      if (p.last && d.era) { G.camp.eraWon = G.camp.eraWon || {}; const ek = campEra(G.human); if (!G.camp.eraWon[ek]) { G.camp.eraWon[ek] = true; influence(G.human, 40); evPush({ kind: 'ev_olimpiadas', img: 'ev2_logro', kicker: 'Objetivo de época', title: `${d.goalName}: ¡cumplido!`, text: `Has completado el objetivo de ${ERAS[ek].n}. +40 de influencia. Sigue progresando hacia la siguiente época.` }); } }
       else if (p.last) { G.camp.won = true; G.over = { winner: G.human, reason: `¡Objetivo cumplido: «${d.goalName}»! ${dateLabel(G.turn)}.`, camp: true }; }
       else {
         G.camp.sg[campEra(G.human)] = p.stage + 1; const nx = d.stages[p.stage + 1];
@@ -8721,9 +8721,9 @@ const STORY = [
     text: 'Cada civilización tiene su propio objetivo de victoria y su propia línea de acontecimientos históricos. Si cumples todas las etapas de tu camino, ganas; si nadie lo logra antes del final de la partida, gana quien haya completado más etapas.\n\nFunda ciudades, abre caminos, investiga y vigila a tus vecinos. Los asesores de tu consejo te sugerirán qué producir y qué investigar. Las ciudades neutrales también tienen su propia historia: pueden armarse y atacar.' },
   { t: PRE_T + 1, id: 'st_1492', img: 'ev_magallanes', title: 'Año 1492: se abre el mundo',
     text: 'Granada se rinde en enero y la Monarquía Hispánica queda unida de mar a mar. Una flota zarpará hacia el oeste con la promesa de llegar a Asia y encontrará un continente desconocido para Europa. Portugal bordea África en busca de la India, el Imperio otomano domina el Mediterráneo oriental, Tenochtitlán y Cuzco gobiernan millones de personas en América, y Ming, Vijayanagara, Songhai y Etiopía forman mundos propios.\n\nA partir de ahora cada turno es un trimestre. El mapa es un planeta completo: puedes explorarlo, comerciar o conquistarlo.' },
-  { t: ANC_T + 1, id: 'st_1517', img: 'lutero', title: 'Año 1517: la cristiandad se resquebraja',
+  { t: ANC_T + 1, id: 'st_1517', img: 'ev2_tesis', title: 'Año 1517: la cristiandad se resquebraja',
     text: 'El 31 de octubre de 1517 un monje agustino clavará noventa y cinco tesis en la puerta de una iglesia de Wittenberg. Los reinos católicos, con España a la cabeza, viven su apogeo: Colón abrió el camino y las carabelas traen oro y tierras de un continente nuevo, mientras el Islam y los imperios de Oriente consolidan los suyos.' },
-  { t: ANC_T + 2, id: 'st_mundo', img: 'ev_magallanes', title: 'Un mundo más grande que Europa',
+  { t: ANC_T + 2, id: 'st_mundo', img: 'ev2_mundo_grande', title: 'Un mundo más grande que Europa',
     text: 'Fuera de las grandes potencias hay pueblos neutrales: imperios y ciudades de América y África, puertos de la ruta de las especias. Si navegas siempre hacia el este o el oeste darás la vuelta al planeta, y en verano el hielo del Ártico puede dejar un paso junto al polo.' },
 ];
 function storyTick() {
@@ -9866,7 +9866,7 @@ function slaveTurn() {
     }
     const r0 = rebels[0], ex = [...names].join(', ');
     if (f === G.human || toHuman || G.explored[gi(r0.x, r0.y)])
-      evPush({ x: r0.x, y: r0.y, kind: 'ev_hambre', img: 'ev_hambre', kicker: 'Rebelión', title: f === G.human ? 'Los esclavos se rebelan' : `Rebelión de esclavos en ${FACTIONS[f].name}`, text: `${rebels.length} esclavos se alzan en armas${ex ? ' y se unen a los partisanos de ' + ex : ''}${toNeutral ? (ex ? ', y otros ' : ' ') + 'como partisanos sin patria' : ''}.${f === G.human ? ' Atacarán tus ciudades si estáis en guerra o no tienen patria.' : toHuman ? ' Son tus compatriotas liberados.' : ''}` });
+      evPush({ x: r0.x, y: r0.y, kind: 'ev_hambre', img: 'ev2_esclavos', kicker: 'Rebelión', title: f === G.human ? 'Los esclavos se rebelan' : `Rebelión de esclavos en ${FACTIONS[f].name}`, text: `${rebels.length} esclavos se alzan en armas${ex ? ' y se unen a los partisanos de ' + ex : ''}${toNeutral ? (ex ? ', y otros ' : ' ') + 'como partisanos sin patria' : ''}.${f === G.human ? ' Atacarán tus ciudades si estáis en guerra o no tienen patria.' : toHuman ? ' Son tus compatriotas liberados.' : ''}` });
   }
 }
 // captura tras una victoria (solo para el jugador): prisioneros de guerra o civiles capturados
@@ -12355,46 +12355,46 @@ function apply1492() {
 const Q92 = (y, q) => PRE_T + 1 + 4 * (y - 1492) + (q || 0);
 const PRE_EV = {
   cat: [
-    { id: 'x_granada', t: Q92(1492), img: 'gran_capitan', title: 'Cae Granada', text: 'El 2 de enero de 1492 Boabdil entrega las llaves de la Alhambra. Tras ocho siglos, la península queda unida bajo Isabel y Fernando.', fx: { gold: 60, score: 10 } },
-    { id: 'x_colon', t: Q92(1492, 1), at: { lon: -72, lat: 21, r: 14, need: 'ship' }, img: 'ev_colon', title: 'Colón toca tierra en las Antillas', text: 'Tras semanas de mar abierto, un marinero grita «¡tierra!»: el Almirante cree haber llegado a las Indias, pero ha tocado un continente desconocido para Europa.', fx: { gold: 80, sci: 40, score: 15 } },
-    { id: 'x_tordesillas', t: Q92(1494), img: 'ev_magallanes', pact: 'por', title: 'El Tratado de Tordesillas', text: 'Castilla y Portugal se reparten el mundo por una línea trazada en el Atlántico: lo que quede al oeste será de los Reyes Católicos.', fx: { gold: 30, score: 8 } }
+    { id: 'x_granada', t: Q92(1492), img: 'ev2_granada', title: 'Cae Granada', text: 'El 2 de enero de 1492 Boabdil entrega las llaves de la Alhambra. Tras ocho siglos, la península queda unida bajo Isabel y Fernando.', fx: { gold: 60, score: 10 } },
+    { id: 'x_colon', t: Q92(1492, 1), at: { lon: -72, lat: 21, r: 14, need: 'ship' }, img: 'ev2_colon_antillas', title: 'Colón toca tierra en las Antillas', text: 'Tras semanas de mar abierto, un marinero grita «¡tierra!»: el Almirante cree haber llegado a las Indias, pero ha tocado un continente desconocido para Europa.', fx: { gold: 80, sci: 40, score: 15 } },
+    { id: 'x_tordesillas', t: Q92(1494), img: 'ev2_tordesillas', pact: 'por', title: 'El Tratado de Tordesillas', text: 'Castilla y Portugal se reparten el mundo por una línea trazada en el Atlántico: lo que quede al oeste será de los Reyes Católicos.', fx: { gold: 30, score: 8 } }
   ],
   por: [
-    { id: 'x_tordes', t: Q92(1494), img: 'ev_magallanes', pact: 'cat', title: 'El Tratado de Tordesillas', text: 'Juan II consigue desplazar la línea de reparto hacia el oeste: el camino de África y de la India queda para Portugal, y con él, quizá, un trozo de lo que se descubra en el oeste.', fx: { gold: 40, score: 8 } },
+    { id: 'x_tordes', t: Q92(1494), img: 'ev2_tordesillas', pact: 'cat', title: 'El Tratado de Tordesillas', text: 'Juan II consigue desplazar la línea de reparto hacia el oeste: el camino de África y de la India queda para Portugal, y con él, quizá, un trozo de lo que se descubra en el oeste.', fx: { gold: 40, score: 8 } },
     { id: 'x_gama', t: Q92(1497, 2), at: { lon: 76, lat: 11, r: 8, need: 'ship' }, img: 'kilwa', title: 'Vasco da Gama llega a Calicut', text: 'Tras bordear África y cruzar el Índico guiados por un piloto árabe, los portugueses fondean ante la ciudad de la pimienta. La ruta del Cabo está abierta.', fx: { gold: 120, sci: 60, score: 15 } },
-    { id: 'x_cabral', t: Q92(1500), at: { lon: -39, lat: -16, r: 10, need: 'unit' }, img: 'ev_vuelta', title: 'Cabral avista Brasil', text: 'Desviada por los vientos del Atlántico sur, la flota de Cabral divisa una costa verde y desconocida: Porto Seguro, la Tierra de la Vera Cruz.', fx: { gold: 60, sci: 30, score: 10 } }
+    { id: 'x_cabral', t: Q92(1500), at: { lon: -39, lat: -16, r: 10, need: 'unit' }, img: 'ev2_cabral', title: 'Cabral avista Brasil', text: 'Desviada por los vientos del Atlántico sur, la flota de Cabral divisa una costa verde y desconocida: Porto Seguro, la Tierra de la Vera Cruz.', fx: { gold: 60, sci: 30, score: 10 } }
   ],
   ing: [
-    { id: 'x_cabot', t: Q92(1497), at: { lon: -53, lat: 47, r: 10, need: 'ship' }, img: 'caboto', title: 'Caboto llega a Terranova', text: 'Con licencia de Enrique VII, Giovanni Caboto cruza el Atlántico norte y encuentra bancos de bacalao tan densos que frenan los barcos.', fx: { gold: 60, sci: 30, score: 10 } },
-    { id: 'x_tudor', t: Q92(1495), img: 'ev_torneo', title: 'Enrique VII consolida a los Tudor', text: 'El primer Tudor llena el tesoro, doma a la nobleza guerrera y funda una monarquía que ya no depende de los barones.', fx: { gold: 60, score: 6 } }
+    { id: 'x_cabot', t: Q92(1497), at: { lon: -53, lat: 47, r: 10, need: 'ship' }, img: 'ev2_caboto', title: 'Caboto llega a Terranova', text: 'Con licencia de Enrique VII, Giovanni Caboto cruza el Atlántico norte y encuentra bancos de bacalao tan densos que frenan los barcos.', fx: { gold: 60, sci: 30, score: 10 } },
+    { id: 'x_tudor', t: Q92(1495), img: 'ev2_tudor', title: 'Enrique VII consolida a los Tudor', text: 'El primer Tudor llena el tesoro, doma a la nobleza guerrera y funda una monarquía que ya no depende de los barones.', fx: { gold: 60, score: 6 } }
   ],
   fra: [
-    { id: 'x_italia', t: Q92(1494, 1), img: 'leonardo', title: 'Carlos VIII cruza los Alpes', text: 'El rey de Francia baja a Italia con la artillería más moderna de Europa y abre un siglo de guerras entre Valois y Habsburgo por la península.', fx: { gold: -30, score: 8 } },
-    { id: 'x_luis', t: Q92(1499), img: 'leonardo', title: 'Luis XII toma Milán', text: 'Los franceses entran en el ducado de Sforza. El arte y las ideas italianas llegan a las cortes del Loira.', fx: { gold: 30, score: 6 } }
+    { id: 'x_italia', t: Q92(1494, 1), img: 'ev2_alpes1494', title: 'Carlos VIII cruza los Alpes', text: 'El rey de Francia baja a Italia con la artillería más moderna de Europa y abre un siglo de guerras entre Valois y Habsburgo por la península.', fx: { gold: -30, score: 8 } },
+    { id: 'x_luis', t: Q92(1499), img: 'ev2_milan1499', title: 'Luis XII toma Milán', text: 'Los franceses entran en el ducado de Sforza. El arte y las ideas italianas llegan a las cortes del Loira.', fx: { gold: 30, score: 6 } }
   ],
   isl: [
-    { id: 'x_judios', t: Q92(1492, 1), img: 'ev_concilio', title: 'Bayezid recibe a los sefardíes', text: 'Los judíos expulsados de España encuentran refugio en Estambul y Salónica: Bayezid II se alegra de que Fernando empobrezca su reino y enriquezca el suyo.', fx: { gold: 60, sci: 30 } },
-    { id: 'x_lepanto', t: Q92(1499, 2), img: 'venecia', title: 'La flota otomana vence en Zonchio', text: 'Los otomanos derrotan a Venecia y toman Lepanto y Modon: el Egeo y el Jónico se vuelven mar turco.', fx: { gold: 50, score: 10 } }
+    { id: 'x_judios', t: Q92(1492, 1), img: 'ev2_sefardies', title: 'Bayezid recibe a los sefardíes', text: 'Los judíos expulsados de España encuentran refugio en Estambul y Salónica: Bayezid II se alegra de que Fernando empobrezca su reino y enriquezca el suyo.', fx: { gold: 60, sci: 30 } },
+    { id: 'x_lepanto', t: Q92(1499, 2), img: 'ev2_zonchio', title: 'La flota otomana vence en Zonchio', text: 'Los otomanos derrotan a Venecia y toman Lepanto y Modon: el Egeo y el Jónico se vuelven mar turco.', fx: { gold: 50, score: 10 } }
   ],
   pro: [
-    { id: 'x_maximiliano', t: Q92(1493, 1), img: 'durero', title: 'Maximiliano I hereda el Imperio', text: 'Muere Federico III y su hijo, casado con la heredera de Borgoña, promete unir a los Habsburgo con medio continente.', fx: { gold: 40, score: 8 } },
-    { id: 'x_worms', t: Q92(1495), img: 'ev_concilio', title: 'La Dieta de Worms de 1495', text: 'Se proclama la paz perpetua en el Imperio y se crea un tribunal supremo: los príncipes alemanes empiezan a gobernarse con instituciones comunes.', fx: { score: 8 } }
+    { id: 'x_maximiliano', t: Q92(1493, 1), img: 'ev2_maximiliano', title: 'Maximiliano I hereda el Imperio', text: 'Muere Federico III y su hijo, casado con la heredera de Borgoña, promete unir a los Habsburgo con medio continente.', fx: { gold: 40, score: 8 } },
+    { id: 'x_worms', t: Q92(1495), img: 'ev2_worms', title: 'La Dieta de Worms de 1495', text: 'Se proclama la paz perpetua en el Imperio y se crea un tribunal supremo: los príncipes alemanes empiezan a gobernarse con instituciones comunes.', fx: { score: 8 } }
   ],
   ita: [
     { id: 'x_savonarola', t: Q92(1494), img: 'medici', title: 'Savonarola y la caída de los Médici', text: 'Florencia expulsa a Piero de Médici y un fraile dominico predica contra el lujo: la ciudad arde en hogueras de vanidades.', fx: { score: 6 } },
-    { id: 'x_borgia', t: Q92(1492, 2), img: 'ev_concilio', title: 'Rodrigo Borgia, papa Alejandro VI', text: 'Un valenciano compra los votos del cónclave y se sienta en el trono de Pedro: Roma es otra vez la cabeza política de Italia.', fx: { gold: 40 } }
+    { id: 'x_borgia', t: Q92(1492, 2), img: 'ev2_borgia', title: 'Rodrigo Borgia, papa Alejandro VI', text: 'Un valenciano compra los votos del cónclave y se sienta en el trono de Pedro: Roma es otra vez la cabeza política de Italia.', fx: { gold: 40 } }
   ],
   bud: [{ id: 'x_hongzhi', t: Q92(1492, 2), img: 'zhang', title: 'Hongzhi, el emperador austero', text: 'El emperador reduce gastos de la corte, recibe a sabios confucianos y evita guerras: el imperio vive un periodo de paz y orden.', fx: { gold: 40, score: 6 } }],
   mes: [{ id: 'x_moct', t: Q92(1502), img: 'tenoch', title: 'Moctezuma II sube al trono', text: 'El nuevo tlatoani, sacerdote y guerrero, refuerza el tributo y la religión: el imperio está en su mayor extensión.', fx: { gold: 50, score: 8 } }],
   afr: [{ id: 'x_covilha', t: Q92(1493), img: 'kilwa', title: 'Un portugués llega a la corte', text: 'Pêro da Covilhã, enviado por Juan II a buscar al Preste Juan, entra en el reino de Etiopía: nunca volverá a Lisboa, pero Europa sabrá que el imperio cristiano existe.', fx: { sci: 30, score: 6 } }],
-  ind: [{ id: 'x_calicut', t: Q92(1498, 2), at: { lon: 76, lat: 11, r: 8, need: 'ship' }, img: 'delhi', title: 'Los portugueses llegan a Calicut', text: 'Las naos de Vasco da Gama fondean ante el puerto de la pimienta: el comercio de especias dejará de ser un monopolio del Índico.', fx: { gold: 40, score: 6 } }],
+  ind: [{ id: 'x_calicut', t: Q92(1498, 2), at: { lon: 76, lat: 11, r: 8, need: 'ship' }, img: 'ev2_gama_calicut', title: 'Los portugueses llegan a Calicut', text: 'Las naos de Vasco da Gama fondean ante el puerto de la pimienta: el comercio de especias dejará de ser un monopolio del Índico.', fx: { gold: 40, score: 6 } }],
   jap: [{ id: 'x_meio', t: Q92(1493), img: 'kioto', title: 'El golpe de Meiō', text: 'Hosokawa Masamoto depone al shōgun en Kioto: el poder del shogunato ya no es más que una sombra y los daimyō se disputan el país.', fx: { score: 6 } }],
   sea: [{ id: 'x_malaca', t: Q92(1500), img: 'malaca', title: 'Malaca, emporio del Sudeste Asiático', text: 'En el estrecho convergen juncos chinos, naves indias y mercaderes árabes: quien domine Malaca domina las especias.', fx: { gold: 60 } }],
   rus: [{ id: 'x_ivan', t: Q92(1500), img: 'moscu', title: 'Iván III, el gran recolector de tierras', text: 'Libre del yugo tártaro desde 1480, Moscú anexiona Nóvgorod y se enfrenta a Lituania: nace el Estado ruso.', fx: { gold: 50, score: 8 } }],
-  pol: [{ id: 'x_piotrkow', t: Q92(1496), img: 'ev_concilio', title: 'El privilegio de Piotrków', text: 'La nobleza polaca obtiene poder sobre campesinos y ciudades: nace la república de los nobles.', fx: { score: 5 } }],
-  kor: [{ id: 'x_seong', t: Q92(1495), img: 'ev_olimpiadas', title: 'Seongjong y el Gran Código', text: 'El rey completa el código que regirá Joseon durante siglos y reúne a los letrados confucianos en la Academia Real.', fx: { sci: 40, score: 5 } }],
+  pol: [{ id: 'x_piotrkow', t: Q92(1496), img: 'ev2_piotrkow', title: 'El privilegio de Piotrków', text: 'La nobleza polaca obtiene poder sobre campesinos y ciudades: nace la república de los nobles.', fx: { score: 5 } }],
+  kor: [{ id: 'x_seong', t: Q92(1495), img: 'ev2_seongjong', title: 'Seongjong y el Gran Código', text: 'El rey completa el código que regirá Joseon durante siglos y reúne a los letrados confucianos en la Academia Real.', fx: { sci: 40, score: 5 } }],
   mal: [{ id: 'x_askia', t: Q92(1493), img: 'timbuk', title: 'Askia Mohamed toma el poder', text: 'Muerto Sonni Alí, el general Mohamed Ture funda la dinastía Askia: Tombuctú y Gao se enriquecen con el oro, la sal y el saber.', fx: { gold: 40, score: 6 } }],
-  vie: [{ id: 'x_hong', t: Q92(1492, 1), img: 'ev_olimpiadas', title: 'El código Hồng Đức', text: 'Lê Thánh Tông gobierna con una ley escrita, exámenes para funcionarios y un ejército fuerte: Đại Việt se extiende hacia el sur.', fx: { gold: 40, score: 6 } }]
+  vie: [{ id: 'x_hong', t: Q92(1492, 1), img: 'ev2_hong_duc', title: 'El código Hồng Đức', text: 'Lê Thánh Tông gobierna con una ley escrita, exámenes para funcionarios y un ejército fuerte: Đại Việt se extiende hacia el sur.', fx: { gold: 40, score: 6 } }]
 };
 (function () {
   const _st = storyTick;
@@ -14157,7 +14157,7 @@ function leaderBtns(c, ar) {
         G.palLv = G.palLv || null; const W = palaceWings(f), cur = {}; for (const w of W) cur[w.id] = w.lv;
         if (G.palLv) for (const w of W) if (w.lv > (G.palLv[w.id] || 0)) {
           const gold = 60 + 40 * w.lv; G.fac[f].gold += gold; influence(f, 6 * w.lv);
-          evPush({ kind: 'ev_torneo', img: 'ev_torneo', kicker: 'Tu palacio', title: `El ala «${w.n}» se engrandece`, text: `${w.d}\n\nNivel ${w.lv}: tu corte lo celebra con ${gold} de oro y más prestigio. Visita el palacio para verlo.`, palace: w.id });
+          evPush({ kind: 'ev_torneo', img: 'ev2_palacio_ala', kicker: 'Tu palacio', title: `El ala «${w.n}» se engrandece`, text: `${w.d}\n\nNivel ${w.lv}: tu corte lo celebra con ${gold} de oro y más prestigio. Visita el palacio para verlo.`, palace: w.id });
         }
         G.palLv = cur;
       }
@@ -14578,13 +14578,13 @@ const BT_GLYPH = {"carga": "img/9af6db0476c8af9b.png", "sostener": "img/e28d3057
   const _cc = captureCity;
   captureCity = function (u, c) {
     const old = c.owner, r = _cc.apply(this, arguments);
-    if (old === G.human && u.owner !== G.human) evPush({ kind: 'ev_incendio', img: 'ev_incendio', kicker: 'Ciudad perdida', title: `${c.name} ha caído`, text: `${FACTIONS[u.owner].name} ocupa ${c.name} tras vencer a su guarnición. Sus ejércitos están ya dentro de tus fronteras.`, city: c.id });
+    if (old === G.human && u.owner !== G.human) evPush({ kind: 'ev_incendio', img: 'ev2_conquista', kicker: 'Ciudad perdida', title: `${c.name} ha caído`, text: `${FACTIONS[u.owner].name} ocupa ${c.name} tras vencer a su guarnición. Sus ejércitos están ya dentro de tus fronteras.`, city: c.id });
     return r;
   };
   const _dw = declareWar;
   declareWar = function (a, b) {
     const r = _dw.apply(this, arguments);
-    if (r && b === G.human && a !== G.human) evPush({ kind: 'ev_concilio', img: 'ev_concilio', kicker: 'Guerra', title: `${FACTIONS[a].name} te declara la guerra`, text: `Los embajadores de ${FACTIONS[a].name} abandonan tu corte y sus ejércitos se ponen en marcha. Refuerza tus ciudades fronterizas.` });
+    if (r && b === G.human && a !== G.human) evPush({ kind: 'ev_concilio', img: 'ev2_guerra', kicker: 'Guerra', title: `${FACTIONS[a].name} te declara la guerra`, text: `Los embajadores de ${FACTIONS[a].name} abandonan tu corte y sus ejércitos se ponen en marcha. Refuerza tus ciudades fronterizas.` });
     return r;
   };
 })();
@@ -16502,7 +16502,7 @@ function goalUnlockText(i, e) {   // qué objetivo abre esta época
           const t = (GOAL_DEF[key] && GOAL_DEF[key][1] || [])[k], st = starAdd('goal', id); let opened = null;
           if (t) { const fi = FACTIONS.findIndex(x => x.key === t[0]); if (fi >= 0) opened = progUnlock(fi, t[1]); }
           const cs = campStars(key, G.startEra | 0);
-          evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: 'Objetivo de tu civilización', title: PRJ_BY[id].n, text: `Has cumplido uno de los objetivos propios de ${FACTIONS[f].name}.${st ? ` ★ ${cs}/3 en esta campaña.` : ''}${opened ? `\n\nNueva campaña disponible: ${opened}.` : ''}` });
+          evPush({ kind: 'ev_olimpiadas', img: 'ev2_logro', kicker: 'Objetivo de tu civilización', title: PRJ_BY[id].n, text: `Has cumplido uno de los objetivos propios de ${FACTIONS[f].name}.${st ? ` ★ ${cs}/3 en esta campaña.` : ''}${opened ? `\n\nNueva campaña disponible: ${opened}.` : ''}` });
         }
       }
     } catch (e) { console.error(e); }
@@ -18579,7 +18579,7 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
     const T = reachText(f, w, land, first);
     if (f === H()) {
       if (!T || late) { note(f, `Tus exploradores llegan a ${w === 'am' ? 'América' : w === 'oc' ? 'Oceanía' : w === 'old' ? 'las tierras del otro lado del Océano' : 'otro continente'}.`, u.x, u.y); return; }
-      evPush({ x: u.x, y: u.y, kind: 'ev_colon', img: 'ev_colon', e32: 'p0', kicker: 'Descubrimiento', title: T[0], text: `${T[1]}\n\n+${gold} de oro y +${inf} de influencia. Funda allí una ciudad: la primera colonia en otro continente tiene recompensa.` });
+      evPush({ x: u.x, y: u.y, kind: 'ev_colon', img: 'ev2_nuevas_tierras', e32: 'p0', kicker: 'Descubrimiento', title: T[0], text: `${T[1]}\n\n+${gold} de oro y +${inf} de influencia. Funda allí una ciudad: la primera colonia en otro continente tiene recompensa.` });
     } else if (first && !late && G.explored[gi(u.x, u.y)]) note(H(), `${FACTIONS[f].name} llega por mar a ${w === 'am' ? 'América' : w === 'oc' ? 'Oceanía' : 'otro continente'}.`, u.x, u.y);
   }
   exploreMilestones = function (u) {
@@ -18604,7 +18604,7 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
     if (U.kind === 'sea') {
       fs.sh = fs.sh || 0;
       if (lon <= -60) fs.sh |= 1; if (lon >= 95) fs.sh |= 2; if (lat <= -28) fs.sh |= 4;
-      if (fs.sh === 7 && first('vuelta', true)) { fs.gold += 60; if (typeof G.pa !== 'undefined' && G.pa[fs.id] && G.pa[fs.id].includes('vuelta_mundo')) { try { prjState('vuelta_mundo').step[fs.id] = 99; prjComplete(fs.id, 'vuelta_mundo'); } catch (er) { } } influence(fs.id, 25); if (me) evPush({ x: u.x, y: u.y, kind: 'ev_vuelta', img: 'ev_magallanes', e32: 'p0', kicker: 'Descubrimiento', title: '¡La vuelta al mundo!', text: 'Tus naves han navegado las aguas de América, de Asia y del extremo sur: la Tierra es una esfera y está a nuestro alcance.\n\n+60 de oro y +25 de influencia.' }); else note(H(), `${FACTIONS[u.owner].name} completa la vuelta al mundo.`); }
+      if (fs.sh === 7 && first('vuelta', true)) { fs.gold += 60; if (typeof G.pa !== 'undefined' && G.pa[fs.id] && G.pa[fs.id].includes('vuelta_mundo')) { try { prjState('vuelta_mundo').step[fs.id] = 99; prjComplete(fs.id, 'vuelta_mundo'); } catch (er) { } } influence(fs.id, 25); if (me) evPush({ x: u.x, y: u.y, kind: 'ev_vuelta', img: 'ev2_vuelta_mundo', e32: 'p0', kicker: 'Descubrimiento', title: '¡La vuelta al mundo!', text: 'Tus naves han navegado las aguas de América, de Asia y del extremo sur: la Tierra es una esfera y está a nuestro alcance.\n\n+60 de oro y +25 de influencia.' }); else note(H(), `${FACTIONS[u.owner].name} completa la vuelta al mundo.`); }
     }
   };
 
@@ -18612,32 +18612,32 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
   const near = (lon, lat, r) => G.cities.filter(c => c.owner === H() && (() => { const [lo, la] = llOf(c.x, c.y); let d = Math.abs(lo - lon); if (d > 180) d = 360 - d; return d <= r && Math.abs(la - lat) <= r; })());
   const OLDW = ['cat', 'isl', 'pro', 'fra', 'ing', 'ita', 'gre', 'per', 'egy', 'mso', 'rus', 'pol', 'por', 'ned'];
   const HD = [
-    { id: 'vesubio', keys: ['ita', 'gre'], y0: 70, y1: 95, img: 'ev_volcan', cities: () => near(14.4, 40.8, 2.5),
+    { id: 'vesubio', keys: ['ita', 'gre'], y0: 70, y1: 95, img: 'ev2_pompeya', cities: () => near(14.4, 40.8, 2.5),
       title: 'El Vesubio sepulta Pompeya', text: 'En el año 79 el Vesubio entra en erupción: Pompeya y Herculano desaparecen bajo la ceniza y Plinio el Viejo muere intentando rescatar a los supervivientes.',
       fx: cs => { for (const c of cs) damageCity(c, { size: 1, food: 1, stock: 1 }); return `${cs.map(c => c.name).join(', ')} pierde${cs.length > 1 ? 'n' : ''} población y cosechas.`; } },
-    { id: 'peste_negra', keys: OLDW, y0: 1346, y1: 1362, img: 'ev_peste', cities: () => G.cities.filter(c => c.owner === H() && c.size >= 3),
+    { id: 'peste_negra', keys: OLDW, y0: 1346, y1: 1362, img: 'ev2_peste_negra', cities: () => G.cities.filter(c => c.owner === H() && c.size >= 3),
       title: 'La Peste Negra', text: 'Llegada desde Caffa en galeras genovesas, la peste bubónica recorre puertos y caminos entre 1347 y 1351: muere un tercio de la población de Europa y del Próximo Oriente.',
       fx: cs => { const med = hasTech(H(), 'medicina'); let n = 0; for (const c of cs) if (G.rng() < (med ? .3 : .7)) { c.size = Math.max(1, c.size - (c.size >= 8 ? 2 : 1)); n++; } G._rc = null; return `${n} ciudad${n === 1 ? '' : 'es'} pierde${n === 1 ? '' : 'n'} población. ${med ? 'La Medicina ha salvado muchas vidas.' : 'Acueductos, hospitales y la Medicina reducen el daño de futuras epidemias.'}`; } },
-    { id: 'viruela', keys: ['mes'], y0: 1519, y1: 1535, img: 'ev_peste', cond: () => G.fac.some((x, i) => x.alive && i !== H() && !isNeutral(i) && G.contact[H()][i] && homeWorld(i) === 'old') && !(campDef() && campDef().events.some(e => /viruela/i.test(e.title))),
+    { id: 'viruela', keys: ['mes'], y0: 1519, y1: 1535, img: 'ev2_viruela', cond: () => G.fac.some((x, i) => x.alive && i !== H() && !isNeutral(i) && G.contact[H()][i] && homeWorld(i) === 'old') && !(campDef() && campDef().events.some(e => /viruela/i.test(e.title))),
       cities: () => G.cities.filter(c => c.owner === H() && c.size >= 2),
       title: 'La viruela', text: 'Una enfermedad traída por los extranjeros, desconocida en América, se extiende por las ciudades: en 1520 mata al tlatoani Cuitláhuac y a buena parte de la población del valle de México.',
       fx: cs => { const med = hasTech(H(), 'medicina'); for (const c of cs) c.size = Math.max(1, c.size - (med ? 1 : c.size >= 6 ? 2 : 1)); G._rc = null; return `Todas tus ciudades pierden población. ${med ? 'La Medicina ha mitigado el desastre.' : 'Sin Medicina tu pueblo no tiene defensa.'}`; } },
-    { id: 'londres', keys: ['ing'], y0: 1666, y1: 1670, img: 'ev_incendio', cities: () => near(-0.1, 51.5, 1.5),
+    { id: 'londres', keys: ['ing'], y0: 1666, y1: 1670, img: 'ev2_londres', cities: () => near(-0.1, 51.5, 1.5),
       title: 'El Gran Incendio de Londres', text: 'En septiembre de 1666 un fuego nacido en una panadería de Pudding Lane arrasa durante cuatro días la City de madera. Christopher Wren reconstruirá la ciudad en piedra, con la nueva catedral de San Pablo.',
       fx: cs => { const l = []; for (const c of cs) l.push(...damageCity(c, { bld: 1, stock: 1 })); return l.length ? 'Se pierde: ' + l.join(', ') + '.' : 'La producción acumulada se pierde.'; } },
-    { id: 'lisboa', keys: ['por', 'cat'], y0: 1755, y1: 1759, img: 'ev_terremoto', cities: () => near(-9.1, 38.7, 2),
+    { id: 'lisboa', keys: ['por', 'cat'], y0: 1755, y1: 1759, img: 'ev2_lisboa', cities: () => near(-9.1, 38.7, 2),
       title: 'El terremoto de Lisboa', text: 'El 1 de noviembre de 1755 un terremoto, un maremoto y un incendio destruyen Lisboa. El marqués de Pombal la reconstruye con edificios antisísmicos: nace la sismología moderna.',
       fx: cs => { const l = []; for (const c of cs) { l.push(...damageCity(c, { size: 2, bld: 1 })); if (c.bld.puerto) { delete c.bld.puerto; l.push('Puerto'); } } return l.length ? 'Se pierde: ' + l.join(', ') + '.' : 'La ciudad pierde población.'; } },
-    { id: 'irlanda', keys: ['ing'], y0: 1845, y1: 1850, img: 'ev_hambre', cities: () => near(-8, 53.2, 3),
+    { id: 'irlanda', keys: ['ing'], y0: 1845, y1: 1850, img: 'ev2_irlanda', cities: () => near(-8, 53.2, 3),
       title: 'La Gran Hambruna irlandesa', text: 'Entre 1845 y 1849 el mildiu pudre la patata, el alimento de los pobres de Irlanda: un millón de muertos y otro millón de emigrantes hacia América.',
       fx: cs => { for (const c of cs) damageCity(c, { size: 1, food: 1 }); return `${cs.map(c => c.name).join(', ')} pierde${cs.length > 1 ? 'n' : ''} población. Graneros y rutas de grano protegen de las malas cosechas.`; } },
-    { id: 'krakatoa', keys: ['ned'], y0: 1883, y1: 1886, img: 'ev_volcan', cities: () => near(106, -6.2, 4),
+    { id: 'krakatoa', keys: ['ned'], y0: 1883, y1: 1886, img: 'ev2_krakatoa', cities: () => near(106, -6.2, 4),
       title: 'La erupción del Krakatoa', text: 'En agosto de 1883 la isla volcánica del Krakatoa estalla: los maremotos arrasan las costas de Java y Sumatra y la ceniza enrojece los atardeceres del mundo entero.',
       fx: cs => { for (const c of cs) damageCity(c, { size: 1, bld: 1 }); return `${cs.map(c => c.name).join(', ')} sufre${cs.length > 1 ? 'n' : ''} daños.`; } },
-    { id: 'gripe', keys: '*', y0: 1918, y1: 1921, img: 'ev_peste', cities: () => G.cities.filter(c => c.owner === H() && c.size >= 6),
+    { id: 'gripe', keys: '*', y0: 1918, y1: 1921, img: 'ev2_gripe1918', cities: () => G.cities.filter(c => c.owner === H() && c.size >= 6),
       title: 'La gripe de 1918', text: 'Al final de la Gran Guerra una gripe extraordinariamente mortal da la vuelta al mundo en barcos y trenes de tropas: entre 1918 y 1920 mueren decenas de millones de personas.',
       fx: cs => { const med = hasTech(H(), 'medicina'); for (const c of cs) if (!med || G.rng() < .5) c.size = Math.max(1, c.size - 1); G._rc = null; return `Tus grandes ciudades pierden población. Hospitales y Medicina reducen el contagio.`; } },
-    { id: 'kanto', keys: ['jap'], y0: 1923, y1: 1926, img: 'ev_terremoto', cities: () => near(139.7, 35.7, 1.5),
+    { id: 'kanto', keys: ['jap'], y0: 1923, y1: 1926, img: 'ev2_kanto', cities: () => near(139.7, 35.7, 1.5),
       title: 'El gran terremoto de Kantō', text: 'El 1 de septiembre de 1923 un terremoto y los incendios posteriores destruyen Tokio y Yokohama: más de cien mil muertos.',
       fx: cs => { const l = []; for (const c of cs) l.push(...damageCity(c, { size: 1, bld: 1 })); return l.length ? 'Se pierde: ' + l.join(', ') + '.' : 'La ciudad pierde población.'; } },
   ];
@@ -18699,10 +18699,10 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
           ? `Hombres llegados del mar, de piel clara y barbas espesas, con armaduras de hierro, caballos y armas de fuego: son de ${F.name}${ldr}. Nada en vuestros códices habla de ellos.\n\nSu acero y sus enfermedades son un peligro mortal: investiga Metalurgia y Medicina, y gana tiempo con la diplomacia.`
           : `Tus hombres encuentran a ${F.name}${ldr}: un pueblo de otro continente, con ciudades, templos y costumbres que ningún sabio de tu corte había descrito.\n\nSus tierras guardan riquezas desconocidas: comercio, embajadas o conquista. Tú decides.`;
         const one = !s.once.worlds; s.once.worlds = 1;
-        evPush({ kind: 'ev_colon', img: 'ev_colon', e32: one ? 'p0' : 'imp', kicker: 'Encuentro de dos mundos', title: `Primer contacto con ${F.name}`, text: txt + '\n\n+5 de influencia.' });
+        evPush({ kind: 'ev_colon', img: 'ev2_encuentro', e32: one ? 'p0' : 'imp', kicker: 'Encuentro de dos mundos', title: `Primer contacto con ${F.name}`, text: txt + '\n\n+5 de influencia.' });
       } else if (!s.once.contact1) {
         s.once.contact1 = 1;
-        evPush({ kind: 'ev_embajador', img: 'ev_embajada', e32: 'imp', kicker: 'Primer contacto', title: `Conoces a ${F.name}`, text: `Tus exploradores se encuentran con ${F.name}${ldr}. Desde ahora podéis comerciar, firmar acuerdos o declararos la guerra desde el panel de diplomacia.\n\nUn enviado permanente mejora las relaciones y el comercio.` });
+        evPush({ kind: 'ev_embajador', img: 'ev2_primer_contacto', e32: 'imp', kicker: 'Primer contacto', title: `Conoces a ${F.name}`, text: `Tus exploradores se encuentran con ${F.name}${ldr}. Desde ahora podéis comerciar, firmar acuerdos o declararos la guerra desde el panel de diplomacia.\n\nUn enviado permanente mejora las relaciones y el comercio.` });
       }
     } catch (e) { console.error(e); }
     return r;
@@ -18718,7 +18718,7 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
         if (w && hw && w !== hw && w !== 'ant' && !s.col[w]) {
           s.col[w] = G.turn; G.fac[f].gold += 50; influence(f, 10); c.size += 1; G._rc = null;
           const where = w === 'am' ? 'en el Nuevo Mundo' : w === 'oc' ? 'en Terra Australis' : hw === 'am' ? 'al otro lado del Océano' : 'en otro continente';
-          evPush({ kind: 'ev_colon', img: 'ev_colon', e32: 'p0', city: c.id, kicker: 'Expedición', title: `Primera colonia ${where}: ${c.name}`, text: `Los colonos levantan ${c.name}, la primera ciudad de ${FACTIONS[f].name} ${where}. Llegan nuevos pobladores con la promesa de tierras.\n\n+50 de oro, +10 de influencia y +1 de población. Protégela con murallas y un puerto: lejos de la metrópoli, será codiciada.` });
+          evPush({ kind: 'ev_colon', img: 'ev2_primera_colonia', e32: 'p0', city: c.id, kicker: 'Expedición', title: `Primera colonia ${where}: ${c.name}`, text: `Los colonos levantan ${c.name}, la primera ciudad de ${FACTIONS[f].name} ${where}. Llegan nuevos pobladores con la promesa de tierras.\n\n+50 de oro, +10 de influencia y +1 de población. Protégela con murallas y un puerto: lejos de la metrópoli, será codiciada.` });
         }
       }
     } catch (e) { console.error(e); }
@@ -19337,7 +19337,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k7";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24k8";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -21696,7 +21696,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const keep = G.fac[f].gold >= 60;
     G.fac[f].gold -= keep ? loss : 0;
     const esc = G.fac[f].escolta ? L(' Tu escolta rechaza a la mayoría de los barcos.', ' Your escort drives off most of their ships.') : warships(f) ? L(' Tus buques de guerra salvan parte de la carga.', ' Your warships save part of the cargo.') : L(' Sin escolta, los convoyes van desarmados: tu asesor de Comercio puede organizarla.', ' Without escort the convoys are defenceless: your Trade adviser can organise one.');
-    evPush({ kind: 'ev_vuelta', img: 'ev_magallanes', title: L('Piratas en la ruta de las especias', 'Pirates on the spice route'),
+    evPush({ kind: 'ev_vuelta', img: 'ev2_piratas_especias', title: L('Piratas en la ruta de las especias', 'Pirates on the spice route'),
       text: L(`Los ${who} asaltan los convoyes de especias que controlas (${R.n} tipo${R.n > 1 ? 's' : ''}). ${keep ? 'Pierdes ' + loss + ' de oro en mercancías.' : 'Tu tesoro es tan escaso que apenas hay botín.'}`, `${who} attack the spice convoys you control (${R.n} kind${R.n > 1 ? 's' : ''}). ${keep ? 'You lose ' + loss + ' gold in goods.' : 'Your treasury is so poor there is hardly any loot.'}`) + esc,
       kicker: L('Comercio y piratería · ', 'Trade and piracy · ') + dateLabel() });
   };
@@ -22026,7 +22026,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     VC.tag = { kind: 'tree' };
     try {
       // con el suelo nuevo, la capa vieja de «detalle» (texturas difuminadas con fundido overlay) sobra: emborronaba el suelo nítido
-      const own = UI.__resPhase === 'detail' && ON() && ts >= 54 && !VC.noGround && GR.ok && GR.ok.size;
+      const own = UI.__resPhase === 'detail' && ts >= 7 && !VC.noGround && GR.ok && GR.ok.size;
       const r = own ? undefined : _dres.apply(this, arguments);
       if (UI.__resPhase === 'detail') { try { terrainArt(ctx, x0, y0, x1, y1, sx, sy, ts); } catch (e) { } }
       return r;
@@ -22079,10 +22079,10 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const cv = UI.terrainCv; if (!cv) return null;
     let ck = 0; for (const c of G.cities || []) ck = (ck * 31 + c.x * 7 + c.y * 13) % 1000000007;   // fundar una ciudad cambia la orilla bajo ella
     const v = (G.terrV || 0) + ':' + cv.width + ':' + (G.cities || []).length + ':' + ck; if (GR.src && GR.srcV === v) return GR.src;
-    try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); GR.src = { d: d.data, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcV = v; GR.cache.clear(); GR.queue = []; return GR.src; } catch (e) { return null; }
+    try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); GR.src = { d: d.data, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcV = v; GR.cache.clear(); GR.queue = []; GR.px = 0; return GR.src; } catch (e) { return null; }
   }
-  function buildChunk(cx, cy) {
-    const R = GR.R, C = GR.C, N = R * C, src = srcData(); if (!src) return null;
+  function buildChunk(cx, cy, R0) {
+    const SEAT = seaTex(), R = R0 || GR.R, C = GR.C, N = R * C, src = srcData(); if (!src) return null;
     const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), img = g.createImageData(N, N), D = img.data;
     const TX = texData();
     // datos por casilla (trozo + 2 de margen): terreno, altura base, agua, loseta y factor de color
@@ -22133,17 +22133,17 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const wq = gi4(gQ1, i + .5, j + .5), wq2 = gi4(gQ2, i + .5, j + .5);
       const lx = wx - .5, ly = wy - .5, lx0 = Math.floor(lx), ly0 = Math.floor(ly), lfx = lx - lx0, lfy = ly - ly0, lux = lfx * lfx * (3 - 2 * lfx), luy = lfy * lfy * (3 - 2 * lfy), q00 = TI(lx0, ly0);
       const l00 = 1 - tW[q00], l10 = 1 - tW[q00 + 1], l01 = 1 - tW[q00 + TW], l11 = 1 - tW[q00 + TW + 1];
-      let lf = (l00 * (1 - lux) + l10 * lux) * (1 - luy) + (l01 * (1 - lux) + l11 * lux) * luy + wq * .55 + (vn(wx * 7, wy * 7, 61) - .5) * .16, cq = -1;
+      let lf = (R < 40 ? (() => { const bs = (t) => [(1 - t) * (1 - t) * (1 - t) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6], bx = bs(lfx), by = bs(lfy); let s = 0; for (let jj = 0; jj < 4; jj++) for (let ii = 0; ii < 4; ii++) s += bx[ii] * by[jj] * (1 - tW[TI(lx0 - 1 + ii, ly0 - 1 + jj)]); return s; })() : (l00 * (1 - lux) + l10 * lux) * (1 - luy) + (l01 * (1 - lux) + l11 * lux) * luy) + wq * .55 + (vn(wx * 7, wy * 7, 61) - .5) * .16, cq = -1;
       for (const K of CN) { const d = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0) + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) { lf = Math.max(lf, lf + bump); cq = TI(K[3], K[2]); } } }
       const landHere = lf > .5;
       if (landHere) {
         // terreno de tierra en el punto: mezcla de las 4 casillas vecinas con pesos deformados por ruido
         // (transiciones suaves y orgánicas entre bosque, prado, desierto…, sin bordes rectos de casilla)
         if (TX) {
-          const u = ((Math.floor(wx * 40) % TEXN) + TEXN) % TEXN, v = ((Math.floor(wy * 40) % TEXN) + TEXN) % TEXN, qt = (v * TEXN + u) * 4;
-          const u2 = ((Math.floor(wy * 33 + 57) % TEXN) + TEXN) % TEXN, v2 = ((Math.floor(wx * 33 + 91) % TEXN) + TEXN) % TEXN, q2 = (v2 * TEXN + u2) * 4, m = gi4(gM, i + .5, j + .5), h = Hh[a];
+          const TS0 = R < 40 ? R * 1.6 : 40, u = ((Math.floor(wx * TS0) % TEXN) + TEXN) % TEXN, v = ((Math.floor(wy * TS0) % TEXN) + TEXN) % TEXN, qt = (v * TEXN + u) * 4;
+          const u2 = ((Math.floor(wy * TS0 * .825 + 57) % TEXN) + TEXN) % TEXN, v2 = ((Math.floor(wx * TS0 * .825 + 91) % TEXN) + TEXN) % TEXN, q2 = (v2 * TEXN + u2) * 4, m = gi4(gM, i + .5, j + .5), h = Hh[a];
           let ex = lux + wq * .9, ey = luy + wq2 * .9; ex = ex < 0 ? 0 : ex > 1 ? 1 : ex; ey = ey < 0 ? 0 : ey > 1 ? 1 : ey;
-          ex = ex * ex * (3 - 2 * ex); ey = ey * ey * (3 - 2 * ey);   // más nítido en el medio de la casilla, mezcla en el borde
+          if (R >= 40) { ex = ex * ex * (3 - 2 * ex); ey = ey * ey * (3 - 2 * ey); }   // más nítido en el medio de la casilla, mezcla en el borde
           const ws = [(1 - ex) * (1 - ey), ex * (1 - ey), (1 - ex) * ey, ex * ey], qs = [q00, q00 + 1, q00 + TW, q00 + TW + 1];
           let sr = 0, sg = 0, sb = 0, sw = 0;
           for (let z = 0; z < 4; z++) {
@@ -22154,7 +22154,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
           }
           if (sw === 0 && cq >= 0 && tK[cq] >= 0) {   // orilla nueva bajo una ciudad: del terreno de la propia ciudad
             const T0 = TX[tK[cq]].d, F = cq * 3; r = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F]; gg = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1]; bb = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];
-          } else if (sw > 0) { const tr = sr / sw, tg = sg / sw, tb = sb / sw; r = tr * .85 + r * .15; gg = tg * .85 + gg * .15; bb = tb * .85 + bb * .15; }
+          } else if (sw > 0) { const tr = sr / sw, tg = sg / sw, tb = sb / sw, mT = R >= 40 ? .85 : R >= 20 ? .7 : .5; r = tr * mT + r * (1 - mT); gg = tg * mT + gg * (1 - mT); bb = tb * mT + bb * (1 - mT); }
         }
         const beach = lf < .58 ? (.58 - lf) / .08 : 0;   // playa: franja fina de arena junto al agua
         if (beach > 0) { const w = Math.min(1, beach) * .55; r = r * (1 - w) + 206 * w; gg = gg * (1 - w) + 190 * w; bb = bb * (1 - w) + 146 * w; }
@@ -22167,29 +22167,46 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         const sh2 = Math.max(0, Math.min(1, lf / .5)), sw2 = sh2 * sh2 * .55;
         r = r * (1 - sw2) + 92 * sw2; gg = gg * (1 - sw2) + 168 * sw2; bb = bb * (1 - sw2) + 160 * sw2;
         const rip = 1 + (vn(wx * 9 + vn(wx * 2, wy * 2, 31) * 2, wy * 22, 33) - .5) * .08; r *= rip; gg *= rip; bb *= rip;
+        if (SEAT) { const TSm = R < 40 ? R * 1.2 : 30, su = ((Math.floor(wx * TSm) % SEAT.n) + SEAT.n) % SEAT.n, sv = ((Math.floor(wy * TSm) % SEAT.n) + SEAT.n) % SEAT.n, dl = SEAT.d[sv * SEAT.n + su] * (.55 + .45 * (1 - sh2)); r += dl * .8; gg += dl * .95; bb += dl; }
         if (lf > .45) { const f = (lf - .45) / .05 * .6 * (.6 + .4 * vn(wx * 18, wy * 18, 71)); r = r * (1 - f) + 236 * f; gg = gg * (1 - f) + 238 * f; bb = bb * (1 - f) + 226 * f; }
       }
       const o = (j * N + i) * 4; D[o] = r > 255 ? 255 : r; D[o + 1] = gg > 255 ? 255 : gg; D[o + 2] = bb > 255 ? 255 : bb; D[o + 3] = 255;
     }
     g.putImageData(img, 0, 0); return cv;
   }
+  // textura del mar: luminancia de una pintura de oleaje (sin costuras, 256 px) → desviación respecto a la media
+  const SEA = { d: null };
+  function seaTex() {
+    if (SEA.d) return SEA.d; const im = art('mar_textura'); if (!im) return null;
+    const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.drawImage(im, 0, 0, n, n);
+    const a = g.getImageData(0, 0, n, n).data, H2 = n / 2, L = new Float32Array(n * n); let m = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const q = (y * n + x) * 4; L[y * n + x] = a[q] * .3 + a[q + 1] * .5 + a[q + 2] * .2; }
+    const o = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const e = Math.max(Math.abs(x + .5 - H2), Math.abs(y + .5 - H2)) / H2, w = e < .55 ? 0 : Math.min(1, (e - .55) / .4); o[y * n + x] = L[y * n + x] * (1 - w) + L[((y + H2) % n) * n + (x + H2) % n] * w; m += o[y * n + x]; }
+    m /= n * n; for (let k = 0; k < o.length; k++) o[k] = Math.max(-40, Math.min(40, (o[k] - m) * .55));
+    return (SEA.d = { d: o, n });
+  }
+  art('mar_textura');
   let texReady = false;
-  function chunk(cx, cy) {
-    if (!texReady && texData()) { texReady = true; GR.cache.clear(); GR.queue = []; }
-    const k = cx + ',' + cy, c = GR.cache.get(k); if (c) return c;
-    if (!GR.queue.some(q => q[0] === cx && q[1] === cy)) GR.queue.push([cx, cy]);
+  function chunk(cx, cy, R) {
+    R = R || GR.R; GR.curR = R;
+    if (!texReady && texData()) { texReady = true; GR.cache.clear(); GR.queue = []; GR.px = 0; }
+    if (!SEA.ok && seaTex()) { SEA.ok = true; GR.cache.clear(); GR.queue = []; GR.px = 0; }
+    const k = R + ':' + cx + ',' + cy, c = GR.cache.get(k); if (c) return c;
+    if (!GR.queue.some(q => q[0] === cx && q[1] === cy && q[2] === R)) GR.queue.push([cx, cy, R]);
     return null;
   }
   function pumpChunks() {
     if (!GR.queue.length) return; const t0 = performance.now(); let made = 0;
+    while (GR.queue.length && GR.curR && GR.queue[0][2] !== GR.curR) GR.queue.shift();
     while (GR.queue.length && (made < 1 || performance.now() - t0 < 14)) {
-      const tb = performance.now(), [cx, cy] = GR.queue.shift(), c = buildChunk(cx, cy); if (!c) break; VC.chunkT = Math.round(performance.now() - tb);
-      GR.cache.set(cx + ',' + cy, c); made++;
-      if (GR.cache.size > 70) GR.cache.delete(GR.cache.keys().next().value);
+      const tb = performance.now(), [cx, cy, rr] = GR.queue.shift(), c = buildChunk(cx, cy, rr); if (!c) break; VC.chunkT = Math.round(performance.now() - tb);
+      GR.cache.set(rr + ':' + cx + ',' + cy, c); made++; GR.px = (GR.px || 0) + c.width * c.height;
+      while (GR.px > 9e6 && GR.cache.size > 1) { const k0 = GR.cache.keys().next().value, c0 = GR.cache.get(k0); GR.px -= c0.width * c0.height; GR.cache.delete(k0); }
     }
     if (made) UI.dirty = true;
   }
-  VC.chunkOf = (a, b) => GR.cache.get(a + ',' + b); VC.pump = pumpChunks; VC.GRq = () => [GR.queue.length, GR.cache.size];
+  VC.chunkOf = (a, b) => GR.cache.get(GR.R + ':' + a + ',' + b); VC.pump = pumpChunks; VC.GRq = () => [GR.queue.length, GR.cache.size];
   // clima (niebla, ventisca…): en la vista de campo tapaba el suelo como una sábana blanca; se deja como un velo
   if (typeof drawHazards === 'function') { const _dhz = drawHazards; drawHazards = function (ctx, sx, sy, ts) {
     if (!ON() || ts < 54) return _dhz.apply(this, arguments); ctx.save(); ctx.globalAlpha = .42; try { return _dhz.apply(this, arguments); } finally { ctx.restore(); } }; }
@@ -22255,18 +22272,18 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // se pinta justo antes del relieve de cada casilla; en la vista de campo el relieve viejo (manchas de colina, texturas) ya no hace falta
   const _dtd = drawTerrainDeco;
   drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
-    if (!ON() || ts < 54 || !G || VC.noGround) return _dtd.apply(this, arguments);
+    if (ts < 7 || !G || VC.noGround) return _dtd.apply(this, arguments);
     const ox = px - x * ts, oy = py - y * ts, key = ts + ':' + ox.toFixed(1) + ':' + oy.toFixed(1) + ':' + (VC.frame || 0);
     if (GR.pass !== key) {
       GR.pass = key; GR.ok = new Set();
       const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
       for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) {
-        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), c = chunk(cxw, cy); if (!c) continue;
+        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), c = chunk(cxw, cy, ts >= 36 ? 40 : ts >= 16 ? 20 : 10); if (!c) continue;
         ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
         for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
       }
     }
-    if (GR.ok.has(y * 100000 + nrmX(x)) && t !== T.MOUNTAIN) return;   // suelo nuevo ya pintado: sin el relieve viejo
+    if (GR.ok.has(y * 100000 + nrmX(x)) && (t !== T.MOUNTAIN || (ON() && ts >= 54 && art('mt_alpina1')))) return;   // suelo nuevo ya pintado: sin el relieve viejo
     return _dtd.apply(this, arguments);
   };
 
@@ -22294,11 +22311,30 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (t === T.FOREST) return (lat >= 50 || z.cold >= 4) ? 't_pinar' : (lat < 37 && lat > 12 && z.dr >= z.gr) ? 't_palmeral' : 't_bosque';
     return (z.dr > z.gr * 1.15 || (lat < 34 && lat > 14 && z.gr < 8)) ? 't_colina_arida' : 't_colina';
   }
+  // montañas de pie (24k8): 1-2 picos pintados por casilla de montaña, solapados con los vecinos para formar cordillera
+  function mtnName(x, y) { const lat = Math.abs(yToLat(y)), z = zone(x, y); if (lat >= 56 || z.cold >= 3) return 'mt_nieve'; if (z.dr > z.gr || (lat < 36 && lat > 10 && z.gr < 9)) return 'mt_arida'; return 'mt_alpina'; }
+  function mtnArt(ctx, i, xx, y, sx, sy, x, ts) {
+    const base = mtnName(xx, y), rr = mulberry32((i * 2246822519 >>> 0) % 1e9 + 29), dim = !G.visible[i];
+    const same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === T.MOUNTAIN; };
+    const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
+    const cnt = nb >= 2 && rr() < .6 ? 2 : 1;
+    for (let k = 0; k < cnt; k++) {
+      const im = art(base + (1 + Math.floor(rr() * 4))) || art(base + '1'); if (!im) continue;
+      let fx = cnt === 1 ? .5 + (rr() - .5) * .2 : (k ? .7 : .3) + (rr() - .5) * .16, fy = cnt === 1 ? .66 + (rr() - .5) * .14 : (k ? .78 : .55) + (rr() - .5) * .1;
+      const wid = ts * (cnt === 1 ? 1.55 + rr() * .35 : 1.2 + rr() * .3), hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
+      const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
+      ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore();
+      const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; g.drawImage(im, -wid / 2, -hgt * .94, wid, hgt); g.restore(); };
+      VC.tag = { kind: 'hill' };
+      if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
+    }
+  }
+  ['mt_alpina', 'mt_arida', 'mt_nieve'].forEach(b => { for (let v = 1; v <= 4; v++) art(b + v); });
   function terrainArt(ctx, x0, y0, x1, y1, sx, sy, ts) {
     if (ts < 54 || !G || !G.terrain || !G.explored) return;
     for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
       const xx = nrmX(x), i = y * MAP_W + xx; if (!G.explored[i] || G.cmap.has(i)) continue;
-      const t = G.terrain[i]; if (t === T.HILLS) continue;   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
+      const t = G.terrain[i]; if (t === T.HILLS) continue; if (t === T.MOUNTAIN) { if (art('mt_alpina1')) mtnArt(ctx, i, xx, y, sx, sy, x, ts); continue; }   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
       const n = terrName(i, xx, y); if (!n) continue; let im = art(n); if (!im) continue;
       const hill = t === T.HILLS, same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === t; };
       const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
@@ -22916,7 +22952,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     });
   }
   kick();
-  setInterval(() => { if (inGame() && ON()) kick(); }, 500);
+  setInterval(() => { if (inGame() && (ON() || (GR.queue.length && UI.cam.ts >= 7))) kick(); }, 250);
 })();
 /* [/vista_campo] */
 
@@ -23854,7 +23890,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     try { addUnit(cat, 'lancero', c.x, c.y); } catch (e) { /* ok */ }
     try { computeTerritory(); } catch (e) { /* ok */ }
     const txt = L('Gonzalo Jiménez de Quesada somete a los muiscas de Bacatá y funda Santafé de Bogotá para la Monarquía Hispánica (1538).', 'Gonzalo Jiménez de Quesada subdues the Muisca of Bacatá and founds Santafé de Bogotá for the Spanish Monarchy (1538).');
-    if (H() >= 0) { if (H() === cat) { try { evPush({ x: c.x, y: c.y, kind: 'ev_colon', img: 'ev_colon', kicker: L('Conquista', 'Conquest'), title: L('Santafé de Bogotá', 'Santafé de Bogotá'), text: txt, opts: [{ n: L('Adelante', 'Onward'), d: '' }] }); } catch (e) { note(cat, txt, c.x, c.y); } } else note(H(), txt, c.x, c.y); }
+    if (H() >= 0) { if (H() === cat) { try { evPush({ x: c.x, y: c.y, kind: 'ev_colon', img: 'ev2_bogota', kicker: L('Conquista', 'Conquest'), title: L('Santafé de Bogotá', 'Santafé de Bogotá'), text: txt, opts: [{ n: L('Adelante', 'Onward'), d: '' }] }); } catch (e) { note(cat, txt, c.x, c.y); } } else note(H(), txt, c.x, c.y); }
   }
   const MES = { free4: L('Mayas libres del Petén', 'Free Maya of the Petén'), adj: L('maya', 'Maya'), lead4: "Kan Ek'", free5: L('Mayas libres de Yucatán', 'Free Maya of Yucatán'), lead5: 'Jacinto Canek', ins: L('México insurgente', 'Insurgent Mexico'), insAdj: L('insurgente', 'insurgent') };
   function mesName(f) {
@@ -23876,6 +23912,33 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function (fresh) { const r = _ia.apply(this, arguments); try { const f = FACTIONS.findIndex(F => F.key === 'mes'); if (f >= 0) mesName(f); bogota(); } catch (e) { /* ok */ } return r; }; }
 })();
 /* [/arreglos 24k7] */
+
+/* [limpieza 24k8] Láminas nítidas (16-dic). Antes cada lámina se pintaba en un lienzo del tamaño CSS (p. ej. 300×300)
+   y el navegador lo ampliaba: en pantallas nítidas, en móvil y con la ventana escalada se veía borrosa.
+   Ahora el lienzo se crea a la resolución real (densidad de la pantalla × escala de la ventana) y el CSS lo deja
+   en su tamaño de siempre, así que la maquetación no cambia. Solo láminas de 120 px o más (los iconos no). */
+(function () {
+  if (typeof histCanvas !== 'function') return;
+  const st = document.createElement('style');
+  st.textContent = ':where(canvas[data-hd]){width:var(--hw);height:auto}';
+  document.head.appendChild(st);
+  const K = () => Math.max(2, Math.min(3, (window.devicePixelRatio || 1) * 1.6));
+  const _hc = histCanvas;
+  histCanvas = function (key, w, h, fb) {
+    if (!(w >= 120 && h >= 100)) return _hc.apply(this, arguments);
+    const k = Math.min(K(), 2600 / w), W = Math.round(w * k), H = Math.round(h * k);
+    const c = _hc.call(this, key, W, H, fb);
+    c.dataset.hd = '1'; c.style.setProperty('--hw', w + 'px');
+    return c;
+  };
+})();
+/* Láminas propias de acontecimientos (24k8): arte/ev2_<clave>.webp, 960×640, una por hecho (antes 64 láminas para 197). */
+(function () {
+  if (typeof HIST_IMG === 'undefined') return;
+  const K = window.__EV2 = ['ev2_trento', 'ev2_pavia', 'ev2_relig_fr', 'ev2_nantes', 'ev2_supremacia', 'ev2_viena1529', 'ev2_armada', 'ev2_nobunaga', 'ev2_maya_cal', 'ev2_akbar', 'ev2_jesuitas_andes', 'ev2_borgia', 'ev2_sefardies', 'ev2_piotrkow', 'ev2_worms', 'ev2_concilio_fe', 'ev2_alianza', 'ev2_boda', 'ev2_peregrinos', 'ev2_guerra', 'ev2_nace_civ', 'ev2_fin_civ', 'ev2_religion', 'ev2_conquista', 'ev2_fe_politica', 'ev2_cartier', 'ev2_tanegashima', 'ev2_manila', 'ev2_forasteros_mexica', 'ev2_especias_india', 'ev2_colon_antillas', 'ev2_nuevas_tierras', 'ev2_encuentro', 'ev2_primera_colonia', 'ev2_bogota', 'ev2_piratas_especias', 'ev2_vuelta_mundo', 'ev2_elcano', 'ev2_drake', 'ev2_mundo_grande', 'ev2_tordesillas', 'ev2_alerta_militar', 'ev2_ciudad_se_arma', 'ev2_frontera', 'ev2_tributo', 'ev2_pano_oro', 'ev2_wolsey', 'ev2_tudor', 'ev2_palacio_ala', 'ev2_embajada_amistad', 'ev2_globo', 'ev2_logro', 'ev2_seongjong', 'ev2_hong_duc', 'ev2_refugiados', 'ev2_hambruna_vecino', 'ev2_secesion', 'ev2_monasterios', 'ev2_chinampas', 'ev2_sahel', 'ev2_decan', 'ev2_esclavos', 'ev2_irlanda', 'ev2_viruela', 'ev2_peste_negra', 'ev2_gripe1918', 'ev2_embajada', 'ev2_paso', 'ev2_primer_contacto', 'ev2_espia', 'ev2_londres', 'ev2_indias_oro', 'ev2_potosi', 'ev2_cabral', 'ev2_lisboa', 'ev2_kanto', 'ev2_pompeya', 'ev2_krakatoa', 'ev2_cajamarca', 'ev2_caboto', 'ev2_porcelana_seda', 'ev2_carlos_llega', 'ev2_sultan_delhi', 'ev2_babur', 'ev2_gama_calicut', 'ev2_campesinos', 'ev2_maximiliano', 'ev2_ebussuud', 'ev2_calvino', 'ev2_colegio_francia', 'ev2_fugger', 'ev2_malaca1511', 'ev2_mombasa', 'ev2_goa_calicut', 'ev2_tercios', 'ev2_granada', 'ev2_imprenta_pueblo', 'ev2_soliman_ibrahim', 'ev2_mohacs', 'ev2_jiajing', 'ev2_kioto_ruinas', 'ev2_amboise', 'ev2_alpes1494', 'ev2_milan1499', 'ev2_bencao', 'ev2_jesuitas', 'ev2_tesis', 'ev2_augsburgo', 'ev2_caravana_oro', 'ev2_worms1521', 'ev2_canton', 'ev2_selim', 'ev2_belgrado', 'ev2_rodas', 'ev2_barbarroja', 'ev2_preveza', 'ev2_taqi', 'ev2_veracruz', 'ev2_tenochtitlan_cae', 'ev2_zonchio', 'ev2_wang_yangming', 'ev2_wokou', 'ev2_altan_khan', 'ev2_latigo_unico', 'ev2_imperio_cerrado'];
+  for (const k of K) { HIST_IMG[k] = 'arte/' + k + '.webp'; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add(k); }
+})();
+/* [/limpieza] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
@@ -24677,7 +24740,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       // mundo: anillos, partículas
       CAM.worldOn(g, s);
       for (let i = fx.rings.length - 1; i >= 0; i--) { const r = fx.rings[i], a = (now - r.t0) / (r.big ? 750 : 480); if (a >= 1) { fx.rings.splice(i, 1); continue; } g.save(); g.translate(r.x, r.y); g.scale(1, .32); g.strokeStyle = `rgba(255,238,200,${(1 - a) * .8})`; g.lineWidth = (r.big ? 14 : 8) * (1 - a) + 1; g.beginPath(); g.arc(0, 0, 20 + a * (r.big ? 360 : 190), 0, 7); g.stroke(); g.restore(); }
-      for (let i = smoke.length - 1; i >= 0; i--) { const m = smoke[i]; m.x += m.vx; m.y += m.vy; m.r += .35; m.l -= .006 * m.d; if (m.l <= 0) { smoke.splice(i, 1); continue; } const c = m.dark ? '70,64,58' : '228,224,214', gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); gr.addColorStop(0, `rgba(${c},${.42 * m.l})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.beginPath(); g.arc(m.x, m.y, m.r, 0, 7); g.fill(); }
+      for (let i = smoke.length - 1; i >= 0; i--) { const m = smoke[i]; m.x += m.vx; m.y += m.vy; m.r += .35; m.l -= .006 * m.d; if (m.l <= 0) { smoke.splice(i, 1); continue; } const c = m.dark ? '70,64,58' : '196,192,182', gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); gr.addColorStop(0, `rgba(${c},${(m.dark ? .42 : .24) * m.l})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.beginPath(); g.arc(m.x, m.y, m.r, 0, 7); g.fill(); }
       for (let i = fx.parts.length - 1; i >= 0; i--) { const p = fx.parts[i];
         if (p.flash || p.tracer) { p.x += p.vx; p.l -= .06; if (p.l <= 0) { fx.parts.splice(i, 1); continue; } g.save(); g.globalCompositeOperation = 'lighter';
           if (p.tracer) { g.strokeStyle = `rgba(${p.col},${p.l * 1.6})`; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - p.tracer * 40, p.y); g.lineTo(p.x, p.y); g.stroke(); }
@@ -24698,7 +24761,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       for (let i = fx.texts.length - 1; i >= 0; i--) { const T2 = fx.texts[i]; if (T2.hud) continue; const a = (now - T2.t0) / T2.dur; if (a >= 1) { fx.texts.splice(i, 1); continue; } drawPop(g, T2, a); }
       // primer plano con paralaje fuerte
       { const [k, e, f] = CAM.mat(s, 1.7); g.setTransform(k, 0, 0, k, e, f);
-        for (const m of motes) { m.x += m.v * dt; m.w += dt; if (m.x > LW + 40) m.x = -40; g.fillStyle = `rgba(${moteCol},.55)`; g.beginPath(); g.ellipse(m.x, m.y + Math.sin(m.w * 2) * 8, m.r * m.d, m.r * .6 * m.d, m.w, 0, 7); g.fill(); }
+        for (const m of (sea ? [] : motes)) { m.x += m.v * dt; m.w += dt; if (m.x > LW + 40) m.x = -40; g.fillStyle = `rgba(${moteCol},.55)`; g.beginPath(); g.ellipse(m.x, m.y + Math.sin(m.w * 2) * 8, m.r * m.d, m.r * .6 * m.d, m.w, 0, 7); g.fill(); }
         if (!sea) g.drawImage(FG, -LW * .15, LH - 120, LW * 1.3, 150); }
       // pantalla (HUD): destello, ímpetu, textos grandes
       g.setTransform(s, 0, 0, s, 0, 0);
@@ -24856,9 +24919,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     // espuma a lo largo del casco, más fuerte en la proa; estela detrás
     g.save(); g.globalAlpha = f.alpha; const sp = (f.act || 0) * 1.5 + .45, n = Math.max(6, Math.round(Lh / 9));
     for (let k = 0; k <= n; k++) { const u = k / n, x = -Lh * .47 + u * Lh * .94, px = f.x + x, bow = f.dir > 0 ? u : 1 - u, fl = .5 + .5 * Math.sin(now / 170 + k * 1.9), r = 2 + 5 * bow * bow + 2 * fl; if (fl < .35 && bow < .6) continue;
-      g.fillStyle = `rgba(250,253,255,${.1 + .5 * bow * fl})`; g.beginPath(); g.ellipse(px, yw + 1.5 + wave(x) * .6, r * 1.7, r * .55, 0, 0, 7); g.fill(); }
-    { const bx = f.x - back * Lh * .47, r = 9 + (f.act || 0) * 16 + 3 * Math.sin(now / 140); g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(bx, yw, r * 1.5, r * .55, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.ellipse(bx - back * r * .8, yw - r * .35, r * .8, r * .5, 0, 0, 7); g.fill(); }
-    for (let q = 0; q < 8; q++) { const t = ((now / 1000 * sp + q / 8) % 1), x = f.x + back * (Lh * .46 + t * Lh * .75), w2 = 7 + t * 24; g.strokeStyle = `rgba(245,250,255,${.5 * (1 - t)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(x, yw + 2 + t * 5, w2, 2 + t * 3, 0, 0, Math.PI); g.stroke(); }
+      g.fillStyle = `rgba(228,235,234,${.05 + .22 * bow * fl})`; g.beginPath(); g.ellipse(px, yw + 1.5 + wave(x) * .6, r * 1.5, r * .4, 0, 0, 7); g.fill(); }
+    { const bx = f.x - back * Lh * .45, r = 8 + (f.act || 0) * 12 + 2 * Math.sin(now / 140); g.save(); g.translate(bx, yw + 1); g.scale(1, .3); const fg = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.6); fg.addColorStop(0, 'rgba(232,238,236,.38)'); fg.addColorStop(.55, 'rgba(225,233,232,.14)'); fg.addColorStop(1, 'rgba(225,233,232,0)'); g.fillStyle = fg; g.beginPath(); g.arc(0, 0, r * 1.6, 0, 7); g.fill(); g.restore(); }
+    for (let q = 0; q < 8; q++) { const t = ((now / 1000 * sp + q / 8) % 1), x = f.x + back * (Lh * .46 + t * Lh * .75), w2 = 7 + t * 24; g.strokeStyle = `rgba(228,236,236,${.28 * (1 - t)})`; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, yw + 2 + t * 5, w2, 2 + t * 3, 0, 0, Math.PI); g.stroke(); }
     g.restore();
     return ok;
   };
