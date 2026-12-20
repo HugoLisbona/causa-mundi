@@ -19398,7 +19398,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l9";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l10";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -28408,6 +28408,72 @@ function vcResFormas(g, cut, k, B, W, H) {
     // fuera los acontecimientos fijos que ahora son decisiones
     try { for (const k in PRE_EV) PRE_EV[k] = PRE_EV[k].filter((e) => !REPL.has(e.id)); } catch (e) { }
     window.__DEC = { DEFS, MIS, CONS, doFx, optHTML, resolve, tick, S, Q };
+/* [carrera_obras] */
+    try {
+      const HITO = { colon: 'colon', colon_g: 'colon', gama: 'ruta_cabo', magallanes: 'vuelta_mundo' };
+      window.__HITO = HITO;
+      const pOpen = (pid) => { try { return !PRJ_BY[pid] || prjState(pid).st === 'open'; } catch (e) { return true; } };
+      const misRun = (f, pid) => S().mis.some((m) => m.f === f && HITO[m.id] === pid);
+      // hitos que toca una decisión (por las misiones de sus opciones)
+      const hitosDe = (D, f) => { const out = []; let O = D.opts; try { if (typeof O === 'function') O = O(f); } catch (e) { O = null; }
+        for (const o of O || []) { let x = o && o.fx; try { if (typeof x === 'function') x = x(f); } catch (e) { x = null; } const pid = x && HITO[x.mis]; if (pid && !out.includes(pid)) out.push(pid); }
+        return out; };
+      const HD = new Map();
+      const _rq = reqOk;
+      reqOk = function (D, f) {
+        if (!_rq(D, f)) return false;
+        let H = HD.get(D); if (!H) { H = hitosDe(D, f); HD.set(D, H); }
+        for (const pid of H) { if (!pOpen(pid)) return false; try { if (prjActive(f).includes(pid)) return false; } catch (e) { } }
+        return true;
+      };
+      // la misión de la decisión ocupa la carrera de esa civ: deja la del panel si la llevaba
+      const _sm = startMis;
+      startMis = function (id, f) {
+        const pid = HITO[id];
+        if (pid && !pOpen(pid)) return;   // ya la ganó alguien
+        if (pid) try { prjDrop(f, pid); } catch (e) { }
+        return _sm(id, f);
+      };
+      // ganar la carrera desde la decisión: la expedición queda hecha a nombre de quien llegó
+      const claim = (f, pid) => {
+        const s = prjState(pid); if (s.st !== 'open') return;
+        const had = G.human >= 0 && f !== G.human && (prjActive(G.human).includes(pid) || (s.prog && s.prog[G.human]));
+        s.st = 'done'; s.owner = f; s.paid = true; s.turn = G.turn; s.viaMis = 1;
+        for (let q = 0; q < G.fac.length; q++) prjDrop(q, pid);
+        endRivals(f, pid);
+        if (had) { const p = PRJ_BY[pid]; note(G.human, tz(`${fname(f)} se te ha adelantado: «${p.n}» ya tiene dueño y tu expedición se retira.`, `${fname(f)} got there first: «${p.n}» is taken and your expedition withdraws.`)); }
+        try { UI.dirty = true; } catch (e) { }
+      };
+      // quien llega primero cancela las tentativas de los demás (y la propia, si ya la cumplió por otro camino)
+      const endRivals = (f, pid) => {
+        const d = S(), h = G.human;
+        d.mis = d.mis.filter((m) => {
+          if (HITO[m.id] !== pid) return true;
+          if (m.f === h && m.f !== f) { const p = PRJ_BY[pid]; note(h, tz(`${fname(f)} ha llegado antes: tu expedición («${p.n}») vuelve a puerto sin premio.`, `${fname(f)} arrived first: your expedition («${p.n}») returns to port with no prize.`)); }
+          return false;
+        });
+      };
+      for (const id in HITO) { const M = MIS[id]; if (!M) continue; const _ok = M.okRun;
+        M.okRun = function (f) { try { claim(f, HITO[id]); } catch (e) { console.error('[carrera]', e); } return _ok ? _ok.apply(this, arguments) : ''; }; }
+      // completar la expedición del panel también cuenta para la historia (quién llegó a las Indias, etc.)
+      const _pc = prjComplete;
+      prjComplete = function (f, id) {
+        const was = pOpen(id); const r = _pc.apply(this, arguments);
+        try { if (was && !pOpen(id) && prjState(id).owner === f) {
+          endRivals(f, id); const d = S();
+          for (const mid in HITO) if (HITO[mid] === id && MIS[mid] && MIS[mid].set) { const M = MIS[mid]; Object.assign(d.fl, typeof M.set === 'function' ? M.set(f) : M.set); break; }
+          if (id === 'colon' && !d.fl.colon) d.fl.colon = keyOf(f);
+        } } catch (e) { console.error('[carrera]', e); }
+        return r;
+      };
+      // mientras tu misión de la decisión navega, la misma expedición no se puede empezar otra vez desde el panel
+      const _pa = prjAvailable;
+      prjAvailable = function (f, p) { if (p && HITO && misRun(f, p.id)) return false; return _pa.apply(this, arguments); };
+      const _ps = prjStart;
+      prjStart = function (f, id) { if (misRun(f, id)) return tz('Ya tienes en marcha esta expedición: zarpó por decisión de la corona.', 'This expedition is already under way: it sailed by royal decision.'); return _ps.apply(this, arguments); };
+    } catch (e) { console.error('[carrera_obras]', e); }
+    /* [/carrera_obras] */
+
 
     // ---------- enganches ----------
     _evPush = evPush;
