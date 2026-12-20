@@ -5902,6 +5902,7 @@ function startIsoScene(c, mine) {
     b.lineWidth = t.worked ? 2.6 : 1; b.strokeStyle = t.worked ? '#ffd54f' : t.inWork ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.04)'; b.stroke();
     const hz = G.hz ? G.hz[t.i] : 0; if (hz) { cvDia(b, t.cx, t.cy, .96); b.fillStyle = hz === 1 ? 'rgba(240,248,255,.4)' : hz === 2 ? 'rgba(60,120,200,.32)' : 'rgba(210,235,255,.45)'; b.fill(); }
   }
+  /* [vista_ciudad_montes] */ if (window.__cvStand) { try { window.__cvStand(b, tex, tiles); } catch (e) { } }
   // recursos (arte) sobre la casilla
   for (const t of tiles) { if (ART && Math.max(Math.abs(t.dx), Math.abs(t.dy)) <= ART.fr) continue; const rk = null; if (!rk) continue; const R0 = RES[rk], x = t.cx, y = t.cy - 2; b.fillStyle = 'rgba(10,14,20,.78)'; b.beginPath(); b.arc(x, y, 11, 0, 7); b.fill(); b.strokeStyle = R0.t === 'lux' ? '#ffd54f' : '#90caf9'; b.lineWidth = 1.5; b.stroke(); drawResIcon(b, rk, x, y, 9); }
   // capa superior: rendimientos y trabajadores
@@ -5917,7 +5918,7 @@ function startIsoScene(c, mine) {
   if (ART) { slots.length = 0; const ring = tiles.filter(t => Math.max(Math.abs(t.dx), Math.abs(t.dy)) === ART.fr + 1 && !isWaterT(t.y)).sort((a, b2) => (a.dx + a.dy) - (b2.dx + b2.dy) || a.dx - b2.dx); const nb = Math.min(ring.length, Object.keys(c.bld).length + 1); ring.sort((p, q) => Math.atan2(p.dy, p.dx) - Math.atan2(q.dy, q.dx)); for (let q = 0; q < nb; q++) { const t = ring[Math.floor((q + .5) * ring.length / nb)]; slots.push({ x: t.cx, y: t.cy + 4, tx: t.dx, ty: t.dy }); } }
   else { // edificios repartidos por todo el casillero: separados entre sí (y de las casillas trabajadas si se puede) para verlos y pulsarlos bien
     const nB = Object.keys(c.bld).length + 1, pool = near.slice(), pick = [], far = (t, d) => pick.every(p => Math.max(Math.abs(p.dx - t.dx), Math.abs(p.dy - t.dy)) >= d);
-    for (const d of [2, 1]) for (const pass of [0, 1]) for (const t of pool) { if (pick.length >= nB) break; if (pick.includes(t)) continue; if (pass === 0 && t.worked) continue; if (far(t, d) && Math.max(Math.abs(t.dx), Math.abs(t.dy)) >= 1) pick.push(t); }
+    for (const d of [2, 1]) for (const pass of [0, 1]) for (const t of pool) { if (pick.length >= nB) break; if (pick.includes(t)) continue; if (far(t, d) && Math.max(Math.abs(t.dx), Math.abs(t.dy)) >= 1) pick.push(t); }
     for (const t of pick) slots.push({ x: t.cx, y: t.cy + 4, tx: t.dx, ty: t.dy }); }
   if (false) for (const [du, dv] of [[-.3, .3], [.3, -.3], [-.3, -.3], [.3, .3]]) { const [cx, cy] = cvIsoXY(0, 0); slots.push({ x: cx + (du - dv) * CVTW / 2, y: cy + (du + dv) * CVTH / 2 + 4, tx: 0, ty: 0 }); }
   const items = Object.keys(c.bld).slice(0, slots.length).map((k, i) => ({ key: k, sl: slots[i], n: bName(c, k), fr: 1, tx: slots[i].tx, ty: slots[i].ty, tk: slots[i].tx + ',' + slots[i].ty }));
@@ -6030,8 +6031,9 @@ function startIsoScene(c, mine) {
     // edificios y vegetación (de atrás hacia delante)
     for (const w2 of wlk) { const L = w2.path, tt = (Math.max(0, time) * w2.sp * 4 + w2.ph) % 2, f0 = tt > 1 ? 2 - tt : tt, pos = f0 * (L.length - 1), k0 = Math.min(L.length - 2, Math.floor(pos)), fr = pos - k0; w2.sl.x = L[k0][0] + (L[k0 + 1][0] - L[k0][0]) * fr; w2.sl.y = L[k0][1] + (L[k0 + 1][1] - L[k0][1]) * fr + 1; }
     const badges = [];
-    const order = items.concat(props, houses, boats, wlk).sort((p, q) => p.sl.y - q.sl.y);
+    const order = items.concat(props, houses, boats, wlk, window.__cvStandF ? window.__cvStandF(items) : []).sort((p, q) => p.sl.y - q.sl.y);   /* [mejoras_maqueta] montes de pie en el mismo orden */
     for (const it of order) {
+      if (it.stand) { it.draw(g); continue; }   /* [mejoras_maqueta] */
       if (it.unit) { const sel = UI.sel === it.unit; g.fillStyle = 'rgba(15,10,6,.38)'; g.beginPath(); g.ellipse(it.sl.x, it.sl.y + 1, 20, 7, 0, 0, 7); g.fill(); g.strokeStyle = fac.color; g.lineWidth = 2.4; g.beginPath(); g.ellipse(it.sl.x, it.sl.y + 1, 20, 7, 0, 0, 7); g.stroke();
         if (sel) { g.strokeStyle = (Math.floor(time * 2.5) & 1) ? '#ffffff' : '#ffeb3b'; g.lineWidth = 2.2; g.beginPath(); g.ellipse(it.sl.x, it.sl.y + 1, 24, 9, 0, 0, 7); g.stroke(); }
         window.__skinOwner = it.unit.owner; drawUnitIso(g, it.unit.type, it.dir, it.sl.x, it.sl.y, .8); if (it.unit.fort) { g.fillStyle = 'rgba(10,14,20,.8)'; g.beginPath(); g.arc(it.sl.x + 15, it.sl.y - 26, 5.5, 0, 7); g.fill(); g.strokeStyle = '#d9a93f'; g.lineWidth = 1.2; g.stroke(); }
@@ -12300,7 +12302,7 @@ function drawImprovement(ctx, im, x, y, px, py, ts, terr, ownCol) {
   ctx.save(); ctx.beginPath(); ctx.rect(px - ts * .05, py - ts * .05, ts * 1.1, ts * 1.1); ctx.clip();
   const blob = (cx, cy, rx, ry, fill, n) => { ctx.fillStyle = fill; ctx.beginPath(); const k = n || 9; for (let q = 0; q <= k; q++) { const a = q / k * 6.2832, j = .82 + h(70 + q + ((cx * 7) | 0) % 13) * .36; const X = cx + Math.cos(a) * rx * j, Y = cy + Math.sin(a) * ry * j; q ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); } ctx.closePath(); ctx.fill(); };
   const cx = px + ts / 2, cy = py + ts / 2;
-  if (im === 7 && ts >= 54 && window.__BB && window.__BB.on) { ctx.restore(); return; }   // [refinar_canales] sin acequias falsas sobre recursos en la vista de campo
+  if (im === 7 && ts >= 14) { ctx.restore(); return; }   // [refinar_canales] sin acequias falsas sobre recursos en la vista de campo
   if (im === 2 || im === 7) {   // irrigación: solo canales de agua sencillos sobre el terreno (acequia principal y ramales), sin edificios
     const ang = (h(60) > .5 ? 0 : 1.5708) + (h(61) - .5) * .22, lw = Math.max(1.4, ts * .085);
     ctx.translate(cx, cy); ctx.rotate(ang); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -15091,8 +15093,8 @@ function lootButtons(u, row) {
       const dd = Math.abs(x - cx) / a + Math.abs(y - cy) / b;   // 0 en el centro, 1 en el borde del rombo
       const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), sat = mx ? (mx - mn) / mx : 0;
       const ground = sat < .55 && (d[i + 1] >= d[i + 2]) ? 1 : 0;   // verde/ocre/hierba, no madera roja ni piedra gris azulada
-      const hard = true, edge = Math.max(0, Math.min(1, (dd - (hard ? .8 : .66)) / (hard ? .2 : .34)));   // minas y aserraderos: peana menos borrada, se ven nítidos
-      d[i + 3] = Math.round(d[i + 3] * (1 - edge * (ground ? (hard ? .85 : 1) : (hard ? .35 : .55))));
+      const hard = (k === 'mina' || k === 'aserradero')/*mej_coh*/, edge = Math.max(0, Math.min(1, (dd - (hard ? .8 : .5)) / (hard ? .2 : .45)));   // minas y aserraderos: peana menos borrada, se ven nítidos
+      d[i + 3] = Math.round(d[i + 3] * (1 - Math.pow(edge, hard ? 1 : .8) * (ground ? (hard ? .85 : 1) : (hard ? .35 : .5))));
     }
     g.putImageData(id, 0, 0);
     // contacto con el suelo: se tiñe un poco con el color medio del terreno de esa casilla
@@ -19392,7 +19394,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l3";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l4";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19722,7 +19724,7 @@ window.IMP_VERSION="24l3";window.IMP_FORM={"action": "https://docs.google.com/fo
     return [gm.ox + (M.m11 * X + M.m21 * Y + M.m41) / w, gm.oy + (M.m12 * X + M.m22 * Y + M.m42) / w, w];
   }
   // la máscara del suelo (transparente arriba, opaco desde el 22 %), aplicada a cada figura
-  const fade = (gm, y) => { if (!gm.tilt) return 1; const t = y / gm.H; return t <= 0 ? 0 : t < .09 ? .55 * t / .09 : t < .22 ? .55 + .45 * (t - .09) / .13 : 1; };
+  const fade = (gm, y) => { if (!gm.tilt) return 1; const t = y / gm.H / (window.__tiltM || 1); return t <= 0 ? 0 : t < .09 ? .55 * t / .09 : t < .22 ? .55 + .45 * (t - .09) / .13 : 1; };
 
   // cola: devuelve true si la figura se dibujará en la capa levantada
   window.__bbQ = function (ctx, ax, ay, f, hit) {
@@ -22261,7 +22263,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const cv = UI.terrainCv; if (!cv) return null;
     let ck = 0; for (const c of G.cities || []) ck = (ck * 31 + c.x * 7 + c.y * 13) % 1000000007;   // fundar una ciudad cambia la orilla bajo ella
     const v = (G.terrV || 0) + ':' + cv.width + ':' + (G.cities || []).length + ':' + ck; if (GR.src && GR.srcV === v) return GR.src;
-    try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); GR.src = { d: d.data, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcV = v; GR.cache.clear(); GR.queue = []; GR.px = 0; return GR.src; } catch (e) { return null; }
+    try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); GR.src = { d: d.data, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcV = v; GR.gen = (GR.gen || 0) + 1; GR.queue = [];/*suelo_estable*/ return GR.src; } catch (e) { return null; }
   }
   // [refinar_montes_suelo] tierra que rodea una casilla de montaña (la más común cerca, sin agua; bosque y nieve pesan menos)
   const MGS = { v: '', m: new Map(), c: new Map() };
@@ -22397,21 +22399,40 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   let texReady = false;
   function chunk(cx, cy, R) {
     R = R || GR.R; GR.curR = R;
-    if (!texReady && texData()) { texReady = true; GR.cache.clear(); GR.queue = []; GR.px = 0; }
-    if (!SEA.ok && seaTex()) { SEA.ok = true; GR.cache.clear(); GR.queue = []; GR.px = 0; }
-    const k = R + ':' + cx + ',' + cy, c = GR.cache.get(k); if (c) return c;
-    if (!GR.queue.some(q => q[0] === cx && q[1] === cy && q[2] === R)) GR.queue.push([cx, cy, R]);
+    if (!texReady && texData()) { texReady = true; GR.gen = (GR.gen || 0) + 1; GR.queue = [];/*suelo_estable*/ }
+    if (!SEA.ok && seaTex()) { SEA.ok = true; GR.gen = (GR.gen || 0) + 1; GR.queue = [];/*suelo_estable*/ }
+    const k = R + ':' + cx + ',' + cy, c = GR.cache.get(k), inQ = GR.queue.some(q => q[0] === cx && q[1] === cy && q[2] === R);
+    if (c) { if ((c.__g || 0) !== (GR.gen || 0) && !inQ) GR.queue.push([cx, cy, R]); return c; }
+    if (!inQ) GR.queue.unshift([cx, cy, R]);
+    /* [campo_transicion] mientras llega el trozo bueno: el mejor menor ya hecho, ampliado con suavizado; si no hay, uno rápido R=20 primero */
+    if (R < 36) return null;
+    if (window.__trOff) { GR.trHole = (GR.trHole || 0) + 1; return null; }
+    const mf = R % 1 ? .5 : 0;
+    for (const r of [64, 40, 20, 10]) { if (r >= Math.floor(R)) continue; const p = GR.cache.get((r + mf) + ':' + cx + ',' + cy) || GR.cache.get((r + .5 - mf) + ':' + cx + ',' + cy); if (p) { GR.trLow = (GR.trLow || 0) + 1; return p; } }
+    const PR = 20 + mf; if (!GR.queue.some(q => q[3] && q[0] === cx && q[1] === cy)) GR.queue.unshift([cx, cy, PR, R]);
+    GR.trHole = (GR.trHole || 0) + 1;
     return null;
   }
   function pumpChunks() {
-    if (!GR.queue.length) return; const t0 = performance.now(); let made = 0;
-    while (GR.queue.length && GR.curR && GR.queue[0][2] !== GR.curR) GR.queue.shift();
-    while (GR.queue.length && (made < 1 || performance.now() - t0 < 14)) {
-      const tb = performance.now(), [cx, cy, rr] = GR.queue.shift(), c = buildChunk(cx, cy, rr); if (!c) break; VC.chunkT = Math.round(performance.now() - tb);
-      GR.cache.set(rr + ':' + cx + ',' + cy, c); made++; GR.px = (GR.px || 0) + c.width * c.height;
+    try { if (UI.terrainCv && G && G.terrain) srcData(); } catch (e) { } if (!GR.queue.length) return; if (UI.modal || document.hidden) return; if ((VC.chunkT || 0) > 25 && (VC.frame || 0) % 3) return;/*suelo_ritmo*/ const t0 = performance.now(); let made = 0;
+    if (window.__trOff) { while (GR.queue.length && GR.curR && GR.queue[0][2] !== GR.curR) GR.queue.shift(); }
+    else {
+      // fuera lo que ya no se pide (otro zoom); los provisionales del zoom actual delante y todo del centro de la vista hacia fuera
+      const cur = GR.curR, C = GR.C, NX = MAP_W / C; let qx = 0, qy = 0;
+      try { const v = viewSize(), ts = UI.cam.ts; qx = (UI.cam.x + v.w / ts / 2) / C; qy = (UI.cam.y + v.h * .62 / ts) / C; } catch (e) { }
+      GR.queue = GR.queue.filter(q => q[3] ? q[3] === cur && !GR.cache.has(q[2] + ':' + q[0] + ',' + q[1]) : q[2] === cur);
+      const dd = (q) => { let dx = q[0] + .5 - qx; dx -= Math.round(dx / NX) * NX; const dy = q[1] + .5 - qy; return (q[3] ? -1e6 : 0) + dx * dx + dy * dy * (dy > 0 ? .7 : 1.3); };
+      GR.queue.sort((a, b) => dd(a) - dd(b));
+    }
+    if (window.__trHold && performance.now() < window.__trHold) { if (!GR.queue.some(q => q[3])) return; GR.queue.sort((a, b) => (b[3] ? 1 : 0) - (a[3] ? 1 : 0)); }   // pruebas: congela los trozos buenos
+    const big = !window.__trOff && GR.queue.filter(q => !q[3]).length > 4, budget = big ? 24 : 14;
+    // provisionales (rápidos): hasta 40 ms seguidos para tapar el hueco de una vez; luego los buenos dentro del presupuesto
+    while (GR.queue.length && !(window.__trHold && performance.now() < window.__trHold && !GR.queue[0][3]) && (made < 1 || performance.now() - t0 < (GR.queue[0][3] && !window.__trOff ? 40 : budget))) {
+      const tb = performance.now(), [cx, cy, rr] = GR.queue.shift(), c = buildChunk(cx, cy, rr); if (!c) break; VC.chunkT = Math.round(performance.now() - tb); (VC.chunkTR = VC.chunkTR || {})[rr] = VC.chunkT;
+      c.__g = GR.gen || 0; { const k1 = rr + ':' + cx + ',' + cy, o1 = GR.cache.get(k1); if (o1) { GR.px -= o1.width * o1.height; GR.cache.delete(k1); } GR.cache.set(k1, c); } made++; GR.px = (GR.px || 0) + c.width * c.height;
       while (GR.px > 9e6 && GR.cache.size > 1) { const k0 = GR.cache.keys().next().value, c0 = GR.cache.get(k0); GR.px -= c0.width * c0.height; GR.cache.delete(k0); }
     }
-    if (made) UI.dirty = true;
+    if (made) { GR.mk = (GR.mk || 0) + made; if (!GR.queue.length || GR.mk >= 3 || (VC.chunkT || 0) > 25) { UI.dirty = true; GR.mk = 0; } }
   }
   VC.chunkOf = (a, b) => GR.cache.get(GR.R + ':' + a + ',' + b); VC.pump = pumpChunks; VC.GRq = () => [GR.queue.length, GR.cache.size];
   // clima (niebla, ventisca…): en la vista de campo tapaba el suelo como una sábana blanca; se deja como un velo
@@ -22495,7 +22516,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   };
   // mejoras del terreno (granjas, minas, viñedos…): en la vista de campo, más grandes (al 55 % se perdían junto a árboles y ciudades)
   if (typeof window.__n1pieces === 'function' && !window.__n1pieces.__vc) { const _np = window.__n1pieces; window.__n1pieces = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
-    if (!ON() || ts < 54 || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = .72; const hid = []; if (window.__vcIsField) for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let xx = x0; xx <= x1; xx++) { const q = yy * MAP_W + nrmX(xx); if (G.imp[q] === 7 && window.__vcIsField(q)) { hid.push(q); G.imp[q] = 0; } } ctx.save(); ctx.filter = 'sepia(.08) saturate(.92)'; try { return _np.apply(this, arguments); } finally { for (const q of hid) G.imp[q] = 7; window.N1V.pieces = p0; ctx.restore(); } }; window.__n1pieces.__vc = 1; }
+    if (ts < 14/*mej_coh*/ || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = .72; const hid = []; if (window.__vcIsField) for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let xx = x0; xx <= x1; xx++) { const q = yy * MAP_W + nrmX(xx); if (G.imp[q] === 7 && window.__vcIsField(q)) { hid.push(q); G.imp[q] = 0; } } ctx.save(); ctx.filter = 'sepia(.14) saturate(.84) contrast(.9) brightness(.97)'; ctx.globalAlpha *= .93; try { return _np.apply(this, arguments); } finally { for (const q of hid) G.imp[q] = 7; window.N1V.pieces = p0; ctx.restore(); } }; window.__n1pieces.__vc = 1; }
   window.__vcPila = (ts) => ON() && ts >= 54 && !!window.__BB && window.__BB.on;
   // se pinta justo antes del relieve de cada casilla; en la vista de campo el relieve viejo (manchas de colina, texturas) ya no hace falta
   const _dtd = drawTerrainDeco;
@@ -22503,11 +22524,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (ts < 7 || !G || VC.noGround) return _dtd.apply(this, arguments);
     const ox = px - x * ts, oy = py - y * ts, key = ts + ':' + ox.toFixed(1) + ':' + oy.toFixed(1) + ':' + (VC.frame || 0);
     if (GR.pass !== key) {
-      GR.pass = key; GR.ok = new Set();
+      GR.pass = key; GR.ok = new Set(); window.__trMiss = GR.trLow + GR.trHole || 0; window.__trHoles = GR.trHole || 0; window.__trPass = (window.__trPass || 0) + 1; window.__trQ = GR.queue.map(q => q.join('/')).join(' '); GR.trLow = 0; GR.trHole = 0;
       const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
       for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) {
-        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), c = chunk(cxw, cy, (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) + (ON() && ts >= 54 ? .5 : 0)); if (!c) continue;
-        ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
+        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), R1 = (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) + (ON() && ts >= 54 ? .5 : 0); let c = chunk(cxw, cy, R1);/*suelo_zoom*/ if (!c) { for (const r2 of [64.5, 64, 40.5, 40, 20, 10]) { if (r2 === R1) continue; const c2 = GR.cache.get(r2 + ':' + cxw + ',' + cy); if (c2) { c = c2; break; } } } if (!c) continue;
+        if (!ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = true; ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
         for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
       }
     }
@@ -22697,7 +22718,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const wid = ts * (cnt === 1 ? 1.55 + rr() * .35 : 1.2 + rr() * .3), hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
       const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
       const gc = ON() ? mgCol(xx, y) : null, imF = gc ? mtnFoot(im, gc) : im;
-      if (!gc) { ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore(); }
+      if (!gc && !window.__cvTex/*[mejoras_maqueta]*/) { ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore(); }
       else { const d = gc.map(v => Math.round(v * .42)); ctx.save(); ctx.translate(ax + wid * .04, ay - wid * .05); ctx.scale(1, .2); const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, wid * .46);
         cg.addColorStop(0, 'rgba(' + d + ',.34)'); cg.addColorStop(.6, 'rgba(' + d + ',.16)'); cg.addColorStop(1, 'rgba(' + d + ',0)'); ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, wid * .46, 0, 7); ctx.fill(); ctx.restore(); }
       const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; mtnDraw(g, imF, wid, hgt); g.restore(); };
@@ -22786,11 +22807,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // se pinta con el suelo (antes que caminos, ríos y figuras): por eso va en drawTerrainDeco y no como mejora
   { const _dtdF = drawTerrainDeco; drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
     const r = _dtdF.apply(this, arguments);
-    try { if (ON() && ts >= 54 && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx; if (isField(i) && isExplored(i)) { const c = fieldCv(i, xx, y); ctx.save(); ctx.globalAlpha = .64; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, px - ts * .01, py - ts * .01, ts * 1.02, ts * 1.02); ctx.restore(); } } } catch (e) { }
+    try { if (ts >= 14/*mej_coh*/ && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx; if (isField(i) && isExplored(i)) { const c = fieldCv(i, xx, y); ctx.save(); ctx.globalAlpha = .64; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, px - ts * .01, py - ts * .01, ts * 1.02, ts * 1.02); ctx.restore(); } } } catch (e) { }
     return r;
   }; }
   { const _diF = drawImprovement; drawImprovement = function (ctx, im, x, y, px, py, ts) {
-    try { if (ON() && ts >= 54 && isField(y * MAP_W + nrmX(x))) return; } catch (e) { }
+    try { if (ts >= 14/*mej_coh*/ && isField(y * MAP_W + nrmX(x))) return; } catch (e) { }
     return _diF.apply(this, arguments);
   }; }
   window.__vcIsField = isField;
@@ -23306,6 +23327,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const u = tag.u, ts = tag.ts, U = UNITS[u.type] || {}, a = animOf(u), ph = (u.id * 1.37) % 6.28;
       g.save(); g.imageSmoothingQuality = 'high';
       if (a) g.translate(a.dx * ts, a.dy * ts);
+      if (ON() && ts >= 54) { const b9 = it.ay - (it.sh || 0), F9 = U.kind === 'sea' ? .72 : U.kind === 'air' ? .8 : G.cmap.get(gi(u.x, u.y)) ? .9 : U.mounted ? .84 : .76; const k9 = 1 - (1 - F9) * (window.__tiltU == null ? 1 : window.__tiltU); g.translate(it.ax, b9); g.scale(k9, k9); g.translate(-it.ax, -b9); }   /* [campo_escala] unidades más pequeñas que ciudades y mejoras */
       if (ON() && U.kind !== 'sea' && U.kind !== 'air' && G.cmap.get(gi(u.x, u.y))) { const b1 = it.ay - (it.sh || 0); g.translate(it.ax + ts * .62, b1 + ts * .04); g.scale(.82, .82); g.translate(-it.ax, -b1); }
       if (U.kind === 'sea') { shipDraw(g, it, f0, ts, t, ph); g.restore(); return; }
       if (!ON() || U.kind === 'sea' || G.terrain[gi(u.x, u.y)] !== T.MOUNTAIN) castShadow(g, it, gg => { const b0 = it.ay - (it.sh || 0); gg.translate(it.ax, b0); gg.scale(UNIT_K, UNIT_K); gg.translate(-it.ax, -b0); unitSameH(gg, ts, vcUnitBody(f0, true)); }, 1, .26);
@@ -23324,7 +23346,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         g.save(); g.translate(it.ax, by - ts * .006); g.scale(1, .3);
         const cs = g.createRadialGradient(0, 0, 0, 0, 0, R); cs.addColorStop(0, 'rgba(42,30,16,.5)'); cs.addColorStop(.55, 'rgba(42,30,16,.3)'); cs.addColorStop(1, 'rgba(42,30,16,0)');
         g.fillStyle = cs; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
-        if (!inCity) { g.save(); g.globalAlpha *= sl ? .95 : .74; g.lineWidth = Math.max(1.1, ts * (sl ? .016 : .0135)); g.strokeStyle = fc; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .205, ts * .064, 0, 0, 7); g.stroke(); g.restore(); }
+        if (!inCity) { g.save(); g.globalAlpha *= sl ? .95 : .74; g.lineWidth = Math.max(1.4, ts * (sl ? .019 : .016)); g.strokeStyle = fc; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .205, ts * .064, 0, 0, 7); g.stroke(); g.restore(); }
         // selección: aro fino dorado que parpadea (sustituye al aro grueso de drawMapUnit)
         if (sl) { g.save(); g.globalAlpha *= .9; g.lineWidth = Math.max(1.2, ts * .014); g.strokeStyle = (UI.blink & 1) ? '#fff4d6' : '#ffd54a'; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .25, ts * .08, 0, 0, 7); g.stroke(); g.restore(); }
       }
@@ -23349,7 +23371,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       g.restore();
       // pila: disco pequeño con el número junto a los pies (sustituye al banderín)
       try { const n = unitsAt(gi(u.x, u.y)).length; if (n > 1 && !G.cmap.get(gi(u.x, u.y))) {
-        const R = Math.max(7, ts * .1), X = it.ax + ts * .27 + (a ? a.dx * ts : 0), Y = by - ts * .02 + (a ? a.dy * ts : 0);
+        const R = Math.max(6.5, ts * .085), X = it.ax + ts * .21 + (a ? a.dx * ts : 0), Y = by - ts * .02 + (a ? a.dy * ts : 0);
         g.save(); g.fillStyle = fc; g.strokeStyle = 'rgba(255,246,214,.95)'; g.lineWidth = Math.max(1.2, R * .18); g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill(); g.stroke();
         g.fillStyle = '#fff'; g.font = `700 ${Math.round(R * 1.25)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 2; g.fillText(n, X, Y + R * .06); g.restore(); } } catch (e) { }
       return;
@@ -23882,7 +23904,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   window.__cutMed = cutMed;
   if (typeof resGlyphCv === 'function') { const _rg = resGlyphCv; resGlyphCv = function (k, px) {
     try {
-      if (ON() && UI.cam.ts >= 54 && typeof RES_MED !== 'undefined' && RES_MED[k] && window.__resImg) {
+      if ((ON() || UI.cam.ts >= 12)/*mej_coh*/ && typeof RES_MED !== 'undefined' && RES_MED[k] && window.__resImg) {
         const im = window.__resImg(k); if (!im) return _rg.apply(this, arguments);
         const key = k + ':' + Math.round(px), C = MED.get(key); if (C) return C;
         // [refinar_recursos] lienzo más grande (W = 1,6 S) para espuma y sombras; el objeto un 30 % mayor que el medallión de antes (a 25 px no se leía) y centrado
@@ -23927,7 +23949,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   function citySameW(g, tag, f0) {
     const c = tag.c, ts = tag.ts; if (!c || !ts) return f0(g);
     let cap = false; try { cap = typeof capitalOf === 'function' && capitalOf(c.owner) === c; } catch (e) { }
-    const W = (c.size <= 2 ? 1.45 : c.size <= 5 ? 1.9 : c.size <= 9 ? 2.3 : 2.7) + (cap ? .15 : 0), want = ts * W / 1.14;
+    const W = (c.size <= 2 ? 1.45 : c.size <= 5 ? 1.9 : c.size <= 9 ? 2.3 : 2.7) + (cap ? .15 : 0), want = ts * W / 1.14 * (1 + .35 * (1 - (window.__tiltU == null ? 1 : window.__tiltU)));
     const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); let s = 0;
     g.drawImage = function (im, ...a) {
       if (a.length === 4 || a.length === 8) {
@@ -31958,6 +31980,381 @@ try { (function () {
   };
 })();
 /* [/terreno_relieve] */
+/* [campo_escala] barcos en una ciudad costera: en la vista de campo se pintan en la casilla de agua vecina, no sobre la tierra */
+(function () {
+  if (typeof drawMapUnit !== 'function') return;
+  // la orilla pintada no es la de las casillas: se ensancha bajo las ciudades de costa y se suaviza con ruido. Se recalcula
+  // aquí el mismo campo tierra/agua de buildChunk (mismo ruido de valor) para dejar el barco donde de verdad se ve agua.
+  const HT = (() => { const a = new Float32Array(65536); let z = 0x9e3779b9; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; a[i] = (z >>> 0) / 4294967296; } return a; })();
+  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];
+  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
+    const a = vh(ix, iy, s), b = vh(ix + 1, iy, s), c = vh(ix, iy + 1, s), d = vh(ix + 1, iy + 1, s); return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }
+  const landT = (x, y) => { y = Math.max(0, Math.min(MAP_H - 1, y)); return isWaterT(G.terrain[y * MAP_W + nrmX(x)]) ? 0 : 1; };
+  function coastCities(c) {
+    const out = [];
+    for (const k of G.cities || []) { let dx = k.x - c.x; if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > 5 || Math.abs(k.y - c.y) > 5) continue;
+      let coast = false; for (let yy = k.y - 1; yy <= k.y + 1 && !coast; yy++) for (let xx = k.x - 1; xx <= k.x + 1; xx++) if (yy >= 0 && yy < MAP_H && isWaterT(G.terrain[yy * MAP_W + nrmX(xx)])) { coast = true; break; }
+      if (coast) out.push([c.x + dx + .5, k.y + .5]); }
+    return out;
+  }
+  function lfAt(wx, wy, CN) {
+    const lx = wx - .5, ly = wy - .5, x0 = Math.floor(lx), y0 = Math.floor(ly), fx = lx - x0, fy = ly - y0, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const bl = (landT(x0, y0) * (1 - ux) + landT(x0 + 1, y0) * ux) * (1 - uy) + (landT(x0, y0 + 1) * (1 - ux) + landT(x0 + 1, y0 + 1) * ux) * uy;
+    const bs = (t) => [(1 - t) * (1 - t) * (1 - t) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6], bx = bs(fx), by = bs(fy);
+    let sp = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) sp += bx[i] * by[j] * landT(x0 - 1 + i, y0 - 1 + j);
+    let lf = Math.max(bl, sp) + (vn(wx * 2.3, wy * 2.3, 41) - .5) * .7 * .55 + (vn(wx * 7, wy * 7, 61) - .5) * .16;
+    for (const K of CN) { const d = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0) + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7); lf += f * f * (3 - 2 * f) * .8; } }
+    return lf;
+  }
+  // punto de agua más cercano alrededor de la ciudad (en casillas, desde el centro); por delante y a los lados antes que detrás
+  const DIRS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [.75, .66, .05], [-.75, .66, .05], [.92, -.4, .2], [-.92, -.4, .2], [0, -1, .45], [.6, -.8, .35], [-.6, -.8, .35]];
+  const CACHE = new Map();
+  function waterSide(c) {
+    const key = c.x + ',' + c.y + ',' + (G.terrV || 0) + ',' + G.cities.length; const h = CACHE.get(c); if (h && h.key === key) return h.p;
+    const CN = coastCities(c), cx = c.x + .5, cy = c.y + .5; let best = null, bd = 1e9;
+    for (const [ux, uy, pen] of DIRS) for (let r = .75; r <= 2.6; r += .1) {
+      const wx = cx + ux * r, wy = cy + uy * r;
+      // casco y estela: el centro y los extremos (ancho ±0,32, algo hacia atrás) en agua clara
+      if (lfAt(wx, wy, CN) < .3 && lfAt(wx - .32, wy, CN) < .4 && lfAt(wx + .32, wy, CN) < .4 && lfAt(wx, wy - .18, CN) < .42) { const sc = r + pen; if (sc < bd) { bd = sc; best = [ux * r, uy * r]; } break; }
+    }
+    CACHE.set(c, { key, p: best }); return best;
+  }
+  const _d = drawMapUnit;
+  drawMapUnit = function (ctx, u, cx, by, ts, col, sel, scale) {
+    try {
+      const U = u && UNITS[u.type], c = U && U.kind === 'sea' && ts >= 54 && window.__vcPila && window.__vcPila(ts) && G.cmap.get(gi(u.x, u.y));
+      if (c) {
+        const w = waterSide(c);
+        if (w) {
+          const tcx = cx - ts * .28, tcy = by - ts * .58;   // centro de la casilla, sin el desplazamiento de guarnición ni el de los pies
+          const nx = tcx + w[0] * ts, ny = tcy + w[1] * ts;   // línea de flotación en el punto de agua
+          const B = window.__BB, n0 = B && B.Q ? B.Q.length : -1;
+          const r = _d.call(this, ctx, u, nx, ny, ts, col, sel, scale);
+          // el clic sobre el barco sigue eligiendo la casilla de la ciudad
+          if (B && B.Q && B.Q.length > n0 && n0 >= 0) { const q = B.Q[B.Q.length - 1]; if (q && q.hit) { q.hit.tx = cx; q.hit.ty = by - ts * .3; } }
+          return r;
+        }
+      }
+    } catch (e) { }
+    return _d.apply(this, arguments);
+  };
+})();
+
+/* [vista_ciudad_montes] vista de ciudad: montes, colinas, árboles y obras de pie (no girados ni aplastados con el suelo) */
+(function () {
+  if (typeof cvIsoTexture !== 'function') return;
+  const _tx = cvIsoTexture;
+  cvIsoTexture = function (c) {
+    const Q = [], _q = window.__bbQ;
+    window.__bbQ = function (ctx, ax, ay, f, hit) {
+      if (ctx && ctx === ctx2d) { const V = window.__VC, tg = V && (V.cur || V.tag); Q.push({ ax, ay, f, k: tg ? tg.kind : '', mtn: !!(tg && tg.mtn), n: Q.length }); return true; }
+      return _q ? _q.apply(this, arguments) : false;
+    };
+    let tex; try { tex = _tx.apply(this, arguments); } finally { window.__bbQ = _q; }
+    try { if (tex) tex.__stand = Q.filter(o => o.k !== 'mark'); } catch (e) { }
+    return tex;
+  };
+  // sombra cálida: la propia lámina oscurecida y tumbada hacia atrás-derecha, pegada al pie (como mtnShadow del campo)
+  function shadow(b, o, k, a) {
+    b.save();
+    try { b.translate(o.ax, o.ay); b.transform(1, 0, -.75 * k, .3 * k, 0, 0); b.translate(-o.ax, -o.ay); b.filter = 'brightness(.16) sepia(.6) blur(2px)'; b.globalAlpha *= a; o.f(b); }
+    catch (e) { } finally { b.restore(); }
+  }
+  window.__cvStand = function (b, tex, tiles) {
+    const L = tex && tex.__stand; if (!L || !L.length) return;
+    const TS = tex.__ts || CVTS, N = 2 * CVR + 1, tm = new Map(tiles.map(t => [t.dx + ',' + t.dy, t]));
+    const S = CVTW / TS * .68;   // un monte de 1,55 casillas de ancho ocupa ~1,05 rombos: proporción del campo, sin chafar
+    const pts = [];
+    for (const o of L) {
+      const u = o.ax / TS, v = o.ay / TS; if (u < -.2 || v < -.2 || u > N + .2 || v > N + .2) continue;
+      const X = CVOX + (u - v) * CVTW / 2, Y = CVOY + (u + v) * CVTH / 2;
+      const t = tm.get((Math.floor(u) - CVR) + ',' + (Math.floor(v) - CVR));
+      pts.push({ o, X, Y, dim: !t || (!t.inWork && (t.dx || t.dy)), d: u + v });
+    }
+    pts.sort((A, B) => (A.d - B.d) || (A.o.n - B.o.n));   // de atrás adelante
+    window.__bbFlat = 1;
+    try {
+      for (const p of pts) {
+        const o = p.o;
+        b.save();
+        try {
+          b.transform(S, 0, 0, S, p.X - o.ax * S, p.Y - o.ay * S);
+          if (o.k === 'hill' || o.k === 'tree' || o.k === 'obra' || o.k === 'ruin') shadow(b, o, o.mtn ? .36 : .5, o.mtn ? .3 : o.k === 'tree' ? .4 : .32);
+          if (p.dim) b.filter = 'brightness(.74) saturate(.9)';
+          o.f(b);
+        } catch (e) { } finally { b.restore(); }
+      }
+    } finally { window.__bbFlat = 0; }
+  };
+})();
+
+/* [mejoras_maqueta] fincas pintadas en el suelo (no láminas pegadas) y vista de ciudad ordenada por profundidad */
+(function () {
+  if (typeof drawTerrainDeco !== 'function') return;
+  const KIND = { vino: 'vinedo', nuez: 'olivar', cafe: 'cafe', cacao: 'cacao', azucar: 'azucar', te: 'te', tabaco: 'tabaco', algodon: 'algodon',
+    especias: 'especias', pimienta: 'especias', clavo: 'especias', reses: 'ganado', ovejas: 'ganado', cerdos: 'ganado', caballos: 'ganado' };
+  function cropOf(i) {
+    if (!G || !G.imp || G.imp[i] !== 7 || !G.res || !G.res[i]) return null; if (G.impLv && G.impLv[i] === 2) return null;
+    const rk = RES_KEYS[G.res[i] - 1], k = KIND[rk]; if (!k || !resKnown(G.human, rk)) return null;
+    const t = G.terrain[i]; if (t === T.FOREST || t === T.JUNGLE || t === T.MOUNTAIN || t === T.SNOW || isWaterT(t)) return null;
+    return k;
+  }
+  window.__mqCrop = cropOf;
+  const hs = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const sm = t => t * t * (3 - 2 * t);
+  function vn(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi), a = hs(xi + s * 7, yi), b = hs(xi + 1 + s * 7, yi), c = hs(xi + s * 7, yi + 1), d = hs(xi + 1 + s * 7, yi + 1); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }
+  // finca = casillas vecinas con el mismo cultivo: misma dirección de hileras
+  const EST = { v: '', id: new Map() };
+  function estOf(i, k) {
+    const st = (G.turn || 0) + ':' + (G.terrV || 0); if (EST.v !== st) { EST.v = st; EST.id.clear(); }
+    let r = EST.id.get(i); if (r !== undefined) return r;
+    const comp = [i], seen = new Set(comp); let mn = i;
+    for (let q = 0; q < comp.length && comp.length < 200; q++) { const p = comp[q], px = p % MAP_W, py = (p - px) / MAP_W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const yy = py + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(px + dx); if (!seen.has(j) && cropOf(j) === k) { seen.add(j); comp.push(j); if (j < mn) mn = j; } } }
+    for (const q of comp) EST.id.set(q, mn); return mn;
+  }
+  // paleta y trazado de cada cultivo (suelo, separación de hileras, paso en la hilera, radio de la mata, colores)
+  const P = {
+    vinedo: { soil: [170, 128, 84], sp: .085, st: .032, r: .021, cols: [[72, 86, 40], [84, 96, 46], [96, 72, 74], [78, 90, 42]], el: 1.5 },
+    olivar: { soil: [188, 164, 114], sp: .17, st: .17, r: .05, cols: [[112, 122, 84], [124, 132, 92], [102, 114, 76]], grid: 1 },
+    azucar: { soil: [150, 142, 84], sp: .062, st: .02, r: .026, cols: [[150, 168, 74], [166, 178, 86], [138, 160, 68]], gap: 6, el: 1.3 },
+    cafe: { soil: [128, 88, 60], sp: .078, st: .036, r: .024, cols: [[48, 82, 44], [58, 94, 50], [52, 86, 46]], dot: [170, 46, 38], dp: .25, shade: 1 },
+    te: { soil: [118, 112, 72], sp: .066, st: .018, r: .024, cols: [[92, 146, 62], [104, 158, 70], [86, 136, 58]], wave: 1 },
+    tabaco: { soil: [160, 128, 88], sp: .095, st: .048, r: .031, cols: [[130, 160, 72], [144, 172, 82], [120, 150, 66]], sq: 1 },
+    algodon: { soil: [172, 142, 102], sp: .076, st: .03, r: .021, cols: [[96, 120, 66], [104, 128, 70]], dot: [238, 234, 220], dp: .7 },
+    cacao: { soil: [100, 82, 52], sp: .14, st: .13, r: .062, cols: [[56, 82, 40], [66, 94, 46], [48, 72, 36]], dot: [178, 112, 42], dp: .35, jit: 1 },
+    especias: { soil: [142, 92, 62], sp: .082, st: .04, r: .03, cols: [[52, 90, 48], [70, 100, 52], [60, 92, 46]], dot: [156, 62, 40], dp: .3 },
+    ganado: { soil: [124, 148, 70], dry: [160, 158, 88] }
+  };
+  const ANI = { ovejas: [[240, 236, 220], 10], reses: [[104, 70, 44], 6], caballos: [[136, 84, 46], 5], cerdos: [[220, 164, 144], 7] };
+  const C = new Map();
+  const rgb = (c, k) => 'rgb(' + Math.round(c[0] * k) + ',' + Math.round(c[1] * k) + ',' + Math.round(c[2] * k) + ')';
+  function cropCv(i, x, y, k) {
+    const N = 96, nb = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && cropOf(yy * MAP_W + nrmX(x + dx)) === k ? 1 : 0; });
+    const rk = RES_KEYS[G.res[i] - 1], es = estOf(i, k), key = i + ':' + nb.join('') + ':' + rk + ':' + es; let c = C.get(key); if (c) return c;
+    const p = P[k], lat = Math.abs(yToLat(y)), dryS = lat < 38 || G.terrain[i] === T.DESERT || G.terrain[i] === T.PLAINS;
+    const soil = k === 'ganado' ? (dryS ? p.dry : p.soil) : p.soil;
+    const ang = hs(es, 3) * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
+    c = document.createElement('canvas'); c.width = c.height = N; let g = c.getContext('2d'); const id = g.createImageData(N, N), d = id.data;
+    const edge = (u, v) => { const wx = x + u, wy = y + v;
+      const n = (vn(wx * 2.2, wy * 2.2, 91) - .5) * .62 + (vn(wx * 6.5, wy * 6.5, 93) - .5) * .2;
+      return Math.max(0, Math.min(1, (Math.min(nb[3] ? 1 : u, nb[1] ? 1 : 1 - u, nb[0] ? 1 : v, nb[2] ? 1 : 1 - v) + n - .1) / .16)); };
+    const W = .42 + hs(es, 5) * .2, ph = hs(es, 7);   // cercados del prado
+    const mask = document.createElement('canvas'); mask.width = mask.height = N; const mg = mask.getContext('2d'), mid = mg.createImageData(N, N);
+    // 1) suelo de la finca: tierra labrada (o prado), con surcos tenues y grano, que se funde hacia fuera
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const u = (xx + .5) / N, v = (yy + .5) / N, wx = x + u, wy = y + v, al = edge(u, v), o = (yy * N + xx) * 4;
+      if (al <= 0) { d[o + 3] = 0; continue; } mid.data[o + 3] = al * 255;
+      const tex = (vn(wx * 16, wy * 16, 65) - .5) * 18 + (vn(wx * 3, wy * 3, 66) - .5) * 14;
+      let rr = soil[0] + tex, gg = soil[1] + tex, bb = soil[2] + tex * .8;
+      if (k !== 'ganado' && p.sp) { const a = (wx * ca + wy * sa) / p.sp, f = a - Math.floor(a), fur = Math.abs(f - .5) * 2; const kk = 1 - .07 * fur; rr *= kk; gg *= kk; bb *= kk; }
+      if (k === 'ganado') { const pa = Math.floor((wx * ca + wy * sa) / W + ph), pb = Math.floor((-wx * sa + wy * ca) / W + ph), kk = .86 + hs(pa * 17 + es, pb) * .24; rr *= kk; gg *= kk * 1.01; bb *= kk; }   // cada cercado, un verde
+      d[o] = rr; d[o + 1] = gg; d[o + 2] = bb; d[o + 3] = al * (k === 'ganado' ? 185 : 170);   // el suelo de la finca deja ver el del mapa
+    }
+    g.putImageData(id, 0, 0); mg.putImageData(mid, 0, 0);
+    const L = (wx, wy) => [(wx - x) * N, (wy - y) * N];
+    const plant = (X, Y, r, col, el, sq, R0) => {
+      g.fillStyle = 'rgba(40,30,16,.32)'; g.beginPath(); g.ellipse(X + r * .35, Y + r * .3, r * (el || 1), r * .8, ang, 0, 7); g.fill();
+      g.fillStyle = rgb(col, .94 + R0 * .1); g.beginPath();
+      if (sq) { g.save(); g.translate(X, Y); g.rotate(ang + R0); g.rect(-r * .85, -r * .85, r * 1.7, r * 1.7); g.restore(); } else g.ellipse(X, Y, r * (el || 1), r * .82, ang, 0, 7);
+      g.fill(); g.fillStyle = 'rgba(255,248,210,.14)'; g.beginPath(); g.ellipse(X - r * .28, Y - r * .3, r * .45, r * .32, 0, 0, 7); g.fill();
+    };
+    if (k !== 'ganado') {
+      // 2) hileras en coordenadas del mundo: la fila n y la posición s se calculan desde el origen del mundo
+      const ox = x + .5, oy = y + .5, nx = -sa, ny = ca;   // t = (ca, sa) a lo largo de la hilera; n = normal
+      const c0 = ox * ca + oy * sa, n0 = ox * nx + oy * ny, Rr = .78;
+      const r0 = Math.floor((n0 - Rr) / p.sp), r1 = Math.ceil((n0 + Rr) / p.sp), s0 = Math.floor((c0 - Rr) / p.st), s1 = Math.ceil((c0 + Rr) / p.st);
+      for (let ri = r0; ri <= r1; ri++) {
+        if (p.gap && ((ri % p.gap) + p.gap) % p.gap === 0) continue;   // calles entre bancales de caña
+        const off = p.grid && (ri & 1) ? .5 : 0;
+        for (let si = s0; si <= s1; si++) {
+          const R0 = hs(ri * 131 + es, si), R1 = hs(si * 71 + es, ri + 9);
+          let a = (si + off) * p.st, b = ri * p.sp;
+          if (p.jit) { a += (R0 - .5) * p.st * .7; b += (R1 - .5) * p.sp * .7; }
+          if (p.wave) b += Math.sin(a * 9 + ri * .7) * .03;
+          const wx = a * ca + b * nx, wy = a * sa + b * ny, u = wx - x, v = wy - y;
+          if (u < -.06 || v < -.06 || u > 1.06 || v > 1.06) continue;
+          const eA = edge(Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))); if (eA < .3 + hs(ri, es + 13) * .45) continue;   // cada hilera acaba a una profundidad distinta
+          g.globalAlpha = Math.min(1, eA * 1.4) * .92;
+          if (p.grid && R1 < .08) continue;   // algún hueco en el olivar
+          const [X, Y] = L(wx, wy), r = p.r * N * (.85 + R1 * .3);
+          if (p.shade && R0 < .045) { plant(X, Y, r * 2.6, [44, 70, 38], 1, 0, R1); continue; }   // árbol de sombra del cafetal
+          plant(X, Y, r, p.cols[Math.floor(R0 * p.cols.length)], p.el, p.sq, R1);
+          if (p.dot && R1 < p.dp) { g.fillStyle = rgb(p.dot, 1); g.beginPath(); g.arc(X + (R0 - .5) * r, Y - r * .2, Math.max(.8, r * .28), 0, 7); g.fill(); }
+        }
+      }
+    } else {
+      // 2) prado con cercados: setos/cercas en dos direcciones del mundo y algunas reses
+      const g0 = g; { const t2 = document.createElement('canvas'); t2.width = t2.height = N; g = t2.getContext('2d'); }   // setos en un lienzo aparte, recortado luego con el borde
+      g.lineCap = 'round';
+      for (const [dx, dy, s] of [[ca, sa, 0], [-sa, ca, 1]]) {
+        const o0 = (x * dx + y * dy) / W + ph, o1 = ((x + 1) * dx + (y + 1) * dy) / W + ph, lo = Math.floor(Math.min(o0, o1, ((x + 1) * dx + y * dy) / W + ph, (x * dx + (y + 1) * dy) / W + ph)) - 1;
+        for (let q = lo; q <= lo + Math.ceil(2.9 / W); q++) {
+          const cc = (q - ph) * W, tx = -dy, ty = dx, mx = dx * cc, my = dy * cc, tc = (x + .5) * tx + (y + .5) * ty;
+          const A = L(mx + tx * (tc - 1), my + ty * (tc - 1)), B = L(mx + tx * (tc + 1), my + ty * (tc + 1));
+          if (hs(q, es + s) < .55) { g.strokeStyle = 'rgba(40,30,14,.25)'; g.lineWidth = N * .03; g.setLineDash([N * .024, N * .01]); g.beginPath(); g.moveTo(A[0] + N * .01, A[1] + N * .012); g.lineTo(B[0] + N * .01, B[1] + N * .012); g.stroke();
+            g.strokeStyle = 'rgb(62,82,38)'; g.lineWidth = N * .028; }   // seto con su sombra
+          else { g.strokeStyle = 'rgba(92,66,40,.8)'; g.lineWidth = N * .011; g.setLineDash([N * .03, N * .008]); }   // cerca de palos
+          g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke();
+        }
+      }
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0); const hc = g.canvas; g = g0; g.globalAlpha = .9; g.drawImage(hc, 0, 0); g.globalAlpha = 1;
+      const an = ANI[RES_KEYS[G.res[i] - 1]] || ANI.reses, n = an[1];
+      for (let q = 0; q < n; q++) {
+        const u = .18 + hs(i, q * 3 + 1) * .64, v = .2 + hs(i, q * 3 + 2) * .6; if (edge(u, v) < .6) continue;
+        const X = u * N, Y = v * N, r = N * .026, a2 = hs(i, q * 3 + 3) * Math.PI;
+        g.fillStyle = 'rgba(30,22,10,.35)'; g.beginPath(); g.ellipse(X + r * .5, Y + r * .5, r * 1.4, r * .8, a2, 0, 7); g.fill();
+        g.fillStyle = rgb(an[0], q % 3 === 2 ? .7 : 1); g.beginPath(); g.ellipse(X, Y, r * 1.35, r * .75, a2, 0, 7); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+    // 3) como mucho un cortijo pequeño (o un establo en el prado), de tejado a dos aguas visto desde arriba
+    if (hs(i, 77) < (k === 'ganado' ? .55 : .4)) {
+      const u = .3 + hs(i, 78) * .4, v = .3 + hs(i, 79) * .4;
+      if (edge(u, v) > .8) {
+        const X = u * N, Y = v * N, w = N * (k === 'ganado' ? .17 : .15), h = w * .58, roof = k === 'ganado' ? [116, 78, 50] : [172, 88, 56];
+        g.save(); g.translate(X, Y); g.rotate(ang);
+        g.fillStyle = 'rgba(30,20,8,.34)'; g.fillRect(-w / 2 + w * .1, -h / 2 + h * .25, w, h);
+        g.fillStyle = 'rgb(222,210,186)'; g.fillRect(-w / 2, -h / 2 - h * .15, w, h * .3);   // muro encalado
+        g.fillStyle = rgb(roof, 1.05); g.fillRect(-w / 2, -h / 2, w, h / 2);
+        g.fillStyle = rgb(roof, .78); g.fillRect(-w / 2, 0, w, h / 2);
+        g.fillStyle = 'rgba(60,30,14,.4)'; g.fillRect(-w / 2, -.5, w, 1);
+        if (k !== 'ganado') { g.fillStyle = 'rgba(214,196,158,.75)'; g.fillRect(-w / 2 - w * .05, h / 2 + h * .1, w * .55, h * .5); }   // era / patio
+        g.restore();
+      }
+    }
+    g.globalAlpha = 1;
+    if (C.size > 600) C.clear(); C.set(key, c); return c;
+  }
+  // se pinta con el suelo (antes que caminos, ríos y figuras), como los campos de cereal
+  const _dtd = drawTerrainDeco; drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
+    const r = _dtd.apply(this, arguments);
+    try { if (ts >= 14 && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx, k = cropOf(i); if (k && isExplored(i)) { const c = cropCv(i, xx, y, k); ctx.save(); ctx.globalAlpha = .8; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, px - ts * .01, py - ts * .01, ts * 1.02, ts * 1.02); ctx.restore(); } } } catch (e) { }
+    return r;
+  };
+  // fuera las láminas de esas mejoras (las demás piezas siguen igual)
+  if (typeof window.__n1pieces === 'function') { const _np = window.__n1pieces; window.__n1pieces = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    if (ts < 14) return _np.apply(this, arguments);
+    const hid = []; for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let xx = x0; xx <= x1; xx++) { const q = yy * MAP_W + nrmX(xx); if (cropOf(q)) { hid.push(q); } }
+    for (const q of hid) G.imp[q] = 0;
+    try { return _np.apply(this, arguments); } finally { for (const q of hid) G.imp[q] = 7; }
+  }; for (const kk of ['__vc', '__ex']) if (_np[kk]) window.__n1pieces[kk] = _np[kk]; }
+  { const _di = drawImprovement; drawImprovement = function (ctx, im, x, y, px, py, ts) {
+    try { if ((ts || (UI.cam && UI.cam.ts) || 0) >= 14 && im === 7 && cropOf(y * MAP_W + nrmX(x))) return; } catch (e) { }
+    return _di.apply(this, arguments);
+  }; }
+
+  // ---------- vista de ciudad
+  if (typeof cvIsoTexture === 'function') { const _tx = cvIsoTexture; cvIsoTexture = function () { window.__cvTex = 1; try { return _tx.apply(this, arguments); } finally { window.__cvTex = 0; } }; }
+  function shadow(b, o, k, a) {
+    b.save();
+    try { b.translate(o.ax, o.ay); b.transform(1, 0, -.75 * k, .3 * k, 0, 0); b.translate(-o.ax, -o.ay); b.filter = 'brightness(.16) sepia(.6) blur(2px)'; b.globalAlpha *= a; o.f(b); }
+    catch (e) { } finally { b.restore(); }
+  }
+  // las figuras de pie se agrupan en franjas entre dos líneas de pie de casilla (donde se apoyan edificios y casas):
+  // cada franja es un lienzo que entra en la lista de dibujo de la escena con su y, así un edificio detrás de un monte queda
+  // detrás y uno delante lo tapa. El monte de la propia casilla de un edificio va detrás de él; el que está justo delante
+  // y lo tapa se queda entero, y el edificio se repinta encima muy tenue (se adivina a través del monte)
+  window.__cvStand = function (b, tex, tiles) {
+    window.__cvStandF = null;
+    const L = tex && tex.__stand; if (!L || !L.length) return;
+    const TS = tex.__ts || CVTS, N = 2 * CVR + 1, tm = new Map(tiles.map(t => [t.dx + ',' + t.dy, t]));
+    const S = CVTW / TS * .68, U = TS * S, H2 = CVTH / 2, Y0 = CVOY + 4 + H2;   // Y0: pie de un edificio en la casilla de atrás del todo
+    const pts = [];
+    for (const o of L) {
+      const u = o.ax / TS, v = o.ay / TS; if (u < -.2 || v < -.2 || u > N + .2 || v > N + .2) continue;
+      const X = CVOX + (u - v) * CVTW / 2, Y = CVOY + (u + v) * CVTH / 2, tx = Math.floor(u) - CVR, ty = Math.floor(v) - CVR, t = tm.get(tx + ',' + ty);
+      pts.push({ o, X, Y, tk: tx + ',' + ty, dim: !t || (!t.inWork && (t.dx || t.dy)), d: u + v, big: o.k === 'hill' ? 1 : .6 });
+    }
+    let memo = null, memoK = null;
+    window.__cvStandF = function (items) {
+      if (memo && memoK === items) return memo;
+      const bt = new Map([['0,0', Y0 + 2 * CVR * H2]]); const bs = [];
+      for (const it of items) if (it.tx != null && it.sl) { bt.set(it.tx + ',' + it.ty, it.sl.y); bs.push(it); }
+      const cov = new Set();
+      const bands = new Map();
+      for (const p of pts) {
+        let Y = p.Y; const own = bt.get(p.tk); if (own !== undefined && Y >= own - H2 * .2) Y = own - H2 * .5;   // monte de la casilla del edificio: detrás
+        const bk = Math.floor((Y - Y0) / H2);
+        if (p.big === 1) for (const it of bs) if (Y > it.sl.y + H2 * .3 && Y < it.sl.y + CVTH * 1.8 && Math.abs(p.X - it.sl.x) < CVTW * .8) cov.add(it);
+        let B = bands.get(bk); if (!B) bands.set(bk, B = { bk, pts: [], x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+        B.pts.push(p); const k = p.big;
+        B.x0 = Math.min(B.x0, p.X - 1.3 * U * k); B.x1 = Math.max(B.x1, p.X + 1.8 * U * k); B.y0 = Math.min(B.y0, p.Y - 2.4 * U * k); B.y1 = Math.max(B.y1, p.Y + .5 * U * k);
+      }
+      const out = []; window.__bbFlat = 1;
+      try {
+        for (const B of bands.values()) {
+          const x0 = Math.max(0, Math.floor(B.x0)), y0 = Math.max(0, Math.floor(B.y0)), x1 = Math.min(CVIW, Math.ceil(B.x1)), y1 = Math.min(CVIH, Math.ceil(B.y1)); if (x1 <= x0 || y1 <= y0) continue;
+          const cv = document.createElement('canvas'); cv.width = (x1 - x0) * 2; cv.height = (y1 - y0) * 2; const g = cv.getContext('2d');
+          B.pts.sort((A, C2) => (A.d - C2.d) || (A.o.n - C2.o.n));
+          for (const p of B.pts) {
+            const o = p.o; g.save();
+            try {
+              g.setTransform(2, 0, 0, 2, -2 * x0, -2 * y0); g.transform(S, 0, 0, S, p.X - o.ax * S, p.Y - o.ay * S);
+              if (o.k === 'hill' || o.k === 'tree' || o.k === 'obra' || o.k === 'ruin') shadow(g, o, o.mtn ? .36 : .5, o.mtn ? .3 : o.k === 'tree' ? .4 : .32);
+              if (p.dim) g.filter = 'brightness(.74) saturate(.9)';
+              o.f(g);
+            } catch (e) { } finally { g.restore(); }
+          }
+          const W = x1 - x0, H = y1 - y0;
+          out.push({ stand: true, sl: { x: 0, y: Y0 + (B.bk + .5) * H2 }, draw: (G2) => G2.drawImage(cv, x0, y0, W, H) });
+        }
+        // edificio tapado por un monte de delante: se repinta encima muy tenue (se adivina a través del monte, que sigue entero)
+        for (const it of cov) out.push({ stand: true, sl: { x: 0, y: 1e6 }, draw: (G2) => { try {
+          if (!(it.fr >= 1)) return; const im = (typeof CV_B3 === 'function' && CV_B3(it.key)) || bldImg(it.key), R = cvSprRect(it.key, it.sl.x, it.sl.y); if (!im || !R) return;
+          G2.save(); G2.globalAlpha = .45; G2.drawImage(im, R.x, R.y, R.w, R.h); G2.restore(); } catch (e) { } } });
+      } finally { window.__bbFlat = 0; }
+      memo = out; memoK = items; return out;
+    };
+  };
+})();
+
+
+/* [campo_transicion] paso suave mapa → campo: inclinación, escala y bruma graduadas con el zoom; rótulos fundidos entre ts 47 y 51 */
+(function () {
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const css = document.createElement('style');
+  const MK = 'linear-gradient(to bottom,transparent 0,rgba(0,0,0,.55) calc(9% * var(--tM,1)),#000 calc(22% * var(--tM,1)))';
+  css.textContent = '#map.tilt.trp,#map.tilt.trp.vc-deep{transform:perspective(var(--tP,1150px)) rotateX(var(--tA,38deg)) scale(var(--tK,1.32)) !important;-webkit-mask-image:' + MK + ' !important;mask-image:' + MK + ' !important}';
+  document.head.appendChild(css);
+  let last = '';
+  function upd() {
+    try {
+      const m = document.getElementById('map'); if (!m || typeof UI === 'undefined' || !UI.cam) return;
+      const ts = UI.cam.ts, u = sm(54, 66, ts), flat = window.__VC && window.__VC.flat, v = flat ? 0 : sm(66, 80, ts);
+      const A = 16 + 22 * u + 5 * v, P = 1150 - 100 * v, M = .3 + .7 * u;
+      // escala justa para que las esquinas de arriba sigan cubriendo el ancho (a 38° da el 1,32 de siempre)
+      const K = Math.min(1.45, 1 / Math.max(.6, 1 - .58 * (m.offsetHeight || 800) / P * Math.sin(A * Math.PI / 180)));
+      window.__tiltU = u; window.__tiltM = m.classList.contains('tilt') ? M : 1;
+      const sig = A.toFixed(2) + K.toFixed(3) + P.toFixed(0);
+      if (sig !== last) { last = sig; m.style.setProperty('--tA', A.toFixed(2) + 'deg'); m.style.setProperty('--tK', K.toFixed(3)); m.style.setProperty('--tP', P.toFixed(0) + 'px'); m.style.setProperty('--tM', M.toFixed(3)); if (window.__BB) window.__BB.sig = ''; if (ts >= 54) UI.dirty = true; }
+      if (!m.classList.contains('trp')) m.classList.add('trp');
+    } catch (e) { }
+  }
+  setInterval(upd, 60); upd();
+  // la rueda: el cambio de matriz se ve al instante (la transición CSS de .45 s sigue suavizando cada paso)
+
+  // rótulos: placa del mapa (1 − t) + cartela de campo (t) entre ts 47 y 51 (de 51 a 54 ya la cartela)
+  const _vl = window.__vcLabel; if (typeof _vl !== 'function') return;
+  const GA = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha');
+  window.__vcLabel = function (ctx, c, px, py, ts, col) {
+    const B = window.__BB;
+    if (ts >= 54 || ts < 47 || (B && B.on) || !GA || window.__trOff) return _vl.apply(this, arguments);
+    const t = sm(47, 51, ts);
+    // cartela, en el sitio que tendría a esta escala
+    ctx.save(); ctx.globalAlpha *= t; const o = B ? B.on : false;
+    try { if (B) B.on = true; _vl.call(this, ctx, c, px + ts / 2 - 27, py + (ts - 54) * 1.02, 54, col); } catch (e) { } finally { if (B) B.on = o; ctx.restore(); }
+    // placa: la pinta el que llama justo después (save … restore); su opacidad se multiplica por (1 − t) hasta ese restore
+    const f = 1 - t, a0 = ctx.globalAlpha; let depth = 0;
+    const done = () => { delete ctx.globalAlpha; delete ctx.save; delete ctx.restore; };
+    Object.defineProperty(ctx, 'globalAlpha', { configurable: true, get() { return GA.get.call(ctx); }, set(v) { GA.set.call(ctx, v * f); } });
+    ctx.save = function () { CanvasRenderingContext2D.prototype.save.call(ctx); if (depth++ === 0) GA.set.call(ctx, a0 * f); };
+    ctx.restore = function () { CanvasRenderingContext2D.prototype.restore.call(ctx); if (--depth <= 0) done(); };
+    Promise.resolve().then(() => { if (Object.prototype.hasOwnProperty.call(ctx, 'save')) done(); });   // por si no llegó a pintarse
+    return false;
+  };
+})();
+
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
