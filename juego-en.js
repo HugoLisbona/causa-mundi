@@ -11122,7 +11122,7 @@ const AUTHOR_URL = 'https://www.linkedin.com/in/hugolisbona/';
 function creditHTML(compact) {
   const a = `<a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a>`;
   return compact
-    ? `<div class="credit">Civilization Chronicles v${GAME_VER} · a game by ${a} · You may play and share it under the author's Creative Commons license, crediting the author.</div>`
+    ? `<div class="credit">Civilization Chronicles v${GAME_VER} (${window.IMP_VERSION || ''}) · a game by ${a} · You may play and share it under the author's Creative Commons license, crediting the author.</div>`
     : `<div class="credit big"><div class="orn"></div><p>${GAME_NAME}: ${GAME_SUB}</p><p>Created by ${a} (LinkedIn).</p><p>It may be freely played and shared under the author's Creative Commons license (attribution), <b>always crediting him</b> as the game's author.</p><p class="dim">Third-party art: Kenney (CC0); Freeciv, Amplio 2 tilesets (Erwan, CapTVK, Smiley) and Cimpletoon (YD), under GPL v2; painted vehicle by Zuujis (CC0); Old Stone Buildings (CC0).</p></div>`;
 }
 function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
@@ -19444,7 +19444,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l5";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l6";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -32421,7 +32421,7 @@ try { (function () {
 })();
 
 ;(function () { /* fluidez: minimapa a ritmo */ if (typeof drawMinimap !== 'function') return; const _dm = drawMinimap; let t = 0; drawMinimap = function (force) { const n = performance.now(); if (!force && n - t < 400) return; t = n; return _dm.apply(this, arguments); };
-  const ver = () => { if (document.getElementById('imp-ver') || !document.body) return; const d = document.createElement('div'); d.id = 'imp-ver'; d.textContent = 'v' + (window.IMP_VERSION || ''); d.style.cssText = 'position:fixed;left:4px;bottom:2px;font:10px/1 sans-serif;color:rgba(255,255,255,.5);text-shadow:0 0 2px #000;z-index:99999;pointer-events:none'; document.body.appendChild(d); };
+  const ver = () => { if (document.getElementById('imp-ver') || !document.body) return; const d = document.createElement('div'); d.id = 'imp-ver'; d.textContent = 'v' + (window.IMP_VERSION || ''); d.style.cssText = 'position:fixed;left:4px;bottom:2px;font:10px/1 sans-serif;color:rgba(255,255,255,.5);text-shadow:0 0 2px #000;z-index:2147483647;pointer-events:none'; document.documentElement.appendChild(d);/*version_visible*/ };
   if (document.body) ver(); else addEventListener('DOMContentLoaded', ver); setTimeout(ver, 3000);
 })();
 /* [rios_navegables] solo los ríos principales: sistemas de río de al menos MINR casillas conectadas */
