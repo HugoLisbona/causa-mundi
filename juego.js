@@ -1458,6 +1458,7 @@ function moveCostFor(u, i0, i1) {
   if (isWaterT(G.terrain[i1])) return (G.lk && G.lk[i1]) ? 0.5 : 0;   // enlace fijo (túnel o puente): se cruza a pie. Embarcar no cuesta movimiento: una unidad puede subir al barco y desembarcar en el mismo turno; manda la velocidad del barco
   if (G.rail && (G.rail[i0] || G.cmap.has(i0)) && (G.rail[i1] || G.cmap.has(i1)) && (G.rail[i0] || G.rail[i1])) return 0.2;
   if ((G.road[i0] || G.cmap.has(i0)) && (G.road[i1] || G.cmap.has(i1))) return roadCost(i0, i1);
+  if (typeof isRiver === 'function' && (isRiver(i0) || G.cmap.has(i0)) && (isRiver(i1) || G.cmap.has(i1)) && (isRiver(i0) || isRiver(i1))) return roadCost(i0, i1);   // [rios_navegables] río navegable = camino
   const t1 = G.terrain[i1], h = G.hz ? G.hz[i1] : 0;
   if (t1 === T.DESERT && G.hot && G.hot.on && Math.abs(yToLat(Math.floor(i1 / MAP_W))) < 38) return 6;
   return TERRAIN[t1].cost;
@@ -4907,7 +4908,7 @@ function drawFogMask(ctx, x0, y0, x1, y1, sx, sy, ts) {
   UI.fogCv.getContext('2d').putImageData(UI.fogImg, 0, 0);
   const ax = Math.max(0, x0 - 1), ay = Math.max(0, y0 - 1), bx = Math.min(MAP_W, x1 + 2), by = Math.min(MAP_H, y1 + 2);
   ctx.imageSmoothingEnabled = true;
-  try { ctx.filter = `blur(${Math.max(2, ts * 0.9).toFixed(1)}px)`; } catch (e) { /* sin filtro */ }
+  try { ctx.filter = `blur(${Math.min(6, Math.max(2, ts * 0.9)).toFixed(1)}px)`; } catch (e) { /* sin filtro */ }
   ctx.drawImage(UI.fogCv, ax, ay, bx - ax, by - ay, sx(ax), sy(ay), (bx - ax) * ts, (by - ay) * ts);
   try { ctx.filter = 'none'; } catch (e) { /* */ }
 }
@@ -10087,7 +10088,8 @@ function draw() {
   for (let k = 0; UI.cam.x + w / ts > k * MAP_W; k++) drawPass(k);
   drawMinimap();
 }
-function drawPass(shift) {
+function drawPass(shift) {/*fluidez*/
+  { const ck = UI.cam.ts + ':' + UI.cam.x + ':' + UI.cam.y, nw = performance.now(); if (ck !== window.__camK) { window.__camK = ck; window.__camT = nw; } window.__mov = nw - (window.__camT || 0) < 180; if (window.__mov && !window.__movTo) window.__movTo = setTimeout(() => { window.__movTo = 0; UI.dirty = true; }, 240); }
   const ctx = ctx2d, ts = UI.cam.ts, { w, h } = viewSize(), off = shift * MAP_W;
   const x0 = Math.max(0, Math.floor(UI.cam.x - off)), y0 = Math.max(0, Math.floor(UI.cam.y));
   const x1 = Math.min(MAP_W - 1, Math.ceil(UI.cam.x - off + w / ts)), y1 = Math.min(MAP_H - 1, Math.ceil(UI.cam.y + h / ts));
@@ -10145,10 +10147,10 @@ function drawPass(shift) {
     ];
     if (window.__vcRoadST) ST = window.__vcRoadST(ST, ts);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (let L = 0; L < 6; L++) { const S = ST[L]; ctx.strokeStyle = S[0]; ctx.lineWidth = mw(S[1], 2); ctx.stroke(PL[L]); }
+    if (!window.__mov) for (let L = 0; L < 6; L++) { const S = ST[L]; ctx.strokeStyle = S[0]; ctx.lineWidth = mw(S[1], 2); ctx.stroke(PL[L]); }
     for (let L = 0; L < 6; L++) {
       const S = ST[L]; ctx.strokeStyle = S[2]; ctx.lineWidth = mw(S[3], 1.2); ctx.stroke(PL[L]);
-      if (ts >= 9) {
+      if (ts >= 9 && !window.__mov) {
         if (L === 5) { ctx.strokeStyle = '#d9d5c2'; ctx.lineWidth = mw(.24, 2.4); ctx.stroke(PL[L]); ctx.strokeStyle = S[2]; ctx.lineWidth = mw(.205, 2); ctx.stroke(PL[L]); }
         ctx.strokeStyle = S[4]; ctx.lineWidth = mw(S[5], .6);
         if (S[6][0] > 0) { ctx.lineCap = 'butt'; ctx.setLineDash([Math.max(1.2, u * S[6][0]), Math.max(1.2, u * S[6][1])]); }
@@ -10269,7 +10271,7 @@ function drawMinimap(force) {
   const now = performance.now();
   if (MM.lon0 === null) MM.lon0 = xToLon(Math.floor(UI.cam.x + 20));
   let rebuilt = false;
-  if (!MM.base || MM.base.width !== MAP_W || now - MM.t > 700) {
+  if (!MM.base || MM.base.width !== MAP_W || now - MM.t > 3000) {
     MM.t = now; rebuilt = true;
     if (!MM.base || MM.base.width !== MAP_W) { MM.base = document.createElement('canvas'); MM.base.width = MAP_W; MM.base.height = MAP_H; MM.rgb = TERRAIN.map(t => hexToRgb(t.col)); }
     const bc = MM.base.getContext('2d'), img = bc.createImageData(MAP_W, MAP_H), d = img.data;
@@ -19394,7 +19396,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l4";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l5";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -22516,7 +22518,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   };
   // mejoras del terreno (granjas, minas, viñedos…): en la vista de campo, más grandes (al 55 % se perdían junto a árboles y ciudades)
   if (typeof window.__n1pieces === 'function' && !window.__n1pieces.__vc) { const _np = window.__n1pieces; window.__n1pieces = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
-    if (ts < 14/*mej_coh*/ || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = .72; const hid = []; if (window.__vcIsField) for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let xx = x0; xx <= x1; xx++) { const q = yy * MAP_W + nrmX(xx); if (G.imp[q] === 7 && window.__vcIsField(q)) { hid.push(q); G.imp[q] = 0; } } ctx.save(); ctx.filter = 'sepia(.14) saturate(.84) contrast(.9) brightness(.97)'; ctx.globalAlpha *= .93; try { return _np.apply(this, arguments); } finally { for (const q of hid) G.imp[q] = 7; window.N1V.pieces = p0; ctx.restore(); } }; window.__n1pieces.__vc = 1; }
+    if (ts < 14/*mej_coh*/ || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = .72; const hid = []; if (window.__vcIsField) for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let xx = x0; xx <= x1; xx++) { const q = yy * MAP_W + nrmX(xx); if (G.imp[q] === 7 && window.__vcIsField(q)) { hid.push(q); G.imp[q] = 0; } } ctx.save(); /* sin filtro: fluidez */ ctx.globalAlpha *= .93; try { return _np.apply(this, arguments); } finally { for (const q of hid) G.imp[q] = 7; window.N1V.pieces = p0; ctx.restore(); } }; window.__n1pieces.__vc = 1; }
   window.__vcPila = (ts) => ON() && ts >= 54 && !!window.__BB && window.__BB.on;
   // se pinta justo antes del relieve de cada casilla; en la vista de campo el relieve viejo (manchas de colina, texturas) ya no hace falta
   const _dtd = drawTerrainDeco;
@@ -22526,8 +22528,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (GR.pass !== key) {
       GR.pass = key; GR.ok = new Set(); window.__trMiss = GR.trLow + GR.trHole || 0; window.__trHoles = GR.trHole || 0; window.__trPass = (window.__trPass || 0) + 1; window.__trQ = GR.queue.map(q => q.join('/')).join(' '); GR.trLow = 0; GR.trHole = 0;
       const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
-      for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) {
-        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), R1 = (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) + (ON() && ts >= 54 ? .5 : 0); let c = chunk(cxw, cy, R1);/*suelo_zoom*/ if (!c) { for (const r2 of [64.5, 64, 40.5, 40, 20, 10]) { if (r2 === R1) continue; const c2 = GR.cache.get(r2 + ':' + cxw + ',' + cy); if (c2) { c = c2; break; } } } if (!c) continue;
+      const R1 = (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) + (ON() && ts >= 54 ? .5 : 0), LV = [R1, 64.5, 64, 40.5, 40, 20, 10], CNT = {}, CELLS = [];/*suelo_nivel*/
+      for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) { const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C); CELLS.push([cxr, cy, cxw]); chunk(cxw, cy, R1); for (const r2 of LV) if (GR.cache.has(r2 + ':' + cxw + ',' + cy)) CNT[r2] = (CNT[r2] || 0) + 1; }
+      let RB = R1; if ((CNT[R1] || 0) < CELLS.length) for (const r2 of LV) if ((CNT[r2] || 0) > (CNT[RB] || 0)) RB = r2;
+      for (const [cxr, cy, cxw] of CELLS) {
+        let c = GR.cache.get(RB + ':' + cxw + ',' + cy); if (!c) for (const r2 of LV) { c = GR.cache.get(r2 + ':' + cxw + ',' + cy); if (c) break; } if (!c) continue;
         if (!ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = true; ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
         for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
       }
@@ -22746,14 +22751,27 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (MTF.size > 400) MTF.clear(); MTF.set(key, c); return c;
   }
   // sombra proyectada de un pico: más tenue, cálida (oscurece el color de la lámina, no negro) y pegada al pie
+  /*sombras_rapidas*/ const SHC = new WeakMap(), _DI0 = CanvasRenderingContext2D.prototype.drawImage, _nop = function () { };
+  function shDark(im, F) {
+    let m = SHC.get(im); if (!m) { m = {}; try { SHC.set(im, m); } catch (e) { return null; } } if (m[F] !== undefined) return m[F];
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h) return null;
+    const sc = Math.min(1, 192 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+    try { const x = c.getContext('2d'); x.filter = F; _DI0.call(x, im, 0, 0, c.width, c.height); } catch (e) { return m[F] = null; }
+    c.__sx = c.width / w; c.__sy = c.height / h; return m[F] = c;
+  }
+  function shFast(g, f0, F) {   // la misma figura, en silueta ya oscurecida: sin filtro en pantalla
+    const own = Object.prototype.hasOwnProperty.call(g, 'drawImage'), di = g.drawImage, sv = {}; const K = ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText'];
+    g.drawImage = function (im, ...a) { if (!im) return; const d = shDark(im, F); if (!d) return; if (a.length === 8) { a[0] *= d.__sx; a[1] *= d.__sy; a[2] *= d.__sx; a[3] *= d.__sy; } else if (a.length === 2) a.push(d.width / d.__sx, d.height / d.__sy); return _DI0.call(this, d, ...a); };
+    for (const k of K) { sv[k] = Object.prototype.hasOwnProperty.call(g, k) ? g[k] : undefined; g[k] = _nop; }
+    try { vcLock(g, f0, { halo: null }); } finally { if (own) g.drawImage = di; else delete g.drawImage; for (const k of K) { if (sv[k] !== undefined) g[k] = sv[k]; else delete g[k]; } }
+  }
   function mtnShadow(g, it, f0) {
     if (!SHADOW_OK || VC.noShadow) return;
     const by = it.ay - (it.sh || 0);
     g.save();
     try {
       g.translate(it.ax, by); g.transform(1, 0, -.75 * .36, .3 * .36, 0, 0); g.translate(-it.ax, -by);
-      g.filter = 'brightness(.16) sepia(.6) blur(2px)'; g.globalAlpha *= .3;
-      vcLock(g, f0, { halo: null });
+      g.globalAlpha *= .3; shFast(g, f0, 'brightness(.16) sepia(.6) blur(2px)');
     } catch (e) { } finally { g.restore(); }
   }
   ['mt_alpina', 'mt_arida', 'mt_nieve'].forEach(b => { for (let v = 1; v <= 4; v++) art(b + v); });
@@ -23235,8 +23253,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     g.save();
     try {
       g.translate(it.ax, by); g.transform(1, 0, -.75 * (k || 1), .3 * (k || 1), 0, 0); g.translate(-it.ax, -by);
-      g.filter = 'brightness(0) blur(1px)'; g.globalAlpha *= al || .18;
-      vcLock(g, f0, { halo: null });
+      g.globalAlpha *= al || .18; shFast(g, f0, 'brightness(0) blur(1px)');
     } catch (e) { } finally { g.restore(); }
   }
   // barco: asentado en el agua. El casco se hunde un poco (la parte bajo la línea de flotación se ve turbia), reflejo
@@ -23968,7 +23985,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   }
   function cityDraw(g, f0) {
     const o = g.drawImage;
-    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = 'sepia(.1) saturate(.96) contrast(1.04)';   // mismo tono de luz que el suelo pintado; reducción de calidad alta (no pixelada)
+    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; /* sin filtro: fluidez */   // mismo tono de luz que el suelo pintado; reducción de calidad alta (no pixelada)
     g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) { const c = peanaCity(im, a.length !== 8); if (c) { VC.cityImgs.add(c); if (a.length === 8 || a.length === 4 || a.length === 2) return o.call(this, c, ...a); } } return o.call(this, im, ...a); };
     // algunas láminas de ciudad son pequeñas (96×72) y se pintaban sin suavizado: de cerca se veían pixeladas
     Object.defineProperty(g, 'imageSmoothingEnabled', { configurable: true, get: () => true, set: () => { } });
@@ -30014,7 +30031,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
         const row = document.createElement('div'); row.className = 'stk-row';
         row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;align-items:center';
         const lab = document.createElement('span'); lab.className = 'dim'; lab.textContent = L('Toda la pila:', 'Whole stack:'); lab.style.marginRight = '2px'; row.appendChild(lab);
-        const mk = (t, tip, fn) => { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = t; b.title = tip; b.onclick = e => { e.stopPropagation(); fn(); }; row.appendChild(b); };
+        const mk = (t, tip, fn) => {/*pila_iconos*/ const b = document.createElement('button'); b.className = 'btn sm'; const IC = { mover: '<path d="M5 12h13"/><path d="M13 6l6 6-6 6"/><path d="M3 8v8"/>', move: 0, fortificar: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/>', fortify: 0, dormir: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', sleep: 0, despertar: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', wake: 0 }; const k = String(t).toLowerCase(), al = { move: 'mover', fortify: 'fortificar', sleep: 'dormir', wake: 'despertar' }; const ic = IC[al[k] || k]; if (ic) { b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ic + '</svg>'; b.setAttribute('aria-label', t); b.style.cssText = 'padding:4px 9px;line-height:0;min-width:42px'; } else b.textContent = t; b.title = t + ' · ' + tip; b.onclick = e => { e.stopPropagation(); fn(); }; row.appendChild(b); };
         const movable = us.filter(v => isLandU(v) && v.mp > 0).length;
         if (!onWater({ x, y }) && movable >= 2) mk(L('Mover', 'Move'), L('Mayús + clic derecho · las unidades de tierra van juntas al destino', 'Shift + right-click · land units travel together'), () => stackMove(x, y));
         mk(L('Fortificar', 'Fortify'), L('Mayús + F · las tropas se fortifican; barcos y civiles duermen', 'Shift + F · troops fortify; ships and civilians sleep'), () => stackDo(x, y, 'fort'));
@@ -32352,6 +32369,26 @@ try { (function () {
     ctx.restore = function () { CanvasRenderingContext2D.prototype.restore.call(ctx); if (--depth <= 0) done(); };
     Promise.resolve().then(() => { if (Object.prototype.hasOwnProperty.call(ctx, 'save')) done(); });   // por si no llegó a pintarse
     return false;
+  };
+})();
+
+;(function () { /* fluidez: minimapa a ritmo */ if (typeof drawMinimap !== 'function') return; const _dm = drawMinimap; let t = 0; drawMinimap = function (force) { const n = performance.now(); if (!force && n - t < 400) return; t = n; return _dm.apply(this, arguments); };
+  const ver = () => { if (document.getElementById('imp-ver') || !document.body) return; const d = document.createElement('div'); d.id = 'imp-ver'; d.textContent = 'v' + (window.IMP_VERSION || ''); d.style.cssText = 'position:fixed;left:4px;bottom:2px;font:10px/1 sans-serif;color:rgba(255,255,255,.5);text-shadow:0 0 2px #000;z-index:99999;pointer-events:none'; document.body.appendChild(d); };
+  if (document.body) ver(); else addEventListener('DOMContentLoaded', ver); setTimeout(ver, 3000);
+})();
+/* [rios_navegables] solo los ríos principales: sistemas de río de al menos MINR casillas conectadas */
+(function () {
+  if (typeof riverMask !== 'function') return;
+  const MINR = 6, _rm = riverMask; let C = null;
+  riverMask = function () {
+    const m = _rm.apply(this, arguments); if (C && C.src === m) return C.out;
+    const out = new Uint8Array(m.length), seen = new Uint8Array(m.length);
+    for (let s = 0; s < m.length; s++) { if (m[s] !== 1 || seen[s]) continue;
+      const comp = [s]; seen[s] = 1;
+      for (let k = 0; k < comp.length; k++) { const i = comp[k], x = i % MAP_W, y = (i / MAP_W) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + ((x + dx + MAP_W) % MAP_W); if (m[j] === 1 && !seen[j]) { seen[j] = 1; comp.push(j); } } }
+      if (comp.length >= MINR) for (const i of comp) out[i] = 1; }
+    C = { src: m, out }; return out;
   };
 })();
 
