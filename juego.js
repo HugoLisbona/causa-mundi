@@ -183,6 +183,7 @@ const famKey = (k) => FAM[k] || k;
     mk("ned", "Países Bajos", "neerlandesa", "#ec7a2c", "#f6c28f", "Iglesia", "Compañías mercantes: +10 % de oro y Puertos un 20 % más baratos.", "Ámsterdam", [["Ámsterdam", 4.9, 52.37], ["Róterdam", 4.48, 51.92], ["La Haya", 4.31, 52.08]], ["Utrecht", "Haarlem", "Leiden", "Delft", "Groninga", "Nimega", "Breda", "Maastricht", "Middelburgo", "Eindhoven", "Arnhem", "Zwolle", "Paramaribo", "Willemstad"], [4, 5, 6, 7]),
     mk("pol", "Polonia", "polaca", "#ad2f5f", "#e3a0bc", "Iglesia", "Nobleza y caballería: Caballeros un 20 % más baratos y +10 % de oro.", "Cracovia", [["Cracovia", 19.94, 50.06], ["Varsovia", 21.01, 52.23], ["Poznań", 16.93, 52.41]], ["Dánzig", "Lublin", "Toruń", "Łódź", "Katowice", "Szczecin", "Białystok", "Gniezno", "Kielce", "Rzeszów", "Olsztyn", "Opole", "Wrocław", "Zamość"], [3, 4, 5, 6, 7]),
     /* [civ_cartago] */ mk('car', "Marruecos", "marroquí", '#7b1f5e', '#e1a8cf', "Mezquita", "Mercaderes del Mediterráneo: +10 % de oro y Puertos un 20 % más baratos.", "Fez", [["Fez",-5,34.03],["Marrakech",-8,31.63],["Tánger",-5.8,35.77]], ["Rabat","Mequinez","Tetuán","Agadir","Uchda","Esauira","Safí","Larache","Arcila","Chauen","Uarzazat","Siyilmasa","Taza","Casablanca","Salé"], [0, 1, 2]),
+/* [civs_nuevas] */     mk("inc", "Tawantinsuyu", "inca", "#d4a017", "#f3dc8a", "Huaca", "Qhapaq Ñan y mit'a: +10 % de producción y Honderos un 25 % más baratos.", "Cuzco", [["Cuzco",-71.97,-13.53],["Quito",-78.51,-0.22],["Cajamarca",-78.52,-7.16]], ["Tumipampa","Huánuco Pampa","Vilcashuamán","Hatun Qolla","Jauja","Pachacámac","Tumbes","Ollantaytambo","Charcas","Copacabana","Paria","Incahuasi","Arequipa","Chachapoyas","Huamanga","Cochabamba","Potosí","Lima","Trujillo","La Paz"], [0, 1, 2, 3, 4, 5, 6, 7]), mk("may", "Ciudades-estado mayas", "maya", "#3d8fc4", "#a9d4ef", "Templo-pirámide", "Cacao y sal: +10 % de oro y Mercados un 20 % más baratos.", "Maní", [["Maní",-89.39,20.39],["Nojpetén",-89.88,16.93],["Q'umarkaj",-91.17,15.02]], ["Tihó","Champotón","Zací","Chetumal","Cozumel","Iximché","Zaculeu","Mixco Viejo","Bacalar","Tulum","Ek Balam","Izamal","Tipú","Lamanai","Sotuta","Calkiní","Chichén Itzá","Uxmal","Copán","Quiriguá"], [0, 1, 2, 3, 4, 5, 6, 7]), mk("mon", "Yuan del Norte", "mongola", "#8b1e3f", "#e3a1b4", "Ovoo", "Tümen de la estepa: Caballeros un 25 % más baratos y +5 % de producción.", "Karakórum", [["Karakórum",102.84,47.2,0,3],["Köke Qota",111.65,40.82,3,3],["Ikh Khüree",106.92,47.92,4,6],["Ulán Bator",106.92,47.92,7],["Khovd",91.64,48,4],["Uliastai",96.84,47.74,4]], ["Avraga","Khar Balgas","Erdene Zuu","Kherlen","Tsetserleg","Khatgal","Choibalsan","Darkhan","Mörön","Baruun-Urt","Dalanzadgad","Zuunmod","Bayankhongor","Altai","Ölgii","Arvaikheer","Erdenet","Sükhbaatar"], [0, 1, 2, 3, 4, 5, 6, 7]), mk("zul", "Pueblos nguni", "nguni", "#6b3e1a", "#d9b38c", "Santuario de los ancestros", "Ganaderos nguni: las ciudades crecen un 10 % más rápido y los Lanceros cuestan un 20 % menos.", "eMakhosini", [["eMakhosini",31.27,-28.33,0,5],["KwaBulawayo",31.48,-28.76,5,5],["oNdini",31.42,-28.32,5,6],["eThekwini",31.03,-29.86,5],["uMgungundlovu",30.38,-29.6,6],["eGoli",28.05,-26.2,6],["Tshwane",28.19,-25.75,7]], ["eShowe","Nongoma","Mkhuze","Msinga","eNkandla","Hlabisa","Ngome","Babanango","Mtubatuba","uMhlathuze","eMpangeni","Vryheid","Dundee","KwaMashu","Umlazi","Soweto"], [0, 1, 2, 3, 4, 5, 6, 7]),
   ];
   FACTIONS.splice(FACTIONS.findIndex(f => f.neutral), 0, ...NEW);
   const by = (k) => FACTIONS.find(f => f.key === k);
@@ -411,9 +412,11 @@ function civSpecial(f) { const F = FACTIONS[f]; if (!F || F.neutral || typeof G 
   const SP = (t, o) => Object.assign({ t }, o);
   SPECIAL.mal = [SP('Mercaderes de Jenné-Jeno: +5 % de oro.', { gold: 1.05 }), SP('Rutas del oro y la sal: +10 % de oro y Mercados un 20 % más baratos.', { gold: 1.1, bld: { mercado: .8 } }), SP('Mansa Musa y la peregrinación a La Meca: +15 % de oro y Mezquitas un 20 % más baratas.', { gold: 1.15, bld: { templo: .8 } }), SP('Oro de Songhai: +10 % de oro y Caballeros un 20 % más baratos.', { gold: 1.1, unit: { caballero: .8 } }), SP('Reinos del Níger: Murallas un 20 % más baratas.', { bld: { murallas: .8 } }), SP('Resistencia de Samory: Lanceros un 20 % más baratos.', { unit: { lancero: .8 } }), SP('Independencia: +10 % de producción.', { prod: 1.1 }), SP('Independencia: +10 % de producción.', { prod: 1.1 })];
 }
+/* [civs_nuevas] */ { const F = FACTIONS.find(f => f.key === 'mes'), D = new Set(["Tikal","Calakmul","Palenque","Uxmal","Chichén Itzá","Cobá","Copán","Kaminaljuyú","Tulum","Quiriguá","Tazumal","Mayapán","El Mirador","Yaxchilán","Bonampak","Dzibilchaltún","Becán","Piedras Negras","Texcoco"]); F.start = [["Tenochtitlán",-99.1,19.4],["Texcoco",-98.88,19.51],["Monte Albán",-96.8,17]]; F.names = F.names.filter(x => !D.has(x)).concat(["Tehuantepec","Malinalco","Toluca","Tepoztlán","Coixtlahuaca","Tuxpan","El Tajín","Cantona"]); }
 const SKIN_BASE = {};
 for (const F of FACTIONS) if (!F.neutral) SKIN_BASE[F.key] = { name: F.name, adj: F.adj, color: F.color, light: F.light, temple: F.temple, start: F.start.map(x => x[0]), leader: '' };
 for (const k of ['usa', 'bra', 'rus', 'kor', 'por', 'ned', 'pol']) SKINS[k] = [0, 1, 2].map(() => Object.assign({}, SKIN_BASE[k]));
+/* [civs_nuevas] */ FAM.inc = "mes"; SKINS.inc = [{"name":"Caral y Chavín","adj":"andina","color":"#b8860b","light":"#ecd08a","temple":"Huaca","start":["Caral","Chavín de Huántar","Kotosh"],"leader":"Sacerdote de Chavín"},{"name":"Moche y Nazca","adj":"mochica","color":"#c9971a","light":"#f0d690","temple":"Huaca","start":["Huacas de Moche","Cahuachi","Pucará"],"leader":"Señor de Sipán"},{"name":"Wari y Tiwanaku","adj":"wari","color":"#cf9d12","light":"#f3dc8a","temple":"Huaca","start":["Huari","Tiahuanaco","Chan Chan"],"leader":"Señor de Wari"}]; SKIN_TXT.inc = {"1":"Los moches levantan huacas de adobe en la costa norte y los nazcas trazan sus líneas en el desierto.","2":"Wari y Tiwanaku unen los Andes con caminos, almacenes y quipus; de su herencia nacen Chimú y el Cuzco.","3":"Pachacútec y sus hijos hacen del Cuzco el corazón del Tawantinsuyu, el mayor imperio de América.","4":"Bajo el virreinato, los pueblos andinos conservan sus lenguas y sus ayllus y preparan la gran rebelión.","5":"Túpac Amaru II se alza en 1780; los Andes se independizan como Perú y Bolivia.","6":"Guano, ferrocarril e indigenismo: el Perú se moderniza sin olvidar a sus comunidades.","7":"Reforma agraria y quechua oficial: el Perú contemporáneo mira a sus raíces andinas."}; SPECIAL.inc = [{"t":"Terrazas de Caral: las ciudades crecen un 10 % más rápido.","grow":0.9},{"t":"Orfebres moches: +10 % de oro.","gold":1.1},{"t":"Quipus y qollqas: Graneros un 25 % más baratos y +5 % de producción.","bld":{"granero":0.75},"prod":1.05},{"t":"Qhapaq Ñan y mit'a: +10 % de producción y Honderos un 25 % más baratos.","prod":1.1,"unit":{"hondero":0.75}},{"t":"Ayllus andinos: las ciudades crecen un 10 % más rápido.","grow":0.9},{"t":"Guano y salitre: +10 % de oro.","gold":1.1},{"t":"Ferrocarril de los Andes: +10 % de producción.","prod":1.1},{"t":"Reforma agraria: +10 % de producción y +5 % de oro.","prod":1.1,"gold":1.05}]; FAM.may = "mes"; SKINS.may = [{"name":"Mayas preclásicos","adj":"maya","color":"#2f7fb5","light":"#a2cdea","temple":"Plataforma ceremonial","start":["Ceibal","Cuello","Komchén"],"leader":"Señor de Ceibal"},{"name":"El Mirador y Tikal","adj":"maya","color":"#3488c0","light":"#a6d0ec","temple":"Templo-pirámide","start":["El Mirador","Kaminaljuyú","Dzibilchaltún"],"leader":"Yax Ehb Xook"},{"name":"Mayas clásicos","adj":"maya","color":"#3d8fc4","light":"#a9d4ef","temple":"Templo-pirámide","start":["Tikal","Copán","Chichén Itzá"],"leader":"K'inich Janaab' Pakal"}]; SKIN_TXT.may = {"1":"En El Mirador se alzan las mayores pirámides mayas; Tikal y Calakmul empiezan a rivalizar.","2":"Tikal, Calakmul, Palenque y Copán escriben su historia en estelas; tras el colapso, Chichén Itzá y Mayapán toman el relevo.","3":"En 1492 los mayas viven en ciudades-estado: Maní, Sotuta, Nojpetén, Q'umarkaj, Iximché…","4":"Los itzaes de Nojpetén resisten hasta 1697; en Yucatán, Jacinto Canek se alza en 1761.","5":"Los mayas de Yucatán se levantan en la Guerra de Castas (1847) y fundan Chan Santa Cruz.","6":"Guatemala y Yucatán: los mayas defienden sus tierras, sus lenguas y su calendario.","7":"Los pueblos mayas reclaman sus derechos: Rigoberta Menchú recibe el Nobel de la Paz en 1992."}; SPECIAL.may = [{"t":"Maíz y milpa: las ciudades crecen un 10 % más rápido.","grow":0.9},{"t":"Escritura y Cuenta Larga: +10 % de ciencia.","sci":1.1},{"t":"Astrónomos de Copán: +10 % de ciencia y Templos un 20 % más baratos.","sci":1.1,"bld":{"templo":0.8}},{"t":"Cacao y sal: +10 % de oro y Mercados un 20 % más baratos.","gold":1.1,"bld":{"mercado":0.8}},{"t":"Selvas del Petén: Murallas un 25 % más baratas.","bld":{"murallas":0.75}},{"t":"Resistencia de Chan Santa Cruz: Murallas un 20 % más baratas y +5 % de producción.","bld":{"murallas":0.8},"prod":1.05},{"t":"Café y chicle: +10 % de oro.","gold":1.1},{"t":"Cultura viva: +10 % de ciencia y +5 % de oro.","sci":1.1,"gold":1.05}]; FAM.mon = "bud"; SKINS.mon = [{"name":"Pastores de la estepa","adj":"esteparia","color":"#7a2a3a","light":"#dca0ac","temple":"Ovoo","start":["Uushigiin Övör","Khoit Tsenkher","Tamsagbulag"],"leader":"Señor de las piedras de ciervo"},{"name":"Xiongnu","adj":"xiongnu","color":"#83223c","light":"#e0a0b0","temple":"Ovoo","start":["Longcheng","Noyon Uul","Ivolga"],"leader":"Modu Chanyu"},{"name":"Kaganatos de la estepa","adj":"túrquica","color":"#8b1e3f","light":"#e3a1b4","temple":"Ovoo","start":["Ötüken","Avraga","Kherlen Bars"],"leader":"Bilge Kagan"}]; SKIN_TXT.mon = {"1":"Modu Chanyu une a los xiongnu, la primera gran confederación de la estepa, que obliga a los Han a pagar tributo.","2":"Rouran, göktürks y uigures se suceden en la estepa; en 1206 Temüjin es proclamado Gengis Kan y nace el Imperio mongol.","3":"Expulsados de China en 1368, los mongoles se reúnen bajo Dayan Kan como Yuan del Norte.","4":"Los jalja abrazan el budismo de Zanabazar mientras los dzúngaros pelean con los Qing.","5":"Mongolia vive bajo los Qing; la estepa conserva sus monasterios, sus caravanas y sus tribus.","6":"En 1911 Mongolia se proclama independiente bajo el Bogd Kan.","7":"La República Popular de Mongolia y, desde 1990, una democracia en la estepa."}; SPECIAL.mon = [{"t":"Pastores de caballos: Caballeros un 20 % más baratos.","unit":{"caballero":0.8}},{"t":"Arqueros a caballo: Caballeros y Arqueros un 20 % más baratos.","unit":{"caballero":0.8,"arquero":0.8}},{"t":"El yam de Gengis Kan: Caballeros un 25 % más baratos y +10 % de oro.","unit":{"caballero":0.75},"gold":1.1},{"t":"Tümen de la estepa: Caballeros un 25 % más baratos y +5 % de producción.","unit":{"caballero":0.75},"prod":1.05},{"t":"Monasterios de Zanabazar: Templos un 25 % más baratos y +5 % de ciencia.","bld":{"templo":0.75},"sci":1.05},{"t":"Caravanas del té: +10 % de oro.","gold":1.1},{"t":"Independencia de 1911: Murallas un 20 % más baratas y +5 % de producción.","bld":{"murallas":0.8},"prod":1.05},{"t":"Minas de la estepa: +10 % de producción y +5 % de oro.","prod":1.1,"gold":1.05}]; FAM.zul = "afr"; SKINS.zul = [{"name":"Pueblos bantúes","adj":"bantú","color":"#7a4a22","light":"#e0bf98","temple":"Santuario","start":["Shum Laka","Obobogo",""],"leader":"Anciano del linaje"},{"name":"Agricultores bantúes del sudeste","adj":"bantú","color":"#734420","light":"#ddb994","temple":"Santuario","start":["Silver Leaves","Matola","Mzonjani"],"leader":"Jefe de Mzonjani"},{"name":"Mapungubwe y los nguni","adj":"nguni","color":"#6b3e1a","light":"#d9b38c","temple":"Santuario de los ancestros","start":["Mapungubwe","Thukela","Phongolo"],"leader":"Señor de Mapungubwe"}]; SKIN_TXT.zul = {"1":"Agricultores bantúes llegan al sudeste de África con el hierro, el sorgo y el ganado.","2":"Mapungubwe comercia oro y marfil con el Índico; más al sur, los pueblos nguni se asientan entre ríos y colinas.","3":"Las jefaturas nguni crecen con sus rebaños; de Malandela nace el linaje de los zulúes.","4":"Mthethwa, Ndwandwe y los pequeños zulúes compiten por pastos y alianzas.","5":"Shaka funda en 1816 el reino zulú, que vencerá a los británicos en Isandlwana (1879).","6":"Zululandia y Natal bajo dominio colonial: Bambatha se alza en 1906 y John Dube funda el Congreso Nacional en 1912.","7":"Sudáfrica: la lucha contra el apartheid y Albert Luthuli, Nobel de la Paz."}; SPECIAL.zul = [{"t":"Pastores y alfareros: las ciudades crecen un 10 % más rápido.","grow":0.9},{"t":"Herreros bantúes: Lanceros un 25 % más baratos.","unit":{"lancero":0.75}},{"t":"Oro de Mapungubwe: +10 % de oro.","gold":1.1},{"t":"Ganaderos nguni: las ciudades crecen un 10 % más rápido y los Lanceros cuestan un 20 % menos.","grow":0.9,"unit":{"lancero":0.8}},{"t":"Pastos del Thukela: Graneros un 25 % más baratos.","bld":{"granero":0.75}},{"t":"Regimientos de Shaka: Lanceros y Piqueros un 25 % más baratos y +5 % de producción.","unit":{"lancero":0.75,"piquero":0.75},"prod":1.05},{"t":"Resistencia de Bambatha: Murallas un 20 % más baratas.","bld":{"murallas":0.8}},{"t":"Minas y puertos: +10 % de producción y +5 % de oro.","prod":1.1,"gold":1.05}]; { const m = ["Teotihuacán y zapotecas","teotihuacana","#00897b","#a7ffeb","Pirámide","Búho Lanzadardos"]; SKINS.mes[1] = Object.assign({}, SKINS.mes[1], { name: m[0], adj: m[1], temple: m[4], start: ["La Venta","Monte Albán","Cuicuilco"], leader: m[5] }); SKINS.mes[2] = Object.assign({}, SKINS.mes[2], { start: ["Tula","Cholula","Monte Albán"] }); SKIN_TXT.mes[1] = "Teotihuacán, la ciudad de los dioses, y los zapotecas de Monte Albán dominan el centro y el sur de México."; SKIN_TXT.mes[2] = "Toltecas, mixtecos y cholultecas reconstruyen el mundo del altiplano tras la caída de Teotihuacán."; SPECIAL.mes[1] = {"t":"Ciudad de los dioses: +10 % de ciencia y Templos un 20 % más baratos.","sci":1.1,"bld":{"templo":0.8}}; }
 /* [civ_cartago] */ FAM.car = 'isl';
 SKINS.car = [{"name":"Fenicios de Occidente","adj":"fenicia","color":"#8e2470","light":"#e8b0d4","temple":"Santuario","start":["Útica","Motya","Lixus"],"leader":"Elisa (Dido)"},{"name":"Cartago","adj":"cartaginesa","color":"#6d1b52","light":"#dba3c6","temple":"Templo","start":["Cartago","Lilibeo","Cartago Nova"],"leader":"Aníbal Barca"},{"name":"Califato de Córdoba","adj":"andalusí","color":"#0f6b5c","light":"#9fd8cc","temple":"Mezquita","start":["Córdoba","Kairuán","Almería"],"leader":"Abderramán III"}];
 SKIN_TXT.car = {"1":"Cartago, hija de Tiro, se adueña del Mediterráneo occidental y desafía a Roma con Aníbal.","2":"Sobre las tierras de Cartago se alza el islam de Occidente: Abderramán III proclama el Califato de Córdoba, la ciudad más culta de Europa.","3":"Caída Granada, los andalusíes cruzan el estrecho: los sultanes de Fez y los saadíes gobiernan Marruecos.","4":"Mulay Ismaíl levanta Mequinez y hace de Marruecos un reino temido.","5":"El sultanato de Marruecos se moderniza entre las presiones de Europa.","6":"Marruecos, bajo protectorado, resiste con Abd el-Krim en el Rif.","7":"Marruecos independiente, puente entre África y Europa."};
@@ -457,6 +460,7 @@ Object.assign(LATE, {
   pol: [["Reino de Polonia", "polaca", "Segismundo I el Viejo"], ["República de las Dos Naciones", "polaca", "Juan II Casimiro"], ["República de las Dos Naciones", "polaca", "Estanislao Poniatowski"], ["Polonia renacida", "polaca", "Józef Piłsudski"], ["Polonia", "polaca", "Władysław Gomułka"]],
 });
 /* [civ_cartago] */ LATE.car = [["Marruecos saadí","saadí","Ahmad al-Mansur"],["Marruecos alauí","alauí","Mulay Ismaíl"],["Sultanato de Marruecos","marroquí","Mulay Hassan I"],["Marruecos","marroquí","Abd el-Krim"],["Marruecos","marroquí","Hassan II"]];
+/* [civs_nuevas] */ LATE.inc = [["Tawantinsuyu","inca","Túpac Inca Yupanqui"],["Pueblos andinos","andina","Juan Santos Atahualpa"],["Pueblos andinos","andina","Túpac Amaru II"],["Perú","peruana","Augusto B. Leguía"],["Perú","peruana","Juan Velasco Alvarado"]]; LATE.may = [["Ciudades-estado mayas","maya","Ajaw Kan Ek'"],["Mayas libres del Petén","maya","Ajaw Kan Ek'"],["Mayas de Yucatán y Guatemala","maya","Atanasio Tzul"],["Guatemala y Yucatán","maya","Felipe Carrillo Puerto"],["Guatemala","guatemalteca","Rigoberta Menchú"]]; LATE.mon = [["Yuan del Norte","mongola","Dayan Kan"],["Mongoles jalja","mongola","Zanabazar"],["Mongolia Qing","mongola","Danzanravjaa"],["Mongolia Qing","mongola","Bogd Kan"],["Mongolia","mongola","Yumjaagiin Tsedenbal"]]; LATE.zul = [["Pueblos nguni","nguni","Malandela"],["Jefaturas nguni","nguni","Jama kaNdaba"],["Confederación mthethwa","nguni","Dingiswayo"],["Zululandia y Natal","zulú","Dinuzulu"],["Sudáfrica","sudafricana","Albert Luthuli"]];
 for (const k of Object.keys(LATE)) LATE[k].forEach((q, i) => { SKINS[k][3 + i] = Object.assign({}, SKIN_BASE[k], { name: q[0], adj: q[1], leader: q[2] }); });
 for (const k of Object.keys(SKINS)) if (SKINS[k][6] && !SKINS[k][7]) SKINS[k][7] = SKINS[k][6];
 // aplica la civilización que corresponde a la época; devuelve la anterior para anunciar el cambio
@@ -680,6 +684,7 @@ Object.assign(ERA_STARTS, {
 });
 /* [civ_cartago] */ ERA_STARTS.car = { startE: [[["Útica",10.06,37.06],["Motya",12.47,37.87],["Lixus",-6.11,35.2]],[["Cartago",10.32,36.85],["Lilibeo",12.44,37.8],["Cartago Nova",-0.98,37.6]],[["Córdoba",-4.78,37.88],["Kairuán",10.1,35.68],["Almería",-2.46,36.84]]], namesE: ["Hipona","Hadrumeto","Leptis Magna","Sabratha","Tingis","Ebusus","Sexi","Abdera","Baria","Caralis","Tharros","Panormo","Thapsus","Cirta","Medina Azahara","Isbiliya","Mayurqa","Balansiya","Saraqusta","Tulaytula","Malaqa","Siyilmasa","Ceuta"] };
 ERA_STARTS.isl.namesE = ERA_STARTS.isl.namesE.filter(n => n !== 'Córdoba');
+/* [civs_nuevas] */ ERA_STARTS.inc = { startE: [[["Caral",-77.52,-10.89],["Chavín de Huántar",-77.18,-9.59],["Kotosh",-76.27,-9.93]],[["Huacas de Moche",-78.99,-8.13],["Cahuachi",-75.13,-14.82],["Pucará",-70.37,-15.04]],[["Huari",-74.2,-13.06],["Tiahuanaco",-68.67,-16.55],["Chan Chan",-79.07,-8.11]]], namesE: ["Sechín","Kuntur Wasi","Paracas","Sipán","Pañamarca","Pachacámac","Cajamarquilla","Pikillacta","Wiracochapampa","Túcume","Chiripa","Lambayeque","Kuélap","Ollantaytambo","Cuzco"] }; ERA_STARTS.may = { startE: [[["Ceibal",-90.06,16.51],["Cuello",-88.57,18.08],["Komchén",-89.66,21.1]],[["El Mirador",-89.92,17.75],["Kaminaljuyú",-90.55,14.63],["Dzibilchaltún",-89.6,21.09]],[["Tikal",-89.62,17.22],["Copán",-89.14,14.84],["Chichén Itzá",-88.57,20.68]]], namesE: ["Nakbé","San Bartolo","Uaxactún","Calakmul","Palenque","Yaxchilán","Piedras Negras","Caracol","Cobá","Uxmal","Edzná","Quiriguá","Bonampak","Lamanai","Altún Ha","Toniná","Ek Balam","Mayapán"] }; ERA_STARTS.mon = { startE: [[["Uushigiin Övör",99.94,49.65],["Khoit Tsenkher",91.95,47.35],["Tamsagbulag",117.3,47.2]],[["Longcheng",102.4,47.4],["Noyon Uul",106.2,48.9],["Ivolga",107.6,51.8]],[["Ötüken",101,47.9],["Avraga",109.12,47.15],["Kherlen Bars",114.6,48]]], namesE: ["Gol Mod","Tsaram","Terelj","Orkhon","Tuul","Selenge","Onon","Khövsgöl","Ongi","Tsaidam","Khar Bukh","Chintolgoi","Ordu-Baliq","Khar Balgas"] }; ERA_STARTS.zul = { startE: [[["Shum Laka",10.07,5.86],["Obobogo",11.5,3.85]],[["Silver Leaves",30.33,-23.8],["Matola",32.45,-25.97],["Mzonjani",31,-29.85]],[["Mapungubwe",29.39,-22.19],["Thukela",30.9,-28.9],["Phongolo",31.6,-27.4]]], namesE: ["K2","Thulamela","Schroda","Mgoduyanuka","Ntshekane","Msuluzi","Ndondondwane","Lydenburg","Broederstroom","Mfolozi","Mzimkhulu","Mkhomazi","Nkang","Urewe"] }; { const E = ERA_STARTS.mes, D = new Set(["Tikal","Calakmul","Palenque","Uxmal","Chichén Itzá","Cobá","Copán","Kaminaljuyú","Tulum","Quiriguá","Tazumal","Mayapán","El Mirador","Yaxchilán","Bonampak","Dzibilchaltún","Becán","Piedras Negras","Texcoco"]); if (E) { E.startE[2] = [["Teotihuacán",-98.84,19.69],["Monte Albán",-96.77,17.04],["El Tajín",-97.38,20.45],["Tula",-99.34,20.06]]; E.namesE = E.namesE.filter(x => !D.has(x)).concat(["El Tajín","Cantona","Cacaxtla","Tzintzuntzan","Xochicalco","Teotenango"]); } }
 for (const F of FACTIONS) { const E = ERA_STARTS[F.key]; if (E) { F.startE = E.startE; F.namesE = E.namesE; const sk = SKINS[F.key]; if (sk) for (let e = 0; e < 3; e++) if (sk[e]) { const nn = E.startE[e].map(x => x[0]); while (nn.length < 3) nn.push(sk[e].start[nn.length]); sk[e].start = nn.slice(0, 3); } } }
 
 const REAL_CITIES = {
@@ -722,6 +727,7 @@ const REAL_CITIES = {
 }
 /* [civ_cartago] */ REAL_CITIES.car = [["Fez",-5,34.03],["Marrakech",-8,31.63],["Tánger",-5.8,35.77],["Rabat",-6.84,34.02],["Mequinez",-5.55,33.9],["Tetuán",-5.37,35.57],["Agadir",-9.6,30.42],["Uchda",-1.91,34.68],["Esauira",-9.77,31.51],["Safí",-9.24,32.3],["Larache",-6.16,35.19],["Taza",-4.01,34.21],["Siyilmasa",-4.27,31.28],["Casablanca",-7.59,33.57,6]];
 REAL_CITIES.isl = REAL_CITIES.isl.filter(c => !['Fez', 'Marrakech'].includes(c[0]));
+/* [civs_nuevas] */ REAL_CITIES.inc = [["Cuzco",-71.97,-13.53],["Quito",-78.51,-0.22],["Cajamarca",-78.52,-7.16],["Tumipampa",-79,-2.9],["Huánuco Pampa",-76.8,-9.88],["Vilcashuamán",-73.95,-13.65],["Hatun Qolla",-70.2,-15.17],["Pachacámac",-76.9,-12.26,3,3],["Tumbes",-80.45,-3.57],["Arequipa",-71.54,-16.4],["Chachapoyas",-77.87,-6.23],["Charcas",-65.26,-19.05],["Potosí",-65.75,-19.58,4],["La Paz",-68.15,-16.5,4],["Lima",-77.04,-12.05,4],["Cochabamba",-66.16,-17.39,5]]; REAL_CITIES.may = [["Maní",-89.39,20.39],["Nojpetén",-89.88,16.93],["Q'umarkaj",-91.17,15.02],["Tihó",-89.62,20.97],["Champotón",-90.72,19.35],["Zací",-88.2,20.69],["Chetumal",-88.3,18.5],["Iximché",-90.99,14.73],["Zaculeu",-91.49,15.33],["Cozumel",-86.92,20.5],["Bacalar",-88.39,18.68],["Sotuta",-89,20.6],["Quetzaltenango",-91.52,14.84,5],["Cobán",-90.37,15.47,5]]; REAL_CITIES.mon = [["Karakórum",102.84,47.2,0,3],["Köke Qota",111.65,40.82,3,3],["Ikh Khüree",106.92,47.92,4,6],["Ulán Bator",106.92,47.92,7],["Khovd",91.64,48,4],["Uliastai",96.84,47.74,4],["Mörön",100.16,49.64,5],["Tsetserleg",101.45,47.47,5],["Choibalsan",114.53,48.07,6],["Sükhbaatar",106.2,50.23,6],["Dalanzadgad",104.42,43.57,6],["Erdenet",104.08,49.03,7],["Darkhan",105.97,49.47,7]]; REAL_CITIES.zul = [["eShowe",31.46,-28.89],["Nongoma",31.65,-27.9],["Msinga",30.45,-28.67],["Mkhuze",32.04,-27.6],["Mzimkhulu",29.93,-30.26],["eThekwini",31.03,-29.86,5],["uMgungundlovu",30.38,-29.6,6],["Vryheid",30.79,-27.77,6],["eGoli",28.05,-26.2,6],["Tshwane",28.19,-25.75,7],["Soweto",27.86,-26.27,7]]; { const D = new Set(["Tikal","Calakmul","Palenque","Uxmal","Chichén Itzá","Cobá","Copán","Kaminaljuyú","Tulum","Quiriguá","Tazumal","Mayapán","El Mirador","Yaxchilán","Bonampak","Dzibilchaltún","Becán","Piedras Negras","Texcoco"]); REAL_CITIES.mes = REAL_CITIES.mes.filter(c => !D.has(c[0])); }
 // edificios con puesto de trabajo: un ciudadano asignado (en vez de trabajar un campo) añade su producción especializada
 const STAFF = { taller: { p: 2 }, fabrica: { p: 3 }, mercado: { g: 2 }, templo: { g: 1, fth: 1 }, biblioteca: { s: 2 }, universidad: { s: 3 }, granero: { f: 1 }, puerto: { f: 1, g: 1 }, hospital: { f: 1 }, acueducto: { f: 1 }, banco: { g: 3 }, observatorio: { s: 2 }, cuartel: { p: 1 }, astillero: { p: 2 }, central: { p: 3 } };
 for (const k in STAFF) for (const q of ['f', 'p', 'g', 's']) if (STAFF[k][q]) STAFF[k][q] = Math.round(STAFF[k][q] * 2);   // un edificio con trabajador rinde bastante más que una casilla de campo
@@ -7247,7 +7253,9 @@ const SCRIPTS = {
   cirilico: { n: 'Alfabeto cirílico', d: 'Heredero del griego, usado por los pueblos eslavos ortodoxos.' },
   glifico: { n: 'Glifos mesoamericanos', d: 'Glifos mayas y códices del altiplano.' },
 };
+/* [civs_nuevas] */ Object.assign(SCRIPTS, { quipu: { n: "Quipus", d: "Cuerdas anudadas de los Andes que registran números, censos y quizá relatos." }, mongol: { n: "Escritura mongola", d: "Alfabeto vertical tomado de los uigures en tiempos de Gengis Kan." } });
 const SCRIPT_OF = { cat: 'alfabetico', ita: 'alfabetico', gre: 'alfabetico', fra: 'alfabetico', ing: 'alfabetico', pro: 'alfabetico', isl: 'arabe', per: 'cuneiforme', mso: 'cuneiforme', egy: 'jeroglifico', afr: 'jeroglifico', bud: 'logografico', jap: 'logografico', sea: 'brahmi', ind: 'brahmi', mes: 'glifico', vie: 'logografico', mal: 'arabe', kor: 'hangul', rus: 'cirilico', usa: 'alfabetico', bra: 'alfabetico', por: 'alfabetico', ned: 'alfabetico', pol: 'alfabetico' };
+/* [civs_nuevas] */ SCRIPT_OF.inc = "quipu"; SCRIPT_OF.may = "glifico"; SCRIPT_OF.mon = "mongol"; SCRIPT_OF.zul = "alfabetico";
 /* [civ_cartago] */ SCRIPT_OF.car = 'alfabetico';
 const ENV_COST = (E) => 40 + 12 * E, ENV_TURNS = 3;
 // el viaje cuesta más cuanto más lejos esté la corte de destino (sin límite de época: hasta 6 veces el coste base)
@@ -7445,6 +7453,7 @@ const PRJ_RAW = [
   ["puerto_cartago","Puertos circulares de Cartago",1,"W",10.33,36.85,"navegacion","Un puerto mercante y otro militar en anillo, con hangares para 220 naves de guerra.",{"gold":1.03,"score":8}],
   ["anibal_alpes","Aníbal cruza los Alpes",1,"L",-0.98,37.6,"equitacion","De Cartago Nova a Italia con 37 elefantes: Pirineos, Ródano y los Alpes en invierno.",{"score":20,"prod":1.02},{"wp":[["Cartago Nova",-0.98,37.6],["Sagunto",-0.27,39.68],["Pirineos",2.8,42.4],["Ródano",4.6,43.9],["Paso de los Alpes",6.9,45.2],["Río Trebia",9.6,45]]}],
   ["mezquita_cordoba","Mezquita de Córdoba",2,"W",-4.78,37.88,"arquitectura","Bosque de columnas y arcos bicolores, ampliado por emires y califas durante dos siglos.",{"sci":1.03,"score":10}],
+/* [civs_nuevas] */ ["caral","Pirámides de Caral",0,"W",-77.52,-10.89,"mito","La ciudad más antigua de América: pirámides de piedra y plazas circulares hacia 2600 a. C.",{"sci":1.02,"score":8}], ["qhapaq_nan","Qhapaq Ñan",2,"W",-71.97,-13.52,"ingenieria","Treinta mil kilómetros de caminos con tambos, puentes colgantes y chasquis, de Quito al río Maule.",{"prod":1.03,"score":10}], ["danta_mirador","La Danta de El Mirador",1,"W",-89.92,17.75,"construccion","Una de las mayores pirámides del mundo, levantada en el Preclásico sobre la selva del Petén.",{"score":10}], ["templo_inscripciones","Templo de las Inscripciones",2,"W",-92.05,17.48,"arquitectura","Pirámide funeraria de Pakal en Palenque, con uno de los textos jeroglíficos más largos del mundo maya.",{"sci":1.03,"score":8}], ["castillo_chichen","El Castillo de Chichén Itzá",2,"W",-88.57,20.68,"astronomia","Pirámide de Kukulkán: en los equinoccios la sombra dibuja una serpiente que baja por la escalinata.",{"sci":1.03,"score":10}], ["karakorum_obra","Karakórum",2,"W",102.84,47.2,"construccion","Capital de Ögedei, con palacio, mercados, mezquitas, templos e iglesias junto al río Orjón.",{"gold":1.03,"score":10}], ["yam","El yam: postas del Imperio",2,"W",106.9,46.2,"equitacion","Postas cada 30-40 km con caballos de refresco: un mensajero podía cubrir cientos de kilómetros al día.",{"prod":1.02,"score":8}], ["mapungubwe","Colina de Mapungubwe",2,"W",29.39,-22.19,"comercio","Primer reino del sur de África: oro, marfil y cuentas de vidrio del Índico; su rinoceronte de oro es hoy un tesoro nacional.",{"gold":1.03,"score":10}], ["kwabulawayo","KwaBulawayo",5,"W",31.48,-28.76,"agronomia","El gran kraal real de Shaka: miles de cabañas en anillo alrededor del corral del ganado del rey.",{"prod":1.03,"score":10}], ["templo_mayor","Templo Mayor",2,"W",-99.13,19.43,"arquitectura","Doble templo de Huitzilopochtli y Tláloc en el corazón de Tenochtitlán, ampliado siete veces.",{"prod":1.02,"score":10}],
   ['opera_sidney', 'Ópera de Sídney', 7, 'W', 151.21, -33.86, 'electronica', 'Velas de hormigón junto a la bahía.', { score: 12 }],
   /* [puntos_flojos] */ ["wieliczka","Minas de sal de Wieliczka",3,"W",20.05,49.98,"ingenieria","Galerías, capillas y lagos labrados en la sal bajo Cracovia: la sal pagó la universidad y los castillos del reino.",{"gold":1.04,"score":8}],
   ["socorro_viena","El socorro de Viena",4,"L",21.01,52.23,"mosquete","Juan III Sobieski marcha con los húsares alados desde Varsovia hasta el Kahlenberg y rompe el asedio otomano de 1683.",{"score":20,"prod":1.02},{"wp":[["Varsovia",21.01,52.23],["Cracovia",19.94,50.06],["Tarnowskie Góry",18.86,50.44],["Olomouc",17.25,49.59],["Tulln",16.05,48.33],["Kahlenberg",16.33,48.27]]}],
@@ -9244,6 +9253,7 @@ Music.combatEnd = function (ev) {
 /* Civilizaciones separadas (Italia, Grecia, Persia, Egipto, Mesopotamia, Vietnam): líderes, asesores, campañas y música propios */
 'use strict';
 const NEW_CIVS = ['ita', 'gre', 'per', 'egy', 'mso', 'vie', 'mal'];
+/* [civs_nuevas] */ NEW_CIVS.push("inc", "may", "mon", "zul"); LEADERS.inc = {"k":["atahualpa"],"n":"Atahualpa","t":"último Sapa Inca del Tawantinsuyu"}; LEADERS.may = {"k":[],"n":"K'inich Janaab' Pakal","t":"ajaw de Palenque"}; LEADERS.mon = {"k":["gengis"],"n":"Gengis Kan","t":"gran kan del Imperio mongol"}; LEADERS.zul = {"k":[],"n":"Shaka","t":"rey de los zulúes"};
 /* [civ_cartago] */ NEW_CIVS.push('car'); LEADERS.car = {"k":[],"n":"Aníbal Barca","t":"general de Cartago"};
 Object.assign(LEADERS, {
   ita: { k: ['medici', 'venecia'], n: 'León X (Médici)', t: 'papa y príncipe de Florencia' },
@@ -9353,6 +9363,7 @@ Object.assign(ADV_IMG, { 'Leonardo da Vinci': 'leonardo', 'Lorenzo de Médici': 
 for (const [k, base, d] of [['ita', 'cat', { root: 164.81, tempo: 68 }], ['gre', 'cat', { root: 146.83, tempo: 74, scale: [0, 1, 4, 5, 7, 8, 11] }], ['per', 'isl', { root: 164.81 }], ['egy', 'isl', { root: 138.59, tempo: 72 }], ['mso', 'isl', { root: 130.81, tempo: 66 }], ['mal', 'isl', { root: 146.83, tempo: 80 }], ['vie', 'bud', { root: 174.61, tempo: 62 }], ['usa', 'ing', { root: 196, tempo: 84 }], ['bra', 'cat', { root: 174.61, tempo: 96 }]]) MUSIC_STYLES[k] = Object.assign({}, MUSIC_STYLES[base], d);
 /* [civ_cartago] */ ADVISORS.car = {"mil":{"name":"Amílcar Barca","title":"general de Sicilia e Hispania","years":"275–228 a. C.","bio":"Fundó el poder de los Barca en Hispania.","look":{"skin":"#c99a6e","hair":"#1e1610","beard":"full","hat":"morion","robe":"#6d1b52","accent":"#d4af37"}},"eco":{"name":"Magón","title":"agrónomo de Cartago","years":"s. III a. C.","bio":"Escribió un tratado de agricultura en 28 libros que Roma mandó traducir.","look":{"skin":"#c99a6e","hair":"#2a1e14","beard":"full","hat":"none","robe":"#e8e0c8","accent":"#8e2470"}},"nav":{"name":"Hanón el Navegante","title":"explorador del Atlántico","years":"s. V a. C.","bio":"Recorrió la costa atlántica de África hasta el golfo de Guinea.","look":{"skin":"#c99a6e","hair":"#1e1610","beard":"full","hat":"sailor","robe":"#1a3a5a","accent":"#caa66a"}},"obr":{"name":"Al-Hakam II","title":"califa constructor","years":"915–976","bio":"Amplió la Mezquita de Córdoba con su mihrab de mosaicos.","look":{"skin":"#d4a77c","hair":"#2a1e14","beard":"full","hat":"turban","robe":"#f1ece0","accent":"#0f6b5c"}},"fe":{"name":"Averroes","title":"filósofo y cadí de Córdoba","years":"1126–1198","bio":"Comentó a Aristóteles y defendió la armonía entre fe y razón.","look":{"skin":"#d4a77c","hair":"#cfcfcf","beard":"full","hat":"turban","robe":"#f1ece0","accent":"#c9a227"}},"cie":{"name":"Abulcasis","title":"cirujano de Córdoba","years":"936–1013","bio":"Escribió una enciclopedia de cirugía usada en Europa durante siglos.","look":{"skin":"#d4a77c","hair":"#2a1e14","beard":"full","hat":"scholar","robe":"#2a2a30","accent":"#bdbdbd"}}}; DIP_ADV.car = {"name":"Hasdai ibn Shaprut","title":"médico y diplomático del califa","years":"915–970","bio":"Recibió en Córdoba a las embajadas de Bizancio y del Sacro Imperio.","look":{"skin":"#d4a77c","hair":"#2a1e14","beard":"full","hat":"turban","robe":"#2a5a8a","accent":"#d4af37"}};
 MUSIC_STYLES.car = Object.assign({}, MUSIC_STYLES.isl, { root: 155.56, tempo: 70 });
+/* [civs_nuevas] */ ADVISORS.inc = {"mil":{"name":"Rumiñahui","title":"general del Chinchaysuyu","years":"m. 1535","bio":"Defendió Quito hasta el final contra los conquistadores.","look":{"skin":"#b07a4e","hair":"#141010","beard":"none","hat":"none","robe":"#8a2a1e","accent":"#e8c24a"}},"eco":{"name":"Mama Ocllo","title":"coya de la tradición","years":"leyenda","bio":"Según el mito fundacional, enseñó a hilar y a tejer a las mujeres del Cuzco.","look":{"skin":"#b07a4e","hair":"#141010","beard":"none","hat":"none","robe":"#6a2a6a","accent":"#e8c24a"}},"nav":{"name":"Túpac Inca Yupanqui","title":"navegante del Pacífico","years":"m. 1493","bio":"Sarmiento de Gamboa cuenta que navegó en balsas hasta unas islas del Pacífico.","look":{"skin":"#b07a4e","hair":"#141010","beard":"none","hat":"none","robe":"#1a4a6a","accent":"#e8c24a"}},"obr":{"name":"Pachacútec","title":"reconstructor del Cuzco","years":"c. 1418–1471","bio":"Rehízo el Cuzco en piedra y mandó levantar Machu Picchu.","look":{"skin":"#b07a4e","hair":"#141010","beard":"none","hat":"none","robe":"#a8321e","accent":"#e8c24a"}},"fe":{"name":"Willaq Umu","title":"sumo sacerdote del Sol","years":"s. XV","bio":"Guardián del Coricancha, el templo dorado del Sol en el Cuzco.","look":{"skin":"#b07a4e","hair":"#cfcfcf","beard":"none","hat":"none","robe":"#e8d8a0","accent":"#d4af37"}},"cie":{"name":"Guamán Poma de Ayala","title":"cronista andino","years":"c. 1535–1616","bio":"Dibujó y escribió la Nueva corónica sobre la vida, los quipus y los abusos en los Andes.","look":{"skin":"#b07a4e","hair":"#2a1e14","beard":"thin","hat":"none","robe":"#3a3a40","accent":"#bdbdbd"}}}; DIP_ADV.inc = {"name":"Titu Cusi Yupanqui","title":"inca de Vilcabamba","years":"1526–1571","bio":"Negoció con los españoles el tratado de Acobamba sin entregar Vilcabamba.","look":{"skin":"#b07a4e","hair":"#141010","beard":"none","hat":"none","robe":"#8a2a1e","accent":"#2a8a6a"}}; MUSIC_STYLES.inc = Object.assign({}, MUSIC_STYLES["mes"], {"root":146.83,"tempo":70,"scale":[0,2,4,7,9]}); ADVISORS.may = {"mil":{"name":"Señora Seis Cielo","title":"reina guerrera de Naranjo","years":"682–741","bio":"Gobernó Naranjo y dirigió sus campañas, como cuentan sus estelas.","look":{"skin":"#b98257","hair":"#141010","beard":"none","hat":"none","robe":"#2a6f8a","accent":"#2fb39a"}},"eco":{"name":"Nachi Cocom","title":"señor de Sotuta","years":"s. XVI","bio":"Cabeza del linaje cocom de Sotuta; resistió durante décadas a los Montejo.","look":{"skin":"#b98257","hair":"#141010","beard":"none","hat":"none","robe":"#8a5a2a","accent":"#2fb39a"}},"nav":{"name":"Ah Naum Pat","title":"señor de Cozumel","years":"s. XVI","bio":"Gobernaba Cozumel, puerto de canoas y santuario de la diosa Ixchel.","look":{"skin":"#b98257","hair":"#141010","beard":"none","hat":"none","robe":"#1a4a6a","accent":"#2fb39a"}},"obr":{"name":"K'inich Kan Bahlam II","title":"ajaw constructor de Palenque","years":"635–702","bio":"Terminó la tumba de su padre Pakal y levantó el Grupo de las Cruces.","look":{"skin":"#b98257","hair":"#141010","beard":"none","hat":"none","robe":"#2a6f8a","accent":"#d4af37"}},"fe":{"name":"Chilam Balam","title":"sacerdote profeta de Maní","years":"s. XV–XVI","bio":"Sus profecías se copiaron en los libros del Chilam Balam.","look":{"skin":"#b98257","hair":"#cfcfcf","beard":"none","hat":"none","robe":"#e8e0c8","accent":"#2fb39a"}},"cie":{"name":"Gaspar Antonio Chi","title":"sabio de Maní","years":"1531–1610","bio":"Noble xiu que escribió sobre la historia, la escritura y el calendario mayas.","look":{"skin":"#b98257","hair":"#2a1e14","beard":"none","hat":"none","robe":"#3a3a40","accent":"#bdbdbd"}}}; DIP_ADV.may = {"name":"Belehé Qat","title":"rey kaqchikel de Iximché","years":"m. 1532","bio":"Pactó con Alvarado contra los k'iche' y después se alzó contra él.","look":{"skin":"#b98257","hair":"#141010","beard":"none","hat":"none","robe":"#2a6f8a","accent":"#e8c24a"}}; MUSIC_STYLES.may = Object.assign({}, MUSIC_STYLES["mes"], {"root":155.56,"tempo":74}); ADVISORS.mon = {"mil":{"name":"Subotai","title":"general de Gengis Kan","years":"1175–1248","bio":"Dirigió campañas desde China hasta Hungría.","look":{"skin":"#d2a27a","hair":"#16120f","beard":"thin","hat":"cap","robe":"#5a2a2a","accent":"#c0c0c0"}},"eco":{"name":"Yelü Chucai","title":"ministro de Ögedei","years":"1190–1244","bio":"Convenció a los kanes de cobrar impuestos en vez de arrasar los campos.","look":{"skin":"#d2a27a","hair":"#2a1e14","beard":"full","hat":"guan","robe":"#2a4a6a","accent":"#d4af37"}},"nav":{"name":"Rabban Bar Sauma","title":"viajero y embajador","years":"c. 1220–1294","bio":"Monje de la estepa que viajó de Pekín a Roma y París como enviado del iljanato.","look":{"skin":"#d2a27a","hair":"#2a1e14","beard":"full","hat":"none","robe":"#3a3a40","accent":"#c9a227"}},"obr":{"name":"Ögedei Kan","title":"constructor de Karakórum","years":"1186–1241","bio":"Amuralló Karakórum y extendió la red de postas del yam.","look":{"skin":"#d2a27a","hair":"#16120f","beard":"thin","hat":"cap","robe":"#8b1e3f","accent":"#d4af37"}},"fe":{"name":"Zanabazar","title":"primer Bogd y escultor","years":"1635–1723","bio":"Esculpió grandes budas de bronce y creó la escritura soyombo.","look":{"skin":"#d2a27a","hair":"#16120f","beard":"none","hat":"tonsure","robe":"#c9a227","accent":"#8b1e3f"}},"cie":{"name":"Mingantu","title":"matemático y astrónomo","years":"c. 1692–1763","bio":"Halló series infinitas para pi y dirigió el observatorio de Pekín.","look":{"skin":"#d2a27a","hair":"#2a1e14","beard":"thin","hat":"scholar","robe":"#2a2a30","accent":"#bdbdbd"}}}; DIP_ADV.mon = {"name":"Mandujai Jatún","title":"reina de los mongoles","years":"c. 1449–1510","bio":"Reunificó a los mongoles, venció a los oirates y crio a Dayan Kan.","look":{"skin":"#d2a27a","hair":"#16120f","beard":"none","hat":"cap","robe":"#8b1e3f","accent":"#e8c24a"}}; MUSIC_STYLES.mon = Object.assign({}, MUSIC_STYLES["bud"], {"root":130.81,"tempo":76,"scale":[0,2,4,7,9]}); ADVISORS.zul = {"mil":{"name":"Ntshingwayo kaMahole","title":"general de Cetshwayo","years":"c. 1809–1883","bio":"Mandó el ejército zulú que venció en Isandlwana en 1879.","look":{"skin":"#6b4630","hair":"#141010","beard":"thin","hat":"none","robe":"#c9a36a","accent":"#f2efe6"}},"eco":{"name":"Nandi","title":"madre de Shaka","years":"c. 1760–1827","bio":"Protegió a su hijo en el destierro y fue una voz decisiva en la corte.","look":{"skin":"#6b4630","hair":"#141010","beard":"none","hat":"none","robe":"#8a5a2a","accent":"#f2efe6"}},"nav":{"name":"Sotobe kaMpangalala","title":"embajador de Shaka en El Cabo","years":"s. XIX","bio":"En 1828 navegó hasta Ciudad del Cabo como enviado del rey zulú.","look":{"skin":"#6b4630","hair":"#141010","beard":"thin","hat":"none","robe":"#1a3a5a","accent":"#f2efe6"}},"obr":{"name":"Mpande","title":"rey de la paz","years":"c. 1798–1872","bio":"Su largo reinado rehízo los kraales y los rebaños del reino.","look":{"skin":"#6b4630","hair":"#2a1e14","beard":"full","hat":"none","robe":"#c9a36a","accent":"#d4af37"}},"fe":{"name":"Isaiah Shembe","title":"profeta de Ekuphakameni","years":"c. 1865–1935","bio":"Fundó la Iglesia nazarita, que une la fe cristiana con las tradiciones zulúes.","look":{"skin":"#6b4630","hair":"#cfcfcf","beard":"full","hat":"none","robe":"#f1ece0","accent":"#2a5a2a"}},"cie":{"name":"Magema Fuze","title":"escritor e impresor","years":"c. 1840–1922","bio":"Escribió el primer libro de historia en isiZulu escrito por un zulú.","look":{"skin":"#6b4630","hair":"#2a1e14","beard":"full","hat":"none","robe":"#2a2a30","accent":"#bdbdbd"}}}; DIP_ADV.zul = {"name":"Mnkabayi kaJama","title":"princesa y regente","years":"c. 1760–1835","bio":"Hija del jefe Jama; negoció sucesiones y alianzas entre los linajes zulúes.","look":{"skin":"#6b4630","hair":"#141010","beard":"none","hat":"none","robe":"#8a2a1e","accent":"#f2efe6"}}; MUSIC_STYLES.zul = Object.assign({}, MUSIC_STYLES["afr"], {"root":164.81,"tempo":92});
 // campañas: una por época para cada civilización nueva (estructura de etapas compartida; textos propios)
 {
   const TITLES = {
@@ -9367,6 +9378,7 @@ MUSIC_STYLES.car = Object.assign({}, MUSIC_STYLES.isl, { root: 155.56, tempo: 70
     vie: ['Dong Son', 'Âu Lạc y Nam Việt', 'La independencia de Đại Việt', 'La marcha hacia el sur', 'Trịnh y Nguyễn', 'El imperio de Gia Long', 'La lucha por la independencia', 'Đổi Mới'],
   };
   /* [civ_cartago] */ TITLES.car = ["Fenicios de Occidente","Cartago contra Roma","El Califato de Córdoba","Los sultanes de Fez","Marruecos alauí","El sultanato ante Europa","Protectorado y resistencia","Marruecos independiente"];
+/* [civs_nuevas] */ TITLES.inc = ["Caral y Chavín","Moche y Nazca","Wari, Tiwanaku y el Cuzco","El Tawantinsuyu","Los Andes bajo el virreinato","Túpac Amaru y la independencia","El Perú moderno","Perú contemporáneo"]; TITLES.may = ["Los mayas preclásicos","El Mirador y Tikal","Tikal contra Calakmul","Las ciudades-estado mayas","Los itzaes de Nojpetén","La Guerra de Castas","Guatemala y Yucatán","Los mayas de hoy"]; TITLES.mon = ["Pastores de la estepa","Los xiongnu","Gengis Kan","El Yuan del Norte","Jalja y dzúngaros","Mongolia bajo los Qing","La independencia mongola","Mongolia contemporánea"]; TITLES.zul = ["La expansión bantú","Hierro y sorgo","Mapungubwe","Los pueblos nguni","Las jefaturas nguni","El reino zulú","Zululandia y Natal","Sudáfrica contemporánea"];
   for (const key of NEW_CIVS) {
     ERA_CAMP[key] = []; const F = FACTIONS.find(f => f.key === key);
     for (let e = 0; e < 8; e++) {
@@ -9390,6 +9402,8 @@ MUSIC_STYLES.car = Object.assign({}, MUSIC_STYLES.isl, { root: 155.56, tempo: 70
   D.forEach((d, e) => { const c = ERA_CAMP.car && ERA_CAMP.car[e]; if (!c) return; c.goalName = d[0]; c.goal = d[1]; if (c.stages) c.stages.forEach(s => { s.text = d[1]; });
     if (c.events && c.events[0]) Object.assign(c.events[0], { img: d[2], title: d[3], text: d[4], opts: [{ n: d[5][0], d: d[5][1], fx: d[5][2] }, { n: d[6][0], d: d[6][1], fx: d[6][2] }] }); });
 }
+/* [civs_nuevas] */ { const D = {"inc":[["La ciudad sagrada de Caral","Levanta pirámides y plazas en el valle de Supe, cultiva algodón y cambia el pescado de la costa por los frutos de la sierra.","cuzco","Las flautas de Caral","En el anfiteatro de Caral suenan treinta y dos flautas de hueso de pelícano y cóndor.",["Celebrar la fiesta","+8 de influencia",{"score":8}],["Comerciar algodón","+50 de oro",{"gold":50}]],["Señores de la costa","Domina los valles de la costa con huacas de adobe, canales de riego y orfebrería.","cuzco","El Señor de Sipán","Los orfebres moches entierran a su señor con orejeras de oro y turquesa y collares de cacahuetes de oro.",["Honrar al señor","+10 de influencia",{"score":10}],["Fundir el oro","+70 de oro",{"gold":70}]],["Los caminos de los Andes","Une la sierra y la costa con caminos, almacenes y quipus, como Wari y Tiwanaku, y prepara el Tawantinsuyu.","cuzco","Pachacútec rehace el Cuzco","Tras vencer a los chancas en 1438, Pachacútec reconstruye el Cuzco en piedra y organiza el imperio de las cuatro regiones.",["Reconstruir el Cuzco","+12 de influencia",{"score":12}],["Llenar las qollqas","+80 de oro",{"gold":80}]]],"may":[["Las primeras aldeas mayas","Funda aldeas de milpa en las tierras bajas, levanta las primeras plataformas ceremoniales y comercia jade y obsidiana.","ev2_chinampas","El grupo E de Ceibal","Los mayas de Ceibal construyen una plaza alineada con la salida del sol en los equinoccios.",["Observar el cielo","+8 de influencia",{"score":8}],["Cambiar jade","+50 de oro",{"gold":50}]],["La gran pirámide","Levanta en El Mirador y Tikal pirámides colosales, calzadas blancas (sacbeob) y las primeras estelas con fecha.","ev2_maya_cal","La Cuenta Larga","Los escribas fechan sus estelas contando los días desde el 13 de agosto de 3114 a. C., inicio de la era actual.",["Financiar a los escribas","+10 de influencia",{"score":10}],["Vender cacao","+60 de oro",{"gold":60}]],["Tikal contra Calakmul","Haz de tus ciudades las más poderosas del mundo clásico: estelas, juegos de pelota, observatorios y alianzas.","ev2_maya_cal","El juego de pelota","En la gran cancha, dos equipos se disputan la pelota de hule sin tocarla con las manos: es un rito del cosmos.",["Celebrar el juego","+12 de influencia",{"score":12}],["Cobrar tributo","+80 de oro",{"gold":80}]]],"mon":[["Pastores de la estepa","Doma el caballo, mueve tus rebaños entre pastos de verano e invierno y levanta piedras de ciervo para tus jefes.","ev2_altan_khan","Las piedras de ciervo","Tus artesanos tallan estelas con ciervos voladores que suben hacia el cielo eterno, Tengri.",["Honrar a los jefes","+8 de influencia",{"score":8}],["Cambiar caballos","+50 de oro",{"gold":50}]],["El imperio de los xiongnu","Une las tribus bajo un chanyu, cobra tributo a los Han y controla las rutas del norte de la Ruta de la Seda.","ev2_altan_khan","Modu Chanyu","Modu enseña a sus arqueros a disparar adonde apunte su flecha silbante y une a todas las tribus de la estepa.",["Unir las tribus","+12 de influencia",{"score":12}],["Pedir tributo a los Han","+70 de oro",{"gold":70}]],["El Imperio mongol","Une la estepa, proclama un gran kan y extiende tu imperio del Pacífico a Europa con el yam y la ley del Yassa.","ev2_altan_khan","El kurultai de 1206","Las tribus reunidas junto al río Onón proclaman a Temüjin «Gengis Kan», señor universal.",["Proclamar al kan","+12 de influencia",{"score":12}],["Repartir el botín","+80 de oro",{"gold":80}]]],"zul":[["La expansión bantú","Parte de las tierras altas de Camerún con tu cerámica, tus cabras y tu lengua: los pueblos bantúes poblarán media África.","ev2_sahel","Nuevas tierras","Tus familias cruzan los bosques hacia el sur y el este; con ellas viajan las lenguas bantúes.",["Fundar aldeas","+8 de influencia",{"score":8}],["Cambiar cerámica","+50 de oro",{"gold":50}]],["Hierro y sorgo","Lleva el hierro, el sorgo y el ganado hasta el sudeste de África y funda aldeas en los valles del Limpopo y del Thukela.","ev2_sahel","Las cabezas de Lydenburg","Tus alfareros modelan cabezas de terracota para los ritos de iniciación de los jóvenes.",["Celebrar el rito","+10 de influencia",{"score":10}],["Forjar azadas","+60 de oro",{"gold":60}]],["El oro de Mapungubwe","Comercia oro y marfil con los puertos del Índico desde Mapungubwe y extiende tus rebaños por las tierras nguni.","kilwa","El rinoceronte de oro","Los orfebres de Mapungubwe entierran a su rey con un pequeño rinoceronte de láminas de oro.",["Honrar al rey","+12 de influencia",{"score":12}],["Vender marfil","+80 de oro",{"gold":80}]]]}; for (const k in D) D[k].forEach((d, e) => { const c = ERA_CAMP[k] && ERA_CAMP[k][e]; if (!c) return; c.goalName = d[0]; c.goal = d[1]; if (c.stages) c.stages.forEach(s => { s.text = d[1]; }); if (c.events && c.events[0]) Object.assign(c.events[0], { img: d[2], title: d[3], text: d[4], opts: [{ n: d[5][0], d: d[5][1], fx: d[5][2] }, { n: d[6][0], d: d[6][1], fx: d[6][2] }] }); }); }
+/* [civs_nuevas] */ { const D = {"inc":["El Tawantinsuyu","En 1492 el Tawantinsuyu va de Quito al río Maule: Túpac Inca Yupanqui gobierna desde el Cuzco una red de caminos, qollqas y quipus.","Mantén unidas las cuatro regiones, extiende el Qhapaq Ñan y prepárate para los extranjeros que llegarán por el mar."],"may":["Las ciudades-estado mayas","En 1492 los mayas viven en ciudades-estado: los xiu de Maní, los cocom de Sotuta, los itzaes de Nojpetén, los k'iche' de Q'umarkaj y los kaqchikeles de Iximché.","Une o domina las ciudades mayas, comercia sal, cacao y algodón por la costa y resiste a quienes lleguen del mar."],"mon":["El Yuan del Norte","En 1492 Dayan Kan, criado por la reina Mandujai, reúne a los tümen mongoles en la estepa, frente a la Gran Muralla de los Ming.","Reunifica a los seis tümen, controla los mercados de caballos de la frontera y mantén viva la herencia de Gengis Kan."],"zul":["Los pueblos nguni","En 1492 los pueblos nguni crían ganado y cultivan sorgo entre el Drakensberg y el Índico, en jefaturas unidas por el parentesco.","Haz crecer tus rebaños y tus jefaturas, comercia con la costa y une a los linajes nguni."]}; for (const k in D) { const c = CAMP[k]; if (!c) continue; c.goalName = D[k][0]; c.sit = D[k][1]; c.goal = D[k][2]; } }
 // Retratos de dominio público de Wikimedia Commons que se cargan al abrir el juego (si no hay red se queda el retrato dibujado)
 (function () {
   const WC = (f) => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f) + '?width=320';
@@ -10118,7 +10132,7 @@ function drawPass(shift) {
     const PL = [0, 1, 2, 3, 4, 5].map(L => netPath(i => G.road[i] && lvOf(i) === L, (i, j) => G.road[j]));
     const u = ts * (UI.tileMode === 'n1' ? ((window.N1V && window.N1V.road) || .55) : 1), mw = (k, m) => Math.max(UI.tileMode === 'n1' ? m * .55 : m, u * k);
     // [casing, ancho casing, relleno, ancho relleno, trazo fino, color, ancho, dash]
-    const ST = [
+    let ST = [
       ['rgba(70,48,24,.30)', .16, '#a68c62', .085, '#7d6540', .03, [.30, .22]],
       ['rgba(36,30,22,.55)', .20, '#b4a88c', .13, '#6e6350', .13, [.05, .06]],
       ['rgba(44,38,28,.45)', .19, '#cfc4a4', .12, '#f2ecd6', .04, [.035, .05]],
@@ -10126,6 +10140,7 @@ function drawPass(shift) {
       ['rgba(18,18,20,.62)', .24, '#4f4f55', .16, '#ece8d6', .02, [.16, .13]],
       ['rgba(14,14,16,.68)', .30, '#3b3b41', .24, '#e0b43c', .022, [.0, .0]]
     ];
+    if (window.__vcRoadST) ST = window.__vcRoadST(ST, ts);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (let L = 0; L < 6; L++) { const S = ST[L]; ctx.strokeStyle = S[0]; ctx.lineWidth = mw(S[1], 2); ctx.stroke(PL[L]); }
     for (let L = 0; L < 6; L++) {
@@ -10171,6 +10186,7 @@ function drawPass(shift) {
     if (ts >= 8) ctop = drawMapCity(ctx, c, px, py, ts, col);
     else { ctx.fillStyle = '#f3ead2'; ctx.fillRect(px, py, ts, ts); ctx.fillStyle = col; ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2); }
     if (ts >= 8) (window.__bbLabel || ((g, ax, ay, f) => f(g)))(ctx, px + ts / 2, py + ts * .75, (ctx) => {   // rótulo bajo la ciudad: placa sobria con fe mayoritaria, nombre y tamaño
+      if (window.__vcLabel && window.__vcLabel(ctx, c, px, py, ts, col)) return;
       if (!G.rel && typeof relInit === 'function') relInit(); const fs = Math.max(10, Math.min(19, ts * 0.46)), rel = typeof relOfCity === 'function' ? relOfCity(c) : null, RL = rel && RELIGIONS[rel];
       ctx.save(); ctx.font = `600 ${fs}px Georgia, "Times New Roman", serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       const nm = c.name, sz = String(c.size), tw = ctx.measureText(nm).width, h = fs * 1.5, r = fs * .5, dot = RL ? h * .62 : 0, pad = fs * .5, szw = fs * 1.3;
@@ -10233,7 +10249,7 @@ function drawPass(shift) {
     ctx.beginPath(); P.forEach((p, k) => { const X = sx(p[0]) + ts / 2, Y = sy(p[1]) + ts / 2; k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke(); ctx.setLineDash([]);
     const L = P[P.length - 1]; ctx.fillStyle = UI.dragPath.ok ? '#ffe066' : '#ef5350'; ctx.beginPath(); ctx.arc(sx(L[0]) + ts / 2, sy(L[1]) + ts / 2, Math.max(4, ts * .28), 0, 7); ctx.fill(); ctx.restore();
   }
-  if (UI.selTile) { ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2; ctx.strokeRect(sx(UI.selTile.x) + 1, sy(UI.selTile.y) + 1, ts - 2, ts - 2); }
+  if (UI.selTile) { const vcF = window.__BB && window.__BB.on && ts >= 54, vcI = gi(UI.selTile.x, UI.selTile.y); if (!vcF) { ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2; ctx.strokeRect(sx(UI.selTile.x) + 1, sy(UI.selTile.y) + 1, ts - 2, ts - 2); } else if (!G.cmap.get(vcI) && !G.umap.get(vcI)) { ctx.save(); ctx.globalAlpha = .7; ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = Math.max(1.2, ts * .018); ctx.lineJoin = 'round'; const m = ts * .08; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(sx(UI.selTile.x) + m, sy(UI.selTile.y) + m, ts - 2 * m, ts - 2 * m, ts * .14); else ctx.rect(sx(UI.selTile.x) + m, sy(UI.selTile.y) + m, ts - 2 * m, ts - 2 * m); ctx.stroke(); ctx.restore(); } }
   if (UI.hover) { { const hx = sx(UI.hover.x) + ts / 2, hy = sy(UI.hover.y) + ts / 2; ctx.save(); ctx.beginPath(); ctx.ellipse(hx, hy, ts * 0.46, ts * 0.34, 0, 0, 7); ctx.fillStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.16)' : 'rgba(255,240,200,.10)'; ctx.fill(); ctx.strokeStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.75)' : 'rgba(255,240,200,.45)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); } }
 }
 
@@ -10799,6 +10815,7 @@ const DIFF_TXT = [
 const DIFF_NAMES = ['Fácil', 'Normal', 'Difícil', 'Maestro', 'Emperador', 'Aprendiz'], DIFF_SHOW = [5, 0, 1, 2, 3, 4];
 const ERA_NAMES = ['Antigüedad', 'Clásica', 'Edad Media', 'Descubrimientos', 'Luces', 'Industrial', 'Moderna', 'Contemporánea'];
 const CIV_REGION = { cat: 'Europa', pro: 'Europa', fra: 'Europa', ing: 'Europa', ita: 'Europa', gre: 'Europa', isl: 'Oriente Próximo', per: 'Oriente Próximo', egy: 'África', afr: 'África', mso: 'Oriente Próximo', bud: 'Asia', jap: 'Asia', ind: 'Asia', sea: 'Asia', vie: 'Asia', mal: 'África', mes: 'América', usa: 'América', bra: 'América', rus: 'Europa', kor: 'Asia', por: 'Europa', ned: 'Europa', pol: 'Europa' };
+/* [civs_nuevas] */ CIV_REGION.inc = "América"; CIV_REGION.may = "América"; CIV_REGION.mon = "Asia"; CIV_REGION.zul = "África";
 /* [civ_cartago] */ CIV_REGION.car = "África";
 const REGIONS = ['Todas', 'Europa', 'Oriente Próximo', 'África', 'Asia', 'América'];
 function civEras(f) { return [0, 1, 2, 3, 4, 5, 6, 7].filter(e => !f.eras || f.eras.includes(e)); }
@@ -11278,7 +11295,7 @@ function infect(c, id, announce) {
   c.size = Math.max(1, c.size - Math.max(1, Math.round(sev))); c.foodBox = 0; G._rc = null;
   if (c.owner === G.human && announce !== false) {
     const imm = d.mit.filter(m => hasTech(G.human, m)).length;
-    evPush({ x: c.x, y: c.y, kind: 'ev_peste', img: 'ev_peste', kicker: 'Epidemia', title: `${d.n} en ${c.name}`, text: `${d.n} golpea ${c.name}: ${d.why(c)}. Pierde población y trabajo durante unos turnos, y puede extenderse a ciudades cercanas y a las rutas de comercio.\n\n${imm ? 'Tu medicina frena parte del daño.' : 'Acueductos, universidades y la Medicina reducen el riesgo y el daño.'}` });
+    evPush({ x: c.x, y: c.y, kind: 'ev_peste', img: 'ev_peste', kicker: 'Epidemia', title: `${d.n} en ${c.name}`, text: `${({ 'Peste negra': 'La peste negra', 'Viruela': 'La viruela', 'Cólera': 'El cólera', 'Gripe de 1918': 'La gripe de 1918', 'Dengue': 'El dengue', 'COVID-19': 'La COVID-19' })[d.n] || d.n} golpea a ${c.name}: ${d.why(c)}. Pierde población y trabajo durante unos turnos, y puede extenderse a ciudades cercanas y a las rutas de comercio.\n\n${imm ? 'Tu medicina frena parte del daño.' : 'Acueductos, universidades y la Medicina reducen el riesgo y el daño.'}` });
   } else if (c.owner === G.human) note(G.human, `${d.n} llega a ${c.name}.`, c.x, c.y);
 }
 (function () {
@@ -11546,6 +11563,7 @@ function progSave() { try { localStorage.setItem(PROG_KEY, JSON.stringify([...pr
 // Todas las civilizaciones se pueden elegir en cualquiera de sus épocas desde el principio; ganar campañas ya no es requisito.
 // Época de su esplendor histórico (se ofrece por defecto y se marca con ★):
 const PEAK_ERA = { cat: 3, isl: 3, bud: 3, pro: 4, mes: 3, afr: 1, ind: 3, fra: 4, ing: 5, jap: 4, sea: 2, ita: 1, gre: 1, per: 1, egy: 0, mso: 0, vie: 3, mal: 2, usa: 6, bra: 6, rus: 6, kor: 5, por: 3, ned: 4, pol: 4 };
+/* [civs_nuevas] */ PEAK_ERA.inc = 3; PEAK_ERA.may = 2; PEAK_ERA.mon = 2; PEAK_ERA.zul = 5;
 /* [civ_cartago] */ PEAK_ERA.car = 1;
 function peakEra(i) { const F = FACTIONS[i], es = civEras(F), p = PEAK_ERA[F.key]; return es.includes(p) ? p : es[Math.floor(es.length / 2)]; }
 function progOpen(i, e) { return civEras(FACTIONS[i]).includes(e); }
@@ -12333,6 +12351,7 @@ const P1492 = {
   kor: { L: ['Seongjong', 'rey de Joseon'] }, por: { name: 'Reino de Portugal', L: ['Juan II el Príncipe Perfecto', 'rey de Portugal'] }, pol: { L: () => G.turn <= PRE_T + 2 ? ['Casimiro IV Jagellón', 'rey de Polonia'] : ['Juan I Alberto', 'rey de Polonia'] }
 };
 /* [civ_cartago] */ P1492.car = {"name":"Sultanato de Fez","adj":"wattasí","L":["Muhammad al-Shaykh","sultán wattasí de Fez"]};
+/* [civs_nuevas] */ P1492.inc = {"name":"Tawantinsuyu","adj":"inca","L":["Túpac Inca Yupanqui","Sapa Inca del Tawantinsuyu"]}; P1492.may = {"name":"Ciudades-estado mayas","adj":"maya","L":["Ajaw Kan Ek'","señor de los itzaes de Nojpetén"]}; P1492.mon = {"name":"Yuan del Norte","adj":"mongola","L":["Dayan Kan","gran kan de los mongoles, criado por la reina Mandujai"]}; P1492.zul = {"name":"Pueblos nguni","adj":"nguni","L":["Jefes nguni","linajes ganaderos del sudeste de África"]};
 function is1492() { return typeof G !== 'undefined' && G && G.startEra === 3 && G.turn > PRE_T && G.turn <= ANC_T && !G.rand; }
 function leaderOf(key) {
   const base = LEADERS[key] || { k: [], n: key, t: '' }, o = is1492() && P1492[key];
@@ -13538,6 +13557,7 @@ const BLD3 = {"antig": {"templo": "img/5a4dfad6f5cfabc0.webp", "granero": "img/4
 const CITY_IMG = {}; for (const k in CITYENG) { const im = new Image(); im.src = CITYENG[k]; CITY_IMG[k] = im; }
 const CITY_CULT = { bud: 'asia', jap: 'asia', kor: 'asia', vie: 'asia', mal: 'arab', sea: 'asia', isl: 'arab', per: 'arab', mso: 'arab', egy: 'arab', afr: 'arab', mes: 'maya', gre: 'greek', ita: 'roman' };
 /* [civ_cartago] */ CITY_CULT.car = 'arab';
+/* [civs_nuevas] */ CITY_CULT.inc = "inca"; CITY_CULT.may = "maya"; CITY_CULT.mon = "asia"; CITY_CULT.zul = "africa";
 const CITY_WALLED = new Set(['inca_ciudad', 'inca_gran', 'eslava_ciudad', 'eslava_gran', 'africa_ciudad', 'africa_gran', 'nordica_ciudad', 'nordica_gran', 'nativa_ciudad', 'nativa_gran', 'euro_ciudad', 'euro_gran', 'roman_pueblo', 'roman_ciudad', 'roman_gran', 'greek_ciudad', 'arab_ciudad', 'asia_ciudad', 'industrial_gran']);
 function cityArtFor(c) {
   const f = FACTIONS[c.owner]; if (!f) return null; const e = eraOf(c.owner), walls = !!c.bld.murallas;
@@ -13612,6 +13632,7 @@ function bld3Img(c, key) {
     sea: ['Un sudeste colonizado', 'Un sudeste soberano', 'Sobrevive a la ocupación y gana la independencia para construir un Estado nuevo.', 'Resistir la ocupación', 'Guerrillas y selvas', 'Los movimientos de liberación se forman bajo la invasión.']
   };
   /* [civ_cartago] */ C7.car = ["El protectorado","Marruecos independiente","Recupera la independencia, une el reino y haz de Marruecos el puente entre África y Europa.","Recuperar la independencia","El Manifiesto de la Independencia","Los nacionalistas reclaman al sultán la soberanía del país."];
+/* [civs_nuevas] */   C7.inc = ["El Perú de Velasco","La reforma agraria","Devuelve la tierra a las comunidades andinas, reconoce el quechua y moderniza el país sin perder sus raíces.","Repartir la tierra","La tierra para quien la trabaja","En 1969 el gobierno expropia las grandes haciendas y entrega la tierra a cooperativas campesinas."]; C7.may = ["Guerra en Guatemala","Los acuerdos de paz","Sal de la guerra civil, defiende a las comunidades mayas y alcanza la paz de 1996.","Defender a las comunidades","Rigoberta Menchú","Una mujer k'iche' cuenta al mundo la violencia contra su pueblo y recibe el Nobel de la Paz en 1992."]; C7.mon = ["La República Popular","Mongolia democrática","Moderniza la estepa sin perder sus rebaños y abre el país a la democracia en 1990.","Modernizar la estepa","La revolución democrática","En el invierno de 1990 los jóvenes llenan la plaza Sükhbaatar y piden elecciones libres."]; C7.zul = ["El apartheid","La nueva Sudáfrica","Resiste al apartheid, une a todos los pueblos y construye una democracia para todos.","Luchar contra el apartheid","Albert Luthuli","El presidente del Congreso Nacional Africano, zulú de Groutville, recibe el Nobel de la Paz de 1960."];
   for (const k in C7) { const c = ERA_CAMP[k] && ERA_CAMP[k][7]; if (!c) continue; const [t, g, goal, s1, evT, evX] = C7[k];
     c.title = t; c.goalName = g; c.goal = goal;
     if (c.stages) { const nm = [s1, 'Reconstruir el mundo', g], yr = ['1946', '1991', '2100']; c.stages.forEach((s, i) => { s.name = nm[i]; s.text = goal; s.year = yr[i]; }); }
@@ -14059,7 +14080,7 @@ function wonderTurn2() {
       const s = G.proj[id], p = PRJ_BY[id]; if (s.st !== 'done' || !p || p.kind !== 'W') continue;
       const [x, y] = prjTile(p); if (!G.explored[gi(x, y)]) continue;
       const cx = sx(x) + ts / 2, cy = sy(y) + ts / 2; if (cx < -40 || cy < -40 || cx > ctx.canvas.width + 40 || cy > ctx.canvas.height + 40) continue;
-      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const w = Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth; WH.push({ id, cx, cy: cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2, cy - h * .72, w, h); g.restore(); }; if (!(window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
+      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const VO = window.__vcObra && window.__vcObra(im, ts), w = VO ? VO.w : Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth, ox = VO ? VO.ox * w : 0, oy = VO ? cy + ts * .3 - h * VO.y1 : cy - h * .72; WH.push({ id, cx, cy: VO ? oy + h * .55 : cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); if (VO) g.filter = VO.f; else { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; } g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2 - ox, oy, w, h); g.restore(); }; if (!(VO ? VO.q(ctx, cx, cy + ts * .3, _wd) : window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); if (VO) continue; ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
       const r = Math.max(10, Math.min(60, ts * .62)); WH.push({ id, cx, cy, r: r + 4 }); const ini = p.n.replace(/^(La |El |Los |Las )/, '').split(/\s+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || p.n[0];
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#17191e'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
       ctx.lineWidth = 2; ctx.strokeStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = '#d9a93f'; ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, 7); ctx.stroke();
@@ -14356,6 +14377,7 @@ const SKIN_BY = { cat: 1, ita: 1, gre: 1, por: 1, fra: 0, ing: 0, pro: 0, ned: 0
   isl: 3, per: 3, mso: 3, egy: 3, ind: 3, mes: 3, bra: 3,
   afr: 4, mal: 4 };
 /* [civ_cartago] */ SKIN_BY.car = 1;
+/* [civs_nuevas] */ SKIN_BY.inc = 3; SKIN_BY.may = 3; SKIN_BY.mon = 2; SKIN_BY.zul = 4;
 const SKIN_ADJ = { 1: [.95, 1.08, 0], 2: [.97, 1.06, 6], 3: [.70, 1.22, -3], 4: [.47, 1.28, -6] };   // v, s, desplazamiento de matiz (°)
 const _skinC = new WeakMap();
 function skinTone(owner) { if (owner == null || !FACTIONS[owner]) return 0; return SKIN_BY[FACTIONS[owner].key] || 0; }
@@ -15080,7 +15102,8 @@ function lootButtons(u, row) {
       const c = fused(k, t); if (!c) continue; const w = ts * 1.55 * ((window.N1V && window.N1V.pieces) || 1) * (/^colonia/.test(k) ? 1.35 : (k === 'mina' || k === 'aserradero') ? .84 : 1), ox = 0, oy = 0;   /* bloque 14: minas y aserraderos más pequeños */   // la colonia es un poblado: algo mayor que una mina o una granja
       const h = w * c.height / c.width, cx = sx(x) + ts / 2 + ox, cyy = sy(y) + ts * .55 + oy;
       ctx.fillStyle = 'rgba(20,14,6,.18)'; ctx.beginPath(); ctx.ellipse(cx, cyy + ts * .06, w * .30, ts * .17, 0, 0, 7); ctx.fill();
-      const hard = k === 'mina' || k === 'aserradero'; if (hard) { ctx.save(); ctx.filter = 'contrast(1.3) saturate(1.25) brightness(1.05)'; ctx.shadowColor = 'rgba(20,12,4,.75)'; ctx.shadowBlur = Math.max(2, ts * .05); }
+      const hard = (k === 'mina' || k === 'aserradero') && !(window.__vcPila && window.__vcPila(ts)); /* [pulido4] */ if (hard && window.__p4hard) { const m = __p4hard(c, Math.max(2, ts * .05) * c.width / w); ctx.drawImage(m.c, cx - w / 2 - m.p * w / c.width, cyy - h * (ART2.imp[k][1] || .5) - m.p * h / c.height, w * m.c.width / c.width, h * m.c.height / c.height); continue; }
+      if (hard) { ctx.save(); ctx.filter = 'contrast(1.3) saturate(1.25) brightness(1.05)'; ctx.shadowColor = 'rgba(20,12,4,.75)'; ctx.shadowBlur = Math.max(2, ts * .05); }
       ctx.drawImage(c, cx - w / 2, cyy - h * (ART2.imp[k][1] || .5), w, h); if (hard) ctx.restore();
     }
     ctx.restore();
@@ -16293,10 +16316,12 @@ const ERA_COL = {
 // mundo conocido por cultura en 1492 [lon0, lon1, lat0, lat1]
 const ERA_CULT = { cat: 'eur', pro: 'eur', fra: 'eur', ing: 'eur', ita: 'eur', gre: 'eur', por: 'eur', ned: 'eur', pol: 'eur', rus: 'eur', isl: 'isl', per: 'isl', egy: 'isl', mso: 'isl', bud: 'chi', jap: 'eas', kor: 'eas', vie: 'sea', sea: 'sea', ind: 'ind', afr: 'afr', mal: 'mal', mes: 'ame', usa: 'nam', bra: 'bra' };
 /* [civ_cartago] */ ERA_CULT.car = 'isl';
+/* [civs_nuevas] */ ERA_CULT.inc = "and"; ERA_CULT.may = "ame"; ERA_CULT.mon = "stp"; ERA_CULT.zul = "saf";
 const ERA_BOX = {
   eur: [[-30, 75, 3, 66]], isl: [[-18, 80, 0, 46], [40, 80, -10, 25]], chi: [[70, 150, -12, 55], [38, 110, -35, 25]], eas: [[95, 150, 0, 50]], sea: [[88, 125, -12, 30]],
   ind: [[50, 105, -5, 40]], afr: [[22, 60, -12, 35]], mal: [[-20, 20, 5, 38]], ame: [[-120, -60, 0, 35]], nam: [[-130, -50, 10, 55], [-12, 30, 35, 60]], bra: [[-80, -30, -40, 12], [-20, 15, 30, 55]],
 };
+/* [civs_nuevas] */ Object.assign(ERA_BOX, { and: [[-82, -62, -36, 3]], stp: [[40, 135, 36, 58]], saf: [[10, 42, -36, -8]] });
 const ERA_NOT = [[10, 35, -10, 10], [-75, -50, -12, 2]];   // interiores sin explorar en 1880: África central y Amazonía
 const ERA_DIPLO = {
   1: { war: [['mso', 'egy']], ally: [], deal: [['gre', 'egy']] },
@@ -16308,6 +16333,7 @@ const ERA_DIPLO = {
   7: { war: [['jap', 'bud']], ally: [['pro', 'ita'], ['pro', 'jap']], deal: [['usa', 'ing'], ['pro', 'ita']] },
 };
 /* [civ_cartago] */ ERA_DIPLO[1].war.push(['ita', 'car']); ERA_DIPLO[2].war.push(['cat', 'car']);
+/* [civs_nuevas] */ ERA_DIPLO[1].war.push(["bud", "mon"]); ERA_DIPLO[2].war.push(["bud", "mon"]);
 const facK = k => { const i = FACTIONS.findIndex(F => F.key === k); return i >= 0 && G.fac[i] && G.fac[i].alive ? i : -1; };
 function eraLine(f, x0, y0, x1, y1, put) { if (x1 - x0 > MAP_W / 2) x1 -= MAP_W; else if (x0 - x1 > MAP_W / 2) x1 += MAP_W; const n = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))); for (let q = 0; q <= n; q++) { const x = nrmX(Math.round(x0 + (x1 - x0) * q / n)), y = Math.round(y0 + (y1 - y0) * q / n); if (inB(x, y)) put(gi(x, y)); } }
 
@@ -16453,6 +16479,7 @@ const GOAL_DEF = {   // [obras propias], [[civ, época] que abre cada una]
 // objetivos propios: sustituyen a la lista anterior (Polonia conserva las 3 obras más cercanas)
 /* [puntos_flojos] */ GOAL_DEF.pol[0] = ['wieliczka', 'socorro_viena', 'gdynia'];
 /* [civ_cartago] */ GOAL_DEF.car = [['puerto_cartago', 'anibal_alpes', 'mezquita_cordoba'], [['car', 0], ['ita', 1], ['cat', 2]]];
+/* [civs_nuevas] */ GOAL_DEF.inc = [["caral","qhapaq_nan","machu_picchu"],[["inc",3],["inc",1],["may",1]]]; GOAL_DEF.may = [["danta_mirador","templo_inscripciones","castillo_chichen"],[["may",3],["may",1],["mes",2]]]; GOAL_DEF.mon = [["karakorum_obra","yam"],[["mon",3],["mon",1],["bud",2]]]; GOAL_DEF.zul = [["mapungubwe","kwabulawayo"],[["zul",5],["zul",2],["afr",2]]]; if (GOAL_DEF.mes && GOAL_DEF.mes[0]) GOAL_DEF.mes[0] = GOAL_DEF.mes[0].map(id => id === 'machu_picchu' ? 'templo_mayor' : id);
 for (const k in GOAL_DEF) { const L = GOAL_DEF[k][0]; if (L) CIV_GOALS[k] = L.filter(id => PRJ_BY[id]); else delete CIV_GOALS[k]; }
 const STAR_KEY = 'imperios.stars.v1', STAR_REW = [[5, 'Mundo aleatorio'], [15, 'Dificultad Maestro'], [25, 'Dificultad Emperador'], [50, 'Una civilización a tu elección en todas sus épocas'], [100, 'Todas las civilizaciones en todas sus épocas']];
 const STARS = { d: null };
@@ -17848,6 +17875,7 @@ const H24_NOSHIP = { mes: 1521, afr: 9999, mal: 9999, per: 1930, rus: 1700, pol:
 const H24_JUNK = { jap: 1600, kor: 1860, vie: 1800, sea: 1800, isl: 1680, ind: 1600, bud: 1600 };   // hasta ese año, flota de galeras o juncos en lugar de navíos europeos
 const H24_SAKOKU = [1639, 1853];   // Japón cerrado: sin navíos de altura
 const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin artillería propia hasta ese año: los cañones pasan a arqueros
+/* [civs_nuevas] */ Object.assign(H24_NOGUN, { inc: 1536, may: 1697, zul: 1850, mon: 1640 }); Object.assign(H24_NOHORSE, { inc: 1536, may: 1697 }); Object.assign(H24_NOSHIP, { inc: 9999, may: 9999, mon: 9999, zul: 9999 }); Object.assign(H24_NOCANNON, { zul: 1900, mon: 1700, may: 1800, inc: 1780 }); Object.assign(H24_FOUND, { KwaBulawayo: 1820, oNdini: 1873, eThekwini: 1824, uMgungundlovu: 1838, eGoli: 1886, Tshwane: 1855, Vryheid: 1884, Soweto: 1904, Nongoma: 1887, eShowe: 1860, 'Ikh Khüree': 1639, Khovd: 1685, Uliastai: 1733, 'Köke Qota': 1572, Tsetserleg: 1679, 'Mörön': 1890, Erdenet: 1974, Darkhan: 1961, 'Sükhbaatar': 1940, Dalanzadgad: 1931, Lima: 1535, 'La Paz': 1548, 'Potosí': 1545, Cochabamba: 1571, 'Cobán': 1543 });
 
 /* Bloque 24 · realismo histórico al empezar una partida en cualquier época:
    - Unidades: nada de armas de fuego, caballos o navíos de altura en pueblos que aún no los tenían (Aztecas en 1492, Malí, Etiopía, Japón antes de 1543…);
@@ -19338,7 +19366,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l2";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19734,7 +19762,7 @@ window.IMP_VERSION="24l";window.IMP_FORM={"action": "https://docs.google.com/for
     const self = this, args = arguments;
     if (window.__bbQ(ctx, cx, by, g => { args[0] = g; return _dmu.apply(self, args); }, { w: ts * .85, h: ts * 1.25, d: ts * .08, tx: cx, ty: by - ts * .3 })) {
       // sombra de contacto en el suelo
-      ctx.save(); ctx.globalAlpha = window.__bbMoving ? 0 : .28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .02, ts * .26, ts * .09, 0, 0, 7); ctx.fill(); ctx.restore();
+      ctx.save(); ctx.globalAlpha = window.__bbMoving || (window.__vcUnitCS && window.__BB && window.__BB.on && ts >= 54) ? 0 : .28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .02, ts * .26, ts * .09, 0, 0, 7); ctx.fill(); ctx.restore();
       return true;
     }
     return _dmu.apply(this, arguments);
@@ -20449,7 +20477,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const ART_REG = {"0":{"Europa":["prj_stonehenge","prj_cnosos"],"Oriente Próximo":["prj_zigurat_ur","prj_gobekli","m_enheduanna"],"África":["prj_piramides","prj_karnak","m_hatshepsut"],"Asia":["prj_mohenjo_bano"],"América":["plq_maya"]},"1":{"Europa":["prj_coliseo","prj_zeus","prj_artemisa","prj_coloso"],"Oriente Próximo":["prj_jardines","prj_mausoleo"],"África":["prj_faro","prj_biblioteca_alej","m_amanirenas"],"Asia":["prj_muralla"],"América":["plq_maya"]},"2":{"Europa":["prj_catedral"],"Oriente Próximo":["prj_casa_sabiduria","prj_santa_sofia"],"África":["mansa","kilwa","ldr_mali_reina","m_amina"],"Asia":["prj_angkor_wat","prj_gran_canal","kioto","m_wuzetian","m_murasaki","m_raziya"],"América":["prj_machu_picchu","tenoch"]},"3":{"Europa":["c_venecia","c_sevilla","c_lisboa","c_amberes","prj_san_pedro"],"Oriente Próximo":["c_estambul","prj_solimaniye","c_cairo"],"África":["timbuk","kilwa","ldr_mali_reina","ldr_eskender","m_amina"],"Asia":["c_pekin","c_kioto","prj_taj","malaca","c_ayutthaya","zhenghe"],"América":["c_tenoch","c_cuzco","atahualpa","ldr_ahuizotl"]},"4":{"Europa":["prj_versalles","prj_san_petersburgo","prj_greenwich","prj_schonbrunn"],"Oriente Próximo":["prj_solimaniye","c_estambul"],"África":["ldr_mali_reina","timbuk","m_nzinga"],"Asia":["prj_potala","prj_jantar_mantar","prj_ciudad_prohibida","prj_himeji"],"América":["c_tenoch","c_cuzco","prj_lewis_clark","m_sorjuana"]},"5":{"Europa":["prj_crystal","prj_westminster","prj_garnier"],"Oriente Próximo":["prj_suez"],"África":["prj_suez","ldr_mali_sabio","m_taytu"],"Asia":["prj_victoria_terminus","u_vapor","r_te","r_seda","m_lakshmibai"],"América":["prj_libertad","prj_brooklyn","prj_transcontinental"]},"6":{"Europa":["prj_eiffel"],"Oriente Próximo":["prj_bosforo"],"África":["prj_ruta_cabo","ldr_mali_sabio"],"Asia":["prj_transiberiano","r_porcelana","r_seda"],"América":["prj_empire_state","prj_golden_gate","prj_cristo_redentor","prj_panama"]},"7":{"Europa":["prj_cern","prj_iter","prj_eurotunel"],"Oriente Próximo":["prj_burj"],"África":["ldr_mali_sabio"],"Asia":["prj_tres_gargantas","prj_seikan","r_te"],"América":["prj_centro_espacial","prj_panamericana"]}};
     // retratos nuevos (ChatGPT, repo arte/m_<id>.webp): mujeres y personajes no europeos
     for (const id of ["hatshepsut", "enheduanna", "amanirenas", "trung", "wuzetian", "murasaki", "raziya", "amina", "nzinga", "sorjuana", "lakshmibai", "taytu"]) if (typeof HIST_IMG !== 'undefined' && !HIST_IMG['m_' + id]) HIST_IMG['m_' + id] = 'arte/m_' + id + '.webp';
-    const REGK = { cat: 'Europa', pro: 'Europa', fra: 'Europa', ing: 'Europa', ita: 'Europa', gre: 'Europa', rus: 'Europa', por: 'Europa', ned: 'Europa', pol: 'Europa', isl: 'Oriente Próximo', per: 'Oriente Próximo', mso: 'Oriente Próximo', egy: 'África', afr: 'África', mal: 'África', car: 'África', bud: 'Asia', jap: 'Asia', ind: 'Asia', sea: 'Asia', vie: 'Asia', kor: 'Asia', mes: 'América', usa: 'América', bra: 'América' };
+    const REGK = { cat: 'Europa', pro: 'Europa', fra: 'Europa', ing: 'Europa', ita: 'Europa', gre: 'Europa', rus: 'Europa', por: 'Europa', ned: 'Europa', pol: 'Europa', isl: 'Oriente Próximo', per: 'Oriente Próximo', mso: 'Oriente Próximo', egy: 'África', afr: 'África', mal: 'África', car: 'África', bud: 'Asia', jap: 'Asia', ind: 'Asia', sea: 'Asia', vie: 'Asia', kor: 'Asia', mes: 'América', usa: 'América', bra: 'América', inc: 'América', may: 'América', mon: 'Asia', zul: 'África' };
     const regList = (e, k) => { const L = ((ART_REG[e] || {})[REGK[k]] || []).filter(x => HIST_IMG[x]); return L.length ? L : (ART_ERA[e] || []); };
     const pick = (L, key) => { const ok = L.filter(k => HIST_IMG[k]); return ok.length ? ok[hsh(key) % ok.length] : null; };
     window.campArtKey = function (i, e) { const k = FACTIONS[i] && FACTIONS[i].key; if (!k) return null; const c = ART_CIV[k] && ART_CIV[k][e]; return (c && HIST_IMG[c]) ? c : pick(regList(e, k), k + e); };
@@ -22215,12 +22243,25 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // Las fronteras del juego van por los bordes de casilla (escalones). Aquí: contorno suave del territorio,
   // deformado por ruido del mundo (estable al mover la cámara), línea continua del color del bando y recortada a la tierra.
   const BD = { key: '', segs: null };
+  // [refinar_fronteras] une los segmentos [ax,ay,bx,by,…] por sus extremos comunes → [[x,y,x,y,…], …]
+  function bdChain(L) {
+    const K = (x, y) => Math.round(x * 1e4) + ':' + Math.round(y * 1e4), at = new Map(), used = new Uint8Array(L.length / 4), out = [];
+    for (let s = 0; s < L.length / 4; s++) for (const e of [0, 2]) { const k = K(L[s * 4 + e], L[s * 4 + e + 1]); let a = at.get(k); if (!a) at.set(k, a = []); a.push(s * 4 + e); }
+    const next = (x, y) => { const a = at.get(K(x, y)); if (a) for (const r of a) { const s = r >> 2; if (!used[s]) { used[s] = 1; return r % 4 ? [L[s * 4], L[s * 4 + 1]] : [L[s * 4 + 2], L[s * 4 + 3]]; } } return null; };
+    for (let s = 0; s < L.length / 4; s++) {
+      if (used[s]) continue; used[s] = 1; const F = [L[s * 4 + 2], L[s * 4 + 3]], B = [L[s * 4], L[s * 4 + 1]];
+      for (let p = next(F[0], F[1]); p; p = next(p[0], p[1])) F.push(p[0], p[1]);
+      for (let p = next(B[0], B[1]); p; p = next(p[0], p[1])) B.push(p[0], p[1]);
+      const P = []; for (let k = B.length - 2; k >= 0; k -= 2) P.push(B[k], B[k + 1]); P.push(...F); out.push(P);
+    }
+    return out;
+  }
   window.__vcBorders = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
     if (!ON() || ts < 54 || !G || !G.tileOwner) return false;
     const to = G.tileOwner, X0 = x0 - 2, Y0 = Math.max(0, y0 - 2), X1 = x1 + 2, Y1 = Math.min(MAP_H - 1, y1 + 2), S = 5;
     const key = [X0, Y0, X1, Y1, G.ownV || 0, G.terrV || 0].join(':');
     if (BD.key !== key) {
-      BD.key = key; BD.segs = {};
+      BD.key = key; BD.segs = {}; BD.wash = [{}, {}];   // [refinar_fronteras] contornos interiores para el lavado
       const own = (x, y) => { y = y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y; const i = y * MAP_W + nrmX(x); return G.explored[i] ? to[i] : -2; };
       const owners = new Set(); for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const o = own(x, y); if (o >= 0) owners.add(o); }
       const GW = (X1 - X0) * S + 1, GH = (Y1 - Y0) * S + 1, f = new Float32Array(GW * GH);
@@ -22241,34 +22282,42 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       for (let k = 0; k < NO; k++) {
         const o = OW[k], Fo = FW[k];
         for (let q = 0; q < GW * GH; q++) { let mo = FN[q]; for (let z = 0; z < NO; z++) if (z !== k && FW[z][q] > mo) mo = FW[z][q]; f[q] = Fo[q] - mo + .5 - .1; }   // nivel .5 ⇔ ventaja de 0,1: un poco hacia dentro
-        const L = [], lerp = (va, vb) => (.5 - va) / ((vb - va) || 1e-6);
+        for (const [LV, DST] of [[.4, BD.segs], [.5, BD.wash[0]], [.6, BD.wash[1]]]) {   // [refinar_fronteras] nivel .4 (ventaja 0): tinta, la misma línea para los dos vecinos; .5/.6: lavado, hacia dentro
+        const L = [], lerp = (va, vb) => (LV - va) / ((vb - va) || 1e-6);
         for (let j = 0; j < GH - 1; j++) for (let i = 0; i < GW - 1; i++) {
           const q = j * GW + i, v0 = f[q], v1 = f[q + 1], v2 = f[q + GW + 1], v3 = f[q + GW];
-          const m = (v0 > .5 ? 1 : 0) | (v1 > .5 ? 2 : 0) | (v2 > .5 ? 4 : 0) | (v3 > .5 ? 8 : 0); if (m === 0 || m === 15) continue;
+          const m = (v0 > LV ? 1 : 0) | (v1 > LV ? 2 : 0) | (v2 > LV ? 4 : 0) | (v3 > LV ? 8 : 0); if (m === 0 || m === 15) continue;
           const wx = X0 + i / S, wy = Y0 + j / S, e = 1 / S;
           const P = [[wx + lerp(v0, v1) * e, wy], [wx + e, wy + lerp(v1, v2) * e], [wx + lerp(v3, v2) * e, wy + e], [wx, wy + lerp(v0, v3) * e]];
           const T = { 1: [3, 0], 2: [0, 1], 3: [3, 1], 4: [1, 2], 5: [3, 0, 1, 2], 6: [0, 2], 7: [3, 2], 8: [2, 3], 9: [0, 2], 10: [0, 1, 2, 3], 11: [1, 2], 12: [1, 3], 13: [0, 1], 14: [3, 0] }[m];
           for (let k = 0; k < T.length; k += 2) { const A = P[T[k]], B = P[T[k + 1]]; const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2; if (!isLand(mx, my) || !otherLand(mx, my, o)) continue; L.push(A[0], A[1], B[0], B[1]); }
         }
-        if (L.length) BD.segs[o] = L;
+        if (L.length) DST[o] = bdChain(L); }
       }
     }
-    const lw = Math.max(1.6, Math.min(3.2, ts * .045));
+    // [refinar_fronteras] tinta fina (color del bando oscurecido y apagado) + lavado tenue por dentro; sin halo
+    const lw = Math.max(1.2, Math.min(2.2, ts * .021));
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([]);
     const ox = sx(0), oy = sy(0);
-    for (const pass of [0, 1, 2]) for (const o in BD.segs) {
-      const L = BD.segs[o]; ctx.beginPath();
-      for (let k = 0; k < L.length; k += 4) { ctx.moveTo(ox + L[k] * ts, oy + L[k + 1] * ts); ctx.lineTo(ox + L[k + 2] * ts, oy + L[k + 3] * ts); }
-      if (pass === 0) { ctx.strokeStyle = 'rgba(12,10,6,.35)'; ctx.lineWidth = lw * 2.2; }
-      else if (pass === 1) { ctx.strokeStyle = FACTIONS[o].color; ctx.globalAlpha = .28; ctx.lineWidth = lw * 4.5; }   // halo del color del bando
-      else { ctx.strokeStyle = FACTIONS[o].color; ctx.globalAlpha = .95; ctx.lineWidth = lw * 1.05; }
-      ctx.stroke(); ctx.globalAlpha = 1;
+    const inkOf = (c, k, a) => { const h = String(c || '#777').replace('#', ''), n = h.length === 3 ? h.split('').map(z => parseInt(z + z, 16)) : [0, 2, 4].map(z => parseInt(h.substr(z, 2), 16));
+      const l = n[0] * .3 + n[1] * .5 + n[2] * .2, d = n.map(v => (v * .72 + l * .28) * k + 34 * (1 - k)); return 'rgba(' + d.map(Math.round).join(',') + ',' + a + ')'; };
+    // polilíneas suavizadas: curvas por los puntos medios (los vértices de la rejilla quedan como puntos de control)
+    const path = (PL) => { ctx.beginPath(); for (const P of PL) { const X = (k) => ox + P[k] * ts, Y = (k) => oy + P[k + 1] * ts, n = P.length;
+      ctx.moveTo(X(0), Y(0)); if (n < 6) { ctx.lineTo(X(n - 2), Y(n - 2)); continue; }
+      for (let k = 2; k < n - 2; k += 2) ctx.quadraticCurveTo(X(k), Y(k), (X(k) + X(k + 2)) / 2, (Y(k) + Y(k + 2)) / 2);
+      ctx.lineTo(X(n - 2), Y(n - 2)); } };
+    // lavado: dos bandas solapadas (un solo trazo cada una, sin acumular alfa) que se desvanecen hacia dentro
+    for (const [W, wd, al] of [[BD.wash[0], .11, .1], [BD.wash[1], .16, .07]]) for (const o in W) { path(W[o]); ctx.strokeStyle = inkOf(FACTIONS[o].color, 1, al); ctx.lineWidth = ts * wd; ctx.stroke(); }
+    for (const o in BD.segs) {
+      path(BD.segs[o]);
+      ctx.strokeStyle = 'rgba(246,236,210,.16)'; ctx.lineWidth = lw * 2.1; ctx.stroke();   // filo de papel bajo la tinta (se lee sobre suelo oscuro)
+      ctx.strokeStyle = inkOf(FACTIONS[o].color, .62, .88); ctx.lineWidth = lw; ctx.stroke();
     }
     ctx.restore(); return true;
   };
   // mejoras del terreno (granjas, minas, viñedos…): en la vista de campo, más grandes (al 55 % se perdían junto a árboles y ciudades)
   if (typeof window.__n1pieces === 'function' && !window.__n1pieces.__vc) { const _np = window.__n1pieces; window.__n1pieces = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
-    if (!ON() || ts < 54 || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = Math.max(p0 || .55, .9); try { return _np.apply(this, arguments); } finally { window.N1V.pieces = p0; } }; window.__n1pieces.__vc = 1; }
+    if (!ON() || ts < 54 || !window.N1V) return _np.apply(this, arguments); const p0 = window.N1V.pieces; window.N1V.pieces = .72; const hid = []; if (window.__vcIsField) for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let xx = x0; xx <= x1; xx++) { const q = yy * MAP_W + nrmX(xx); if (G.imp[q] === 7 && window.__vcIsField(q)) { hid.push(q); G.imp[q] = 0; } } ctx.save(); ctx.filter = 'sepia(.08) saturate(.92)'; try { return _np.apply(this, arguments); } finally { for (const q of hid) G.imp[q] = 7; window.N1V.pieces = p0; ctx.restore(); } }; window.__n1pieces.__vc = 1; }
   window.__vcPila = (ts) => ON() && ts >= 54 && !!window.__BB && window.__BB.on;
   // se pinta justo antes del relieve de cada casilla; en la vista de campo el relieve viejo (manchas de colina, texturas) ya no hace falta
   const _dtd = drawTerrainDeco;
@@ -22279,7 +22328,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       GR.pass = key; GR.ok = new Set();
       const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
       for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) {
-        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), c = chunk(cxw, cy, ts >= 36 ? 40 : ts >= 16 ? 20 : 10); if (!c) continue;
+        const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C), c = chunk(cxw, cy, ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10); if (!c) continue;
         ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
         for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
       }
@@ -22314,23 +22363,547 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   // montañas de pie (24k8): 1-2 picos pintados por casilla de montaña, solapados con los vecinos para formar cordillera
   function mtnName(x, y) { const lat = Math.abs(yToLat(y)), z = zone(x, y); if (lat >= 56 || z.cold >= 3) return 'mt_nieve'; if (z.dr > z.gr || (lat < 36 && lat > 10 && z.gr < 9)) return 'mt_arida'; return 'mt_alpina'; }
+  // [refinar_campo] ¿hay una unidad o ciudad visible detrás de este pico, dentro de su silueta?
+  function mtnHides(xx, y, x, sx, sy, ax, ay, wid, hgt, ts) {
+    // la capa de figuras está inclinada: en el suelo, una figura de alto h tapa unas 2h de profundidad hacia el fondo
+    for (let dy = -3; dy <= 0; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(xx + dx);
+      if (!((G.umap.has(j) && G.visible[j]) || G.cmap.has(j))) continue;
+      const ux = sx(x + dx) + ts * .5, uy = sy(yy) + ts * .62;
+      if (Math.abs(ux - ax) < wid * .55 && uy < ay - ts * .05 && uy > ay - hgt * 2.1) return true; }
+    return false;
+  }
+  // [refinar_montanas] unidades y ciudades que asoman a través de las montañas que tienen delante
+  // SEE.L: figuras ya pintadas en esta pasada de la capa levantada (en píxeles del lienzo), de atrás adelante.
+  // Se vacía cuando la capa se borra al empezar cada volcado.
+  const SEE = { L: [], cv: null, g: null };
+  function seeMark(g, x, y, rx, ry, road) {
+    try {
+      const BBs = window.__BB; if (!BBs || g !== BBs.g || !ON()) return;
+      if (!g.__seeHook) { const cr = g.clearRect; g.clearRect = function () { SEE.L.length = 0; return cr.apply(this, arguments); }; g.__seeHook = 1; }
+      const T = g.getTransform(), k = Math.hypot(T.a, T.b);
+      SEE.L.push({ x: T.a * x + T.c * y + T.e, y: T.b * x + T.d * y + T.f, rx: rx * k, ry: ry * k, road: !!road });
+    } catch (e) { }
+  }
+  // dibuja la lámina del pico (g ya trasladado a su pie); si tapa figuras anotadas, les abre una ventana difusa
+  function mtnDraw(g, im, wid, hgt) {
+    const L = SEE.L, plain = () => g.drawImage(im, -wid / 2, -hgt * .94, wid, hgt);
+    const BBs = window.__BB;
+    if (!L.length || !BBs || g !== BBs.g) return plain();
+    try {
+      const T = g.getTransform(), cw = g.canvas.width, ch = g.canvas.height;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const [u, v] of [[-wid / 2, -hgt * .94], [wid / 2, -hgt * .94], [-wid / 2, hgt * .06], [wid / 2, hgt * .06]]) {
+        const X = T.a * u + T.c * v + T.e, Y = T.b * u + T.d * v + T.f; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+      // figuras detrás de este pico cuya ventana cae sobre él
+      let H = L.filter(h => h.x + h.rx > x0 && h.x - h.rx < x1 && h.y + h.ry > y0 && h.y - h.ry < y1);
+      if (!H.length) return plain();
+      if (g.filter && g.filter !== 'none') {
+        H = H.filter(h => !h.road); if (!H.length) return plain();   // la sombra del pico sí cae sobre el camino
+        // sombra proyectada (negra, difusa y tenue): basta con recortarla donde están las figuras, sin lienzo aparte
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
+        for (const q of H) { g.moveTo(q.x + q.rx * 1.02, q.y); g.ellipse(q.x, q.y, q.rx * 1.02, q.ry * 1.02, 0, 0, 6.2832); }   // borde duro, pero cae bajo el pico aún opaco
+        g.clip('evenodd'); g.setTransform(T); plain(); g.restore(); return;
+      }
+      // solo se rehace en lienzo aparte el rectángulo de las ventanas; el resto del pico se pinta directo (recortado)
+      let hx0 = 1e9, hy0 = 1e9, hx1 = -1e9, hy1 = -1e9;
+      for (const q of H) { hx0 = Math.min(hx0, q.x - q.rx); hy0 = Math.min(hy0, q.y - q.ry); hx1 = Math.max(hx1, q.x + q.rx); hy1 = Math.max(hy1, q.y + q.ry); }
+      hx0 = Math.max(0, Math.floor(Math.max(hx0, x0))); hy0 = Math.max(0, Math.floor(Math.max(hy0, y0))); hx1 = Math.min(cw, Math.ceil(Math.min(hx1, x1))); hy1 = Math.min(ch, Math.ceil(Math.min(hy1, y1)));
+      const w = hx1 - hx0, h = hy1 - hy0; if (w <= 0 || h <= 0) return plain();
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(Math.floor(x0) - 2, Math.floor(y0) - 2, Math.ceil(x1) - Math.floor(x0) + 4, Math.ceil(y1) - Math.floor(y0) + 4); g.rect(hx0, hy0, w, h);
+      g.clip('evenodd'); g.setTransform(T); plain(); g.restore();
+      if (!SEE.cv) { SEE.cv = document.createElement('canvas'); SEE.g = SEE.cv.getContext('2d'); }
+      const c = SEE.cv, o = SEE.g;
+      if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+      o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.clearRect(0, 0, w, h);
+      o.imageSmoothingEnabled = true; o.imageSmoothingQuality = g.imageSmoothingQuality || 'high';
+      o.setTransform(T.a, T.b, T.c, T.d, T.e - hx0, T.f - hy0); o.drawImage(im, -wid / 2, -hgt * .94, wid, hgt);
+      // ventana: elipse con el centro vacío (la figura se ve con su color entero, aunque la tapen varios picos) y borde suave
+      o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'destination-out';
+      for (const q of H) {
+        o.save(); o.translate(q.x - hx0, q.y - hy0); o.scale(1, q.ry / q.rx);
+        const gr = o.createRadialGradient(0, 0, 0, 0, 0, q.rx);
+        if (q.road) { gr.addColorStop(0, '#000'); gr.addColorStop(.38, '#000'); gr.addColorStop(.7, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); }
+        else { gr.addColorStop(0, '#000'); gr.addColorStop(.62, '#000'); gr.addColorStop(.82, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); }
+        o.fillStyle = gr; o.beginPath(); o.arc(0, 0, q.rx, 0, 7); o.fill(); o.restore();
+      }
+      o.globalCompositeOperation = 'source-over';
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0, w, h, hx0, hy0, w, h); g.restore();
+    } catch (e) { plain(); }
+  }
+  // ---- carretera de montaña: el trazado del camino por la casilla (mismo dibujo que netPath: curva por el centro
+  // desplazado de cada casilla y los puntos medios hacia las vecinas con camino), en unidades de casilla, origen en la casilla
+  function roadGeo(x, y, half) {
+    const jx = (X, Y, k) => (hash2(X, Y, k) - .5) * .34, ctr = (X, Y) => [X - x + .5 + jx(X, Y, 41), Y - y + .5 + jx(X, Y, 42)];
+    const c = ctr(x, y), mids = [], far = [];
+    for (const [dx, dy] of DIRS8) {
+      const nx = x + dx, ny = y + dy; if (!inB(nx, ny)) continue; const j = gi(nx, ny); if (!G.road[j]) continue;
+      if (dx && dy && (G.road[gi(x + dx, y)] || G.road[gi(x, y + dy)])) continue;
+      const n = ctr(nx, ny), m = [(c[0] + n[0]) / 2, (c[1] + n[1]) / 2]; mids.push(m);
+      if (half && G.terrain[j] !== T.MOUNTAIN) far.push([m, n]);   // media casilla del camino en la vecina llana: también la tapan estos picos
+    }
+    // muestras cada ~0,12 casilla
+    const P = [], seg = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .12)); for (let k = 0; k <= n; k++) P.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); };
+    if (mids.length === 2) { const [a, b] = mids; for (let k = 0; k <= 10; k++) { const t = k / 10, u = 1 - t; P.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]); } }
+    else if (mids.length) for (const m of mids) seg(c, m); else P.push(c);
+    for (const [m, n] of far) seg(m, n);
+    return P;
+  }
+  // caminos que pueden quedar tapados por los picos de esta casilla: el suyo y el de las casillas de detrás y de los lados
+  // (un pico tapa hasta una casilla por encima de su pie)
+  function roadNear(x, y) {
+    const own = G.road[gi(x, y)] ? roadGeo(x, y, true) : null, all = own ? own.slice() : [];
+    for (const dy of [-1, 0]) for (const dx of [-1, 0, 1]) {
+      if (!dx && !dy) continue; const X = x + dx, Y = y + dy; if (!inB(X, Y) || !G.road[gi(X, Y)]) continue;
+      for (const p of roadGeo(X, Y, false)) { const u = p[0] + dx, v = p[1] + dy; if (u > -.5 && u < 1.5 && v > -1.2 && v < 1) all.push([u, v]); }
+    }
+    const near = all.some(p => p[0] > -.1 && p[0] < 1.1 && p[1] > -.75 && p[1] < 1);
+    return own || near ? { own, all, near } : null;
+  }
+  // dos picos a los lados del camino (puerto de montaña): de una rejilla de pies posibles, los que menos camino tapan
+  // (un pico tapa lo que queda por encima de su pie, en la anchura de su lámina) y no se alejan del centro
+  function roadPass(P) {
+    const C = [];
+    for (const fx of [.1, .3, .5, .7, .9]) for (const fy of [.2, .4, .6, .8, .95]) {
+      let hit = 0; for (const p of P) if (Math.abs(p[0] - fx) < .42 && p[1] < fy + .06 && p[1] > fy - 1.05) hit += 1 - Math.abs(p[0] - fx) / .42 * .5;
+      C.push({ fx, fy, c: hit + .5 * Math.hypot(fx - .5, fy - .62) });
+    }
+    C.sort((a, b) => a.c - b.c); const A = C[0], B = C.find(q => Math.hypot(q.fx - A.fx, q.fy - A.fy) > .45) || C[1];
+    return A.fy <= B.fy ? [[A.fx, A.fy], [B.fx, B.fy]] : [[B.fx, B.fy], [A.fx, A.fy]];
+  }
+  // marcas invisibles en la cola de figuras, en el suelo a lo largo del camino: los picos que se pinten después (los que
+  // están delante) abren un pasillo difuso por donde va el camino
+  function roadMarks(ctx, P, sx, sy, x, y, ts) {
+    if (!window.__bbQ) return; const t0 = VC.tag; VC.tag = { kind: 'mark' };
+    try { for (const p of P) { const X = sx(x) + ts * p[0], Y = sy(y) + ts * p[1]; window.__bbQ(ctx, X, Y, g => seeMark(g, X, Y, ts * .15, ts * .085, 1), null); } } finally { VC.tag = t0; }
+  }
+  // la lámina de algunas ciudades viene cortada por arriba (la esquina del fondo de la maqueta toca el borde de la imagen
+  // y queda un corte recto, como si faltase un trozo): esa esquina se funde con el suelo en vez de acabar en seco
+  const TOPF = new WeakMap();
+  function topFade(im) {
+    let c = TOPF.get(im); if (c !== undefined) return c || im;
+    c = null;
+    try {
+      const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+      if (w >= 48 && h >= 32) {
+        const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+        const id = g.getImageData(0, 0, w, h), d = id.data, cut = new Float32Array(w); let any = 0;
+        for (let x = 0; x < w; x++) { let o = 0; for (let y = 0; y < 3; y++) o = Math.max(o, d[(y * w + x) * 4 + 3]); if (o > 90) { cut[x] = 1; any++; } }
+        if (any >= w * .03) {
+          const R = Math.max(2, Math.round(w * .09)), W = new Float32Array(w);   // anchura del corte suavizada: el fundido es más hondo en el centro del corte
+          for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let q = x - R; q <= x + R; q++) if (q >= 0 && q < w) { s += cut[q]; n++; } W[x] = s / n; }
+          const D = h * .14;
+          for (let x = 0; x < w; x++) { const dx = D * Math.sqrt(W[x]); if (dx < 1) continue;
+            for (let y = 0; y < dx; y++) { const t = y / dx, f = t * t * (3 - 2 * t); d[(y * w + x) * 4 + 3] *= f; } }
+          g.putImageData(id, 0, 0); c = k;
+        }
+      }
+    } catch (e) { c = null; }
+    TOPF.set(im, c); return c || im;
+  }
+  function cityTop(g, f0) {
+    const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage');
+    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLCanvasElement || im instanceof HTMLImageElement) && (im.naturalWidth || im.width) >= 48) im = topFade(im); return di.call(this, im, ...a); };
+    try { return f0(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; }
+  }
   function mtnArt(ctx, i, xx, y, sx, sy, x, ts) {
     const base = mtnName(xx, y), rr = mulberry32((i * 2246822519 >>> 0) % 1e9 + 29), dim = !G.visible[i];
     const same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === T.MOUNTAIN; };
     const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
-    const cnt = nb >= 2 && rr() < .6 ? 2 : 1;
+    const RG = G.road && ON() && ts >= 54 ? roadNear(x, y) : null, RP = RG && RG.near ? roadPass(RG.all) : null;
+    if (RG && RG.own) roadMarks(ctx, RG.own, sx, sy, x, y, ts);
+    const cnt = (nb >= 2 && rr() < .6) || RP ? 2 : 1;
     for (let k = 0; k < cnt; k++) {
       const im = art(base + (1 + Math.floor(rr() * 4))) || art(base + '1'); if (!im) continue;
       let fx = cnt === 1 ? .5 + (rr() - .5) * .2 : (k ? .7 : .3) + (rr() - .5) * .16, fy = cnt === 1 ? .66 + (rr() - .5) * .14 : (k ? .78 : .55) + (rr() - .5) * .1;
+      if (RP) { fx = RP[k][0] + (fx - (k ? .7 : .3)) * .5; fy = RP[k][1] + (fy - (k ? .78 : .55)) * .5; }
       const wid = ts * (cnt === 1 ? 1.55 + rr() * .35 : 1.2 + rr() * .3), hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
       const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
       ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore();
-      const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; g.drawImage(im, -wid / 2, -hgt * .94, wid, hgt); g.restore(); };
+      const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; mtnDraw(g, im, wid, hgt); g.restore(); };
       VC.tag = { kind: 'hill' };
       if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
     }
   }
   ['mt_alpina', 'mt_arida', 'mt_nieve'].forEach(b => { for (let v = 1; v <= 4; v++) art(b + v); });
+  const FLD = new Map();
+  function isField(i) { if (!G.imp) return false; const v = G.imp[i]; if (v === 2) return true; if (v !== 7 || !G.res || !G.res[i]) return false; const rk = RES_KEYS[G.res[i] - 1]; return rk === 'trigo' || rk === 'arroz' || rk === 'maiz'; }
+  // los campos se pintan en coordenadas del mundo: las parcelas siguen de una casilla a otra (no un tablero de cuadros)
+  // y la dirección de los surcos es la misma en toda la vega (zona de cultivo unida)
+  const VEGA = { v: '', id: new Map() };
+  function vegaOf(i) {
+    const st = (G.turn || 0) + ':' + (G.terrV || 0); if (VEGA.v !== st) { VEGA.v = st; VEGA.id.clear(); }
+    let r = VEGA.id.get(i); if (r !== undefined) return r;
+    const comp = [i], seen = new Set(comp); let mn = i;
+    for (let k = 0; k < comp.length && comp.length < 300; k++) { const q = comp[k], qx = q % MAP_W, qy = (q - qx) / MAP_W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const yy = qy + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(qx + dx); if (!seen.has(j) && isField(j)) { seen.add(j); comp.push(j); if (j < mn) mn = j; } } }
+    for (const q of comp) VEGA.id.set(q, mn); return mn;
+  }
+  const hsh = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  function fieldCv(i, x, y) {
+    const N = 72, nb = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && isField(yy * MAP_W + nrmX(x + dx)) ? 1 : 0; });
+    const rk = G.imp[i] === 7 ? RES_KEYS[G.res[i] - 1] : '', lat = Math.abs(yToLat(y)), z = zone(x, y), vg = vegaOf(i), key = i + ':' + nb.join('') + ':' + rk + ':' + vg;
+    let c = FLD.get(key); if (c) return c;
+    // colores de pintura apagados, cerca del suelo (no verde de césped)
+    const PAL = rk === 'arroz' ? [[128, 150, 84], [146, 162, 96], [116, 138, 78]] : rk === 'trigo' || rk === 'maiz' ? [[196, 166, 96], [182, 152, 84], [204, 178, 110], [170, 146, 86]] :
+      (z.dr > z.gr || lat < 37) ? [[176, 156, 98], [150, 150, 92], [190, 166, 104], [140, 138, 86], [164, 140, 90]] : [[140, 150, 86], [158, 158, 94], [126, 138, 78], [176, 158, 96], [148, 154, 88]];
+    const ang = hsh(vg, 3) * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang), W = .26 + hsh(vg, 5) * .14;   // ancho de parcela en casillas
+    c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const u = (xx + .5) / N, v = (yy + .5) / N, wx = x + u, wy = y + v;
+      const wob = (vn(wx * 1.3, wy * 1.3, 61) - .5) * .9 + (vn(wx * .5, wy * .5, 67) - .5) * 1.2;
+      const a1 = (wx * ca + wy * sa) / W + wob, p1 = Math.floor(a1), f1 = a1 - p1;
+      const a2 = (-wx * sa + wy * ca) / (W * (1.6 + hsh(p1, vg) * 1.8)) + hsh(p1, vg + 3) + (vn(wx, wy, 63) - .5) * .4, p2 = Math.floor(a2), f2 = a2 - p2;   // cortes desfasados en cada franja: campos en tiras, no cuadrícula
+      const col = PAL[Math.floor(hsh(p1 * 31 + vg, p2) * PAL.length)];
+      let r = col[0], gg = col[1], b = col[2];
+      const along = hsh(p1, p2 + 7) < .5, row = .5 + .5 * Math.sin((along ? a2 * W * 2.3 : a1 * W) * 150);   // surcos
+      const k = 1 - row * .07; r *= k; gg *= k; b *= k;
+      const tex = (vn(wx * 18, wy * 18, 65) - .5) * 16; r += tex; gg += tex; b += tex * .8;
+      // lindes: línea fina oscura y difusa en el borde de la parcela
+      const e1 = Math.min(f1, 1 - f1) * W, e2 = Math.min(f2, 1 - f2) * W * 2.6, ed = Math.min(e1, e2);
+      if (ed < .018) { const t = 1 - ed / .018; r = r * (1 - .3 * t) + 70 * .3 * t; gg = gg * (1 - .3 * t) + 80 * .3 * t; b = b * (1 - .3 * t) + 40 * .3 * t; }
+      // acequia: cada pocas parcelas, un hilo de agua por la linde
+      if (e1 < .012 && hsh(p1, vg + 11) < .22) { r = 92; gg = 132; b = 138; }
+      // borde orgánico solo hacia lo que no es campo
+      const n = (vn(wx * 2.2, wy * 2.2, 91) - .5) * .42 + (vn(wx * 6, wy * 6, 93) - .5) * .1, eg = Math.min(nb[3] ? 1 : u, nb[1] ? 1 : 1 - u, nb[0] ? 1 : v, nb[2] ? 1 : 1 - v) + n;
+      // cada parcela llega a una profundidad distinta: borde dentado por parcelas, no una línea recta
+      const th = hsh(p1 * 13 + vg, p2 * 7 + 5) * .44 - .02, al = Math.max(0, Math.min(1, (eg - n * .5 - th + .03) / .07));
+      const o = (yy * N + xx) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = al * 255;
+    }
+    g.putImageData(id, 0, 0);
+    if (FLD.size > 500) FLD.clear(); FLD.set(key, c); return c;
+  }
+  // se pinta con el suelo (antes que caminos, ríos y figuras): por eso va en drawTerrainDeco y no como mejora
+  { const _dtdF = drawTerrainDeco; drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
+    const r = _dtdF.apply(this, arguments);
+    try { if (ON() && ts >= 54 && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx; if (isField(i) && isExplored(i)) { const c = fieldCv(i, xx, y); ctx.save(); ctx.globalAlpha = .64; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, px - ts * .01, py - ts * .01, ts * 1.02, ts * 1.02); ctx.restore(); } } } catch (e) { }
+    return r;
+  }; }
+  { const _diF = drawImprovement; drawImprovement = function (ctx, im, x, y, px, py, ts) {
+    try { if (ON() && ts >= 54 && isField(y * MAP_W + nrmX(x))) return; } catch (e) { }
+    return _diF.apply(this, arguments);
+  }; }
+  window.__vcIsField = isField;
+  window.__vcRoadST = function (ST, ts) {
+    if (!ON() || ts < 54) return ST;
+    // caminos de tierra pisada: más oscuros que el suelo (antes crema con raya central: parecían vías o líneas de selección)
+    const FILL = ['rgba(112,84,48,.72)', 'rgba(108,86,56,.75)', 'rgba(118,96,64,.78)'], EDGE = ['rgba(70,50,24,.16)', 'rgba(60,46,28,.2)', 'rgba(60,46,28,.2)'];
+    return ST.map((S, L) => L > 2 ? S : [EDGE[L], S[3] * 1.55 + .03, FILL[L], S[3] * 1.4, 'rgba(0,0,0,0)', 0, [0, 0]]);
+  };
+  // [refinar_minas] minas, canteras y aserraderos: el obrero cambia el suelo (vista de campo)
+  const EXC = new Map(), EXP = new Map();
+  const xh = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  function exKind(i) {
+    if (!G.imp) return null; const v = G.imp[i]; if (G.impLv && G.impLv[i] === 2) return null;
+    if (v === 1) return 'mina'; if (v === 5) return 'aserradero';
+    if (v === 7 && G.res && G.res[i]) { const rk = RES_KEYS[G.res[i] - 1], t = G.terrain[i]; if (rk === 'piedra' && (t === T.MOUNTAIN || t === T.HILLS) && resKnown(G.human, rk)) return 'cantera'; }
+    return null;
+  }
+  const exOn = (ts) => ON() && ts >= 54;
+  window.__vcExClear = (i) => { try { return exOn(UI.cam.ts) && G.imp[i] === 5; } catch (e) { return false; } };
+  // dibujo del suelo removido de una casilla: lienzo de 1,44 casillas (los bordes orgánicos desbordan). La vista de campo
+  // aplasta el suelo en vertical (~0,55): las formas pintadas en el suelo se estiran en vertical (VS) para verse redondas
+  const VS = 1.6;
+  const mix3 = (a, b, t) => [a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t];
+  // color medio del suelo de la casilla, como lo pinta el suelo en alta resolución (mapa base + loseta pintada), sin leer el lienzo
+  const EXG = new Map();
+  function exGround(i, x, y) {
+    let g = EXG.get(i); if (g) return g;
+    const t = G.terrain[i]; let base = hexToRgb(TERRAIN[t].col);
+    try { const s = srcData(); if (s) { const o = (Math.min(s.h - 1, Math.floor((y + .5) * s.S)) * s.w + Math.floor((x + .5) * s.S)) * 4; base = [s.d[o], s.d[o + 1], s.d[o + 2]]; } } catch (e) { }
+    let m = base; try { const TX = texData(), k = TX ? texOf(t, x, y) : -1; if (k >= 0) { m = TX[k].m; if (t === T.MOUNTAIN || t === T.HILLS) m = mix3(m, TX[8].m, t === T.MOUNTAIN ? .6 : .25); } } catch (e) { }
+    g = mix3(base, m, .38); if (EXG.size > 3000) EXG.clear(); EXG.set(i, g); return g;
+  }
+  // canteras: cada casilla con su forma de trabajar la piedra y la piedra de su suelo
+  //   qv 0 frente escalonado en la ladera · 1 pozo hondo · 2 bancales con rampa · 3 bloques sueltos en un rebaje somero
+  //   piedra: 0 caliza clara, 1 arenisca ocre, 2 arenisca roja, 3 granito gris (según el color del suelo y la casilla)
+  const STONE = [[200, 190, 162], [190, 156, 104], [164, 114, 86], [148, 145, 138]];
+  function exQ(i, gc) {
+    const h = xh(i, 97), [r, g, b] = gc; let st;
+    if (r > g * 1.1 && r > b * 1.35) st = h < .5 ? 2 : h < .85 ? 1 : 0;          // suelo rojizo: arenisca roja u ocre
+    else if (G.terrain[i] === T.MOUNTAIN || (Math.abs(r - g) < 14 && Math.abs(g - b) < 22)) st = h < .6 ? 3 : 0;   // roca gris: granito o caliza
+    else st = h < .55 ? 0 : 1;
+    const qv = Math.floor(xh(i, 83) * 4);
+    return { qv, st, stone: STONE[st], crane: xh(i, 89) < [.6, .45, .35, .55][qv], nl: qv === 1 ? 3 + Math.floor(xh(i, 91) * 2) : qv === 2 ? 3 : 1, water: qv === 1 && xh(i, 93) < .4, nb: 2 + Math.floor(xh(i, 95) * 3) };
+  }
+  // dibujo del suelo removido de una casilla: lienzo de 1,44 casillas (los bordes orgánicos desbordan). La vista de campo
+  // aplasta el suelo en vertical (~0,55): las formas pintadas en el suelo se estiran en vertical (VS) para verse redondas
+  function exCv(i, x, y, k) {
+    const gc = exGround(i, x, y), key = i + ':' + k + ':' + G.terrain[i] + ':' + ((G.road && G.road[i]) ? 1 : 0) + ':' + Math.round(gc[0] + gc[1] * 3 + gc[2] * 7); let c = EXC.get(key); if (c) return c;
+    const P = 1.44, O = (P - 1) / 2, N = 132, r = mulberry32(((i * 2654435761) >>> 0) % 1e9 + (k === 'mina' ? 7 : k === 'cantera' ? 13 : 29));
+    const L = exLayout(i, k), cx = L.cx, cy = L.cy, U = (u) => (u + O) / P * N, S = N / P, rx = L.rx, ry = L.ry, ca = Math.cos(L.ra), sa = Math.sin(L.ra);
+    const Q = k === 'cantera' ? exQ(i, gc) : null;
+    // camino de vagonetas o de arrastre: de la mancha hacia el borde de la casilla
+    const ta = L.track, tp = []; { const ex = .5 + Math.cos(ta) * .72, ey = .5 + Math.sin(ta) * .72, mx = (cx + ex) / 2 + (r() - .5) * .22, my = (cy + ey) / 2 + (r() - .5) * .22;
+      for (let q = 0; q <= 20; q++) { const t = q / 20, u = 1 - t; tp.push([u * u * cx + 2 * u * t * mx + t * t * ex, u * u * (cy + .05) + 2 * u * t * my + t * t * ey]); } }
+    const tdist = (u, v) => { let best = 9, bt = 0; for (let q = 0; q < tp.length - 1; q++) { const [ax, ay] = tp[q], [bx, by] = tp[q + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / l2)), ddx = u - ax - dx * t, ddy = v - ay - dy * t, dd = Math.sqrt(ddx * ddx + ddy * ddy); if (dd < best) { best = dd; bt = (q + t) / 20; } } return [best, bt]; };
+    // cantera: nivel del suelo trabajado (0 = suelo; negativo = rebaje). Bordes de bancal ondulados; la rampa baja sin escalones
+    // cantera: nivel del suelo trabajado (0 = suelo; -1, -2… = bancales). La piedra se corta en recto: cada bancal es un
+    // rectángulo de esquinas romas (superelipse), girado, con el borde mordido; los de abajo se corren hacia un lado (bancales
+    // más anchos en una orilla que en otra, no una diana). La rampa baja sin escalones
+    const qs = Q ? (Q.qv === 1 ? 1.25 : Q.qv === 2 ? 1.18 : 1.55) : 1, ph = xh(i, 109) * 6.283, rA = [cx - rx * .9, cy + ry * .5], rB = [cx + rx * .05, cy - ry * .02];
+    const qLev = (u, v) => {
+      let lv = 0;
+      for (let j = 0; j < Q.nl; j++) {
+        const sc = (1 - j * (.72 / Math.max(1, Q.nl))) / qs, du = u - cx - j * .04 * Math.cos(ph), dv = v - cy - j * .03 * Math.sin(ph);
+        const eu = Math.abs(du * ca + dv * sa) / (rx * sc), ev = Math.abs(-du * sa + dv * ca) / (ry * sc), e4 = Math.sqrt(Math.sqrt(eu * eu * eu * eu + ev * ev * ev * ev));
+        const e = e4 + (vn((x + u) * 3.6, (y + v) * 3.6, 191 + j * 3) - .5) * .34 + (vn((x + u) * 11, (y + v) * 11, 192 + j * 3) - .5) * .08;
+        if (e < 1) lv = -(j + 1); else break;
+      }
+      if (Q.qv === 2) { const ax = rB[0] - rA[0], ay = rB[1] - rA[1], l2 = ax * ax + ay * ay, t = Math.max(0, Math.min(1, ((u - rA[0]) * ax + (v - rA[1]) * ay) / l2)), dd = Math.hypot(u - rA[0] - ax * t, v - rA[1] - ay * t);
+        if (dd < .05 && lv < 0) lv = Math.max(lv, -t * Q.nl - .1); }
+      return lv;
+    };
+    const stn = Q ? Q.stone : null, apron = Q ? mix3(gc, stn, .3) : null, floorC = Q ? mix3(gc, stn, .5) : null;
+    c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const u = (xx + .5) / N * P - O, v = (yy + .5) / N * P - O, wx = x + u, wy = y + v;
+      // mancha: elipse con borde mordido por ruido
+      const du = u - cx, dv = v - cy, eu = (du * ca + dv * sa) / rx, ev = (-du * sa + dv * ca) / ry;
+      const ed = Math.sqrt(eu * eu + ev * ev) + (vn(wx * 3.1, wy * 3.1, 141) - .5) * .55 + (vn(wx * 9, wy * 9, 143) - .5) * .2;
+      const m = Math.max(0, Math.min(1, (1.02 - ed) / .24));
+      const [td, tt] = tdist(u, v), trk = td < .04 ? (1 - td / .04) * Math.max(0, Math.min(1, (1 - tt) * 3)) : 0;
+      const mot = vn(wx * 5, wy * 5, 153), fine = vn(wx * 26, wy * 26, 155) - .5, grit = vn(wx * 64, wy * 64, 156) - .5;
+      let R, Gc, B, sh = 1, al = -1;
+      if (k === 'mina') { R = 120 + mot * 26; Gc = 98 + mot * 20; B = 70 + mot * 12; const gv = vn(wx * 14, wy * 14, 158); if (gv > .6) { const t = Math.min(1, (gv - .6) / .12) * .7; R = R * (1 - t) + 150 * t; Gc = Gc * (1 - t) + 140 * t; B = B * (1 - t) + 122 * t; }   // grava gris del estéril
+        // estéril vertido en abanicos sobre el suelo (no solo montones en pie)
+        const fan = vn(wx * 2.6 + 9, wy * 2.6, 159), sc = vn(wx * 30, wy * 30, 160); if (fan > .55 && sc > .45) { const t = Math.min(1, (fan - .55) / .1) * Math.min(1, (sc - .45) / .1) * .55; R = R * (1 - t) + 146 * t; Gc = Gc * (1 - t) + 134 * t; B = B * (1 - t) + 116 * t; } }
+      else if (k === 'cantera') {
+        const lv = qLev(u, v), w1 = .075, lvN = qLev(u, v - w1), nz = mot * .12 - .06, ramp = Q.qv === 2 && lv < 0 && lv !== Math.round(lv);
+        if (lv >= 0) { [R, Gc, B] = apron; const sp = vn(wx * 40, wy * 40, 165); if (sp > .7) { R *= 1.1; Gc *= 1.1; B *= 1.1; } if (sp < .22) { R *= .92; Gc *= .92; B *= .92; } }   // polvo y lascas del color del suelo
+        else { const mo = vn(wx * 2.2, wy * 2.2, 166); [R, Gc, B] = mix3(floorC, mo > .5 ? stn : gc, Math.abs(mo - .5) * .7); const dk = 1 + Math.floor(lv) * .06; R *= dk; Gc *= dk; B *= dk; if (vn(wx * 34, wy * 5, 159) > .72) { R *= .94; Gc *= .94; B *= .94; } }   // piso del bancal, más oscuro cuanto más hondo; vetas
+        if (ramp) { const t = .3, rut = vn(wx * 60, wy * 8, 168) > .62 ? .9 : 1.04; R = (R * (1 - t) + apron[0] * 1.08 * t) * rut; Gc = (Gc * (1 - t) + apron[1] * 1.08 * t) * rut; B = (B * (1 - t) + apron[2] * 1.06 * t) * rut; }   // rampa de los carros, con rodadas
+        else if (lvN > lv + .5) {   // pared que mira al sur (hacia quien mira): roca cortada, a la sombra del noroeste, con marcas verticales de cuña; más oscura abajo
+          const top = qLev(u, v - w1 * .45) > lv + .5, st = vn(wx * 46, wy * 3, 167) > .6 ? .88 : 1, f = (top ? .7 : .56) * st; R = stn[0] * f; Gc = stn[1] * f; B = stn[2] * f; }
+        else if (!ramp && qLev(u - .04, v) > lv + .5) { const f = .68; R = R * .3 + stn[0] * f * .7; Gc = Gc * .3 + stn[1] * f * .7; B = B * .3 + stn[2] * f * .7; }   // pared que mira al este: en sombra
+        else if (!ramp && qLev(u + .04, v) > lv + .5) { const f = .98; R = R * .3 + stn[0] * f * .7; Gc = Gc * .3 + stn[1] * f * .7; B = B * .3 + stn[2] * f * .7; }   // pared que mira al oeste: al sol de la tarde
+        else if (qLev(u, v + .018) < lv - .5 && !(Q.qv === 2 && qLev(u, v + .018) !== Math.round(qLev(u, v + .018)))) { R = R * .55 + stn[0] * .5; Gc = Gc * .55 + stn[1] * .5; B = B * .55 + stn[2] * .49; }   // canto de la repisa al sol
+        if (Q.water && lv <= -Q.nl + .01 && lvN <= lv + .5) { const w = .7; R = R * (1 - w) + 72 * w; Gc = Gc * (1 - w) + 86 * w; B = B * (1 - w) + 80 * w; }   // agua de lluvia en el fondo del pozo
+        R *= 1 + nz; Gc *= 1 + nz; B *= 1 + nz;
+        if (lv < 0) al = Math.max(.96, m);   // el hueco no deja ver el suelo de debajo
+      } else { R = 128 + mot * 24; Gc = 106 + mot * 20; B = 72 + mot * 12;
+        const sw = vn(wx * 4, wy * 4, 161); if (sw > .58 && Math.hypot(du, dv) < .3) { const t = Math.min(1, (sw - .58) / .12); R += 58 * t; Gc += 52 * t; B += 38 * t; }   // serrín
+        const gr = vn(wx * 11, wy * 11, 163); if (gr > .62) { const t = Math.min(1, (gr - .62) / .1) * .6; R = R * (1 - t) + 104 * t; Gc = Gc * (1 - t) + 112 * t; B = B * (1 - t) + 60 * t; } }   // matas de hierba
+      if (trk > 0) { const rut = Math.abs(td - .016) < .006 ? 1 : 0; const t = (rut ? .4 : .26) * trk; R = R * (1 - t) + (rut ? 88 : 146) * t; Gc = Gc * (1 - t) + (rut ? 70 : 126) * t; B = B * (1 - t) + (rut ? 48 : 94) * t; }
+      const rim = m > 0 && m < 1 ? 1 - .14 * Math.sin(m * Math.PI) : 1; sh *= rim * (1 + fine * .1 + grit * .12);
+      const o = (yy * N + xx) * 4; d[o] = R * sh; d[o + 1] = Gc * sh; d[o + 2] = B * sh;
+      d[o + 3] = (al >= 0 ? al : Math.max(0, Math.min(1, Math.max(m * (.8 + mot * .16), trk * .5 * (1 - m))))) * 255;   // la tierra removida deja ver algo el suelo; las rodadas se pierden en la hierba
+    }
+    g.putImageData(id, 0, 0);
+    if (k === 'aserradero') {   // tocones (estirados en vertical para verse redondos en el suelo inclinado)
+      const n = 5 + Math.floor(r() * 5);
+      for (let q = 0; q < n; q++) { const a = r() * 6.283, dd = .16 + r() * .22, sx0 = U(cx + Math.cos(a) * dd * 1.1), sy0 = U(cy + Math.sin(a) * dd), R0 = S * (.018 + r() * .012);
+        g.save(); g.globalAlpha = .3; g.fillStyle = '#2a1e10'; g.beginPath(); g.ellipse(sx0 + R0 * .7, sy0 + R0 * VS * .5, R0 * 1.3, R0 * .8, 0, 0, 7); g.fill(); g.restore();
+        g.fillStyle = '#6e4c2c'; g.beginPath(); g.ellipse(sx0, sy0, R0, R0 * VS * .75, 0, 0, 7); g.fill();
+        g.fillStyle = '#d2b07a'; g.beginPath(); g.ellipse(sx0 - R0 * .1, sy0 - R0 * .25, R0 * .72, R0 * VS * .45, 0, 0, 7); g.fill(); }
+    }
+    if (k === 'cantera') {   // cascajo: lascas sueltas por el polvo (más en la cantera de bloques sueltos)
+      const n = (Q.qv === 3 ? 26 : 12) + Math.floor(r() * 8);
+      for (let q = 0; q < n; q++) { const a = r() * 6.283, dd = .1 + r() * (rx + .04), uu = cx + Math.cos(a) * dd, vv = cy + Math.sin(a) * dd * ry / rx, px0 = U(uu), py0 = U(vv), R0 = S * (.006 + r() * .01), t = r() * .3 + .85; if (Q.qv !== 3 && qLev(uu, vv) < 0) continue;
+        g.fillStyle = 'rgba(40,30,20,.28)'; g.beginPath(); g.ellipse(px0 + R0 * .6, py0 + R0 * .9, R0 * 1.2, R0 * .8, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgb(' + Math.min(255, stn[0] * t) + ',' + Math.min(255, stn[1] * t) + ',' + Math.min(255, stn[2] * t) + ')'; g.beginPath(); g.ellipse(px0, py0, R0, R0 * VS * .7, r() * 3, 0, 7); g.fill(); }
+    }
+    if (EXC.size > 300) EXC.clear(); EXC.set(key, c); return c;
+  }
+  // sitio de la mancha, de la pieza y del camino en la casilla (estable; distinto en cada casilla)
+  function exLayout(i, k) {
+    let L = EXP.get(i + k); if (L) return L;
+    const a = xh(i, 3), b = xh(i, 5), c = xh(i, 7), e = xh(i, 11);
+    const flip = b < .5, px = .4 + c * .2;
+    // el camino sale hacia el camino o la ciudad más cercanos si los hay; si no, hacia un lado al azar
+    let track = e * 6.283; const x = i % MAP_W, y = (i - x) / MAP_W;
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(x + dx); if ((G.road && G.road[j]) || G.cmap.has(j)) { track = Math.atan2(dy, dx) + (a - .5) * .5; break; } }
+    const rx = (k === 'cantera' ? .35 : k === 'mina' ? .36 : .38) + xh(i, 101) * .05;
+    L = { v: Math.floor(a * 2), flip, fx: px, fy: .4 + xh(i, 13) * .08, cx: .5 + (c - .5) * .12, cy: .52 + (xh(i, 17) - .5) * .08, s: .88 + xh(i, 19) * .14, track, sd: Math.floor(xh(i, 23) * 6),
+      rx, ry: Math.min(.5, rx * (.95 + xh(i, 103) * .2)), ra: (xh(i, 107) - .5) * (k === 'cantera' ? .45 : .8) };
+    if (EXP.size > 2000) EXP.clear(); EXP.set(i + k, L); return L;
+  }
+  { const _dtdE = drawTerrainDeco; drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
+    const r = _dtdE.apply(this, arguments);
+    try { if (exOn(ts) && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx, k = isExplored(i) && exKind(i); if (k) { const c = exCv(i, xx, y, k), P = 1.44, O = (P - 1) / 2;
+      ctx.save(); ctx.globalAlpha = k === 'cantera' ? .96 : .9; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, px - O * ts, py - O * ts, P * ts, P * ts); ctx.restore(); } } } catch (e) { }
+    return r;
+  }; }
+  // figuras pequeñas pintadas a mano (en pie): escombrera, frente de cantera, bloque, peña, pila de troncos, castillete. Luz del noroeste.
+  // tn: color de la piedra o del suelo con que se tiñen (escombrera, frente, bloques)
+  const EXF = new Map();
+  const rgb = (c, f) => 'rgb(' + Math.round(Math.min(255, c[0] * f)) + ',' + Math.round(Math.min(255, c[1] * f)) + ',' + Math.round(Math.min(255, c[2] * f)) + ')';
+  function exSpr(kind, sd, tn, tn2) {
+    const key = kind + sd + ':' + (tn ? tn.map(Math.round).join(',') : '') + ':' + (tn2 ? tn2.map(Math.round).join(',') : ''); let c = EXF.get(key); if (c) return c;
+    const r = mulberry32(sd * 977 + kind.length * 131 + 5); c = document.createElement('canvas');
+    if (kind === 'heap') {   // escombrera: estéril vertido, bajo y extendido, con lóbulos y la lengua plana de la vagoneta
+      const W = 150, H = 50; c.width = W; c.height = H; const g = c.getContext('2d'), base = tn || [140, 126, 104];
+      const lobes = [], nL = 2 + Math.floor(r() * 3); for (let q = 0; q < nL; q++) lobes.push([.2 + r() * .6, .12 + r() * .14, .42 + r() * .45]);
+      const tip = r() < .6, tx0 = .15 + r() * .2, tx1 = tx0 + .35 + r() * .2, th = .45 + r() * .3, top = [];
+      for (let q = 0; q <= 60; q++) { const t = q / 60; let s = 0; for (const [p, w, hh] of lobes) { const z = Math.abs(t - p) / w, k = Math.max(0, Math.min(1, (1.25 - z) / .9)); s = Math.max(s, hh * k * k * (3 - 2 * k)); }   // lóbulos de cima plana (vertidos), no conos
+        if (tip && t > tx0 && t < tx1 + .1) { const k = t < tx0 + .06 ? (t - tx0) / .06 : t > tx1 ? Math.max(0, 1 - (t - tx1) / .1) : 1; s = Math.max(s, th * (k * k * (3 - 2 * k)) * (1 - (t - tx0) * .25)); }
+        s *= Math.min(1, t / .1, (1 - t) / .1) ; s += (r() - .5) * .03; top.push([t * W, H - 2 - Math.max(0, s) * (H - 8)]); }
+      g.beginPath(); g.moveTo(0, H); for (const [px, py] of top) g.lineTo(px, py); g.lineTo(W, H); g.closePath();
+      const gr = g.createLinearGradient(0, 0, W * .5, H * 1.2); gr.addColorStop(0, rgb(base, 1.22)); gr.addColorStop(.55, rgb(base, .98)); gr.addColorStop(1, rgb(base, .7));
+      g.fillStyle = gr; g.fill();
+      const id = g.getImageData(0, 0, W, H), d = id.data;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4; if (!d[o + 3]) continue;
+        const nz = (vn(x * .5 + sd * 7, y * .5, 171) - .5) * 40 + (vn(x * 1.4, y * 1.4 + sd * 3, 173) - .5) * 30, gul = vn(x * .5 + sd * 11, y * .06, 177) > .64 ? -22 : 0;   // piedras sueltas y regueros de lluvia
+        const tl = y > 0 && !d[o - W * 4 + 3] ? 16 : 0;   // canto de arriba al sol
+        d[o] += nz + gul + tl; d[o + 1] += nz + gul + tl; d[o + 2] += (nz + gul + tl) * .9; if (y > H - 8) d[o + 3] *= (H - y) / 8; }
+      g.putImageData(id, 0, 0);
+    } else if (kind === 'face') {   // frente de cantera: pared de piedra cortada en 2-4 bancales irregulares, entre laderas del color del suelo
+      const st = tn || STONE[0], gnd = tn2 || [150, 134, 90], nb = 2 + (Math.floor(sd / 6) % 3), W = 160, H = 60; c.width = W; c.height = H; const g = c.getContext('2d'), id = g.createImageData(W, H), d = id.data;
+      const lx = 30 + r() * 22, rx = W - 30 - r() * 22, L0 = 8 + r() * 4, lvB = []; for (let q = 1; q < nb; q++) lvB.push(L0 + (H - L0) * q / nb + (r() - .5) * 5);
+      for (let x = 0; x < W; x++) {
+        const rough = (vn(x * .12, sd * 9, 179) - .5) * 10, jag = (vn(x * .6, sd * 9 + 3, 180) - .5) * 3;
+        const inCut = x >= lx + rough && x <= rx - rough, out = x < lx + rough ? (lx + rough - x) / (lx + rough) : x > rx - rough ? (x - rx + rough) / (W - rx + rough) : 0;
+        const top = L0 + (vn(x * .05, sd * 5, 181) - .5) * 8 + jag + (inCut ? 0 : (1 - Math.cos(Math.min(1, out) * Math.PI / 2 * 1.02)) * (H - L0) * 1.1);
+        const lv = [top]; for (let q = 0; q < lvB.length; q++) lv.push(lvB[q] + (vn(x * .07, sd + 11 + q, 185) - .5) * 6 + (x - W / 2) * (q % 2 ? .04 : -.03)); lv.push(H);
+        for (let y = Math.max(0, Math.floor(top)); y < H; y++) {
+          const o = (y * W + x) * 4, nz = (vn(x * .5, y * .5 + sd * 4, 183) - .5) * 24; let R, Gc, B;
+          if (!inCut || y < top + 3) { const lit = 1 + (x < (lx + rx) / 2 ? .08 : -.12) * Math.min(1, out * 3 + .3), sb = vn(x * .4, y * .4 + sd, 187) > .74 ? .78 : 1;
+            R = (gnd[0] + nz) * lit * sb; Gc = (gnd[1] + nz) * lit * sb; B = (gnd[2] + nz * .7) * lit * sb; }   // ladera del color del suelo, con matas
+          else { let k = 0; while (k < lv.length - 2 && y >= lv[k + 1]) k++; const yy = y - lv[k], jt = ((x + k * 13 + Math.floor(vn(x * .2, k * 7 + sd, 189) * 12)) % 11) < 1 ? -14 : 0;
+            if (k > 0 && yy < 3.2) { R = st[0] * 1.16 + nz; Gc = st[1] * 1.16 + nz; B = st[2] * 1.14 + nz; }                                         // repisa al sol
+            else { const sh = Math.min(1, yy / 10); R = st[0] * (.66 + .3 * sh) + nz + jt; Gc = st[1] * (.66 + .3 * sh) + nz + jt; B = st[2] * (.66 + .3 * sh) + nz + jt; } }   // pared, en sombra bajo la repisa
+          d[o] = R; d[o + 1] = Gc; d[o + 2] = B; d[o + 3] = 255 * Math.max(0, Math.min(1, (H - y) / 6, (y - top + 1))) * (inCut ? 1 : Math.max(0, 1 - Math.pow(out, 1.4)));
+        }
+      }
+      g.putImageData(id, 0, 0);
+    } else if (kind === 'block' || kind === 'rock') {   // bloque labrado (sillar) o peña sin labrar, de la piedra de la cantera
+      const st = tn || STONE[0], W = 48, H = 40; c.width = W; c.height = H; const g = c.getContext('2d');
+      if (kind === 'block') { const w = 24 + r() * 14, h = 11 + r() * 9, dp = 8 + r() * 5, x0 = (W - w - dp) / 2 + 2, y0 = H - 2 - h;
+        g.fillStyle = rgb(st, .9); g.fillRect(x0, y0, w, h);                                                                           // cara sur
+        g.fillStyle = rgb(st, .68); g.beginPath(); g.moveTo(x0 + w, y0); g.lineTo(x0 + w + dp, y0 - dp * .6); g.lineTo(x0 + w + dp, y0 + h - dp * .6); g.lineTo(x0 + w, y0 + h); g.closePath(); g.fill();   // cara este, en sombra
+        g.fillStyle = rgb(st, 1.1); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + dp, y0 - dp * .6); g.lineTo(x0 + w + dp, y0 - dp * .6); g.lineTo(x0 + w, y0); g.closePath(); g.fill();   // cara de arriba, al sol
+        g.strokeStyle = 'rgba(60,46,34,.35)'; g.lineWidth = 1; g.strokeRect(x0 + .5, y0 + .5, w - 1, h - 1); }
+      else { const n = 9, cx0 = W / 2, pts = []; for (let q = 0; q < n; q++) { const a = Math.PI + q / (n - 1) * Math.PI, rr = .75 + r() * .3; pts.push([cx0 + Math.cos(a) * 18 * rr, H - 3 + Math.sin(a) * (12 + r() * 10) * rr]); }
+        g.beginPath(); g.moveTo(pts[0][0], H - 2); for (const [px, py] of pts) g.lineTo(px, py); g.lineTo(pts[n - 1][0], H - 2); g.closePath();
+        const gr = g.createLinearGradient(cx0 - 14, H - 26, cx0 + 14, H); gr.addColorStop(0, rgb(st, 1.12)); gr.addColorStop(.6, rgb(st, .86)); gr.addColorStop(1, rgb(st, .62)); g.fillStyle = gr; g.fill(); }
+      const id = g.getImageData(0, 0, W, H), d = id.data; for (let q = 0; q < W * H; q++) { if (!d[q * 4 + 3]) continue; const nz = (vn((q % W) * .5, ((q / W) | 0) * .5 + sd * 5, 175) - .5) * 22 + (st === STONE[3] && vh(q % W, (q / W) | 0, 9) > .8 ? -26 : 0); d[q * 4] += nz; d[q * 4 + 1] += nz; d[q * 4 + 2] += nz; } g.putImageData(id, 0, 0);
+    } else if (kind === 'derrick') {   // grúa de cantera de madera: mástil, pluma, vientos y un sillar colgado del aparejo
+      const W = 84, H = 98; c.width = W; c.height = H; const g = c.getContext('2d'), st = tn || STONE[0], line = 'rgba(56,34,18,.5)', gy = H - 4, mx = 22, my = 10, bx = 62 + r() * 14, by = 16 + r() * 10;
+      const leg = (x0, y0, x1, y1, w, col) => { g.strokeStyle = line; g.lineWidth = w + 2.4; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+      g.lineCap = 'round';
+      g.fillStyle = 'rgba(46,32,18,.2)'; g.beginPath(); g.ellipse(mx + 14, H - 4, 26, 4, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(60,44,30,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(mx, my); g.lineTo(3, gy); g.moveTo(mx, my); g.lineTo(mx + 20, gy - 2); g.moveTo(mx, my + 2); g.lineTo(bx, by); g.stroke();   // vientos y tirante
+      leg(mx, gy, mx, my, 5, '#b27c46'); leg(mx + 2, gy - 18, bx, by, 3.6, '#9a6a3c');                                                     // mástil y pluma
+      leg(mx - 8, gy, mx + 9, gy - 10, 2.6, '#6e4628');
+      const hy = by + 22 + r() * 14; g.strokeStyle = 'rgba(40,26,16,.8)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx, hy); g.stroke();
+      const bw = 14, bh = 8; g.fillStyle = rgb(st, .88); g.fillRect(bx - bw / 2, hy, bw, bh); g.fillStyle = rgb(st, 1.08); g.fillRect(bx - bw / 2, hy, bw, 3); g.strokeStyle = 'rgba(60,46,34,.5)'; g.strokeRect(bx - bw / 2 + .5, hy + .5, bw - 1, bh - 1);
+      g.fillStyle = '#3b2d24'; g.fillRect(mx - 7, gy - 9, 14, 7); g.fillStyle = '#7a5434'; g.beginPath(); g.arc(mx - 7, gy - 5.5, 3.6, 0, 7); g.fill(); g.beginPath(); g.arc(mx + 7, gy - 5.5, 3.6, 0, 7); g.fill();   // torno
+      const id = g.getImageData(0, 0, W, H), d = id.data; for (let q = 0; q < W * H; q++) { if (!d[q * 4 + 3]) continue; const nz = (vn((q % W) * .7, ((q / W) | 0) * .15 + sd, 176) - .5) * 24; d[q * 4] += nz; d[q * 4 + 1] += nz * .85; d[q * 4 + 2] += nz * .7; } g.putImageData(id, 0, 0);
+    } else if (kind === 'frame') {   // castillete de madera: patas de pino al sol, tornapuntas, rueda de hierro oxidado; v1 con caseta del torno embreada
+      const W = 150, H = 160; c.width = W; c.height = H; const g = c.getContext('2d'), shed = sd % 2 === 1;
+      const wood = '#b27c46', woodD = '#74492a', woodL = '#cf9c62', tar = '#3b2d24', line = 'rgba(56,34,18,.5)';
+      const leg = (x0, y0, x1, y1, w, col) => { g.strokeStyle = line; g.lineWidth = w + 2.4; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+      g.lineCap = 'round';
+      g.fillStyle = 'rgba(46,32,18,.22)'; g.beginPath(); g.ellipse((shed ? 92 : 75) + 14, H - 6, 40, 6, 0, 0, 7); g.fill();   // sombra en el suelo
+      const bx = shed ? 92 : 75, tx = bx, ty = 34, gy = H - 6;
+      if (shed) {   // caseta del torno a la izquierda: tablas embreadas, tejado de tablas a dos aguas
+        const sx0 = 8, sx1 = 66, sy0 = gy - 40;
+        g.fillStyle = tar; g.fillRect(sx0, sy0, sx1 - sx0, gy - sy0); g.fillStyle = 'rgba(120,96,72,.35)'; for (let q = sx0 + 5; q < sx1; q += 7) g.fillRect(q, sy0 + 2, 1.4, gy - sy0 - 2);
+        g.fillStyle = '#1e1712'; g.fillRect(sx0 + 22, gy - 22, 13, 22);
+        g.fillStyle = '#8a6a4c'; g.beginPath(); g.moveTo(sx0 - 5, sy0 + 2); g.lineTo((sx0 + sx1) / 2 - 4, sy0 - 18); g.lineTo(sx1 + 5, sy0 + 2); g.closePath(); g.fill();
+        g.fillStyle = '#a98460'; g.beginPath(); g.moveTo(sx0 - 5, sy0 + 2); g.lineTo((sx0 + sx1) / 2 - 4, sy0 - 18); g.lineTo((sx0 + sx1) / 2 - 4, sy0 - 13); g.lineTo(sx0 + 2, sy0 + 2); g.closePath(); g.fill();
+        g.strokeStyle = line; g.lineWidth = 1.4; g.beginPath(); g.moveTo(sx0 - 5, sy0 + 2); g.lineTo((sx0 + sx1) / 2 - 4, sy0 - 18); g.lineTo(sx1 + 5, sy0 + 2); g.stroke(); g.strokeRect(sx0, sy0 + 2, sx1 - sx0, gy - sy0 - 2);
+        g.strokeStyle = 'rgba(40,26,16,.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(sx1 - 4, sy0 + 8); g.lineTo(tx - 4, ty - 2); g.stroke();   // cable del torno a la rueda
+      }
+      leg(tx + 8, ty, bx + 52, gy, 7, woodD);                                                                  // tornapuntas detrás, a la sombra
+      leg(bx - 23, gy, tx - 7, ty + 2, 8.5, wood); leg(bx + 23, gy, tx + 7, ty + 2, 8.5, woodD);                     // patas
+      for (const f of [.38, .7]) { const y = ty + (gy - ty) * f, hw = 7 + 15 * f; leg(bx - hw, y, bx + hw, y, 5, wood); }   // travesaños
+      { const y1 = ty + (gy - ty) * .38, y2 = ty + (gy - ty) * .7, h1 = 7 + 15 * .38, h2 = 7 + 15 * .7; leg(bx - h1, y1, bx + h2, y2, 3.4, woodD); leg(bx + h1, y1, bx - h2, y2, 3.4, wood); }   // cruces de San Andrés
+      g.fillStyle = tar; g.fillRect(tx - 15, ty - 3, 30, 7); g.strokeStyle = line; g.lineWidth = 1.2; g.strokeRect(tx - 15, ty - 3, 30, 7);   // cabezal embreado
+      g.fillStyle = woodL; g.fillRect(tx - 15, ty - 3, 30, 2);
+      const wr = 16, wy = ty - 12;                                                                              // rueda: llanta de hierro oxidado, radios
+      g.strokeStyle = '#3a2216'; g.lineWidth = 8.5; g.beginPath(); g.arc(tx, wy, wr, 0, 7); g.stroke();
+      g.strokeStyle = '#99573a'; g.lineWidth = 5.5; g.beginPath(); g.arc(tx, wy, wr, 0, 7); g.stroke();
+      g.strokeStyle = '#c08058'; g.lineWidth = 1.6; g.beginPath(); g.arc(tx, wy, wr + .6, Math.PI * 1.05, Math.PI * 1.6); g.stroke();
+      g.strokeStyle = '#6e3a24'; g.lineWidth = 1.8; for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3 + .3; g.beginPath(); g.moveTo(tx, wy); g.lineTo(tx + Math.cos(a) * wr, wy + Math.sin(a) * wr); g.stroke(); }
+      g.fillStyle = '#4a2a1a'; g.beginPath(); g.arc(tx, wy, 3, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(40,26,16,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(tx + wr - 1, wy + 2); g.lineTo(tx + wr - 1, gy - 18); g.stroke();   // cable del pozo
+      g.fillStyle = '#5a4030'; g.fillRect(bx - 13, gy - 7, 26, 7); g.fillStyle = '#9a7650'; g.fillRect(bx - 13, gy - 7, 26, 2.2);   // brocal de tablas
+      // grano de pintura: la madera no es plana
+      const id = g.getImageData(0, 0, W, H), d = id.data; for (let q = 0; q < W * H; q++) { if (!d[q * 4 + 3]) continue; const nz = (vn((q % W) * .7, ((q / W) | 0) * .15 + sd, 176) - .5) * 26; d[q * 4] += nz; d[q * 4 + 1] += nz * .85; d[q * 4 + 2] += nz * .7; } g.putImageData(id, 0, 0);
+    } else {   // pila de troncos vista de frente: testas claras en pirámide y la corteza que se aleja
+      const W = 72, H = 48; c.width = W; c.height = H; const g = c.getContext('2d'), rows = 3, R0 = 7.5, x0 = 12, base = H - R0 - 2;
+      for (let row = 0; row < rows; row++) for (let q = 0; q < rows - row; q++) { const px = x0 + R0 + q * R0 * 2.05 + row * R0, py = base - row * R0 * 1.7;
+        g.fillStyle = '#6a4628'; g.beginPath(); g.moveTo(px, py - R0); g.lineTo(px + 22, py - R0 - 12); g.lineTo(px + 22, py + R0 - 12); g.lineTo(px, py + R0); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(150,108,66,.7)'; g.beginPath(); g.moveTo(px, py - R0); g.lineTo(px + 22, py - R0 - 12); g.lineTo(px + 22, py - R0 - 8); g.lineTo(px, py - R0 + 4); g.closePath(); g.fill(); }
+      for (let row = 0; row < rows; row++) for (let q = 0; q < rows - row; q++) { const px = x0 + R0 + q * R0 * 2.05 + row * R0, py = base - row * R0 * 1.7;
+        g.fillStyle = '#c9a26c'; g.beginPath(); g.arc(px, py, R0, 0, 7); g.fill(); g.strokeStyle = '#6e4a2a'; g.lineWidth = 1.4; g.stroke();
+        g.strokeStyle = 'rgba(150,110,64,.6)'; g.lineWidth = .8; g.beginPath(); g.arc(px, py, R0 * .5, 0, 7); g.stroke(); }
+    }
+    if (EXF.size > 400) EXF.clear(); EXF.set(key, c); return c;
+  }
+  // lo construido de cada lámina, sin la peana: [x0, x1, y0, y1] de la lámina y ancho en casillas
+  const EXV = { cantera: [[.6, .95, .04, .8, .34], [.6, .95, .04, .8, .38]], aserradero: [[.27, .8, .02, .76, .58], [.27, .8, .02, .76, .62]] };
+  const EXI = {}, EXS = new Map();
+  function exPiece(k, v) {
+    const key = k + v; if (EXS.has(key)) return EXS.get(key);
+    const o = ART2.imp[k]; if (!o) return null; let im = EXI[k]; if (!im) { im = EXI[k] = new Image(); im.onload = () => { UI.dirty = true; }; im.src = o[0]; } if (!(im.complete && im.naturalWidth)) return null;
+    const [a0, a1, b0, b1] = EXV[k][v], W = im.naturalWidth, Hh = im.naturalHeight, sx0 = Math.round(a0 * W), sy0 = Math.round(b0 * Hh), sw = Math.round((a1 - a0) * W), sh = Math.round((b1 - b0) * Hh);
+    const c = document.createElement('canvas'), S = 2; c.width = sw * S; c.height = sh * S; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
+    g.drawImage(im, sx0, sy0, sw, sh, 0, 0, c.width, c.height);
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data, cw = c.width, ch = c.height;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const p = (y * cw + x) * 4; if (!d[p + 3]) continue; const u = x / cw, w = y / ch;
+      const mx = Math.max(d[p], d[p + 1], d[p + 2]), mn = Math.min(d[p], d[p + 1], d[p + 2]), sat = mx ? (mx - mn) / mx : 0;
+      const ground = (sat < .5 && d[p + 1] >= d[p + 2] && d[p + 1] > 70) || sat < .16;   // tierra, hierba y roca gris de la peana
+      // fundido hacia abajo y a los lados; lo que es suelo se va antes que la madera
+      const fb = Math.max(0, Math.min(1, (1 - w) / (ground ? .5 : .2))), fs = Math.max(0, Math.min(1, Math.min(u, 1 - u) / (ground ? .26 : .1)));
+      d[p + 3] *= Math.pow(fb * fs, 1.3);
+    }
+    g.putImageData(id, 0, 0);
+    // la luz del suelo: algo del ocre del terreno, sin el gris lavado
+    const c2 = document.createElement('canvas'); c2.width = cw; c2.height = ch; const g2 = c2.getContext('2d'); g2.filter = 'sepia(.15) saturate(1.05) contrast(1.04)'; g2.drawImage(c, 0, 0);
+    EXS.set(key, c2); return c2;
+  }
+  // qué se levanta en cada casilla: [figura, x, y en la casilla, ancho en casillas, volteo, tinte, tinte 2]
+  function exItems(i, k, L) {
+    const side = L.flip ? -1 : 1, cl = (v) => Math.max(.14, Math.min(.86, v)), out = [];
+    if (k === 'mina') {
+      const gc = exGround(i, i % MAP_W, (i - i % MAP_W) / MAP_W), t1 = mix3(gc, [156, 122, 88], .86), t2 = L.sd % 3 === 0 ? mix3(gc, [150, 106, 78], .82) : mix3(gc, [124, 110, 94], .82);
+      out.push(['frame' + L.v, L.fx, L.fy, L.v ? .4 : .3, L.flip]);
+      out.push(['heap' + L.sd, cl(L.fx + side * (.26 + xh(i, 29) * .06)), L.fy + .06 + xh(i, 31) * .05, .4 + xh(i, 37) * .1, xh(i, 41) < .5, t1]);
+      out.push(['heap' + ((L.sd + 3) % 6), cl(L.fx - side * (.2 + xh(i, 43) * .08)), L.fy + .22 + xh(i, 47) * .06, .24 + xh(i, 53) * .07, xh(i, 59) < .5, t2]);
+    } else if (k === 'cantera') {
+      const x = i % MAP_W, y = (i - x) / MAP_W, gc = exGround(i, x, y), Q = exQ(i, gc), st = Q.stone, qs = Q.qv === 1 ? 1.14 : Q.qv === 2 ? 1.08 : 1.2, ca = Math.cos(L.ra), sa = Math.sin(L.ra);
+      const rim = (a, f) => { const eu = Math.cos(a) * f / qs, ev = Math.sin(a) * f / qs; return [L.cx + eu * L.rx * ca - ev * L.ry * sa, L.cy + eu * L.rx * sa + ev * L.ry * ca]; };
+      const blk = (q, px, py, w) => out.push([(xh(i, 131 + q) < (Q.qv === 3 ? .45 : .25) ? 'rock' : 'block') + ((L.sd + q) % 6), cl(px), Math.max(.2, Math.min(.9, py)), w, xh(i, 47 + q) < .4, st]);
+      if (Q.qv === 0) {   // frente escalonado en la ladera, sillares delante
+        out.push(['face' + (L.sd + 6 * (Q.nb - 2)), cl(.5 + (xh(i, 61) - .5) * .12), L.fy - .1, .6 + xh(i, 67) * .08, xh(i, 71) < .5, st, gc]);
+        const n = 1 + Math.floor(xh(i, 29) * 3); for (let q = 0; q < n; q++) blk(q, .5 + (xh(i, 31 + q) - .5) * .56, .6 + xh(i, 37 + q) * .18, .1 + xh(i, 43 + q) * .04);
+      } else if (Q.qv === 1) {   // pozo: algún sillar en los lados del borde
+        const n = Math.floor(xh(i, 29) * 3); for (let q = 0; q < n; q++) { const [px, py] = rim((q % 2 ? 0 : Math.PI) + (xh(i, 31 + q) - .5) * 1.2, 1.08); blk(q, px, py, .09 + xh(i, 43 + q) * .03); }
+      } else if (Q.qv === 2) {   // bancales con rampa: bloques arriba de la rampa, listos para bajar en carro
+        for (let q = 0; q < 2 + Math.floor(xh(i, 29) * 2); q++) { const [px, py] = rim(Math.PI * (.6 + q * .18) + (xh(i, 31 + q) - .5) * .3, 1.12); blk(q, px, py, .09 + xh(i, 43 + q) * .04); }
+      } else {   // bloques sueltos por el rebaje
+        const n = 4 + Math.floor(xh(i, 29) * 3); for (let q = 0; q < n; q++) { const a = xh(i, 31 + q) * 6.283, f = .25 + xh(i, 37 + q) * .7, [px, py] = rim(a, f); blk(q, px, py, .08 + xh(i, 43 + q) * .06); }
+      }
+      if (Q.crane) { const a = Q.qv === 0 ? null : -Math.PI / 2 + side * (.6 + xh(i, 73) * .5), p = a === null ? [cl(.5 + side * (.14 + xh(i, 73) * .1)), L.fy + .02] : rim(a, 1.02);
+        out.push(['derrick' + L.sd, cl(p[0]), Math.max(.22, p[1]), .3 + xh(i, 79) * .05, Q.qv === 0 ? L.flip : side < 0, st]); }
+    } else out.push(['piece', L.fx, L.fy, 0, L.flip], ['logs' + (L.sd % 3), cl(L.fx - side * .3), L.fy + .16 + xh(i, 29) * .06, .26 + xh(i, 31) * .05, !L.flip]);
+    out.sort((a, b) => a[2] - b[2]); return out;
+  }
+  if (typeof window.__n1pieces === 'function' && !window.__n1pieces.__ex) { const _npE = window.__n1pieces; window.__n1pieces = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    if (!exOn(ts)) return _npE.apply(this, arguments);
+    const hid = [], mine = [];
+    for (let yy = Math.max(0, y0); yy <= Math.min(MAP_H - 1, y1); yy++) for (let x = x0; x <= x1; x++) { const i = yy * MAP_W + nrmX(x), k = exKind(i); if (!k) continue; hid.push([i, G.imp[i]]); G.imp[i] = 0; if (isExplored(i)) mine.push([x, yy, i, k]); }
+    try { _npE.apply(this, arguments); } finally { for (const [i, v] of hid) G.imp[i] = v; }
+    // piezas pequeñas en pie, como los árboles (se ordenan con unidades y árboles por la profundidad)
+    const tg0 = VC.tag;
+    try {
+      for (const [x, y, i, k] of mine) {
+        const L = exLayout(i, k), dim = !G.visible[i];
+        for (const [f, fx, fy, fw, flip, tn, tn2] of exItems(i, k, L)) {
+          let c, w;
+          if (f === 'piece') { const v = L.v % EXV[k].length; c = exPiece(k, v); w = ts * EXV[k][v][4] * L.s; }
+          else { const n = f.search(/[0-9]/); c = exSpr(f.slice(0, n), +f.slice(n), tn, tn2); w = ts * fw; }
+          if (!c) continue;
+          const h = w * c.height / c.width, ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
+          const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; g.imageSmoothingQuality = 'high'; g.drawImage(c, -w / 2, -h * .97, w, h); g.restore(); };
+          VC.tag = { kind: 'hill' };
+          if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
+        }
+      }
+    } finally { VC.tag = tg0; }
+  }; window.__n1pieces.__ex = 1; }
   function terrainArt(ctx, x0, y0, x1, y1, sx, sy, ts) {
     if (ts < 54 || !G || !G.terrain || !G.explored) return;
     for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
@@ -22340,7 +22913,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const hill = t === T.HILLS, same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === t; };
       const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
       const rr = mulberry32((i * 2654435761 >>> 0) % 1e9 + 11), dim = !G.visible[i];
-      const cnt = hill ? (nb >= 3 && rr() < .5 ? 3 : 2) : (nb >= 3 ? 3 : 2);
+      let cnt = hill ? (nb >= 3 && rr() < .5 ? 3 : 2) : (nb >= 3 ? 3 : 2); if (window.__vcExClear && window.__vcExClear(i)) cnt = 1;
       const roadHere = (G.road && G.road[i]) || G.umap.has(i);
       for (let k = 0; k < cnt; k++) {
         // reparto en la casilla: rejilla desordenada; hacia un vecino del mismo terreno puede desbordar
@@ -22348,6 +22921,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         if (cnt === 2) fy = k ? .74 + (rr() - .5) * .2 : .44 + (rr() - .5) * .2;
         if (fx < .3 && same(-1, 0)) fx -= .12 * rr(); if (fx > .7 && same(1, 0)) fx += .12 * rr();
         if (fy > .75 && same(0, 1)) fy += .1 * rr();
+        if (cnt === 1) { fy = Math.min(fy, .3); fx = Math.min(fx, .34); }
         if (roadHere && Math.abs(fx - .5) < .2 && Math.abs(fy - .6) < .2) fx += fx < .5 ? -.22 : .22;   // deja sitio a la unidad o al camino del centro
         const sc = hill ? (.8 + rr() * .26) * (cnt === 3 ? .9 : 1) : (.88 + rr() * .24) * (cnt === 3 ? .9 : 1);   // árboles más altos que una persona
         const wid = ts * sc * (hill ? 1.15 : 1), flip = rr() < .5;
@@ -22392,15 +22966,44 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   hookQ();
 
+  // [refinar_unidades] las láminas de unidad hacen g.globalAlpha = 1 (y pintan un halo con shadowBlur): mientras se pinta f, el alfa que
+  // ponga la figura se multiplica por el de fuera, y el halo se quita (halo: null) o se cambia por uno más suave
+  const _GA = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha'),
+    _SB = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'),
+    _SC = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowColor'),
+    _own = (g, k) => Object.prototype.hasOwnProperty.call(g, k);
+  // (o.free: el alfa queda libre, como estaba; solo se cambia el halo)
+  function vcLock(g, f, o) {
+    if (!g) return f(g);
+    const la = !(o && o.free) && _GA && _GA.get && !_own(g, 'globalAlpha'), base = la ? _GA.get.call(g) : 1; if (!(base > 0)) return;
+    if (la) Object.defineProperty(g, 'globalAlpha', { configurable: true, get() { return _GA.get.call(this) / base; }, set(v) { v = +v; if (v >= 0 && v <= 1) _GA.set.call(this, v * base); } });
+    const sh = o && _SB && _SC && !_own(g, 'shadowBlur') && !_own(g, 'shadowColor');
+    if (sh) {
+      Object.defineProperty(g, 'shadowBlur', { configurable: true, get() { return _SB.get.call(this); }, set(v) { _SB.set.call(this, o.halo ? v * (o.blur || 1) : 0); } });
+      Object.defineProperty(g, 'shadowColor', { configurable: true, get() { return _SC.get.call(this); }, set(v) { _SC.set.call(this, o.halo && v !== 'transparent' ? o.halo : 'transparent'); } });
+    }
+    try { return f(g); } finally { if (la) delete g.globalAlpha; if (sh) { delete g.shadowBlur; delete g.shadowColor; } }
+  }
+  // la figura de la unidad sin la elipse negra ni el aro de selección de drawMapUnit (la base y la selección se pintan
+  // aparte): solo lo que se pinta con window.__mapUnit (la lámina)
+  function vcUnitBody(f0, shadow) {
+    return (g) => {
+      const fl = g.fill, st = g.stroke, of = _own(g, 'fill'), os = _own(g, 'stroke');
+      g.fill = function () { if (window.__mapUnit) return fl.apply(this, arguments); };
+      if (shadow) g.stroke = function () { if (window.__mapUnit) return st.apply(this, arguments); };
+      try { return f0(g); } finally { if (of) g.fill = fl; else delete g.fill; if (shadow) { if (os) g.stroke = st; else delete g.stroke; } }
+    };
+  }
+  window.__vcUnitCS = 1;   // levantar.js deja de pintar su sombra de contacto negra en el suelo (va con la figura)
   // sombra proyectada: la misma figura, negra, tumbada hacia el fondo y a la derecha (sol de poniente)
-  function castShadow(g, it, f0, k) {
+  function castShadow(g, it, f0, k, al) {
     if (!SHADOW_OK || VC.noShadow) return;
     const by = it.ay - (it.sh || 0);
     g.save();
     try {
       g.translate(it.ax, by); g.transform(1, 0, -.75 * (k || 1), .3 * (k || 1), 0, 0); g.translate(-it.ax, -by);
-      g.filter = 'brightness(0) blur(1px)'; g.globalAlpha *= .18;
-      f0(g);
+      g.filter = 'brightness(0) blur(1px)'; g.globalAlpha *= al || .18;
+      vcLock(g, f0, { halo: null });
     } catch (e) { } finally { g.restore(); }
   }
   // barco: asentado en el agua. El casco se hunde un poco (la parte bajo la línea de flotación se ve turbia), reflejo
@@ -22438,6 +23041,44 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     g.beginPath(); g.ellipse(it.ax, by + ts * .005, ts * (.26 + sw * .015), ts * .016, roll, 0, 7); g.fill();
     g.globalAlpha = .18; g.beginPath(); g.ellipse(it.ax - ts * .38, by + ts * .01, ts * .14, ts * .025, 0, 0, 7); g.fill(); g.restore();
   }
+  // altura visible común: se mide la silueta opaca de cada lámina (una vez) y se escala para que todas midan lo mismo,
+  // con los pies en el mismo sitio. Límite ×0,75-×1,35 para no deformar láminas raras.
+  const BBX = new WeakMap(), UNIT_H = .46;   // altura visible de una unidad: algo menos de media casilla (antes .6 y según lámina)
+  function opaqueBox(im) {
+    let b = BBX.get(im); if (b) return b;
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h) return null;
+    try {
+      const S = Math.min(1, 160 / Math.max(w, h)), cw = Math.max(1, Math.round(w * S)), ch = Math.max(1, Math.round(h * S));
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, cw, ch);
+      const d = g.getImageData(0, 0, cw, ch).data; let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (d[(y * cw + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      b = x1 < 0 ? null : { x0: x0 / cw, x1: (x1 + 1) / cw, y0: y0 / ch, y1: (y1 + 1) / ch };
+    } catch (e) { b = null; }
+    BBX.set(im, b || { none: 1 }); return b;
+  }
+  function unitSameH(g, ts, f0) {
+    const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); let s = 0;
+    g.drawImage = function (im, ...a) {
+      if (a.length === 4 || a.length === 8) {
+        const n = a.length === 8 ? 4 : 0; let dx = a[n], dy = a[n + 1], dw = a[n + 2], dh = a[n + 3];
+        const b = dw >= ts * .25 ? opaqueBox(im) : null;
+        if (b && !b.none) {
+          if (!s) { const vh = dh * (b.y1 - b.y0); s = vh > 0 ? Math.max(.6, Math.min(1.35, ts * UNIT_H / vh)) : 1; }
+          const fy = dy + dh * b.y1, fx = dx + dw * (b.x0 + b.x1) / 2;
+          a[n] = fx - (fx - dx) * s; a[n + 1] = fy - (fy - dy) * s; a[n + 2] = dw * s; a[n + 3] = dh * s;
+        }
+      }
+      return di.call(this, im, ...a);
+    };
+    try { f0(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; }
+  }
+  // [refinar_obras] grandes obras en la vista de campo: 1,2 casillas de silueta visible como máximo y la luz del suelo
+  window.__vcObra = function (im, ts) {
+    if (!ON() || ts < 54) return null;
+    const b = opaqueBox(im), bx = b && !b.none ? b : { x0: 0, x1: 1, y1: 1 }, vf = Math.max(.3, bx.x1 - bx.x0);
+    return { w: Math.min(ts * 1.6, ts * 1.2 / vf), ox: (bx.x0 + bx.x1) / 2 - .5, y1: bx.y1, f: 'sepia(.1) saturate(.9) brightness(.97)',
+      q(ctx, ax, ay, f) { if (!window.__bbQ) return false; const c = VC.cur; VC.cur = { kind: 'obra', ts }; try { return window.__bbQ(ctx, ax, ay, g => peanaSwap(g, f, false)); } finally { VC.cur = c; } } };
+  };
   function paintFig(g, it, tag, f0) {
     const t0 = performance.now();
     try { paintFig0(g, it, tag, f0); } finally { VC.pt += performance.now() - t0; }
@@ -22453,8 +23094,10 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const u = tag.u, ts = tag.ts, U = UNITS[u.type] || {}, a = animOf(u), ph = (u.id * 1.37) % 6.28;
       g.save(); g.imageSmoothingQuality = 'high';
       if (a) g.translate(a.dx * ts, a.dy * ts);
+      if (ON() && U.kind !== 'sea' && U.kind !== 'air' && G.cmap.get(gi(u.x, u.y))) { const b1 = it.ay - (it.sh || 0); g.translate(it.ax + ts * .62, b1 + ts * .04); g.scale(.82, .82); g.translate(-it.ax, -b1); }
       if (U.kind === 'sea') { shipDraw(g, it, f0, ts, t, ph); g.restore(); return; }
-      castShadow(g, it, f0);
+      if (!ON() || U.kind === 'sea' || G.terrain[gi(u.x, u.y)] !== T.MOUNTAIN) castShadow(g, it, gg => { const b0 = it.ay - (it.sh || 0); gg.translate(it.ax, b0); gg.scale(UNIT_K, UNIT_K); gg.translate(-it.ax, -b0); unitSameH(gg, ts, vcUnitBody(f0, true)); }, 1, .26);
+      if (U.kind !== 'sea') seeMark(g, it.ax, it.ay - (it.sh || 0) - ts * .27, ts * .34, ts * .38);
       const by = it.ay - (it.sh || 0), fc = (FACTIONS[u.owner] || {}).color || '#888';
       // peana del color del bando con canto claro: la unidad se distingue del suelo y se sabe de quién es
       const inCity = !!G.cmap.get(gi(u.x, u.y));
@@ -22462,10 +23105,16 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         const sw = Math.sin(t * 1.3 + ph);
         g.save(); g.globalAlpha = .5; g.fillStyle = 'rgba(240,246,244,.9)'; g.beginPath(); g.ellipse(it.ax - ts * .05, by - ts * .02, ts * (.34 + sw * .02), ts * .07, 0, 0, 7); g.fill();
         g.globalAlpha = .35; g.beginPath(); g.ellipse(it.ax - ts * .34, by - ts * .01, ts * .16, ts * .035, 0, 0, 7); g.fill(); g.restore();
-      } else if (!inCity) {
-        // peana del color del bando con canto claro: la unidad se distingue del suelo y se sabe de quién es
-        g.save(); g.globalAlpha = .62; g.fillStyle = fc; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .27, ts * .085, 0, 0, 7); g.fill();
-        g.globalAlpha = .9; g.lineWidth = Math.max(1.2, ts * .022); g.strokeStyle = 'rgba(255,246,214,.9)'; g.stroke(); g.restore();
+      } else {
+        // sombra de contacto suave, tierra oscura (no negra), y aro fino del color del bando: se sabe de quién es sin
+        // parecer un marcador; la unidad seleccionada lo lleva más marcado (además de su aro de selección)
+        const sl = u === UI.sel, R = ts * .2;
+        g.save(); g.translate(it.ax, by - ts * .006); g.scale(1, .3);
+        const cs = g.createRadialGradient(0, 0, 0, 0, 0, R); cs.addColorStop(0, 'rgba(42,30,16,.5)'); cs.addColorStop(.55, 'rgba(42,30,16,.3)'); cs.addColorStop(1, 'rgba(42,30,16,0)');
+        g.fillStyle = cs; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
+        if (!inCity) { g.save(); g.globalAlpha *= sl ? .95 : .74; g.lineWidth = Math.max(1.1, ts * (sl ? .016 : .0135)); g.strokeStyle = fc; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .205, ts * .064, 0, 0, 7); g.stroke(); g.restore(); }
+        // selección: aro fino dorado que parpadea (sustituye al aro grueso de drawMapUnit)
+        if (sl) { g.save(); g.globalAlpha *= .9; g.lineWidth = Math.max(1.2, ts * .014); g.strokeStyle = (UI.blink & 1) ? '#fff4d6' : '#ffd54a'; g.beginPath(); g.ellipse(it.ax, by - ts * .01, ts * .25, ts * .08, 0, 0, 7); g.stroke(); g.restore(); }
       }
       g.translate(it.ax, by); g.scale(UNIT_K, UNIT_K); if (U.kind === 'sea') g.scale(SHIP_K, SHIP_K);   // escala común: una persona algo más baja que un árbol
       if (U.kind === 'sea') { g.translate(0, Math.sin(t * 1.6 + ph) * ts * .025); g.rotate(Math.sin(t * 1.1 + ph) * .045); }
@@ -22482,8 +23131,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       }
       g.translate(-it.ax, -by);
       // contorno cálido y algo más de contraste: resalta sobre texturas sin parecer pegatina
-      if (!VC.noShadow) g.filter = 'contrast(1.08) saturate(1.15) drop-shadow(0 0 1.3px rgba(255,244,214,.95))';
-      f0(g); g.filter = 'none';
+      // en montaña la figura asoma por una ventana entre picos claros: ahí el filo es algo más visible
+      if (!VC.noShadow) g.filter = G.terrain[gi(u.x, u.y)] === T.MOUNTAIN ? 'contrast(1.12) saturate(1.18) brightness(1.05) drop-shadow(0 0 1.3px rgba(255,240,206,.95)) drop-shadow(0 1px 1.2px rgba(28,18,8,.6))' : 'contrast(1.06) saturate(1.1) drop-shadow(0 0 .7px rgba(255,236,196,.45))';
+      vcLock(g, gg => unitSameH(gg, ts, vcUnitBody(f0, true)), { free: 1, halo: 'rgba(34,24,12,.4)', blur: .75 }); g.filter = 'none';
       g.restore();
       // pila: disco pequeño con el número junto a los pies (sustituye al banderín)
       try { const n = unitsAt(gi(u.x, u.y)).length; if (n > 1 && !G.cmap.get(gi(u.x, u.y))) {
@@ -22498,8 +23148,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       g.save(); g.translate(it.ax, it.ay); g.transform(1, 0, sw, 1, 0, 0); g.translate(-it.ax, -it.ay); f0(g); g.restore();
       return;
     }
-    if (tag.kind === 'city') { const m = cityApron(g, it, tag); g.save(); if (m) { g.translate(m[0], m[1]); g.translate(it.ax, it.ay); g.scale(.95, .95); g.translate(-it.ax, -it.ay); } castShadow(g, it, f0, .8); cityDraw(g, f0); g.restore(); return; }
+    if (tag.kind === 'city') { const m = cityApron(g, it, tag); g.save(); if (m) { g.translate(m[0], m[1]); g.translate(it.ax, it.ay); g.scale(.95, .95); g.translate(-it.ax, -it.ay); } seeMark(g, it.ax, it.ay - tag.ts * .36, tag.ts * .88, tag.ts * .48); castShadow(g, it, gg => peanaSwap(gg, g2 => citySameW(g2, tag, h => cityTop(h, f0)), true), .8); cityDraw(g, gg => citySameW(gg, tag, h => cityTop(h, f0))); g.restore(); return; }
     if (tag.kind === 'ruin') { castShadow(g, it, f0, .8); f0(g); return; }
+    if (tag.kind === 'obra') { castShadow(g, it, f0, .7); f0(g); return; }
     if (tag.kind === 'hill') { castShadow(g, it, f0, .45); f0(g); return; }
     f0(g);
   }
@@ -22509,8 +23160,105 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // Se limpian una vez por lámina: se borra el blanco conectado con lo transparente (a través de píxeles casi blancos)
   // y los huecos blancos encerrados pequeños; el borde que queda se oscurece un poco para que no brille.
   const CLEAN = new WeakMap(), CLEAN2 = new WeakMap(); VC.cityImgs = new Set();
-  function cleanImg(im, whole) {
-    const CM = whole ? CLEAN : CLEAN2;
+  // [refinar_peanas] maquetas sin peana en la vista de campo: se borra el canto del tablero y su orilla se funde con el suelo pintado
+  const CLEAN3 = new WeakMap(), PEANA = new WeakMap();
+  function vcPeana(src, obra, dbg) {
+    const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
+    if (w < 48 || h < 32) return c;
+    const id = g.getImageData(0, 0, w, h), d = id.data, AL = 40, N = w * h;
+    // 1) contorno inferior de la silueta, columna a columna (lo bien opaco y de 4 px seguidos, con mediana de 5: sin motas
+    //    ni restos del papel del grabado)
+    const yr = new Int32Array(w).fill(-1); let x0 = w, x1 = -1;
+    for (let x = 0; x < w; x++) { for (let y = h - 1; y >= 3; y--) if (d[(y * w + x) * 4 + 3] >= 110 && d[((y - 1) * w + x) * 4 + 3] >= 110 && d[((y - 2) * w + x) * 4 + 3] >= 110 && d[((y - 3) * w + x) * 4 + 3] >= 110) { yr[x] = y; break; } if (yr[x] >= 0) { if (x < x0) x0 = x; x1 = x; } }
+    if (x1 - x0 < 24) return c;
+    const yb = new Int32Array(w).fill(-1);
+    for (let x = x0; x <= x1; x++) { if (yr[x] < 0) continue; const v = []; for (let j = -2; j <= 2; j++) { const q = x + j; if (q >= x0 && q <= x1 && yr[q] >= 0) v.push(yr[q]); } v.sort((a, b) => a - b); yb[x] = Math.min(yr[x], v[v.length >> 1]); }
+    // 2) grosor del canto: la franja del canto es paralela al contorno de abajo; se busca el salto de color más claro
+    //    (medias por cara, izquierda y derecha, a la misma distancia del borde) entre 6 px y el 14 % del alto
+    const mk = Math.max(10, Math.round(h * .16)), m = Math.round((x1 - x0) * .06);
+    const S = [new Float64Array(mk * 3), new Float64Array(mk * 3)], C = [new Float64Array(mk), new Float64Array(mk)];
+    for (let x = x0 + m; x <= x1 - m; x++) { const b = yb[x]; if (b < 0) continue; const l = yb[Math.max(x0, x - 3)], r = yb[Math.min(x1, x + 3)], sl = r - l, f = sl > 1 ? 0 : sl < -1 ? 1 : -1; if (f < 0) continue;
+      for (let k = 0; k < mk; k++) { const y = b - k; if (y < 0) break; const o = (y * w + x) * 4; if (d[o + 3] < AL) break; S[f][k * 3] += d[o]; S[f][k * 3 + 1] += d[o + 1]; S[f][k * 3 + 2] += d[o + 2]; C[f][k]++; } }
+    // la esquina izquierda y la derecha del tablero dan el grosor directamente (arista vertical del canto); si no se leen
+    // (árbol o agua en la esquina) se busca el salto más claro, con preferencia por el más bajo: el remate de una muralla
+    // delantera también es paralelo al borde
+    const run = x => { const b = yb[x]; if (b < 0) return -1; let k = 0; while (b - k >= 0 && d[((b - k) * w + x) * 4 + 3] >= AL) k++; return k; };
+    const med3 = v => v.slice().sort((p, q) => p - q)[1], sides = [med3([run(x0 + 1), run(x0 + 2), run(x0 + 3)]), med3([run(x1 - 1), run(x1 - 2), run(x1 - 3)])].filter(v => v >= 4);
+    // cada esquina legible abre una ventana de búsqueda alrededor de su grosor; sin esquinas, se busca en todo el margen
+    const kmax = Math.max(8, Math.round(h * (obra ? .045 : .14))), win = sides.map(v => v - 2).filter(v => v >= 4).map(v => [Math.max(4, Math.round(v * .6)), Math.min(kmax, Math.round(v * 1.1) + 1)]);
+    if (!win.length) win.push([6, kmax]);
+    let T = 0, best = 0; const sc = new Float64Array(mk);
+    for (let k = 4; k <= Math.min(kmax, mk - 4); k++) { let s = 0;
+      for (let f = 0; f < 2; f++) { let ok = true; const lo = [0, 0, 0], hi = [0, 0, 0];
+        for (let j = 1; j <= 3; j++) { if (!C[f][k - j] || !C[f][k + j]) { ok = false; break; } for (let ch = 0; ch < 3; ch++) { lo[ch] += S[f][(k - j) * 3 + ch] / C[f][k - j]; hi[ch] += S[f][(k + j) * 3 + ch] / C[f][k + j]; } }
+        if (ok) s += (Math.abs(lo[0] - hi[0]) + Math.abs(lo[1] - hi[1]) + Math.abs(lo[2] - hi[2])) / 3; }
+      sc[k] = s; if (!win.some(([a, b]) => k >= a && k <= b) || (k < 6 && (!obra || !win.some(([a, b]) => b < 8)))) continue;
+      const sw = s * (1 - k / (2 * Math.max(kmax, 20))); if (sw > best) { best = sw; T = k; } }
+    if (best < 24) T = Math.round(h * .03);
+    // 3) se borra el canto y se funde la orilla del tablero con el suelo pintado
+    const Fb = Math.max(3, Math.round(h * .03)), al = new Float32Array(N).fill(1);
+    for (let x = x0; x <= x1; x++) { const b = yb[x]; if (b < 0) continue;
+      for (let y = h - 1; y > b; y--) al[y * w + x] = 0;
+      for (let k = 0; k <= T + Fb; k++) { const y = b - k; if (y < 0) break; const t = k <= T ? 0 : (k - T) / Fb; al[y * w + x] = Math.min(al[y * w + x], t * t * (3 - 2 * t)); } }
+    // 4) suelo del tablero junto al borde (hierba, tierra, plaza): se funde con el terreno hacia dentro, sin tocar casas ni muros
+    const bl = new Float32Array(N * 3);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const q = y * w + x; for (let ch = 0; ch < 3; ch++) { let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += d[((y + j) * w + x + i) * 4 + ch]; bl[q * 3 + ch] = s / 9; } }
+    const ref = new Float32Array(w * 3), rn = new Float32Array(w);
+    for (let x = x0; x <= x1; x++) { const b = yb[x]; if (b < 0) continue; for (let k = T + Fb; k <= T + Fb + 4; k++) { const y = b - k; if (y < 1) break; const q = y * w + x; if (d[q * 4 + 3] < AL) continue; for (let ch = 0; ch < 3; ch++) ref[x * 3 + ch] += bl[q * 3 + ch]; rn[x]++; } }
+    const rs = new Float32Array(w * 3); for (let x = x0; x <= x1; x++) { let n = 0; const s = [0, 0, 0]; for (let j = -10; j <= 10; j++) { const q = x + j; if (q < x0 || q > x1 || !rn[q]) continue; for (let ch = 0; ch < 3; ch++) s[ch] += ref[q * 3 + ch] / rn[q]; n++; } if (n) for (let ch = 0; ch < 3; ch++) rs[x * 3 + ch] = s[ch] / n; }
+    const Dm = Math.max(6, Math.round(h * .1)), TOL = 66, dist = new Int32Array(N).fill(-1), qu = [];
+    const near = (q, x) => Math.abs(bl[q * 3] - rs[x * 3]) + Math.abs(bl[q * 3 + 1] - rs[x * 3 + 1]) + Math.abs(bl[q * 3 + 2] - rs[x * 3 + 2]) < TOL;
+    for (let x = x0; x <= x1; x++) { const b = yb[x]; if (b < 0) continue; for (let k = 1; k <= T + 1; k++) { const y = b - k; if (y < 1) break; const q = y * w + x; dist[q] = 0; } const y = b - T - 1; if (y >= 1) qu.push(y * w + x); }
+    for (let qi = 0; qi < qu.length; qi++) { const q = qu[qi], x = q % w, y = (q / w) | 0, dq = dist[q]; if (dq >= Dm) continue;
+      for (const n of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) { if (n < 0 || dist[n] >= 0) continue; const nx = n % w; if (d[n * 4 + 3] < AL || !near(n, nx)) continue; dist[n] = dq + 1; qu.push(n); } }
+    for (let q = 0; q < N; q++) if (dist[q] > 0) { const t = Math.min(1, dist[q] / Dm); al[q] = Math.min(al[q], .15 + .85 * t * t * (3 - 2 * t)); }
+    // 5) orillas traseras del tablero: el rombo de arriba (esquinas izquierda y derecha, vértice de delante subidos el grosor
+    //    del canto) da la línea del fondo; lo opaco que toca el vacío por debajo de esa línea se funde unos píxeles
+    { let yB = -1, xs = 0, xn = 0; for (let x = x0; x <= x1; x++) if (yb[x] > yB) yB = yb[x]; for (let x = x0; x <= x1; x++) if (yb[x] >= yB - 1) { xs += x; xn++; } const xB = xs / xn;
+      const ec = (a, b) => { let s = 0, n = 0; for (let x = a; x <= b; x++) if (yb[x] >= 0) { s += yb[x]; n++; } return n ? s / n : -1; };
+      const yL = ec(x0, x0 + 2) - T, yR = ec(x1 - 2, x1) - T, xT = x0 + x1 - xB, yT = yL + yR - (yB - T);
+      if (yT > 0 && xT > x0 + 4 && xT < x1 - 4) {
+        const back = x => x <= xT ? yL + (yT - yL) * (x - x0) / (xT - x0) : yT + (yR - yT) * (x - xT) / (x1 - xT);
+        const R = Math.max(3, Math.round(h * .045)), ed = new Int32Array(N).fill(-1), q2 = [];
+        for (let q = 0; q < N; q++) if (d[q * 4 + 3] < AL) { ed[q] = 0; q2.push(q); }
+        for (let qi = 0; qi < q2.length; qi++) { const q = q2[qi], x = q % w, y = (q / w) | 0; if (ed[q] >= R) continue;
+          for (const n of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1]) if (n >= 0 && ed[n] < 0) { ed[n] = ed[q] + 1; q2.push(n); } }
+        for (let q = 0; q < N; q++) { const e = ed[q]; if (e <= 0) continue; const x = q % w, y = (q / w) | 0; if (y < back(x) - 2 || yb[x] < 0 || y > yb[x] - T) continue;
+          const t = e / R; al[q] = Math.min(al[q], .1 + .9 * t * t * (3 - 2 * t)); }
+        if (dbg) dbg.back = [Math.round(xT), Math.round(yT)];
+      } }
+    // 6) franja delantera: el alfa se iguala en horizontal (caja de 9 px, sin subir nunca) para que no queden palitos sueltos
+    //    de vallas y viñas del canto entre trozos ya fundidos
+    { const Z = T + Fb + Dm, rr = Math.max(3, Math.round(w * .009)), row = new Float32Array(w);
+      for (let y = 0; y < h; y++) { let any = false; for (let x = x0; x <= x1; x++) if (yb[x] >= 0 && y >= yb[x] - Z && y <= yb[x]) { any = true; break; } if (!any) continue;
+        for (let x = 0; x < w; x++) row[x] = al[y * w + x];
+        let s = 0; for (let x = -rr; x <= rr; x++) s += row[Math.max(0, Math.min(w - 1, x))];
+        for (let x = 0; x < w; x++) { const q = y * w + x; if (yb[x] >= 0 && y >= yb[x] - Z) al[q] = Math.min(al[q], s / (2 * rr + 1)); s += row[Math.min(w - 1, x + rr + 1)] - row[Math.max(0, x - rr)]; } } }
+    // 7) suavizado de un píxel del nuevo alfa (sin escalones) y aplicación
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const q = y * w + x; if (al[q] >= 1 && al[q - 1] >= 1 && al[q + 1] >= 1 && al[q - w] >= 1 && al[q + w] >= 1) continue; const a = (al[q] * 4 + al[q - 1] + al[q + 1] + al[q - w] + al[q + w]) / 8; d[q * 4 + 3] = Math.round(d[q * 4 + 3] * a); }
+    g.putImageData(id, 0, 0);
+    // la base del tablero era el suelo: lo que queda baja el grosor del canto para seguir pisando el mismo sitio
+    if (T > 0) { const c2 = document.createElement('canvas'); c2.width = w; c2.height = h; c2.getContext('2d').drawImage(c, 0, T); c2.__peanaT = T; if (dbg) { dbg.T = T; dbg.best = best; dbg.flood = qu.length; } return c2; }
+    if (dbg) { dbg.T = T; dbg.best = best; dbg.flood = qu.length; }
+    return c;
+  }
+  const peanaOn = () => { try { return ON() && UI.cam.ts >= 54; } catch (e) { return false; } };
+  function peanaOf(im, city) {
+    let p = PEANA.get(im); if (p !== undefined) return p; p = null;
+    try { const b = city ? cleanImg(im, true, true) : im; if (b) p = vcPeana(b, !city); } catch (e) { p = null; }
+    PEANA.set(im, p); return p;
+  }
+  function peanaCity(im, whole) { if (whole && peanaOn()) { const p = peanaOf(im, true); if (p) return p; } return cleanImg(im, whole); }
+  // pinta f con las láminas enteras (drawImage de 2 o 4 argumentos) cambiadas por su versión sin peana
+  function peanaSwap(g, f, city) {
+    if (!peanaOn()) return f(g);
+    const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage');
+    g.drawImage = function (im, ...a) { if ((a.length === 4 || a.length === 2) && im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement) && (im.naturalWidth || im.width) >= 48) { const p = peanaOf(im, city); if (p) return di.call(this, p, ...a); } return di.call(this, im, ...a); };
+    try { return f(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; }
+  }
+  function cleanImg(im, whole, noZ) {
+    const CM = whole ? (noZ ? CLEAN3 : CLEAN) : CLEAN2;
     let c = CM.get(im); if (c !== undefined) return c;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h || w < 48) { CM.set(im, null); return null; }
     try {
@@ -22540,7 +23288,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       // 4) zócalo: las láminas son maquetas sobre una peana con canto de tierra; ese canto (franja junto al borde inferior
       //    de la silueta) se funde con el suelo para que la ciudad salga del terreno y no parezca una pieza encima
       const D = Math.max(4, Math.round(h * .075));
-      if (whole) for (let x = 0; x < w; x++) { let yb = -1; for (let y = h - 1; y >= 0; y--) if (d[(y * w + x) * 4 + 3] >= 30) { yb = y; break; } if (yb < 0) continue;
+      if (whole && !noZ) for (let x = 0; x < w; x++) { let yb = -1; for (let y = h - 1; y >= 0; y--) if (d[(y * w + x) * 4 + 3] >= 30) { yb = y; break; } if (yb < 0) continue;
         for (let y = Math.max(0, yb - D); y <= yb; y++) { const o = (y * w + x) * 4, f = (yb - y) / D, k = f * f * (3 - 2 * f); d[o + 3] = d[o + 3] * (.12 + .88 * k); } }
       g.putImageData(id, 0, 0);
     } catch (e) { c = null; }
@@ -22560,8 +23308,14 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   // ciudad junto al mar: se aparta un poco hacia tierra y lleva debajo un faldón difuso del color del terreno vecino,
   // para que la maqueta no quede «flotando» sobre el agua
+  function peanaGround(g, it, ts, A) {
+    const col = A.col.map((v, i) => Math.round(v * .55 + [104, 84, 58][i] * .45)).join(','), cx = it.ax, cy = it.ay - ts * .26, rx = ts * 1.05, ry = ts * .42;
+    g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${col},.42)`); gr.addColorStop(.55, `rgba(${col},.26)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
+  }
   function cityApron(g, it, tag) {
-    const c = tag.c, ts = tag.ts; if (!c || !ts) return null; const A = apronOf(c); if (!A.coast) return null;
+    const c = tag.c, ts = tag.ts; if (!c || !ts) return null; const A = apronOf(c); if (!A.coast) { if (peanaOn()) peanaGround(g, it, ts, A); return null; }
     const mx = A.ux * ts * .14, my = A.uy * ts * .1;
     const cx = it.ax + mx, cy = it.ay - ts * .3 + my, rx = ts * 1.15, ry = ts * .5;
     g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
@@ -22569,10 +23323,419 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
     return [mx, my];
   }
+  // ancho visible de la maqueta por tramo de población (en casillas, ya con CITY_K): aldea, villa, ciudad, gran ciudad
+  // [refinar_recursos] categorías y pintores de recursos en la vista de campo
+  const VC_RES_MAR = new Set(['atun', 'ballenas', 'pesca']), VC_RES_ANI = new Set(['reses', 'ovejas', 'caballos', 'cerdos', 'marfil', 'pieles']);
+  function VC_RES_CAT(k) { return VC_RES_MAR.has(k) ? 'mar' : VC_RES_ANI.has(k) ? 'animales' : 'formas'; }
+  // utilidades para los pintores: silueta de un color, máscara alfa, caja opaca, ruido
+  const VC_RES_H = {
+    sil(cut, col) { const c = document.createElement('canvas'); c.width = cut.width; c.height = cut.height; const x = c.getContext('2d'); x.drawImage(cut, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; },
+    box(cut) { const x = cut.getContext('2d', { willReadFrequently: true }), w = cut.width, h = cut.height, d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if (d[(y * w + i) * 4 + 3] > 60) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; } return x1 < 0 ? { x0: 0, y0: 0, x1: w - 1, y1: h - 1 } : { x0, y0, x1, y1 }; },
+    rnd(s) { let z = (s * 2654435761) >>> 0 || 1; return () => { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; return (z >>> 0) / 4294967296; }; },
+    hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; }
+  };
+// Pintor por defecto de un recurso en la vista de campo (lo usan las categorías que aún no tienen el suyo).
+// g: contexto del lienzo W×W; cut: lienzo 128×128 con el objeto ya recortado (sin oblea); k: clave del recurso;
+// B = { x, y, w, h }: caja donde va el objeto (mismo tamaño que antes); W: lado del lienzo; H: utilidades (ver aplicar_refinar_recursos.js)
+function vcResBase(g, cut, k, B, W, H) {
+  g.fillStyle = 'rgba(30,22,12,.22)'; g.beginPath(); g.ellipse(B.x + B.w / 2, B.y + B.h * .97, B.w * .36, B.w * .09, 0, 0, 7); g.fill();
+  g.filter = 'sepia(.1) saturate(.9)'; g.drawImage(cut, B.x, B.y, B.w, B.h); g.filter = 'none';
+}
+
+// Recursos de mar en la vista de campo (atún, ballenas, pesca): el animal está DENTRO del agua, no sobre una peana.
+// - se borra el cerco pardo que deja el medallión alrededor del pez
+// - la parte de abajo del cuerpo se hunde: se tiñe de agua y se desvanece (se ve el mar pintado a través)
+// - bajo el agua, el cuerpo sumergido se adivina como una mancha verdiazul difusa (no una sombra negra redonda)
+// - en la línea de flotación, un ribete de espuma crema roto que sigue la silueta, y unas ondas concéntricas tenues
+// g: lienzo W×W (se pinta plano sobre el mar); cut: 128×128 recortado; B: caja del objeto; H: utilidades
+function vcResMar(g, cut, k, B, W, H) {
+  const N = cut.width, M = cut.height, R = H.rnd(H.hash('mar:' + k)), whale = k === 'ballenas';
+  const sx = B.w / N, sy = B.h / M, X = x => B.x + x * sx, Y = y => B.y + y * sy, u = B.w / 100;   // u: unidad de trazo
+  // --- copia de trabajo del recorte
+  const wc = document.createElement('canvas'); wc.width = N; wc.height = M; const w = wc.getContext('2d', { willReadFrequently: true });
+  w.drawImage(cut, 0, 0); const id = w.getImageData(0, 0, N, M), d = id.data;
+  // perfil de la silueta por columnas (lo bien opaco)
+  const yt = new Int32Array(N).fill(-1), yb = new Int32Array(N).fill(-1); let x0 = N, x1 = -1;
+  for (let x = 0; x < N; x++) { for (let y = 0; y < M; y++) if (d[(y * N + x) * 4 + 3] > 110) { if (yt[x] < 0) yt[x] = y; yb[x] = y; } if (yt[x] >= 0) { if (x < x0) x0 = x; x1 = x; } }
+  if (x1 - x0 < 10) throw new Error('vacío');
+  // distancia (en px, hasta 6) a lo transparente: para el cerco y para el borde de la espuma
+  const dist = new Uint8Array(N * M).fill(9), qa = [];
+  for (let q = 0; q < N * M; q++) if (d[q * 4 + 3] < 40) { dist[q] = 0; qa.push(q); }
+  for (let h = 0; h < qa.length; h++) { const q = qa[h], x = q % N, y = (q - x) / N, v = dist[q] + 1; if (v > 6) continue;
+    for (const n of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, y > 0 ? q - N : -1, y < M - 1 ? q + N : -1]) if (n >= 0 && dist[n] > v) { dist[n] = v; qa.push(n); } }
+  // 1) cerco pardo del medallión (sólo en el pez): píxeles pardos oscuros cerca del borde → fuera
+  if (!whale) for (let q = 0; q < N * M; q++) { const o = q * 4, a = d[o + 3]; if (!a || dist[q] > 6) continue;
+    const r = d[o], gg = d[o + 1], b = d[o + 2], lum = (r * 3 + gg * 6 + b) / 10;
+    if (r > gg + 12 && gg > b + 8 && lum < 175 && (r - b) > 45) d[o + 3] = a * Math.max(0, (dist[q] - 2) / 5) * (lum > 140 ? .6 : .25); }
+  // 2) línea de flotación por columna, suavizada: el pez asoma el lomo; la ballena, que salta, se hunde sólo por la base
+  const f = whale ? .86 : .66, wl = new Float32Array(N);
+  for (let x = x0; x <= x1; x++) wl[x] = yt[x] < 0 ? -1 : yt[x] + (yb[x] - yt[x]) * f;
+  const wls = new Float32Array(N).fill(-1);
+  for (let x = x0; x <= x1; x++) { let s = 0, c = 0; for (let j = -4; j <= 4; j++) { const v = wl[x + j]; if (x + j >= x0 && x + j <= x1 && v >= 0) { s += v; c++; } } if (c) wls[x] = s / c; }
+  // 3) lo que queda bajo la línea: se tiñe de agua y se desvanece (más hondo, menos se ve)
+  const DW = [28, 86, 98];
+  for (let x = x0; x <= x1; x++) { if (wls[x] < 0) continue; const dep = Math.max(3, yb[x] - wls[x] + 2);
+    for (let y = Math.floor(wls[x]); y < M; y++) { const o = (y * N + x) * 4; if (!d[o + 3]) continue; const t = Math.min(1, Math.max(0, (y - wls[x]) / dep));
+      const m = .18 + .62 * t; d[o] = d[o] * (1 - m) + DW[0] * m; d[o + 1] = d[o + 1] * (1 - m) + DW[1] * m; d[o + 2] = d[o + 2] * (1 - m) + DW[2] * m; d[o + 3] *= (1 - .88 * Math.pow(t, .8)); } }
+  // ballena: las salpicaduras casi negras del grabado (abajo) pasan a verdiazul oscuro, como el agua de alrededor
+  if (whale) { const yc = M * .55; for (let q = 0; q < N * M; q++) { const o = q * 4, y = (q / N) | 0; if (!d[o + 3] || y < yc) continue;
+    const lum = (d[o] * 3 + d[o + 1] * 6 + d[o + 2]) / 10; if (lum > 90) continue; const m = (1 - lum / 90) * .7;
+    d[o] = d[o] * (1 - m) + 30 * m; d[o + 1] = d[o + 1] * (1 - m) + 84 * m; d[o + 2] = d[o + 2] * (1 - m) + 96 * m; d[o + 3] *= 1 - m * .4; } }
+  w.putImageData(id, 0, 0);
+  // --- centro y tamaño del contacto con el agua (en coordenadas del lienzo)
+  let sxl = 0, syl = 0, cn = 0; for (let x = x0; x <= x1; x++) if (wls[x] >= 0) { sxl += x; syl += wls[x]; cn++; }
+  const cx = X(sxl / cn), cy = Y(syl / cn) + u * 2, half = (x1 - x0) * sx / 2;
+  // 4) cuerpo sumergido: mancha verdiazul difusa algo más abajo (agua más honda bajo el animal)
+  g.save(); g.globalAlpha = whale ? .3 : .34; g.filter = `blur(${Math.max(1, u * 3).toFixed(1)}px)`;
+  g.drawImage(H.sil(cut, 'rgb(10,48,60)'), B.x + u * 1.5, B.y + u * 5, B.w, B.h); g.restore();
+  g.save(); g.translate(cx, cy + u * 1.5); g.scale(1, .36); const rg = g.createRadialGradient(0, 0, 0, 0, 0, half * 1.15);
+  rg.addColorStop(0, 'rgba(12,52,64,.22)'); rg.addColorStop(1, 'rgba(12,52,64,0)'); g.fillStyle = rg; g.beginPath(); g.arc(0, 0, half * 1.15, 0, 7); g.fill(); g.restore();
+  // 5) aro de espuma deshecha pegado al cuerpo (banda crema suave, rota) y ondas concéntricas tenues; delante más visibles
+  g.save(); g.lineCap = 'round'; g.filter = `blur(${Math.max(.6, u * 1.2).toFixed(1)}px)`;
+  for (let i = 0; i < 14; i++) { const a = R() * 6.28, a1 = a + .3 + R() * .5, fr = Math.sin(a + .25) > 0 ? 1 : .55;
+    g.strokeStyle = `rgba(236,242,232,${((.32 + R() * .2) * fr).toFixed(3)})`; g.lineWidth = u * (2.2 + R() * 2.2);
+    g.beginPath(); g.ellipse(cx, cy - u, half * (.9 + R() * .14), half * (.3 + R() * .05), 0, a, a1); g.stroke(); }
+  g.filter = `blur(${Math.max(.3, u * .35).toFixed(1)}px)`;
+  for (let r = 0; r < 3; r++) { const rx = half * (1.08 + r * .3), ry = rx * (.34 + r * .02), al = (.5 - r * .12);
+    let a = R() * 6.28; const end = a + 6.28;
+    while (a < end) { const len = .35 + R() * .8, gap = .15 + R() * .45, a1 = Math.min(end, a + len), mid = (a + a1) / 2, front = Math.sin(mid) > 0 ? 1 : .45;
+      g.strokeStyle = `rgba(232,240,230,${(al * front).toFixed(3)})`; g.lineWidth = Math.max(.8, u * (1.5 - r * .3));
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, a, a1); g.stroke(); a = a1 + gap; } }
+  g.restore();
+  // 6) el animal (ya hundido), con el mismo retoque de color que el resto de recursos
+  g.save(); g.filter = 'sepia(.08) saturate(.9)'; g.drawImage(wc, B.x, B.y, B.w, B.h); g.restore();
+  // 7) espuma en la línea de flotación: dabs crema rotos que siguen la silueta, con una veta de agua oscura debajo
+  g.save();
+  for (let x = x0; x <= x1; x += 1.6 + R() * 1.6) { const xi = Math.round(x); if (wls[xi] < 0) continue;
+    const edge = Math.min(1, (xi - x0) / 6, (x1 - xi) / 6), px = X(x), py = Y(wls[xi]) + (R() - .5) * u * 1.4;
+    g.fillStyle = `rgba(16,60,72,${(.18 * edge).toFixed(3)})`; g.beginPath(); g.ellipse(px, py + u * 1.6, u * (2 + R() * 2), u * .8, 0, 0, 7); g.fill();
+    if (R() < .18) continue;
+    g.fillStyle = `rgba(240,244,234,${(.55 + R() * .35).toFixed(3)})`; g.beginPath(); g.ellipse(px, py, u * (1.4 + R() * 2.2), u * (.7 + R() * .6), (R() - .5) * .4, 0, 7); g.fill(); }
+  // remolinos de espuma en los extremos (donde el cuerpo entra en el agua) y alguna gota
+  for (const [ex, sgn] of [[x0, -1], [x1, 1]]) { const ey = wls[ex] >= 0 ? wls[ex] : syl / cn;
+    for (let i = 0; i < 5; i++) { const px = X(ex) + sgn * u * (1 + R() * 6), py = Y(ey) + (R() - .3) * u * 3;
+      g.fillStyle = `rgba(238,243,233,${(.3 + R() * .35).toFixed(3)})`; g.beginPath(); g.ellipse(px, py, u * (1 + R() * 1.6), u * (.5 + R() * .5), 0, 0, 7); g.fill(); } }
+  // motas de luz sobre el agua
+  for (let i = 0; i < 9; i++) { const a = R() * 6.28, rr = half * (.9 + R() * .8);
+    g.fillStyle = `rgba(245,248,238,${(.2 + R() * .25).toFixed(3)})`; g.beginPath(); g.ellipse(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * .36, u * (.6 + R()), u * .45, 0, 0, 7); g.fill(); }
+  g.restore();
+}
+
+// Animales en la vista de campo (reses, ovejas, caballos, cerdos, marfil, pieles): sin peana redonda. Cada uno proyecta
+// la sombra de SU silueta (misma dirección que castShadow de unidades y árboles: hacia arriba-derecha, aplastada), con
+// sombra de contacto bajo las patas; la franja de hierba pintada a los pies del cuadro se funde con el terreno.
+// Marfil y pieles están tendidos en el suelo: sombra corta pegada al contorno. Lienzo estático, cacheado por el llamante.
+function vcResAnimales(g, cut, k, B, W, H) {
+  const N = cut.width, M = cut.height, flat = k === 'marfil' || k === 'pieles';
+  // 1) copia del recorte y fundido de la franja de suelo pintada (hierba oliva / tierra) en la parte baja
+  const c = document.createElement('canvas'); c.width = N; c.height = M; const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(cut, 0, 0);
+  const bb = H.box(cut), id = x.getImageData(0, 0, N, M), d = id.data, bh = bb.y1 - bb.y0 + 1, R = H.rnd(H.hash(k) + 7);
+  const band0 = bb.y1 - bh * (flat ? .16 : .24);
+  for (let y = Math.max(0, Math.floor(band0)); y <= bb.y1; y++) {
+    const t = (y - band0) / (bb.y1 - band0);                       // 0 arriba de la franja → 1 en el borde inferior
+    for (let i = 0; i < N; i++) {
+      const p = (y * N + i) * 4, a = d[p + 3]; if (!a) continue;
+      const r = d[p], gg = d[p + 1], b = d[p + 2];
+      const grass = gg >= r * .86 && b < gg * .78 && gg > 40;          // oliva/hierba seca del fondo, no pelo marrón ni lana
+      const earth = !grass && t > .55 && r < 120 && Math.abs(r - gg) < 22 && b < gg * .8;   // tierra parda bajo la hierba
+      if (grass || earth) d[p + 3] = a * Math.max(0, Math.min(.7, (1 - t) * 1.1 - .05 + (R() - .5) * .25));
+      else if (t > .8) d[p + 3] = a * Math.max(.25, 1 - (t - .8) * 3);  // suaviza el corte recto del fondo
+    }
+  }
+  if (k === 'caballos') {   // el cuadro del caballo deja arena clara entre las patas: fuera
+    const yA = bb.y0 + bh * .45;
+    for (let y = Math.floor(yA); y <= bb.y1; y++) for (let i = 0; i < N; i++) {
+      const p = (y * N + i) * 4, r = d[p], gg = d[p + 1], b = d[p + 2];
+      if (d[p + 3] && r > 195 && gg > r * .79 && b > 105 && b < gg * .82) d[p + 3] *= .08;
+    }
+  }
+  x.putImageData(id, 0, 0);
+  // pies: filas más bajas con píxeles bien opacos
+  let fy = bb.y0, fx0 = N, fx1 = -1;
+  for (let y = bb.y1; y >= bb.y0 && fy === bb.y0; y--) for (let i = 0; i < N; i++) if (d[(y * N + i) * 4 + 3] > 150) { fy = y; break; }
+  for (let y = Math.max(bb.y0, fy - Math.round(bh * .1)); y <= fy; y++) for (let i = 0; i < N; i++) if (d[(y * N + i) * 4 + 3] > 150) { if (i < fx0) fx0 = i; if (i > fx1) fx1 = i; }
+  if (fx1 < 0) { fx0 = bb.x0; fx1 = bb.x1; }
+  const sx = B.w / N, sy = B.h / M, oy = flat ? 0 : B.h * .03, ox = flat ? 0 : -B.w * .07;   // y un poco a la izquierda: la sombra cabe en el lienzo     // los animales bajan un pelo: la sombra ocupa el hueco del pie
+  const X = v => B.x + ox + v * sx, Y = v => B.y + oy + v * sy, ax = X((fx0 + fx1) / 2), ay = Y(fy + .5);
+  const sil = H.sil(c, 'rgb(36,25,12)'), bl = Math.max(.6, B.w * .02);
+  // 2) mancha de hierba pisada / tierra (muy sutil) bajo el animal
+  if (!flat) {
+    g.save(); g.translate(ax + B.w * .03, ay - B.h * .01); g.scale(1, .3);
+    const rr = Math.max((fx1 - fx0) * sx * .62, B.w * .22), gr = g.createRadialGradient(0, 0, 0, 0, 0, rr);
+    gr.addColorStop(0, 'rgba(92,74,40,.16)'); gr.addColorStop(.6, 'rgba(92,74,40,.07)'); gr.addColorStop(1, 'rgba(92,74,40,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.fill(); g.restore();
+  }
+  // 3) sombra proyectada con la forma del animal (como castShadow: cizalla hacia la derecha y aplastada)
+  g.save(); g.filter = 'blur(' + bl.toFixed(1) + 'px)';
+  if (flat) { g.globalAlpha = .45; g.drawImage(sil, B.x + B.w * .05, B.y + B.h * .06, B.w, B.h); }
+  else {
+    g.globalAlpha = .36; g.translate(ax, ay); g.transform(1, 0, -.6, .62, 0, 0); g.translate(-ax, -ay);
+    g.drawImage(sil, B.x + ox, B.y + oy, B.w, B.h);
+  }
+  g.restore();
+  // 4) sombra de contacto: la parte baja de la silueta aplastada contra el suelo (una mancha por pata)
+  if (!flat) {
+    const lh = Math.max(4, Math.round(bh * .16)), l0 = fy + 1 - lh, dh = lh * sy * .3;   // franja de las patas, aplastada
+    g.save(); g.filter = 'blur(' + (bl * .9).toFixed(1) + 'px)'; g.globalAlpha = .75;
+    g.drawImage(sil, 0, l0, N, lh, B.x + ox, ay - dh * .7, B.w, dh);
+    g.restore();
+    g.save(); g.translate(ax, ay); g.scale(1, .22); const cr = Math.max((fx1 - fx0) * sx * .55, B.w * .12), cg = g.createRadialGradient(0, 0, 0, 0, 0, cr);
+    cg.addColorStop(0, 'rgba(40,28,14,.32)'); cg.addColorStop(1, 'rgba(40,28,14,0)'); g.fillStyle = cg; g.beginPath(); g.arc(0, 0, cr, 0, 7); g.fill(); g.restore();
+  }
+  // 5) el animal, con el mismo tratamiento de color que antes
+  g.filter = 'sepia(.1) saturate(.9)'; g.drawImage(c, B.x + ox, B.y + oy, B.w, B.h); g.filter = 'none';
+}
+
+// Recursos "de forma" en la vista de campo (minerales, cultivos, productos, madera, petróleo): cada uno asentado en el
+// terreno según su forma, en el estilo pintado de la vista. Luz del noroeste: la sombra se proyecta con la silueta del
+// propio objeto, sesgada como castShadow (árboles/unidades), en tono tierra y poca opacidad (nunca negro).
+//   minerales → afloramiento: tierra removida, pie hundido en el suelo, guijarros pintados alrededor
+//   cultivos  → enraizados: sin borde duro abajo (se funde), sombra blanda, matas de hierba al pie
+//   frutos    → sueltos en la hierba: sombra con su forma y matas
+//   productos → apoyados: sombra de contacto con la forma de su base
+//   madera    → pila de troncos: sombra alargada y astillas;  petróleo → charco oscuro con irisaciones
+// Se quitan los restos de suelo pintado del medallón (platos de tierra de piedra, carbón, petróleo; manchas de pergamino).
+function vcResFormas(g, cut, k, B, W, H) {
+  const MIN = { hierro: 1, plata: 1, oro: 1, carbon: 1, salitre: 1, piedra: 1, uranio: 1 };
+  const CROP = { trigo: 1, arroz: 1, maiz: 1, algodon: 1, tabaco: 1, azucar: 1 };
+  const PROD = { cacao: 1, nuez: 1, cafe: 1, clavo: 1 };
+  const grp = MIN[k] ? 'min' : CROP[k] ? 'crop' : PROD[k] ? 'prod' : k === 'madera' ? 'wood' : k === 'petroleo' ? 'oil' : 'craft';
+  const N = cut.width, s = B.w / N, R = H.rnd(H.hash(k) + 7);
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; };
+  // 1) copia limpia del objeto: fuera restos de suelo / pergamino
+  const o = mk(N), ox = o.getContext('2d', { willReadFrequently: true }); ox.drawImage(cut, 0, 0);
+  const id = ox.getImageData(0, 0, N, N), d = id.data;
+  let bb = H.box(cut);
+  const plate = { piedra: .58, carbon: .62, petroleo: .72 }[k];   // desde qué altura de la caja empieza el plato de tierra
+  // plato de tierra (piedra, carbón, petróleo): marrón claro y saturado bajo el objeto. Relleno desde lo transparente
+  // (no entra en el objeto, cuyo contorno es oscuro) y luego se recuperan los huecos que queden encerrados
+  if (plate) {
+    const a0 = new Uint8Array(N * N); for (let q = 0; q < N * N; q++) a0[q] = d[q * 4 + 3];
+    const yP = bb.y0 + (bb.y1 - bb.y0) * plate;
+    const isPl = q => { const o4 = q * 4, r = d[o4], gg = d[o4 + 1], b = d[o4 + 2], mx = Math.max(r, gg, b), sat = (mx - Math.min(r, gg, b)) / (mx || 1); return d[o4 + 3] > 0 && sat > .2 && (r + gg + b) / 3 > 72 && r >= b; };
+    const st = [], seen = new Uint8Array(N * N), nb = q => { const x = q % N; return [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, q - N, q + N]; };
+    for (let q = 0; q < N * N; q++) if (!d[q * 4 + 3]) for (const n of nb(q)) if (n >= 0 && n < N * N && !seen[n] && n / N > yP && isPl(n)) { seen[n] = 1; st.push(n); }
+    while (st.length) { const q = st.pop(); d[q * 4 + 3] = 0; for (const n of nb(q)) if (n >= 0 && n < N * N && !seen[n] && n / N > yP - 2 && isPl(n)) { seen[n] = 1; st.push(n); } }
+    // huecos encerrados (no conectados con el borde por lo transparente): se devuelven
+    const ext = new Uint8Array(N * N), s2 = [];
+    for (let i = 0; i < N; i++) for (const q of [i, (N - 1) * N + i, i * N, i * N + N - 1]) if (!d[q * 4 + 3] && !ext[q]) { ext[q] = 1; s2.push(q); }
+    while (s2.length) { const q = s2.pop(); for (const n of nb(q)) if (n >= 0 && n < N * N && !ext[n] && !d[n * 4 + 3]) { ext[n] = 1; s2.push(n); } }
+    for (let q = 0; q < N * N; q++) if (!d[q * 4 + 3] && !ext[q] && a0[q]) d[q * 4 + 3] = a0[q];
+  }
+  // manchas de pergamino pegadas al borde (vino, té, tabaco, caña...): relleno desde lo transparente
+  if ({ vino: 1, te: 1, tabaco: 1, azucar: 1, trigo: 1, maiz: 1, nuez: 1, especias: 1, cacao: 1, clavo: 1 }[k]) {
+    const isP = q => { const r = d[q], gg = d[q + 1], b = d[q + 2]; return d[q + 3] > 0 && r >= 226 && gg >= 178 && b >= 92 && gg - b >= 45 && r - gg <= 60; };
+    const st = [], seen = new Uint8Array(N * N);
+    for (let q = 0; q < N * N; q++) if (!d[q * 4 + 3]) { const x = q % N, y = (q - x) / N; for (const n of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, q - N, q + N]) if (n >= 0 && n < N * N && !seen[n] && isP(n * 4)) { seen[n] = 1; st.push(n); } }
+    while (st.length) { const q = st.pop(), x = q % N; d[q * 4 + 3] = 0;
+      for (const n of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, q - N, q + N]) if (n >= 0 && n < N * N && !seen[n] && isP(n * 4)) { seen[n] = 1; st.push(n); } }
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const q = y * N + x; if (d[q * 4 + 3] && (seen[q - 1] || seen[q + 1] || seen[q - N] || seen[q + N])) d[q * 4 + 3] *= .6; }
+  }
+  // restos sueltos del plato (bordes, migas): fuera las piezas pequeñas desconectadas del objeto
+  if (plate) {
+    const lab = new Int32Array(N * N).fill(-1), sizes = []; let big = 0;
+    for (let q0 = 0; q0 < N * N; q0++) { if (d[q0 * 4 + 3] <= 40 || lab[q0] >= 0) continue; const id2 = sizes.length, comp = [q0]; lab[q0] = id2;
+      for (let i = 0; i < comp.length; i++) { const q = comp[i], x = q % N; for (const n of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, q - N, q + N]) if (n >= 0 && n < N * N && lab[n] < 0 && d[n * 4 + 3] > 40) { lab[n] = id2; comp.push(n); } }
+      sizes.push(comp.length); if (comp.length > big) big = comp.length; }
+    for (let q = 0; q < N * N; q++) if (lab[q] >= 0 && sizes[lab[q]] < big * .05) d[q * 4 + 3] = 0;
+  }
+  // pie real del objeto: última fila con suficiente cuerpo
+  const rows = new Array(N).fill(0); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (d[(y * N + x) * 4 + 3] > 60) rows[y]++;
+  const mxr = Math.max(...rows); let foot = N - 1; while (foot > 0 && rows[foot] < mxr * .12) foot--;
+  if (plate) for (let y = foot + 2; y < N; y++) for (let x = 0; x < N; x++) d[(y * N + x) * 4 + 3] = 0;
+  let sr = 0, sg = 0, sb = 0, sn = 0;
+  for (let y = Math.round(foot * .6); y <= foot; y++) for (let x = 0; x < N; x++) { const q = (y * N + x) * 4, a = d[q + 3]; if (a > 60) { sr += d[q] * a; sg += d[q + 1] * a; sb += d[q + 2] * a; sn += a; } }
+  ox.putImageData(id, 0, 0); bb = H.box(o); bb.y1 = Math.min(bb.y1, foot);
+  const col = sn ? [sr / sn, sg / sn, sb / sn] : [120, 100, 80];
+  const X = v => B.x + v * s, Y = v => B.y + v * s;
+  const L = X(bb.x0), Rt = X(bb.x1), T = Y(bb.y0), by = Y(bb.y1), cx = (L + Rt) / 2, ow = Rt - L, oh = by - T;
+  const sil = c => H.sil(o, c);
+  const blob = (x0, y0, rx, ry, n, jit) => { g.beginPath(); for (let i = 0; i <= n; i++) { const an = i / n * 6.2832, rr = 1 + (R() - .5) * jit; const px = x0 + Math.cos(an) * rx * rr, py = y0 + Math.sin(an) * ry * rr; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.closePath(); };
+  const unit = Math.max(.7, W * .016);
+  // 2) suelo bajo el objeto
+  if (grp === 'min') {
+    g.save(); g.filter = 'blur(' + Math.max(1, W * .02) + 'px)';
+    g.fillStyle = 'rgba(86,64,36,.34)'; blob(cx + ow * .04, by - oh * .06, ow * .62, oh * .2 + W * .02, 14, .35); g.fill();
+    g.fillStyle = 'rgba(52,38,20,.28)'; blob(cx, by - oh * .04, ow * .45, oh * .12 + W * .012, 12, .3); g.fill();
+    g.restore();
+  } else if (grp === 'oil') {
+    const px = cx + ow * .12, py = by - oh * .01, rx = ow * .95, ry = oh * .15 + W * .018;
+    g.save(); g.filter = 'blur(' + Math.max(.6, W * .008) + 'px)';
+    g.fillStyle = 'rgba(70,52,30,.3)'; blob(px, py, rx * 1.12, ry * 1.3, 16, .3); g.fill();
+    g.fillStyle = 'rgba(26,22,16,.7)'; blob(px, py, rx, ry, 16, .32); g.fill();
+    g.fillStyle = 'rgba(22,18,14,.55)'; blob(px + rx * .8, py + ry * .55, rx * .22, ry * .38, 9, .3); g.fill();
+    g.restore();
+    g.save(); g.lineWidth = Math.max(.7, W * .012); g.lineCap = 'round';
+    for (const [c, f] of [['rgba(120,150,190,.5)', .55], ['rgba(170,120,190,.38)', .4], ['rgba(200,190,120,.3)', .7]]) { g.strokeStyle = c; g.beginPath(); g.ellipse(px - rx * .25, py + ry * .1, rx * f, ry * f * .7, 0, 3.6, 5.3); g.stroke(); }
+    g.restore();
+  } else if (grp === 'crop' || grp === 'prod') {
+    g.save(); g.filter = 'blur(' + Math.max(1, W * .025) + 'px)'; g.fillStyle = 'rgba(46,58,22,.22)'; blob(cx, by - oh * .05, ow * .55, oh * .16 + W * .02, 12, .4); g.fill(); g.restore();
+  }
+  // 3) sombra proyectada con la silueta (como castShadow: sesgada a la derecha y hacia atrás, aplastada)
+  const SK = grp === 'crop' ? .7 : .62, SQ = .48, AL = grp === 'oil' || grp === 'crop' ? .3 : .36;
+  g.save(); g.filter = 'blur(' + Math.max(.8, W * .018) + 'px)'; g.globalAlpha = AL;
+  g.translate(0, by); g.transform(1, 0, -SK, SQ, 0, 0); g.translate(0, -by);
+  g.drawImage(sil('rgb(58,42,22)'), B.x, B.y, B.w, B.h); g.restore();
+  // 4) sombra de contacto con la forma de la base (la silueta aplastada al ras del suelo)
+  const CA = grp === 'crop' ? .26 : grp === 'min' ? .5 : .44;
+  g.save(); g.filter = 'blur(' + Math.max(.6, W * .01) + 'px)'; g.globalAlpha = CA;
+  g.translate(cx, by); g.scale(1.04, .16); g.translate(-cx, -by);
+  g.drawImage(sil('rgb(36,26,14)'), B.x + W * .006, B.y + oh * .12, B.w, B.h); g.restore();
+  // 5) el objeto: pie fundido (cultivos), hundido en tierra (minerales) o simplemente asentado
+  const P = mk(Math.ceil(W)), p2 = P.getContext('2d');
+  p2.filter = 'sepia(.1) saturate(.9)'; p2.drawImage(o, B.x, B.y, B.w, B.h); p2.filter = 'none';
+  if (grp === 'min' || grp === 'wood') {
+    const gr = p2.createLinearGradient(0, by - oh * .26, 0, by);
+    gr.addColorStop(0, 'rgba(70,50,28,0)'); gr.addColorStop(1, grp === 'min' ? 'rgba(70,50,28,.55)' : 'rgba(60,42,24,.3)');
+    p2.globalCompositeOperation = 'source-atop'; p2.fillStyle = gr; p2.fillRect(0, 0, W, W);
+  }
+  if (grp === 'crop' || grp === 'min') {
+    const f = grp === 'crop' ? .18 : .08, gr = p2.createLinearGradient(0, by - oh * f, 0, by + 1);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,' + (grp === 'crop' ? .95 : .6) + ')');
+    p2.globalCompositeOperation = 'destination-out'; p2.fillStyle = gr; p2.fillRect(0, 0, W, W);
+  }
+  p2.globalCompositeOperation = 'source-over';
+  g.drawImage(P, 0, 0);
+  // 6) detalles pintados alrededor
+  const tone = (f, a) => `rgba(${col.map(v => Math.round(Math.min(255, v * f))).join(',')},${a})`;
+  const dot = (x, y, r, c, hi) => {   // guijarro: sombrita abajo-derecha, cuerpo, luz arriba-izquierda
+    g.fillStyle = 'rgba(40,30,16,.35)'; g.beginPath(); g.ellipse(x + r * .35, y + r * .3, r * 1.05, r * .7, 0, 0, 7); g.fill();
+    g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, r * .72, (R() - .5) * .8, 0, 7); g.fill();
+    if (hi) { g.fillStyle = hi; g.beginPath(); g.ellipse(x - r * .3, y - r * .25, r * .45, r * .3, 0, 0, 7); g.fill(); }
+  };
+  if (grp === 'min') {
+    const n = k === 'salitre' ? 9 : 6;
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = cx + side * ow * (.42 + R() * .25), y = by - oh * .02 + (R() - .3) * oh * .14;
+      const r = unit * (k === 'salitre' ? .55 + R() * .5 : .7 + R() * .8), f = .75 + R() * .4;
+      dot(x, y, r, tone(f, .95), tone(f * 1.35, .8));
+    }
+    for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(70,52,30,.5)'; g.beginPath(); g.arc(cx + (R() - .5) * ow * 1.3, by + (R() - .2) * oh * .1, unit * .4, 0, 7); g.fill(); }
+  } else if (grp === 'wood') {
+    g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) { const x = cx + (R() - .5) * ow * 1.25, y = by - oh * .03 + (R() - .3) * oh * .12, a = R() * 3, l = unit * (1 + R() * 1.4);
+      g.strokeStyle = i % 2 ? 'rgba(196,160,100,.85)' : 'rgba(92,62,34,.85)'; g.lineWidth = unit * .55;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * .5); g.stroke(); }
+  }
+  if (grp === 'crop' || grp === 'prod' || k === 'te' || k === 'vino') {   // matas de hierba al pie
+    const nt = grp === 'crop' ? 5 : grp === 'prod' ? 3 : 2; g.lineCap = 'round';
+    for (let i = 0; i < nt; i++) {
+      const t = nt < 3 ? i : (i + R() * .6) / (nt - .4), x = L + ow * (-.1 + t * 1.2) + (R() - .5) * unit * 2, y = by - oh * .01 + (R() - .5) * oh * .06;
+      const hgt = unit * (1.6 + R() * 1.6), nb = 3 + (R() * 3 | 0);
+      for (let j = 0; j < nb; j++) {
+        const lean = (j - nb / 2) * .35 + (R() - .5) * .3, x0 = x + j * unit * .3;
+        g.strokeStyle = j % 2 ? 'rgba(112,118,54,.75)' : 'rgba(60,68,30,.8)'; g.lineWidth = unit * .45;
+        g.beginPath(); g.moveTo(x0, y); g.quadraticCurveTo(x0 + lean * hgt * .3, y - hgt * .6, x0 + lean * hgt * .7, y - hgt); g.stroke();
+      }
+    }
+  }
+}
+
+  const MED = new Map();
+  function cutMed(im) {   // quita el aro y el fondo liso del medallón: relleno desde el borde por color parecido al fondo
+    let c = MED.get(im); if (c) return c;
+    const N = 128; c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(im, 0, 0, N, N); const id = g.getImageData(0, 0, N, N), d = id.data, R = N / 2;
+    // fondo = mediana del anillo interior (r 0,80-0,86)
+    const ring = []; for (let a = 0; a < 64; a++) { const an = a / 64 * 6.2832; for (const rf of [.8, .83, .86]) { const x = Math.round(R + Math.cos(an) * R * rf), y = Math.round(R + Math.sin(an) * R * rf), o = (y * N + x) * 4; ring.push([d[o], d[o + 1], d[o + 2]]); } }
+    const med = [0, 1, 2].map(k => ring.map(p => p[k]).sort((a, b) => a - b)[ring.length >> 1]);
+    const dark = med[0] + med[1] + med[2] < 200, TOL = dark ? 70 : 75;
+    const near = o => Math.abs(d[o] - med[0]) + Math.abs(d[o + 1] - med[1]) + Math.abs(d[o + 2] - med[2]) < TOL * 1.6;
+    const kill = new Uint8Array(N * N), st = [], RIM = dark ? .87 : .8;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.hypot(x + .5 - R, y + .5 - R) / R; if (r > RIM) { kill[y * N + x] = 1; if (r < RIM + .04) st.push(y * N + x); } }
+    // relleno que sigue el degradado del pergamino: se avanza a un vecino si se parece al de al lado y no se aleja mucho del fondo
+    const df = (a, b) => Math.abs(d[a] - d[b]) + Math.abs(d[a + 1] - d[b + 1]) + Math.abs(d[a + 2] - d[b + 2]);
+    while (st.length) { const q = st.pop(), x = q % N, y = (q - x) / N;
+      for (const n of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, y > 0 ? q - N : -1, y < N - 1 ? q + N : -1]) { if (n < 0 || kill[n]) continue;
+        if (df(n * 4, q * 4) < (dark ? 40 : 26) && near(n * 4)) { kill[n] = 1; st.push(n); } } }
+    // restos finos del aro (arcos de 1-3 px) hacia el borde: apertura morfológica (erosión y dilatación de 2 px) fuera del centro
+    const keep = new Uint8Array(N * N); for (let q = 0; q < N * N; q++) keep[q] = kill[q] ? 0 : 1;
+    const er = new Uint8Array(N * N), K2 = 2;
+    for (let y = K2; y < N - K2; y++) for (let x = K2; x < N - K2; x++) { let ok = 1; for (let j = -K2; j <= K2 && ok; j++) for (let i = -K2; i <= K2; i++) if (!keep[(y + j) * N + x + i]) { ok = 0; break; } er[y * N + x] = ok; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = y * N + x; if (!keep[q] || Math.hypot(x + .5 - R, y + .5 - R) / R < .55) continue;
+      let ok = 0; for (let j = -K2; j <= K2 && !ok; j++) for (let i = -K2; i <= K2; i++) { const yy = y + j, xx = x + i; if (yy >= 0 && yy < N && xx >= 0 && xx < N && er[yy * N + xx]) { ok = 1; break; } } if (!ok) kill[q] = 1; }
+    // piezas sueltas que no llegan al centro (arcos de sombra del aro): fuera
+    { const lab = new Int32Array(N * N).fill(-1); let id2 = 0;
+      for (let q0 = 0; q0 < N * N; q0++) { if (kill[q0] || lab[q0] >= 0) continue; const comp = [q0]; lab[q0] = id2; let core = false;
+        for (let k = 0; k < comp.length; k++) { const q = comp[k], x = q % N, y = (q - x) / N; if (Math.hypot(x + .5 - R, y + .5 - R) / R < .5) core = true;
+          for (const n of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, y > 0 ? q - N : -1, y < N - 1 ? q + N : -1]) if (n >= 0 && !kill[n] && lab[n] < 0) { lab[n] = id2; comp.push(n); } }
+        if (!core && comp.length < N * N * .06) for (const q of comp) kill[q] = 1; id2++; } }
+    for (let q = 0; q < N * N; q++) if (kill[q]) d[q * 4 + 3] = 0;
+    // borde suave: lo que toca lo borrado pierde algo de opacidad (sin escalones)
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const q = y * N + x; if (kill[q]) continue; if (kill[q - 1] || kill[q + 1] || kill[q - N] || kill[q + N]) d[q * 4 + 3] *= .55; }
+    g.putImageData(id, 0, 0); MED.set(im, c); return c;
+  }
+  window.__cutMed = cutMed;
+  if (typeof resGlyphCv === 'function') { const _rg = resGlyphCv; resGlyphCv = function (k, px) {
+    try {
+      if (ON() && UI.cam.ts >= 54 && typeof RES_MED !== 'undefined' && RES_MED[k] && window.__resImg) {
+        const im = window.__resImg(k); if (!im) return _rg.apply(this, arguments);
+        const key = k + ':' + Math.round(px), C = MED.get(key); if (C) return C;
+        // [refinar_recursos] lienzo más grande (W = 1,6 S) para espuma y sombras; el objeto un 30 % mayor que el medallión de antes (a 25 px no se leía) y centrado
+        const S = Math.round(px * 1.05 * 1.3), W = Math.round(S * 1.6), c = document.createElement('canvas'); c.width = c.height = W; const g = c.getContext('2d');
+        const B = { x: (W - S * .8) / 2, y: W / 2 - S * .48, w: S * .8, h: S * .8 }, cat = VC_RES_CAT(k), cut = cutMed(im);
+        const fn = { mar: typeof vcResMar === 'function' && vcResMar, animales: typeof vcResAnimales === 'function' && vcResAnimales, formas: typeof vcResFormas === 'function' && vcResFormas }[cat];
+        try { g.save(); (fn || vcResBase)(g, cut, k, B, W, VC_RES_H); g.restore(); } catch (e) { g.restore(); g.clearRect(0, 0, W, W); vcResBase(g, cut, k, B, W, VC_RES_H); }
+        MED.set(key, c); return c;
+      }
+    } catch (e) { }
+    return _rg.apply(this, arguments);
+  }; }
+  window.__resImg = function (k) { const m = new Image(); window.__resImg.c = window.__resImg.c || {}; let im = window.__resImg.c[k]; if (!im) { im = window.__resImg.c[k] = m; m.onload = () => { UI.dirty = true; }; m.src = RES_MED[k]; } return im.complete && im.naturalWidth ? im : null; };
+  window.__vcLabel = function (ctx, c, px, py, ts, col) {
+    if (!ON() || ts < 54) return false;
+    let cap = false; try { cap = typeof capitalOf === 'function' && capitalOf(c.owner) === c; } catch (e) { }
+    const fs = Math.round(c.size <= 2 ? 11 : c.size <= 5 ? 13 : c.size <= 9 ? 15 : 17) + (cap ? 1 : 0);
+    const nm = c.name.toUpperCase(), cx = px + ts / 2, y = py + ts * 1.02 + fs * .7;
+    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.font = `600 ${fs}px "Cormorant Garamond", Georgia, "Times New Roman", serif`;
+    try { ctx.letterSpacing = (fs * .12).toFixed(1) + 'px'; } catch (e) { }
+    const tw = ctx.measureText(nm).width, R = fs * .62, gap = fs * .45, crown = cap ? fs * 1.25 : 0, tot = crown + tw + gap + R * 2, x0 = cx - tot / 2;
+    // halo de pergamino (legible sobre cualquier suelo, sin caja)
+    const tx = x0 + crown + tw / 2;
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(244,233,206,.82)'; ctx.lineWidth = fs * .42; ctx.strokeText(nm, tx, y);
+    ctx.fillStyle = '#2b2116'; ctx.fillText(nm, tx, y);
+    // cinta fina del color del bando bajo el nombre
+    ctx.globalAlpha = .9; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, fs * .13); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x0 + crown + fs * .1, y + fs * .72); ctx.lineTo(x0 + crown + tw - fs * .1, y + fs * .72); ctx.stroke(); ctx.globalAlpha = 1;
+    // corona de la capital
+    if (cap) { const kx = x0 + crown * .4, ky = y - fs * .08, k = fs * .46; ctx.fillStyle = '#c9a04a'; ctx.strokeStyle = '#5a4120'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(kx - k, ky + k * .6); ctx.lineTo(kx - k, ky - k * .5); ctx.lineTo(kx - k * .5, ky); ctx.lineTo(kx, ky - k * .75); ctx.lineTo(kx + k * .5, ky); ctx.lineTo(kx + k, ky - k * .5); ctx.lineTo(kx + k, ky + k * .6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    // sello de lacre con la población
+    const sx2 = x0 + crown + tw + gap + R, sy2 = y;
+    ctx.beginPath(); for (let k = 0; k < 14; k++) { const a = k / 14 * 6.2832, rr = R * (k % 2 ? .92 : 1.04); ctx.lineTo(sx2 + Math.cos(a) * rr, sy2 + Math.sin(a) * rr); } ctx.closePath();
+    ctx.fillStyle = col; ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(40,20,10,.55)'; ctx.stroke();
+    try { ctx.letterSpacing = '0px'; } catch (e) { }
+    ctx.font = `700 ${Math.round(fs * .9)}px Georgia, serif`; ctx.fillStyle = '#f6ecd2'; ctx.fillText(String(c.size), sx2, sy2 + 1);
+    ctx.restore(); return true;
+  };
+  function citySameW(g, tag, f0) {
+    const c = tag.c, ts = tag.ts; if (!c || !ts) return f0(g);
+    let cap = false; try { cap = typeof capitalOf === 'function' && capitalOf(c.owner) === c; } catch (e) { }
+    const W = (c.size <= 2 ? 1.45 : c.size <= 5 ? 1.9 : c.size <= 9 ? 2.3 : 2.7) + (cap ? .15 : 0), want = ts * W / 1.14;
+    const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); let s = 0;
+    g.drawImage = function (im, ...a) {
+      if (a.length === 4 || a.length === 8) {
+        const n = a.length === 8 ? 4 : 0; let dx = a[n], dy = a[n + 1], dw = a[n + 2], dh = a[n + 3];
+        const b = dw >= ts * .8 ? opaqueBox(im) : null;
+        if (b && !b.none && (s || !s)) {
+          if (!s) { const vw = dw * (b.x1 - b.x0); s = vw > 0 ? Math.max(.6, Math.min(1.5, want / vw)) : 1; }
+          const fy = dy + dh * b.y1, fx = dx + dw * (b.x0 + b.x1) / 2;
+          a[n] = fx - (fx - dx) * s; a[n + 1] = fy - (fy - dy) * s; a[n + 2] = dw * s; a[n + 3] = dh * s;
+        }
+      }
+      return di.call(this, im, ...a);
+    };
+    const st = g.stroke, ownS = Object.prototype.hasOwnProperty.call(g, 'stroke'); g.stroke = function () { };   // sin el arco del color del bando bajo la maqueta: ya lo lleva la cinta del rótulo
+    try { return f0(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; if (ownS) g.stroke = st; else delete g.stroke; }
+  }
   function cityDraw(g, f0) {
     const o = g.drawImage;
     g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = 'sepia(.1) saturate(.96) contrast(1.04)';   // mismo tono de luz que el suelo pintado; reducción de calidad alta (no pixelada)
-    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) { const c = cleanImg(im, a.length !== 8); if (c) { VC.cityImgs.add(c); if (a.length === 8 || a.length === 4 || a.length === 2) return o.call(this, c, ...a); } } return o.call(this, im, ...a); };
+    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) { const c = peanaCity(im, a.length !== 8); if (c) { VC.cityImgs.add(c); if (a.length === 8 || a.length === 4 || a.length === 2) return o.call(this, c, ...a); } } return o.call(this, im, ...a); };
     // algunas láminas de ciudad son pequeñas (96×72) y se pintaban sin suavizado: de cerca se veían pixeladas
     Object.defineProperty(g, 'imageSmoothingEnabled', { configurable: true, get: () => true, set: () => { } });
     try { f0(g); } finally { delete g.drawImage; if (g.drawImage !== o) g.drawImage = o; delete g.imageSmoothingEnabled; g.restore(); }
@@ -26997,7 +28160,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       let LQ = null;
       const _bl = window.__bbLabel;
       window.__bbLabel = function (c0, ax, ay, f) {
-        const g = (c) => { if (LQ && c === ctx2d) { LQ.push(() => f(c)); return; } return f(c); };
+        const g = (c) => { if (LQ && c === ctx2d) { const T = c.getTransform(), A = c.globalAlpha; LQ.push(() => { c.save(); try { c.setTransform(T); c.globalAlpha = A; f(c); } finally { c.restore(); } }); return; } return f(c); };   // con la matriz y la opacidad del momento en que se apuntó
         return _bl ? _bl.call(this, c0, ax, ay, g) : g(c0);
       };
       const _dp = drawPass;
@@ -27713,6 +28876,459 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
   } catch (e) { console.error('pulido3', e); }
 })();
 
+/* [civs_nuevas] Cuatro civilizaciones nuevas (24L5): incas ('inc'), mayas ('may'), mongoles ('mon') y zulúes ('zul'). ES/EN.
+   Lo aplica aplicar_civs_nuevas.js al final de la cadena 24L; los datos (facciones, pieles, ciudades, líderes, campañas,
+   obras) van en líneas marcadas junto a sus tablas y aquí solo la lógica:
+   1. Partidas guardadas sin estas civilizaciones (24L o anteriores, incluso sin 'car'): se insertan muertas en su sitio
+      con impMigrateFac (carga_antigua) y se desplazan los índices (los Neutrales pasan del 26 al 30).
+   2. Mapa de 1492 (mapa1492.js): Tawantinsuyu, ciudades-estado mayas, Yuan del Norte y pueblos nguni con sus lugares reales;
+      Maní, Nojpetén, Utatlán y Quito dejan de ser neutrales.
+   3. Nombres por fecha dentro de una época (Tawantinsuyu desde 1438, Imperio mongol desde 1206, reino zulú desde 1816…);
+      los de decadencia (Vilcabamba, caída de Nojpetén, Yuan…) solo para la IA.
+   4. Mesoamérica sin mayas: en las Luces y hasta 1810 la IA mexica es «Pueblos del Anáhuac» (antes «Mayas libres»).
+   5. Unidades propias: jinete arquero (mongoles), guerrero holkan (mayas), guerrero impi (zulúes); sin caballos en los
+      Andes ni en el mundo maya antes de 1650, ni jinetes nguni o zulúes antes de 1880.
+   6. Las cuatro civilizaciones se pueden jugar en todas sus épocas desde el principio. */
+(function () {
+  'use strict';
+  const EN = false;
+  const tz = (es, en) => EN ? en : es;
+  const KEYS = ['inc', 'may', 'mon', 'zul'];
+  const fk = (k) => FACTIONS.findIndex(F => F.key === k);
+  const yr = () => { try { return turnYear(G.turn); } catch (e) { return 1492; } };
+  const H = () => (typeof G !== 'undefined' && G ? G.human : -1);
+
+  // ---------- 1. partidas guardadas ----------
+  try {
+    const _ds = deserializeGame;
+    deserializeGame = function (str) {
+      try {
+        const s = JSON.parse(str), miss = FACTIONS.length - ((s && Array.isArray(s.fac)) ? s.fac.length : FACTIONS.length);
+        let add = null;
+        if (miss === KEYS.length) add = KEYS.slice();
+        else if (miss === KEYS.length + 1) add = ['car'].concat(KEYS);   // anterior a la 24g: falta también Cartago
+        if (add && typeof impMigrateFac === 'function') {
+          const idx = add.map(fk).filter(i => i >= 0).sort((a, b) => a - b);   // de menor a mayor: cada índice ya es el definitivo
+          if (idx.length === add.length) { for (const i of idx) impMigrateFac(s, i); str = JSON.stringify(s); }
+        }
+      } catch (e) { console.error('civs_nuevas/carga', e); }
+      return _ds.call(this, str);
+    };
+  } catch (e) { console.error('civs_nuevas/carga', e); }
+
+  // ---------- 2. mapa de 1492 ----------
+  try {
+    const M = window.MAPA_1492, NEU = window.MAPA_1492_NEU;
+    if (M && NEU) {
+      Object.assign(M, {"inc":[["Cuzco",-71.97,-13.53,6,"i"],["Quito",-78.51,-0.22,4,"i"],["Tumipampa",-79,-2.9,4,"i"],["Cajamarca",-78.52,-7.16,3,"i"],["Chan Chan",-79.07,-8.11,4,"c"],["Huánuco Pampa",-76.8,-9.88,2,"i"],["Pachacámac",-76.9,-12.26,3,"c"],["Vilcashuamán",-73.95,-13.65,2,"i"],["Hatun Qolla",-70.2,-15.17,3,"i"],["Charcas",-65.26,-19.05,2,"i"]],"may":[["Maní",-89.39,20.39,3,"i"],["Tihó",-89.62,20.97,3,"i"],["Zací",-88.2,20.69,2,"i"],["Champotón",-90.72,19.35,2,"c"],["Chetumal",-88.3,18.5,2,"c"],["Nojpetén",-89.88,16.93,2,"i"],["Q'umarkaj",-91.17,15.02,4,"i"],["Iximché",-90.99,14.73,3,"i"],["Zaculeu",-91.49,15.33,2,"i"]],"mon":[["Karakórum",102.84,47.2,2,"i","Karakorum"],["Kherlen",112,47.5,2,"i"],["Ordos",109,39.8,2,"i"],["Chajar",115.5,42.5,2,"i","Chahar"]],"zul":[["eMakhosini",31.27,-28.33,2,"i"],["Mkhuze",32.04,-27.6,2,"i"],["Msinga",30.45,-28.67,2,"i"],["Mzimkhulu",29.93,-30.26,2,"c"]]});
+      const drop = new Set(['Maní', 'Nojpetén', 'Utatlán', 'Quito']);
+      for (let i = NEU.length - 1; i >= 0; i--) if (drop.has(NEU[i][0])) NEU.splice(i, 1);
+    }
+  } catch (e) { console.error('civs_nuevas/1492', e); }
+
+  // valles andinos: en la rejilla de 0,4° los Andes centrales son una franja continua de montaña (sin casillas donde fundar);
+  // la casilla de cada ciudad inca real pasa de montaña a colinas (Cajamarca, Chan Chan, Pachacámac… quedaban fuera en 1492)
+  try {
+    const valley = (lon, lat) => {
+      const x0 = lonToX(lon), y = latToY(lat);
+      for (let d = 0; d <= 3; d++) {
+        const x = nrmX(x0 + d); if (!inB(x, y)) continue; const i = gi(x, y), tt = G.terrain[i]; if (isWaterT(tt)) continue;
+        if (tt === T.MOUNTAIN) { G.terrain[i] = T.HILLS; if (G.tbase) G.tbase[i] = T.HILLS; }
+        return;
+      }
+    };
+    const _sf = startForces;
+    startForces = function (f, E, D, seed) {
+      try {
+        const F = FACTIONS[f];
+        if (F && F.key === 'inc' && G && G.terrain && !(typeof RAND !== 'undefined' && RAND.on)) {
+          const M = window.MAPA_1492;
+          const L = E < 3 ? ((F.startE && F.startE[E]) || []) : (E === 3 && M && M.inc ? M.inc : F.start.concat(REAL_CITIES.inc || []));
+          for (const r of L) valley(r[1], r[2]);
+        }
+      } catch (e) { console.error('civs_nuevas/valles', e); }
+      return _sf.apply(this, arguments);
+    };
+  } catch (e) { console.error('civs_nuevas/startForces', e); }
+
+  // ---------- 3. nombres por fecha dentro de la época ----------
+  // [desde el año, nombre, adjetivo, líder, solo IA]
+  const ALT = {
+    inc: {
+      2: [[1000, tz('Chimú y el Cuzco', 'Chimú and Cuzco'), tz('chimú', 'Chimú'), tz('Manco Cápac', 'Manco Capac'), 1], [1438, 'Tawantinsuyu', tz('inca', 'Inca'), tz('Pachacútec', 'Pachacuti')]],
+      3: [[1493, 'Tawantinsuyu', tz('inca', 'Inca'), tz('Huayna Cápac', 'Huayna Capac')], [1528, 'Tawantinsuyu', tz('inca', 'Inca'), 'Atahualpa'], [1537, tz('Incas de Vilcabamba', 'Incas of Vilcabamba'), tz('inca', 'Inca'), 'Manco Inca', 1], [1572, tz('Pueblos andinos', 'Andean peoples'), tz('andina', 'Andean'), 'Guamán Poma de Ayala', 1]],
+      5: [[1824, tz('Perú', 'Peru'), tz('peruana', 'Peruvian'), 'Andrés de Santa Cruz'], [1836, tz('Confederación Perú-Boliviana', 'Peru-Bolivian Confederation'), tz('peruana', 'Peruvian'), 'Andrés de Santa Cruz'], [1839, tz('Perú', 'Peru'), tz('peruana', 'Peruvian'), 'Ramón Castilla']],
+    },
+    may: {
+      2: [[900, tz('Mayas posclásicos', 'Postclassic Maya'), 'maya', "K'ak'upakal", 1], [1220, tz('Liga de Mayapán', 'League of Mayapán'), 'maya', 'Hunac Ceel', 1], [1441, tz('Ciudades-estado mayas', 'Maya city-states'), 'maya', 'Ah Xupan Xiu', 1]],
+      4: [[1697, tz('Mayas de Yucatán y Guatemala', 'Maya of Yucatán and Guatemala'), 'maya', 'Jacinto Canek', 1]],
+      5: [[1847, tz("Cruzo'ob de Chan Santa Cruz", "Cruzo'ob of Chan Santa Cruz"), 'maya', 'Cecilio Chi']],
+    },
+    mon: {
+      2: [[1206, tz('Imperio mongol', 'Mongol Empire'), tz('mongola', 'Mongol'), tz('Gengis Kan', 'Genghis Khan')], [1229, tz('Imperio mongol', 'Mongol Empire'), tz('mongola', 'Mongol'), tz('Ögedei Kan', 'Ögedei Khan')],
+        [1260, tz('Imperio Yuan', 'Yuan Empire'), tz('mongola', 'Mongol'), tz('Kublai Kan', 'Kublai Khan'), 1], [1368, tz('Yuan del Norte', 'Northern Yuan'), tz('mongola', 'Mongol'), tz('Biligtü Kan', 'Biligtü Khan'), 1],
+        [1479, tz('Yuan del Norte', 'Northern Yuan'), tz('mongola', 'Mongol'), tz('Dayan Kan', 'Dayan Khan'), 1]],
+      6: [[1911, tz('Kanato del Bogd', 'Bogd Khanate'), tz('mongola', 'Mongol'), tz('Bogd Kan', 'Bogd Khan')], [1921, 'Mongolia', tz('mongola', 'Mongolian'), 'Damdin Sükhbaatar']],
+    },
+    zul: {
+      5: [[1816, tz('Reino zulú', 'Zulu kingdom'), tz('zulú', 'Zulu'), 'Shaka'], [1828, tz('Reino zulú', 'Zulu kingdom'), tz('zulú', 'Zulu'), 'Dingane'], [1840, tz('Reino zulú', 'Zulu kingdom'), tz('zulú', 'Zulu'), 'Mpande'],
+        [1872, tz('Reino zulú', 'Zulu kingdom'), tz('zulú', 'Zulu'), 'Cetshwayo']],
+      6: [[1912, tz('Natal y Zululandia', 'Natal and Zululand'), tz('zulú', 'Zulu'), 'John Dube']],
+      7: [[1994, tz('Sudáfrica', 'South Africa'), tz('sudafricana', 'South African'), 'Nelson Mandela']],
+    },
+  };
+  function altOf(f) {
+    const F = FACTIONS[f]; if (!F || !ALT[F.key] || typeof G === 'undefined' || !G || !G.fac || !G.fac[f]) return null;
+    const L = ALT[F.key][Math.min(7, G.fac[f].era | 0)]; if (!L) return null;
+    const y = yr(); let r = null;
+    for (let i = 0; i < L.length; i++) if (y >= L[i][0] && (!L[i][4] || f !== H())) r = { i, q: L[i] };
+    return r;
+  }
+  const BASE_START = {};
+  for (const k of KEYS) { const F = FACTIONS[fk(k)]; if (F) BASE_START[k] = F.start.map(x => x[0]); }
+  const MES_T = { n: tz('Pueblos del Anáhuac', 'Peoples of Anahuac'), adj: tz('nahua', 'Nahua') };
+  try {
+    const _as = applySkin;
+    applySkin = function (f, era) {
+      const F = FACTIONS[f], mine = F && KEYS.includes(F.key);
+      if (mine) F.curStart = [];   // las ciudades no cambian de nombre al cambiar de época: los lugares de cada época son distintos
+      const r = _as.apply(this, arguments);
+      try {
+        if (mine) {
+          F.start.forEach((st, k) => { if (!st[0] && BASE_START[F.key]) st[0] = BASE_START[F.key][k]; });
+          const a = altOf(f); if (a) { F.name = a.q[1]; F.adj = a.q[2]; F.leader = a.q[3]; }
+          if (typeof G !== 'undefined' && G) { G.cnAlt = G.cnAlt || {}; G.cnAlt[f] = a ? (G.fac[f].era | 0) * 100 + a.i : -1; }
+        } else if (F && F.key === 'mes' && typeof G !== 'undefined' && G && G.fac && G.fac[f] && f !== H()) {
+          const e = G.fac[f].era | 0;
+          if (e === 4 || (e === 5 && yr() < 1810)) { F.name = MES_T.n; F.adj = MES_T.adj; F.leader = e === 4 ? 'Chimalpahin' : 'Pedro Patiño Ixtolinque'; }
+        }
+      } catch (e) { console.error('civs_nuevas/nombres', e); }
+      return r;
+    };
+  } catch (e) { console.error('civs_nuevas/applySkin', e); }
+  const altInit = () => { try { G.cnAlt = G.cnAlt || {}; for (const k of KEYS) { const f = fk(k); if (f < 0 || !G.fac[f] || G.cnAlt[f] !== undefined) continue; const a = altOf(f); G.cnAlt[f] = a ? (G.fac[f].era | 0) * 100 + a.i : -1; } } catch (e) { } };
+  // al empezar: incas, mayas y zulúes no tienen flota de alta mar (sí canoas y balsas, que no se modelan); se retiran los barcos iniciales
+  function noShips() {
+    const y = turnYear(G.turn), LIM = { inc: 1850, may: 1850, zul: 1900 };
+    for (let f = 0; f < G.fac.length; f++) { const F = FACTIONS[f]; if (!F || !LIM[F.key] || y >= LIM[F.key]) continue;
+      for (const u of G.units.slice()) if (u.owner === f && !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea') { try { killUnit(u); } catch (e) { u.dead = true; } } }
+    UI.dirty = true;
+  }
+  try { const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { if (G) { G.cnAlt = {}; altInit(); } } catch (e) { } try { noShips(); } catch (e) { } try { refreshPanel(); } catch (e) { } return r; }; } catch (e) { }
+  try { if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); altInit(); return r; }; } } catch (e) { }
+  try {
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try {
+        G.cnAlt = G.cnAlt || {};
+        for (const k of KEYS) {
+          const f = fk(k); if (f < 0 || !G.fac[f] || !G.fac[f].alive) continue;
+          const a = altOf(f), id = a ? (G.fac[f].era | 0) * 100 + a.i : -1;
+          if (id === G.cnAlt[f]) continue;
+          const old = FACTIONS[f].name; applySkin(f, G.fac[f].era | 0);
+          if (FACTIONS[f].name !== old) {
+            const txt = tz(`${old} pasa a ser ${FACTIONS[f].name}, con ${FACTIONS[f].leader}.`, `${old} becomes ${FACTIONS[f].name}, under ${FACTIONS[f].leader}.`);
+            const c = G.cities.find(q => q.owner === f);
+            G.log.push(c ? { turn: G.turn, text: txt, x: c.x, y: c.y } : { turn: G.turn, text: txt });
+            try { UI.dirty = true; } catch (e) { }
+          }
+        }
+      } catch (e) { console.error('civs_nuevas/fechas', e); }
+      return r;
+    };
+  } catch (e) { console.error('civs_nuevas/endTurn', e); }
+
+  // ---------- 5. unidades propias y caballos ----------
+  try {
+    const UN = {
+      jinete_arquero: { n: tz('Jinete arquero', 'Horse archer'), cost: 26, a: 4, d: 2, mp: 72, kind: 'land', mounted: true, res: ['caballos'], tech: 'equitacion', sym: 'J' },
+      holkan: { n: tz('Guerrero holkan', 'Holkan warrior'), cost: 17, a: 3, d: 2, mp: 36, kind: 'land', tech: 'herramientas', sym: 'H' },
+      impi: { n: tz('Guerrero impi', 'Impi warrior'), cost: 19, a: 4, d: 2, mp: 45, kind: 'land', antiMounted: true, tech: 'metalurgia', sym: 'I' },
+    };
+    const LOOK = { jinete_arquero: 'caballero', holkan: 'lancero', impi: 'lancero' }, AFTER = { jinete_arquero: 'caballero', holkan: 'lancero', impi: 'lancero' };
+    for (const id in UN) {
+      if (!UNITS[id]) UNITS[id] = UN[id];
+      if (typeof UNIT_ORDER !== 'undefined' && !UNIT_ORDER.includes(id)) { const i = UNIT_ORDER.indexOf(AFTER[id]); UNIT_ORDER.splice(i < 0 ? UNIT_ORDER.length : i + 1, 0, id); }
+      const b = LOOK[id];
+      if (typeof UNIT_ISO_ALIAS !== 'undefined') UNIT_ISO_ALIAS[id] = UNIT_ISO_ALIAS[b] || b;
+      if (typeof SPR3_IMG !== 'undefined' && SPR3_IMG[b]) SPR3_IMG[id] = SPR3_IMG[b];
+      if (typeof UNEW_IMG !== 'undefined' && UNEW_IMG[b]) UNEW_IMG[id] = UNEW_IMG[b];
+      if (window.UNIT_SIZE && window.UNIT_SIZE[b]) window.UNIT_SIZE[id] = window.UNIT_SIZE[b];
+      if (TECHS[UN[id].tech]) { const T0 = TECHS[UN[id].tech]; T0.unl = T0.unl || []; if (!T0.unl.includes('u:' + id)) T0.unl.push('u:' + id); }
+    }
+    if (typeof lamPick === 'function') { const _lp = lamPick; lamPick = function (type, seed) { return _lp.call(this, LOOK[type] || type, seed); }; }
+    if (window.UNIT_SUCC) { if (UNITS.caballero_pesado) window.UNIT_SUCC.jinete_arquero = 'caballero_pesado'; window.UNIT_SUCC.holkan = 'piquero'; window.UNIT_SUCC.impi = 'fusilero'; }
+    const CIVU = window.UNIT_CIVS;
+    if (CIVU) Object.assign(CIVU, {
+      jinete_arquero: { civs: { mon: [1, 4] }, until: 'bayoneta', alt: ['caballero', 'arquero'], who: tz('Mongoles', 'Mongols') },
+      holkan: { civs: { may: [1, 3] }, alt: ['lancero'], who: tz('Mayas', 'Maya') },
+      impi: { civs: { zul: [5, 6] }, alt: ['lancero'], who: tz('Zulúes', 'Zulu') },
+    });
+    // sin caballos en los Andes ni en el mundo maya hasta las Luces (1650); los nguni y el reino zulú combatían a pie (hasta 1880)
+    const NOH = { inc: 4, may: 4, zul: 6 }, EY = [-804, 506, 1492, 1650, 1780, 1880, 1936];
+    const hEra = () => { const y = yr(); let e = 0; for (const q of EY) if (y >= q) e++; return e; };
+    const noHorse = (f, type) => { const F = FACTIONS[f], U = UNITS[type]; return !!(F && U && U.mounted && NOH[F.key] != null && hEra() < NOH[F.key]); };
+    const _cbb = canBuildBase;
+    canBuildBase = function (c, kind, key) { if (kind === 'unit' && c && noHorse(c.owner, key)) return false; return _cbb.apply(this, arguments); };
+    const _au = addUnit;
+    addUnit = function (f, type, x, y) { try { if (typeof G !== 'undefined' && G && G.fac && noHorse(f, type)) type = 'lancero'; } catch (e) { } return _au.call(this, f, type, x, y); };
+    // la IA también hace sus unidades propias
+    const PREF = { mon: [['caballero', 'caballero_pesado'], 'jinete_arquero', .6], may: [['lancero', 'espadachin', 'arquero'], 'holkan', .5], zul: [['lancero', 'piquero', 'espadachin'], 'impi', .6] };
+    const _sb = setBuild;
+    setBuild = function (c, kind, key) {
+      try {
+        if (kind === 'unit' && c && c.owner !== H()) { const P = PREF[FACTIONS[c.owner].key]; if (P && P[0].includes(key) && canBuild(c, 'unit', P[1]) && G.rng() < P[2]) key = P[1]; }
+      } catch (e) { }
+      return _sb.call(this, c, kind, key);
+    };
+  } catch (e) { console.error('civs_nuevas/unidades', e); }
+
+  // ---------- 6. abiertas desde el principio ----------
+  try {
+    const _po = progOpen;
+    progOpen = function (i, e) { const F = FACTIONS[i]; if (F && KEYS.includes(F.key) && civEras(F).includes(e)) return true; return _po.apply(this, arguments); };
+  } catch (e) { console.error('civs_nuevas/progOpen', e); }
+})();
+/* [/civs_nuevas] */
+/* [rotulos] Rótulos de las ciudades quietos en la vista de campo (24l2).
+   Los rótulos esquivan a los vecinos con la lista window.__p2lab (pulido2), que solo se vaciaba al empezar cada
+   pasada completa del mapa (drawPass). En la vista de campo los rótulos se pintan en la capa levantada (#map-bb) y esa
+   capa se repinta sola cada ~66 ms para animar (vista_campo pone __BB.sig = '' y levantar.js vuelve a volcarla) sin
+   repintar el mapa: cada rótulo chocaba con su propia caja del volcado anterior y bajaba una placa (hasta 4), y al
+   siguiente repintado completo volvía a subir. Por eso los nombres subían y bajaban sin parar y algunos (Almería)
+   quedaban muy por debajo de su ciudad, sobre el mar. Arreglo: cada volcado de la capa empieza con la lista vacía. */
+(function () {
+  try {
+    const _bl = window.__bbLabel; if (typeof _bl !== 'function' || _bl.__rot) return;
+    let armed = false;
+    const w = function (c0, ax, ay, f) {
+      return _bl.call(this, c0, ax, ay, function (c) {
+        try {
+          const B = window.__BB;
+          // primer rótulo de un volcado de la capa levantada (síncrono): lista de cajas nueva
+          if (B && c && c === B.g && !armed) { armed = true; window.__p2lab = []; Promise.resolve().then(() => { armed = false; }); }
+        } catch (e) { }
+        return f.apply(this, arguments);
+      });
+    };
+    w.__rot = 1; window.__bbLabel = w;
+  } catch (e) { console.error('[rotulos]', e); }
+})();
+
+/* [pulido4] Revisión antes de la entrega 24l2 (20-dic): lentitud que crecía turno a turno, capa del mapa encima del registro,
+   saldo de la barra superior sin actualizar, guía tapando la vista de ciudad, láminas europeas para incas, mayas, mongoles
+   y nguni, y bancarrota inmediata de incas y mayas en 1492. ES/EN. Lo añade aplicar_pulido4.js al final de la cadena. */
+(function () {
+  try {
+    const EN = false;
+    const L = (es, en) => EN ? en : es;
+
+    // ---- 1. Rendimiento: minas y aserraderos se dibujaban con filtro CSS + sombra en cada fotograma (≈40 ms por pieza sin GPU).
+    // Con decenas de minas en pantalla cada fotograma tardaba segundos y la partida se volvía más lenta en cada turno.
+    // Ahora el filtro y la sombra se hornean una vez por lámina (y por tamaño de sombra) en un lienzo aparte.
+    const HC = new WeakMap();
+    window.__p4hard = function (c, blurSrc) {
+      const sb = Math.max(2, Math.min(40, Math.round(blurSrc || 6)));
+      let m = HC.get(c); if (!m) { m = {}; HC.set(c, m); }
+      if (m[sb]) return m[sb];
+      const p = sb * 2 + 2, o = document.createElement('canvas'); o.width = c.width + p * 2; o.height = c.height + p * 2;
+      const g = o.getContext('2d'); g.imageSmoothingQuality = 'high';
+      try { g.filter = 'contrast(1.3) saturate(1.25) brightness(1.05)'; } catch (e) { /* sin filtro */ }
+      g.shadowColor = 'rgba(20,12,4,.75)'; g.shadowBlur = sb; g.drawImage(c, p, p);
+      return (m[sb] = { c: o, p });
+    };
+
+    // ---- 2. Estilos: el registro y la barra de estado quedan por encima de la capa de figuras del mapa (#map-bb, z-index 3),
+    // que pintaba ciudades y montañas encima de los mensajes. La guía, en la vista de ciudad, se queda en una línea.
+    const css = document.createElement('style'); css.id = 'p4-css';
+    // En la batalla por frentes el botón «¡A la batalla!» tapaba el rótulo del flanco derecho: sube a la franja del cielo.
+    css.textContent = '#log{z-index:6}#status{z-index:6}body .frx-go{top:118px!important;bottom:auto!important}' +
+      '#guia.p4cv .dots,#guia.p4cv p{display:none}#guia.p4cv{width:300px;opacity:.96}';
+    document.head.appendChild(css);
+
+    // ---- 3. Barra superior: el saldo («oro 330 (-3)») se quedaba con el valor de antes de terminar de montar la partida
+    // y no cambiaba al tocar una ciudad o los impuestos hasta el turno siguiente. Hacienda decía +28 y la barra −3.
+    let upT = 0;
+    const upd = () => { if (upT) return; upT = setTimeout(() => { upT = 0; try { if (typeof G !== 'undefined' && G && typeof updateTopbar === 'function') updateTopbar(); } catch (e) { } }, 60); };
+    if (typeof closeModal === 'function' && !closeModal.__p4) { const _cm = closeModal; closeModal = function () { const r = _cm.apply(this, arguments); upd(); return r; }; closeModal.__p4 = 1; }
+    if (typeof refreshPanel === 'function' && !refreshPanel.__p4) { const _rp = refreshPanel; refreshPanel = function () { const r = _rp.apply(this, arguments); upd(); return r; }; refreshPanel.__p4 = 1; }
+    if (typeof startGame === 'function' && !startGame.__p4) { const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); [50, 600, 2000, 4000].forEach(t => setTimeout(upd, t)); return r; }; startGame.__p4 = 1; }
+    if (typeof initAfterLoad === 'function' && !initAfterLoad.__p4) { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); [50, 600, 2000].forEach(t => setTimeout(upd, t)); return r; }; initAfterLoad.__p4 = 1; }
+    setInterval(() => { try { if (typeof G !== 'undefined' && G && !document.hidden) upd(); } catch (e) { } }, 2500);
+
+    // ---- 4. Guía «Primeros pasos»: con la vista de ciudad abierta tapaba comida, producción y la guarnición.
+    // Ahora se reduce al título y los botones, salvo en el paso que habla de las ciudades.
+    setInterval(() => {
+      try {
+        const g = document.getElementById('guia'); if (!g) return;
+        const cv = !!document.getElementById('cv-iso'), h = g.querySelector('h4');
+        const cityStep = /Pon a trabajar|Put your cities/i.test(h ? h.textContent : '');
+        g.classList.toggle('p4cv', cv && !cityStep);
+      } catch (e) { }
+    }, 400);
+
+    // ---- 5. Láminas de campaña para las civilizaciones nuevas: el volumen de 1492 de los incas salía con el plano de Amberes
+    // (no tenían región y caían en la lista genérica de la época, toda europea). En las épocas tardías, sin láminas de EE. UU. para mayas e incas.
+    const P4ART = {
+      inc: { 0: ['cuzco'], 1: ['cuzco'], 2: ['prj_machu_picchu', 'c_cuzco'], 3: ['atahualpa', 'c_cuzco', 'cuzco'], 4: ['c_cuzco', 'cuzco'], 5: ['c_cuzco'], 6: ['c_cuzco'], 7: ['c_cuzco'] },
+      may: { 0: ['plq_maya'], 1: ['ev2_maya_cal', 'plq_maya'], 2: ['ev2_maya_cal', 'plq_maya'], 3: ['plq_maya', 'ev2_maya_cal'], 4: ['plq_maya', 'ev2_maya_cal'], 5: ['plq_maya'], 6: ['plq_maya'], 7: ['plq_maya'] },
+      mon: { 0: ['ev2_altan_khan'], 1: ['ev2_altan_khan'], 2: ['gengis', 'ev2_altan_khan'], 3: ['ev2_altan_khan', 'gengis'], 4: ['ev2_altan_khan'] },
+      zul: { 0: ['ev2_sahel'], 1: ['ev2_sahel'], 2: ['kilwa', 'ev2_sahel'], 3: ['kilwa', 'ev2_sahel'], 4: ['kilwa', 'ev2_sahel'], 5: ['prj_ruta_cabo'], 6: ['prj_ruta_cabo'], 7: ['prj_ruta_cabo'] }
+    };
+    const ownArt = (i, e) => { const k = FACTIONS[i] && FACTIONS[i].key, o = P4ART[k] && P4ART[k][e]; return o && typeof HIST_IMG !== 'undefined' ? o.filter(x => HIST_IMG[x]) : null; };
+    if (typeof window.campArtKey === 'function' && !window.campArtKey.__p4) {
+      const _k = window.campArtKey; window.campArtKey = function (i, e) { const o = ownArt(i, e); return o && o.length ? o[0] : _k.apply(this, arguments); }; window.campArtKey.__p4 = 1;
+    }
+    if (typeof window.campArtList === 'function' && !window.campArtList.__p4) {
+      const _l = window.campArtList; window.campArtList = function (i, e) { const o = ownArt(i, e), r = _l.apply(this, arguments) || []; return o && o.length ? [...new Set(o.concat(r))] : r; }; window.campArtList.__p4 = 1;
+    }
+
+    // ---- 6. Incas y mayas en 1492 empezaban con −74 y −51 de oro por turno (templo, granero y mercado en cada ciudad) y se
+    // arruinaban en 4-6 turnos, licenciando tropas. Tributo en trabajo (mit'a, tequio): el mantenimiento de templos y graneros
+    // se paga en trabajo, no en oro. Se suma a los ingresos brutos, así que Hacienda sigue cuadrando.
+    const TRIB = { inc: 1, may: 1 };
+    if (typeof factionIncome === 'function' && !factionIncome.__p4) {
+      const _fi = factionIncome;
+      factionIncome = function (f) {
+        const r = _fi.apply(this, arguments);
+        try {
+          const k = FACTIONS[f] && FACTIONS[f].key; if (!r || !TRIB[k] || eraOf(f) > 4) return r;
+          const te = typeof TURN_ECON === 'number' ? TURN_ECON : 3; let t = 0;
+          for (const c of G.cities) if (c.owner === f) { if (c.bld.templo) t += (BUILDINGS.templo.upkeep || 0) * te; if (c.bld.granero) t += (BUILDINGS.granero.upkeep || 0) * te; }
+          t = Math.round(t); if (t > 0) { r.gold += t; r.net += t; r.trib = t; }
+        } catch (e) { }
+        return r;
+      };
+      factionIncome.__p4 = 1;
+    }
+  } catch (e) { console.error('pulido4', e); }
+})();
+
+/* [pulido5] Niebla pintada (24l2, 20-dic): la zona sin explorar se oscurece del todo y el borde con lo explorado es orgánico,
+   sin escalones de casilla (vista de campo y mapa normal desde casillas de 10 px). La mancha verde de «sitios para fundar»
+   del colono también sale suave, sin cuadros. ES/EN. Lo añade aplicar_pulido5.js al final de la cadena (después de pulido4);
+   el mismo parche sube los rótulos de los frentes por encima de las tropas en la batalla por frentes. */
+(function () {
+  try {
+    const EN = false; void EN;
+    // ---- ruido de valor periódico en x (el mapa da la vuelta: sin costura en el antimeridiano)
+    const HT = new Float32Array(65536); { let z = 0x2545F491; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; HT[i] = (z >>> 0) / 4294967296; } }
+    function vnP(x, y, P, s) {   // x en unidades de rejilla, periodo P celdas
+      const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
+      const xa = ((ix % P) + P) % P, xb = (xa + 1) % P, ya = (iy + s * 37) & 255, yb = (ya + 1) & 255, sa = (s * 101) & 255;
+      const ra = ((xa + sa) & 255) << 8, rb = ((xb + sa) & 255) << 8, a = HT[ra | ya], b = HT[rb | ya], c = HT[ra | yb], d = HT[rb | yb];
+      return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
+    }
+    // tres octavas, frecuencias ajustadas para que MAP_W * f sea entero (periódico)
+    let OCT = null;
+    function octs() { if (OCT && OCT.w === MAP_W) return OCT; const mk = (f, amp, s, sy) => { const P = Math.max(1, Math.round(MAP_W * f)); return { f: P / MAP_W, P, amp, s, sy }; };
+      OCT = { w: MAP_W, o: [mk(.85, .44, 3, 1.35), mk(2.2, .24, 5, 1.2), mk(5.6, .11, 9, 1)] }; return OCT; }
+    function noise(wx, wy) { let n = 0; for (const o of octs().o) n += (vnP(wx * o.f, wy * o.f * o.sy, o.P, o.s) - .5) * o.amp; return n; }
+    const ss = (a, b, v) => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
+    // ---- B-spline cúbica separable: valores por casilla → campo suave por píxel (K píxeles por casilla)
+    function bsw(f, o, k) { const f2 = f * f, f3 = f2 * f; o[k] = (1 - f) * (1 - f) * (1 - f) / 6; o[k + 1] = (3 * f3 - 6 * f2 + 4) / 6; o[k + 2] = (-3 * f3 + 3 * f2 + 3 * f + 1) / 6; o[k + 3] = f3 / 6; }
+    function axis(a0, n, K) { const N = n * K, t = new Int32Array(N), w = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const u = a0 + (i + .5) / K - .5, t0 = Math.floor(u); t[i] = t0 - 1 - (a0 - 2); bsw(u - t0, w, i * 4); } return { t, w, N }; }
+    // grid: Float32Array (nx+5)*(ny+5), casillas desde (ax-2, ay-2). Devuelve el campo en Nx*Ny
+    function smooth(grid, gw, gh, AX, AY) {
+      const Nx = AX.N, Ny = AY.N, H = new Float32Array(gh * Nx), out = new Float32Array(Nx * Ny);
+      for (let gy = 0; gy < gh; gy++) { const r = gy * gw, o = gy * Nx; for (let i = 0; i < Nx; i++) { const t = r + AX.t[i], k = i * 4; H[o + i] = grid[t] * AX.w[k] + grid[t + 1] * AX.w[k + 1] + grid[t + 2] * AX.w[k + 2] + grid[t + 3] * AX.w[k + 3]; } }
+      for (let j = 0; j < Ny; j++) { const t = AY.t[j] * Nx, k = j * 4, w0 = AY.w[k], w1 = AY.w[k + 1], w2 = AY.w[k + 2], w3 = AY.w[k + 3], o = j * Nx;
+        for (let i = 0; i < Nx; i++) out[o + i] = H[t + i] * w0 + H[t + Nx + i] * w1 + H[t + 2 * Nx + i] * w2 + H[t + 3 * Nx + i] * w3; }
+      return out;
+    }
+    const tileIdx = (x, y) => (y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y) * MAP_W + nrmX(x);
+
+    // ---- 1. Niebla: antes una imagen de 1 píxel por casilla estirada y desenfocada → bordes rectos a lo largo de filas y
+    // columnas de casillas (escalones) y, en la vista de campo, una sombra floja. Ahora un campo suave por píxel con ruido
+    // pintado: negro de verdad donde no se ha explorado, velo azulado donde no se ve, borde de pincel irregular.
+    const FC = new Map();
+    function fogCanvas(ax, ay, bx, by, K) {
+      const nx = bx - ax, ny = by - ay, gw = nx + 5, gh = ny + 5;
+      const E = new Float32Array(gw * gh), V = new Float32Array(gw * gh); let sig = 7;
+      for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) { const i = tileIdx(ax - 2 + gx, ay - 2 + gy), e = G.explored[i] ? 1 : 0, v = e && G.visible[i] ? 1 : 0, q = gy * gw + gx; E[q] = e; V[q] = v; sig = (Math.imul(sig, 31) + e + v * 2 + 1) | 0; }
+      const key = ax + ',' + ay + ',' + bx + ',' + by + ',' + K;
+      const c0 = FC.get(key); if (c0 && c0.sig === sig) return c0.cv;
+      const AX = axis(ax, nx, K), AY = axis(ay, ny, K), Ef = smooth(E, gw, gh, AX, AY), Vf = smooth(V, gw, gh, AX, AY), Nx = AX.N, Ny = AY.N;
+      const cv = (c0 && c0.cv.width === Nx && c0.cv.height === Ny) ? c0.cv : document.createElement('canvas'); cv.width = Nx; cv.height = Ny;
+      const g = cv.getContext('2d'), img = g.createImageData(Nx, Ny), D = img.data;
+      for (let j = 0; j < Ny; j++) { const wy = ay + (j + .5) / K;
+        for (let i = 0; i < Nx; i++) { const q = j * Nx + i, e = Ef[q], v = Vf[q], o = q * 4;
+          if (e > .97 && v > .97) { D[o + 3] = 0; continue; }   // a la vista: nada
+          const wx = ax + (i + .5) / K;
+          if (e < .03) { const gr = vnP(wx * 1.7, wy * 1.7, Math.round(MAP_W * 1.7), 13); D[o] = 5 + gr * 6; D[o + 1] = 8 + gr * 7; D[o + 2] = 13 + gr * 9; D[o + 3] = 255; continue; }
+          const n = noise(wx, wy);
+          const au = 1 - ss(.3, .72, e + n + .06);            // sin explorar: opaco
+          const ad = (1 - ss(.3, .72, v + n * .85 + .04)) * .42;  // explorado pero fuera de la vista: velo
+          const A = au + (1 - au) * ad; if (A < .004) { D[o + 3] = 0; continue; }
+          const gr = vnP(wx * 1.7, wy * 1.7, Math.round(MAP_W * 1.7), 13), hz = au * (1 - au) * 4 * .32;   // en el filo, bruma algo más clara (pincel)
+          const ur = (5 + gr * 6) * (1 - hz) + 46 * hz, ug = (8 + gr * 7) * (1 - hz) + 44 * hz, ub = (13 + gr * 9) * (1 - hz) + 42 * hz;
+          const wu = au / A, wd = 1 - wu;
+          D[o] = ur * wu + 4 * wd; D[o + 1] = ug * wu + 10 * wd; D[o + 2] = ub * wu + 24 * wd; D[o + 3] = A * 255;
+        } }
+      g.putImageData(img, 0, 0);
+      if (FC.size > 5) FC.delete(FC.keys().next().value);
+      FC.set(key, { sig, cv }); return cv;
+    }
+    if (typeof drawFogMask === 'function' && !drawFogMask.__p5) {
+      const _fog = drawFogMask;
+      drawFogMask = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+        if (!(ts >= 10) || !G || !G.explored || !G.visible || typeof nrmX !== 'function') return _fog.apply(this, arguments);
+        try {
+          const ax = Math.max(0, Math.floor((x0 - 3) / 8) * 8), bx = Math.min(MAP_W, (Math.floor((x1 + 4) / 8) + 1) * 8), ay = Math.max(0, Math.floor((y0 - 3) / 8) * 8), by = Math.min(MAP_H, (Math.floor((y1 + 4) / 8) + 1) * 8);
+          if (bx <= ax || by <= ay) return;
+          let K = ts >= 54 ? 12 : ts >= 24 ? 8 : 5; while (K > 3 && (bx - ax) * (by - ay) * K * K > 420000) K--;
+          const cv = fogCanvas(ax, ay, bx, by, K);
+          ctx.save(); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(cv, sx(ax), sy(ay), (bx - ax) * ts, (by - ay) * ts); ctx.restore();
+        } catch (e) { try { ctx.restore(); } catch (e2) { } return _fog.apply(this, arguments); }
+      };
+      drawFogMask.__p5 = 1;
+    }
+
+    // ---- 2. Sitios para fundar (colono seleccionado, épocas 0-2 al empezar): cada casilla era un cuadrado verde → manchas
+    // con escalones sobre el suelo pintado. Ahora la misma mancha de calor, suave y con borde orgánico. Círculos y rótulos igual.
+    const SC = { key: null, cv: null };
+    function siteCanvas(S, K) {
+      let ax = 1e9, ay = 1e9, bx = -1e9, by = -1e9; for (const o of S.out) { if (o.x < ax) ax = o.x; if (o.y < ay) ay = o.y; if (o.x > bx) bx = o.x; if (o.y > by) by = o.y; }
+      if (bx < ax) return null; ax -= 2; ay -= 2; bx += 3; by += 3;
+      const key = S.key + '|' + K + '|' + S.out.length; if (SC.key === key && SC.cv) return SC;
+      const nx = bx - ax, ny = by - ay, gw = nx + 5, gh = ny + 5, PR = new Float32Array(gw * gh), PG = new Float32Array(gw * gh), PB = new Float32Array(gw * gh), PA = new Float32Array(gw * gh), PI = new Float32Array(gw * gh);
+      const lo = SITE_FOUND_MIN * .7;
+      for (const o of S.out) { const q = Math.max(0, Math.min(1, (o.raw - lo) / (S.mx - lo + 1))), a = .10 + .30 * q, k = (o.y - ay + 2) * gw + (o.x - ax + 2);
+        PR[k] = (210 - 150 * q) * a; PG[k] = (170 + 70 * q) * a; PB[k] = 90 * a; PA[k] = a; PI[k] = 1; }
+      const AX = axis(ax, nx, K), AY = axis(ay, ny, K), Nx = AX.N, Ny = AY.N, R = smooth(PR, gw, gh, AX, AY), Gg = smooth(PG, gw, gh, AX, AY), B = smooth(PB, gw, gh, AX, AY), A = smooth(PA, gw, gh, AX, AY), I = smooth(PI, gw, gh, AX, AY);
+      const cv = document.createElement('canvas'); cv.width = Nx; cv.height = Ny; const g = cv.getContext('2d'), img = g.createImageData(Nx, Ny), D = img.data;
+      for (let j = 0; j < Ny; j++) { const wy = ay + (j + .5) / K; for (let i = 0; i < Nx; i++) { const q = j * Nx + i, a = A[q]; if (a < .004) continue;
+        const wx = ax + (i + .5) / K, m = ss(.22, .62, I[q] + noise(wx + 11.3, wy + 7.7) * .8), al = Math.min(.45, a * m * 1.15), o = q * 4; if (al < .004) continue;
+        D[o] = R[q] / a; D[o + 1] = Gg[q] / a; D[o + 2] = B[q] / a; D[o + 3] = al * 255; } }
+      g.putImageData(img, 0, 0); SC.key = key; SC.cv = cv; SC.ax = ax; SC.ay = ay; SC.bx = bx; SC.by = by; return SC;
+    }
+    if (typeof drawSettlerSites === 'function' && !drawSettlerSites.__p5) {
+      const _dss = drawSettlerSites;
+      drawSettlerSites = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
+        const u = UI.sel; if (!(ts >= 10) || !u || u.dead || !UNITS[u.type] || !UNITS[u.type].settler || u.owner !== G.human || typeof settlerSites !== 'function' || typeof SITE_FOUND_MIN === 'undefined') return _dss.apply(this, arguments);
+        let own = false, prev;
+        try {
+          const S = settlerSites(u), L = siteCanvas(S, ts >= 54 ? 10 : ts >= 24 ? 7 : 4);
+          if (L && L.bx > x0 - 1 && L.ax < x1 + 1 && L.by > y0 - 1 && L.ay < y1 + 1) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(L.cv, sx(L.ax), sy(L.ay), (L.bx - L.ax) * ts, (L.by - L.ay) * ts); ctx.restore(); }
+          // el original pinta los cuadros con fillRect y luego círculos y rótulos: los cuadros se omiten
+          own = Object.prototype.hasOwnProperty.call(ctx, 'fillRect'); prev = ctx.fillRect; ctx.fillRect = function () { };
+          return _dss.apply(this, arguments);
+        } catch (e) { return; }
+        finally { try { if (own) ctx.fillRect = prev; else delete ctx.fillRect; } catch (e) { } }
+      };
+      drawSettlerSites.__p5 = 1;
+    }
+  } catch (e) { console.error('[pulido5]', e); }
+})();
+
+/* [laminas_exp] */
+(function () { const IDS = ["ponce_leon","balboa","orellana","hernando_soto","coronado","anibal_alpes","socorro_viena"];
+  for (const id of IDS) { const f = 'arte/exp_' + id + '.webp';
+    if (typeof WON_ART !== 'undefined' && !WON_ART[id]) WON_ART[id] = f;
+    if (typeof HIST_IMG !== 'undefined' && !HIST_IMG['prj_' + id]) HIST_IMG['prj_' + id] = f; } })();
+/* [/laminas_exp] */
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -29017,19 +30633,20 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     const LY = [LH * .44, LH * .64, LH * .86], LK = [.76, .86, .96];   // frentes: lejano, centro, cercano
     const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
     const laneName = l => TX.lanes[l];
+    /* frente como icono: tres franjas, la suya encendida */
+    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px"><title>${TX.lanes[l]}</title>${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
     const yOfLane = l => LY[laneScreen(l)], kOfLane = l => LK[laneScreen(l)];
     const dirOf = side => side === hs ? 1 : -1;   // el jugador siempre a la izquierda, mirando a la derecha
     const cx = LW / 2;
     let phase = 'deploy', paused = false, auto = false, fast = false, selDeploy = null, menuFor = null, pickMode = null, overInfo = null, t0 = performance.now(), last = t0;
     const FX = [];   // textos flotantes, proyectiles, polvo
     const queue = [];
-    function pos(f, now) {   // en fila desde el centro, cada tropa según su ancho; si no caben, se aprietan sin salirse de la pantalla
+    function pos(f, now) {   // en fila desde el centro, cada tropa según su ancho; si no caben, se encogen un poco (nunca se montan unas sobre otras)
       const l = f.lane, list = inLane(f.side, l), k = kOfLane(l), d = dirOf(f.side), room = LW / 2 - LW * .15;
-      let off = 0, mine = 0, prevR = false; const xs = [];
-      list.forEach((q, j) => { const w = (q.ww || 150 * k) * .86; if (j === 0) off = (RANGED(q.c) ? 175 : 110) * k + w / 2; else { off += xs[j - 1].w / 2 + w / 2 + 14 * k; if (RANGED(q.c) && !prevR) off = Math.max(off, 175 * k + w / 2); } prevR = RANGED(q.c); xs.push({ q, off, w }); });
-      const last = xs[xs.length - 1], ext = last ? last.off + last.w / 2 : 0, sq = ext > room ? room / ext : 1;
-      const me = xs.find(o => o.q === f); mine = me ? me.off * (me === xs[0] ? Math.max(sq, .85) : sq) : 150 * k;
-      let x = cx - d * mine;
+      const lay = fit => { let off = 0, prevR = false; const xs = []; list.forEach((q, j) => { const w = (q.wb || q.ww || 150 * k) * .86 * fit; if (j === 0) off = (RANGED(q.c) ? 175 : 110) * k + w / 2; else { off += xs[j - 1].w / 2 + w / 2 + 14 * k; if (RANGED(q.c) && !prevR) off = Math.max(off, 175 * k + w / 2); } prevR = RANGED(q.c); xs.push({ q, off, w }); }); const L = xs[xs.length - 1]; return { xs, ext: L ? L.off + L.w / 2 : 0 }; };
+      let fit = 1, r = lay(1); if (r.ext > room) { fit = Math.max(.6, room / r.ext); r = lay(fit); }
+      for (const o of r.xs) o.q.fit = fit;
+      const me = r.xs.find(o => o.q === f); let x = cx - d * (me ? Math.min(me.off, room - me.w / 2 + LW * .02) : 150 * k);
       if (f.lx) x += d * f.lx;
       return [x, yOfLane(l), k];
     }
@@ -29061,7 +30678,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     .frx-go{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);pointer-events:auto;font-size:18px;padding:9px 28px;border-color:#ffd36a;box-shadow:0 0 16px rgba(255,211,106,.4)}
     .frx-end{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:auto;background:rgba(14,14,12,.94);border:2px solid #d9a93f;padding:16px 26px;text-align:center;min-width:320px}
     .frx-end h2{margin:0 0 8px;font-size:30px;color:#ffe9a8} .frx-end p{margin:5px 0;font-size:14px} .frx-end button{margin-top:10px}
-    .frx-keys{position:absolute;right:14px;bottom:122px;font:italic 11px Georgia,serif;color:#cfc4a5;text-shadow:0 1px 2px #000}`;
+    .frx-keys{display:none;position:absolute;right:14px;bottom:122px;font:italic 11px Georgia,serif;color:#cfc4a5;text-shadow:0 1px 2px #000}`;
     document.head.appendChild(css);
     const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; };
     const top = el('div', 'frx-top'); hud.appendChild(top);
@@ -29091,7 +30708,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
           c.innerHTML = `<div class="n">${o.k === 'gen' ? '★ ' : ''}${nm}</div><div class="l">${o.k === 'gen' ? TX.gen : o.k === 'monk' ? TX.arenga + ' · ' + TX.convert : TX.heal}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`; continue; }
         const f = o; c.className = 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : '');
         const st = f.st.hedge ? ' · ' + TX.hedge : f.st.cover ? ' · ' + TX.shield : '';
-        c.innerHTML = `<div class="n">${UNITS[f.u.type].n}${f.u.lvl ? ' ' + '★'.repeat(f.u.lvl) : ''}</div><div class="l">${laneName(f.lane)}${st}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div>`;
+        c.innerHTML = `<div class="n">${UNITS[f.u.type].n}${f.u.lvl ? ' ' + '★'.repeat(f.u.lvl) : ''}</div><div class="l">${laneIco(f.lane)}${st}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div>`;
       }
     }
     // ---------------- despliegue ----------------
@@ -29146,7 +30763,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       const p = clamp(P / (P + Q), .08, .92), hit = G.rng() < p; f.buff = 0; f.e.fought = true; t.e.fought = true;
       B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1));
       if (hit) dmg(t, HIT_DMG, now);
-      else { FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: TX.miss, c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const n = HIT_DMG * (counterK || 1) * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); } }
+      else { FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '✕', c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const n = HIT_DMG * (counterK || 1) * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); } }
       return hit;
     }
     function lunge(f, t, now) { f.act = now; f.lungeTo = t ? Math.min(260, Math.abs(t.x - f.x) - 60) : 80; emitDust(f, f.c === 'jinete' ? 800 : 550); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { } if (t) setTimeout(() => { if (!t.dead) emitClash((f.x + t.x) / 2, t.y - (t.hh || 110) * rnd(.35, .6)); }, 330); }
@@ -29201,9 +30818,9 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       const e = eraU(f.u);
       if (id === 'cover') { f.st.cover = 1; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '🛡', c: '#cfe3ff', t: now }); return after(now); }
       if (id === 'move') { f.lane = tgt; f.order = -1; return after(now); }
-      if (id === 'spec' && f.c === 'pica') { f.st.hedge = 1; f.cd = 2; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: SPEC.pica(e)[0], c: '#ffe9a8', t: now }); try { SFX.clash(); } catch (e2) { } return after(now); }
+      if (id === 'spec' && f.c === 'pica') { f.st.hedge = 1; f.cd = 2; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '★', c: '#ffe9a8', t: now }); try { SFX.clash(); } catch (e2) { } return after(now); }
       if (id === 'spec') f.cd = 2;
-      if (id === 'flank') { f.lane = tgt.lane; f.order = -1; lunge(f, tgt, now); setTimeout(() => { roll(f, tgt, 1.35, performance.now()); try { SFX.clash(); } catch (e2) { } after(performance.now()); }, 380); FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: TX.flank + '!', c: '#ffe9a8', t: now }); return; }
+      if (id === 'flank') { f.lane = tgt.lane; f.order = -1; lunge(f, tgt, now); setTimeout(() => { roll(f, tgt, 1.35, performance.now()); try { SFX.clash(); } catch (e2) { } after(performance.now()); }, 380); FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '↪', c: '#ffe9a8', t: now }); return; }
       if (id === 'spec' && f.c === 'tiro') { const ts = [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean); ts.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .62, performance.now()); if (i === ts.length - 1) after(performance.now()); }, 380); }, i * 140)); if (!ts.length) after(now); return; }
       if (id === 'spec' && f.c === 'asedio') { const t0 = tgt || reach(f)[0]; if (!t0) return after(now); const two = inLane(t0.side, t0.lane).slice(0, 2); two.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .9, performance.now()); if (i === two.length - 1) after(performance.now()); }, 650); }, i * 200)); return; }
       const t = tgt || reach(f)[0]; if (!t) return after(now);
@@ -29212,7 +30829,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       if (id === 'spec' && f.c === 'jinete') { mult = (t.c === 'tiro' || t.c === 'asedio') ? 2 : t.st.hedge ? .6 : 1.5; }
       if (RANGED(f.c)) { shoot(f, t, now); setTimeout(() => { if (!t.dead) roll(f, t, mult, performance.now(), ck); after(performance.now()); }, f.c === 'asedio' ? 650 : 380); return; }
       lunge(f, t, now); setTimeout(() => { if (!t.dead && !f.dead) { roll(f, t, mult, performance.now(), ck); try { SFX.clash(); } catch (e2) { } } after(performance.now()); }, 380);
-      if (id === 'spec') FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: EXC(SPEC[f.c](e)[0]), c: '#ffe9a8', t: now });
+      if (id === 'spec') FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '★', c: '#ffe9a8', t: now });
     }
     function supAct(s, id, now) {
       s.bar = 0; const mine = alive(s.side);
@@ -29223,7 +30840,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
         if (t && !G.cmap.has(gi(B.x, B.y)) && G.rng() < .22 + .35 * (1 - t.u.hp / HP_MAX)) {
           // pasa al otro bando: deja la batalla y se une al ejército del monje al terminar
           emitGlow(t.x, t.y - (t.hh || 110) * .5, (t.ww || 150) * .8, '255,250,225'); emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '255,246,210', 16); t.dead = true; t.conv = true; t.deadT = now; t.e.gone = 'conv'; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: s.side === hs ? TX.converted : TX.deserts, c: '#fff3b0', t: now }); B.__conv = B.__conv || []; B.__conv.push({ u: t.u, to: B[s.side].owner });
-        } else if (t) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: TX.noConv, c: '#e8e2cf', t: now });
+        } else if (t) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '✕', c: '#e8e2cf', t: now });
         try { SFX.holy(); } catch (e) { }
       } else if (id === 'heal') { const t = mine.filter(f => f.u.hp < HP_MAX).sort((p, q) => p.u.hp - q.u.hp)[0]; if (t) { const n = Math.min(HP_MAX - t.u.hp, 3); t.u.hp += n; emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '170,240,170', 14); FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .8, s: '+' + n, c: '#9fe0a0', t: now }); } try { SFX.holy(); } catch (e) { } }
       after(now);
@@ -29357,19 +30974,18 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       if (im) { const sc = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * sc, hh = im.naturalHeight * sc; g.drawImage(im, (LW - w) / 2, (LH - hh) * .35, w, hh); }
       else if (bgFallback) g.drawImage(bgFallback, 0, 0, LW, LH); else { g.fillStyle = '#6b7a4a'; g.fillRect(0, 0, LW, LH); }
       // frentes: franjas en el suelo
+      const __p5L = [];   /* [pulido5] rótulos de los frentes: se pintan después de las tropas */
       for (let l = 0; l < 3; l++) {
         const y = yOfLane(l), k = kOfLane(l), hl = phase === 'deploy' && selDeploy && laneAt(hoverY) === l;
         g.save(); g.globalAlpha = phase === 'deploy' ? (hl ? .32 : .14) : .07; g.fillStyle = hl ? '#ffd36a' : '#000'; g.beginPath(); g.ellipse(cx, y - 6 * k, LW * .46, 30 * k, 0, 0, 7); g.fill(); g.restore();
-        {
+        __p5L.push(() => {
           const m = frontOf(hs, l), t = frontOf(fs, l); let lab2 = '', c2 = '#e8e2cf';
           if (phase === 'deploy') { if (m && t) { const sc = match(m.c, t.c) - match(t.c, m.c); lab2 = sc > 0 ? '▲ ' + TX.adv : sc < 0 ? '▼ ' + TX.dis : '= ' + TX.even; c2 = sc > 0 ? '#9fe0a0' : sc < 0 ? '#ff9a7a' : '#e8e2cf'; } else if (m && !t) { lab2 = '↪ ' + TX.empty; c2 = '#ffe9a8'; } }
-          g.save(); g.globalAlpha = phase === 'deploy' ? 1 : .55; g.textAlign = 'center'; g.textBaseline = 'middle';
-          const fz = Math.round(12 * k + 3), yy = y - 8 * k; g.font = `600 ${fz}px Georgia,serif`;
-          const w1 = g.measureText(laneName(l)).width, w2 = lab2 ? g.measureText(lab2).width + 14 : 0, W0 = w1 + w2 + 22;
-          g.fillStyle = 'rgba(12,12,10,.72)'; g.fillRect(cx - W0 / 2, yy - fz * .8, W0, fz * 1.6); g.strokeStyle = 'rgba(217,169,63,.55)'; g.lineWidth = 1; g.strokeRect(cx - W0 / 2 + .5, yy - fz * .8 + .5, W0 - 1, fz * 1.6 - 1);
-          g.fillStyle = '#f3e7c6'; g.fillText(laneName(l), cx - W0 / 2 + 11 + w1 / 2, yy); if (lab2) { g.fillStyle = c2; g.fillText(lab2, cx - W0 / 2 + 11 + w1 + 14 + (w2 - 14) / 2, yy); }
-          g.restore();
-        }
+          if (phase === 'deploy' && lab2) {   // solo un icono redondo en el centro del frente: ventaja, desventaja, igualado o frente libre
+            const ic = lab2.split(' ')[0], r = 13 * k + 3, yy = y - 8 * k; g.save(); g.fillStyle = 'rgba(12,12,10,.72)'; g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke();
+            g.fillStyle = c2; g.font = `700 ${Math.round(r * 1.15)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, cx, yy + 1); g.restore();
+          }
+        });
       }
       // tropas
       const items = [];
@@ -29383,9 +30999,9 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8, d = dirOf(side); const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
       items.sort((p, q) => p.y - q.y);
       for (const it of items) {
-        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { } g.save(); g.font = '600 11px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(12,12,10,.7)'; const nm = (s.k === 'gen' ? '★ ' : '') + U.n, tw = g.measureText(nm).width + 10; g.fillRect(it.x - tw / 2, it.y + 8, tw, 15); g.fillStyle = '#f3e7c6'; g.fillText(nm, it.x, it.y + 19); g.restore(); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
+        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
         const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
-        const hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; f.hh = hh; f.ww = ww; /* sin estrechar la lámina: la formación respira */
+        let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
         const sel = (selDeploy === f) || (menuFor === f), tg = pickMode && pickMode.ok.includes(f), hov = hoverF === f;
         // sombra y anillo
         g.save(); g.globalAlpha = .28 * (f.dead ? .5 : 1); g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .42, 14 * it.k, 0, 0, 7); g.fill(); g.restore();
@@ -29406,6 +31022,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
           g.restore();
         }
       }
+      /* [pulido5] */ for (const fn of __p5L) { try { fn(); } catch (e) { } }
       // efectos
       try { drawFx(now); } catch (e) { }
       for (let i = FX.length - 1; i >= 0; i--) {
