@@ -19398,7 +19398,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l13";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l14";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -34539,9 +34539,15 @@ try { (function () {
   };
   // al cargar: fuera unidades de tipo desconocido antes de reconstruir (si no, la carga falla entera)
   const _ds = deserializeGame; deserializeGame = function (str) {
-    try { if (typeof str === 'string' && str.indexOf('"units"') >= 0) { const o = JSON.parse(str); if (o && Array.isArray(o.units)) { const n = o.units.length; o.units = o.units.filter((u) => u && UNITS[u.type] && Number.isFinite(u.x) && Number.isFinite(u.y)); if (o.units.length !== n) { console.warn('[saneado] fuera', n - o.units.length, 'unidades imposibles'); str = JSON.stringify(o); } } } } catch (e) { }
+    try { if (typeof str === 'string' && str.indexOf('"units"') >= 0) { const o = JSON.parse(str); if (o && o._wc) { delete o._wc; str = JSON.stringify(o); } if (o && Array.isArray(o.units)) { const n = o.units.length; o.units = o.units.filter((u) => u && UNITS[u.type] && Number.isFinite(u.x) && Number.isFinite(u.y)); if (o.units.length !== n) { console.warn('[saneado] fuera', n - o.units.length, 'unidades imposibles'); str = JSON.stringify(o); } } } } catch (e) { }
     return _ds.call(this, str);
   };
+  // G._wc (reserva de casillas de obreros, un Map) se guardaba en la partida y volvía como objeto plano:
+  // «c.m.get is not a function» en wTaken al pasar turno con una partida guardada a mitad de turno (captura de Sofía, 24l13)
+  if (typeof serializeGame === 'function') { const _sz = serializeGame; serializeGame = function () { const w = G && G._wc; if (G) delete G._wc; try { return _sz.apply(this, arguments); } finally { if (G && w) G._wc = w; } }; }
+  { const fixWc = () => { if (G && G._wc && !(G._wc.m instanceof Map)) G._wc = { t: G._wc.t, m: new Map() }; };
+    if (typeof wTaken === 'function') { const _wt = wTaken; wTaken = function () { fixWc(); return _wt.apply(this, arguments); }; }
+    if (typeof wClaim === 'function') { const _wcl = wClaim; wClaim = function () { fixWc(); return _wcl.apply(this, arguments); }; } }
   // al cargar
   if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { try { impSanear('carga'); } catch (e) { console.error('[saneado]', e); } const r = _ia.apply(this, arguments); try { impSanear('carga2'); } catch (e) { } return r; }; }
   // al empezar cada turno
