@@ -19447,7 +19447,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l16";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l17";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -34687,3 +34687,174 @@ try { (function () {
   }
 })();
 /* [/expediciones_logica] */
+
+/* [movimiento] */
+(function () {
+  if (typeof showModal !== 'function' || typeof closeModal !== 'function') return;
+  const M = window.__MOV = { lite: false, slow: 0 };
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) M.lite = true; } catch (e) { }
+  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const css = document.createElement('style'); css.id = 'mov-css';
+  css.textContent =
+    /* 4. desenfoque: avisos y decisiones dejan ver el mundo desenfocado; los paneles anchos conservan el velo */
+    'body.ingame.mov-blur #modal.mov-ev{background:radial-gradient(ellipse at center,rgba(8,10,14,.50),rgba(3,5,8,.74));-webkit-backdrop-filter:blur(6px) saturate(.85);backdrop-filter:blur(6px) saturate(.85)}' +
+    'body.mov-lite #modal,body.mov-lite .mov-ghost{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}' +
+    '.mov-ghost{pointer-events:none!important;z-index:11!important}' +
+    '#modal-box{will-change:auto}' +
+    /* 3. magnificación */
+    '#topbar.mov-mag{position:relative;z-index:9}' +
+    '#topbar.mov-mag>.btn{transition:transform .09s ease-out,background .12s,border-color .12s;transform-origin:50% 28%}' +
+    '#topbar.mov-out>.btn{transition:transform .2s ' + EASE + ',background .12s,border-color .12s}';
+  document.head.appendChild(css);
+  function setLite() { M.lite = true; document.body.classList.add('mov-lite'); document.body.classList.remove('mov-blur'); }
+  function boot() { document.body.classList.toggle('mov-lite', M.lite); document.body.classList.toggle('mov-blur', !M.lite); }
+  if (document.body) boot(); else addEventListener('DOMContentLoaded', boot);
+
+  // vigilante de fluidez: cuenta fotogramas mientras dura una animación; dos veces por debajo de ~20 fps → modo ligero
+  function watch(ms) {
+    if (M.lite || M.watching) return; M.watching = true;
+    // se descuenta el primer fotograma (montar la ventana cuesta lo mismo con o sin animación)
+    let n = 0, t0 = 0;
+    const f = (t) => { if (!t0) { t0 = t; requestAnimationFrame(f); return; } n++; const dt = t - t0; if (dt < ms) requestAnimationFrame(f); else { M.watching = false; const fps = n * 1000 / dt; (M.fps = M.fps || []).push(Math.round(fps)); if (M.fps.length > 12) M.fps.shift(); if (fps < 20) { if (++M.slow >= 3) setLite(); } else M.slow = Math.max(0, M.slow - 1); } };
+    requestAnimationFrame(f);
+  }
+  const $m = () => document.getElementById('modal'), $b = () => document.getElementById('modal-box');
+  const isOpen = () => { const m = $m(); return !!m && !m.classList.contains('hidden'); };
+  const title = () => { const b = $b(), h = b && b.querySelector('h2'); return h ? h.textContent.trim().slice(0, 80) : ''; };
+  function kill(el) { if (el && el.getAnimations) for (const a of el.getAnimations()) if (a.id === 'mov') a.cancel(); }
+  function anim(el, kf, o) { try { const a = el.animate(kf, Object.assign({ easing: EASE, fill: 'none' }, o)); a.id = 'mov'; return a; } catch (e) { return null; } }
+
+  // copia congelada de un nodo (con lo pintado en sus lienzos) colocada en la misma posición, por encima de todo y sin clics
+  function ghostOf(el, whole) {
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null;
+    if (el.getElementsByTagName('*').length > 2500) return null;          // ventanas enormes: no merece la pena
+    const g = el.cloneNode(true);
+    const src = el.querySelectorAll('canvas'), dst = g.querySelectorAll('canvas');
+    for (let i = 0; i < src.length && i < 8; i++) { try { if (src[i].width * src[i].height < 4e6) { dst[i].width = src[i].width; dst[i].height = src[i].height; dst[i].getContext('2d').drawImage(src[i], 0, 0); } } catch (e) { } }
+    g.classList.add('mov-ghost'); g.setAttribute('aria-hidden', 'true'); g.inert = true;
+    // sin backdrop-filter en la copia: desenfocar el fondo en cada fotograma del fundido es lo único caro (medido: cierre a la mitad de fps)
+    if (whole) { g.style.position = 'fixed'; g.style.inset = '0'; g.classList.remove('hidden'); g.style.backdropFilter = 'none'; g.style.webkitBackdropFilter = 'none'; }
+    else {
+      const w = document.createElement('div'); w.className = 'mov-ghost'; w.style.cssText = 'position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+      g.style.margin = '0'; g.style.width = r.width + 'px'; g.style.height = r.height + 'px'; g.style.maxWidth = 'none'; g.style.maxHeight = 'none'; g.style.boxSizing = 'border-box';
+      w.appendChild(g); return { node: w, box: g, r };
+    }
+    return { node: g, box: g.querySelector('#modal-box') || g, r: el.querySelector('#modal-box') ? el.querySelector('#modal-box').getBoundingClientRect() : r };
+  }
+  function fadeGhost(G, ms, to) {
+    if (!G) return; document.body.appendChild(G.node);
+    const end = () => G.node.remove();
+    // vuelta a la ciudad: acelera hacia su punto del mapa y se apaga al final; si no, fundido simple
+    const a = to ? anim(G.node, [{ opacity: 1 }, { opacity: 1, offset: .45 }, { opacity: 0 }], { duration: ms, easing: 'linear', fill: 'forwards' })
+                 : anim(G.node, [{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+    if (to) anim(G.box, [{ transform: 'none' }, { transform: to }], { duration: ms, easing: 'cubic-bezier(.55,0,.8,.4)', fill: 'forwards' });
+    if (a) a.onfinish = end; setTimeout(end, ms + 400);
+  }
+
+  // último clic/toque: origen del crecimiento de la ciudad
+  let lastPt = null;
+  addEventListener('pointerdown', e => { lastPt = { x: e.clientX, y: e.clientY, t: performance.now(), onMap: !!(e.target && e.target.closest && e.target.closest('main')) }; }, true);
+
+  let cvOpen = null;   // { x, y } si la ventana abierta es la vista de una ciudad abierta desde el mapa
+  // ---------- 1. crossfade al abrir / cambiar ----------
+  const _show = showModal;
+  showModal = function (html, setup, wide) {
+    const was = isOpen(), oldT = was ? title() : '', oldBox = was ? $b() : null;
+    let newT = null; try { const h = /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(String(html)); if (h) { const d = document.createElement('div'); d.innerHTML = h[1]; newT = d.textContent.trim().slice(0, 80); } } catch (e) { }
+    const G = (!M.lite && was && oldBox && !(oldT && newT === oldT)) ? ghostOf(oldBox, false) : null;
+    const r = _show.apply(this, arguments);
+    try {
+      cvOpen = null;
+      const m = $m(), b = $b(); if (!m || !b) return r;
+      // avisos, acontecimientos y decisiones (.evt) y ventanitas sueltas: fondo desenfocado; ministerios y menú: velo de siempre
+      m.classList.toggle('mov-ev', !!b.querySelector('.evt') || (!wide && !b.classList.contains('wide') && !b.classList.contains('mmbox') && !b.querySelector('.min-nav,.st')));
+      if (was && title() === oldT && oldT) { G && G.node.remove(); return r; }   // solo se refresca: quieto
+      kill(m); kill(b);
+      if (was) {   // de una ventana a otra: la vieja se funde encima de la nueva
+        if (G) fadeGhost(G, 170);
+        anim(b, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200 });
+      } else {
+        anim(m, [{ opacity: 0 }, { opacity: 1 }], { duration: M.lite ? 120 : 200, easing: 'ease-out' });
+        if (!M.lite) anim(b, [{ opacity: 0, transform: 'translateY(10px) scale(.975)' }, { opacity: 1, transform: 'none' }], { duration: 240 });
+      }
+      watch(240);
+    } catch (e) { console.warn('[movimiento]', e); }
+    return r;
+  };
+  // ---------- cierre: se desvanece (la ciudad vuelve a su sitio del mapa) ----------
+  const _close = closeModal;
+  closeModal = function () {
+    let G = null, to = null;
+    try {
+      if (!M.lite && isOpen()) {
+        G = ghostOf($m(), true);
+        if (G && cvOpen) { const r = G.r, s = Math.max(.06, 64 / Math.max(1, r.width)); to = 'translate(' + (cvOpen.x - (r.left + r.width / 2)) + 'px,' + (cvOpen.y - (r.top + r.height / 2)) + 'px) scale(' + s + ')'; }
+      }
+    } catch (e) { G = null; }
+    cvOpen = null;
+    const r = _close.apply(this, arguments);
+    try { if (G && !isOpen()) fadeGhost(G, to ? 280 : 170, to); else if (G && isOpen()) { /* se abrió otra en el acto: la nueva ya hace su fundido */ } } catch (e) { }
+    return r;
+  };
+  // ---------- 2. elemento compartido: la ciudad crece desde el mapa ----------
+  if (typeof openCityView === 'function') {
+    const _ocv = openCityView;
+    openCityView = function (c) {
+      const was = isOpen(), same = was && typeof UI !== 'undefined' && UI.cvCity === c;
+      const r = _ocv.apply(this, arguments);
+      try {
+        const now = performance.now(), b = $b();
+        if (!b || !isOpen() || same) return r;
+        const p = lastPt && now - lastPt.t < 900 ? lastPt : null;
+        if (!p || M.lite) return r;
+        const R = b.getBoundingClientRect(); if (!R.width) return r;
+        kill(b); if (!was) kill($m());
+        const s = Math.max(.06, 64 / R.width), dx = p.x - (R.left + R.width / 2), dy = p.y - (R.top + R.height / 2);
+        anim(b, [{ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')', opacity: .35, borderRadius: '40px' },
+                 { opacity: 1, offset: .45 }, { transform: 'none', opacity: 1, borderRadius: getComputedStyle(b).borderRadius }], { duration: 340 });
+        if (!was) anim($m(), [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+        if (p.onMap) cvOpen = { x: p.x, y: p.y };
+        watch(340);
+      } catch (e) { console.warn('[movimiento]', e); }
+      return r;
+    };
+  }
+  // fitModal mide con getBoundingClientRect: si llega a mitad de una animación, espera a que acabe y mide entonces (una vez)
+  if (typeof fitModal === 'function') {
+    const _fit = fitModal;
+    let pend = false;
+    const busy = () => { const b = $b(); return !!b && b.getAnimations().some(a => a.id === 'mov' && a.playState === 'running'); };
+    fitModal = function () {
+      if (busy()) { if (!pend) { pend = true; const t0 = performance.now(); const w = () => { if (busy() && performance.now() - t0 < 1500) requestAnimationFrame(w); else { pend = false; try { _fit(); } catch (e) { } } }; requestAnimationFrame(w); } return; }
+      return _fit.apply(this, arguments);
+    };
+  }
+  // ---------- 3. magnificación de la barra superior ----------
+  function mag() {
+    const tb = document.getElementById('topbar'); if (!tb || tb.__mov) return; tb.__mov = 1;
+    let fine = true; try { fine = matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { }
+    if (!fine) return;
+    let px = null, raf = 0, outT = 0;
+    const R = 78, MAX = .24;
+    function apply() {
+      raf = 0; const bs = tb.querySelectorAll(':scope>.btn');
+      for (const b of bs) {
+        if (px === null || b.offsetParent === null) { if (b.style.transform) { b.style.transform = ''; b.style.zIndex = ''; } continue; }
+        const r = b.getBoundingClientRect(), d = Math.abs(px - (r.left + r.width / 2)), k = Math.max(0, 1 - d / R), sc = 1 + MAX * k * k;
+        b.style.transform = sc > 1.005 ? 'scale(' + sc.toFixed(3) + ')' : ''; b.style.zIndex = sc > 1.005 ? String(Math.round(sc * 10)) : '';
+      }
+    }
+    tb.addEventListener('pointermove', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      clearTimeout(outT); tb.classList.remove('mov-out'); tb.classList.add('mov-mag');
+      px = e.clientX; if (!raf) raf = requestAnimationFrame(apply);
+    });
+    tb.addEventListener('pointerleave', () => {
+      px = null; tb.classList.add('mov-out'); if (!raf) raf = requestAnimationFrame(apply);
+      outT = setTimeout(() => tb.classList.remove('mov-mag', 'mov-out'), 260);
+    });
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mag); else mag();
+  setTimeout(mag, 2000);
+})();
+/* [/movimiento] */
