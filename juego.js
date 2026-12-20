@@ -11104,7 +11104,7 @@ const AUTHOR_URL = 'https://www.linkedin.com/in/hugolisbona/';
 function creditHTML(compact) {
   const a = `<a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a>`;
   return compact
-    ? `<div class="credit">Civilization Chronicles v${GAME_VER} (${window.IMP_VERSION || ''}) · un juego de ${a} · Puedes jugarlo y compartirlo respetando la licencia Creative Commons del autor y mencionándolo.</div>`
+    ? `<div class="credit">Civilization Chronicles v${window.IMP_VERSION || GAME_VER} · un juego de ${a} · Puedes jugarlo y compartirlo respetando la licencia Creative Commons del autor y mencionándolo.</div>`
     : `<div class="credit big"><div class="orn"></div><p>${GAME_NAME}: ${GAME_SUB}</p><p>Creado por ${a} (LinkedIn).</p><p>Se puede jugar y compartir libremente, respetando la licencia Creative Commons del autor (atribución) y <b>mencionándolo siempre</b> como autor del juego.</p><p class="dim">Arte de terceros: Kenney (CC0); Freeciv, tilesets Amplio 2 (Erwan, CapTVK, Smiley) y Cimpletoon (YD), bajo GPL v2; vehículo pintado de Zuujis (CC0); Old Stone Buildings (CC0).</p></div>`;
 }
 function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
@@ -19396,7 +19396,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l7";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l8";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
