@@ -19398,7 +19398,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l14";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l15";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -28442,6 +28442,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         s.st = 'done'; s.owner = f; s.paid = true; s.turn = G.turn; s.viaMis = 1;
         for (let q = 0; q < G.fac.length; q++) prjDrop(q, pid);
         endRivals(f, pid);
+        try { const pp = PRJ_BY[pid]; if (pp && pp.opens && typeof openRoute === 'function') for (const z of pp.opens) openRoute(f, z); } catch (e) { }
         if (had) { const p = PRJ_BY[pid]; note(G.human, tz(`${fname(f)} se te ha adelantado: «${p.n}» ya tiene dueño y tu expedición se retira.`, `${fname(f)} got there first: «${p.n}» is taken and your expedition withdraws.`)); }
         try { UI.dirty = true; } catch (e) { }
       };
@@ -28474,6 +28475,8 @@ function vcResFormas(g, cut, k, B, W, H) {
       prjStart = function (f, id) { if (misRun(f, id)) return tz('Ya tienes en marcha esta expedición: zarpó por decisión de la corona.', 'This expedition is already under way: it sailed by royal decision.'); return _ps.apply(this, arguments); };
     } catch (e) { console.error('[carrera_obras]', e); }
     /* [/carrera_obras] */
+
+
 
 
     // ---------- enganches ----------
@@ -34361,138 +34364,7 @@ try { (function () {
 })();
 /* [/frentes] */
 
-/* [expediciones_logica] */
-(function () {
-  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
-  const norm = (t) => String(t || '').toLowerCase().replace(/^(la|el|los|las|the)\s+/, '').trim();
-  const fk = (f) => (FACTIONS[f] ? FACTIONS[f].key : '');
-  const capLon = (f) => { const c = capitalOf(f); return c ? xToLon(c.x) : 0; };
 
-  // ---------- 1) nombres «Nueva …» ----------
-  const NUEVA = /^(Nueva|Nuevo|Nova|New) /;
-  const COLON = { cat: 1, por: 1, ing: 1, fra: 1, hol: 1, pro: 1 };
-  const _cn = cityName;
-  cityName = function (f, x, y) {
-    const r = _cn.apply(this, arguments);
-    try {
-      if (x == null || !NUEVA.test(r) || !G) return r;
-      const mine = G.cities.filter((c) => c.owner === f && NUEVA.test(c.name)).length;
-      if (COLON[fk(f)] && mine < 2) return r;
-      const used = new Set(G.cities.map((c) => norm(c.name))), lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180);
-      const cp = G.cities.map((c) => [xToLon(c.x), yToLat(c.y)]);
-      const dd = (a, b) => { let dl = Math.abs(a - lon); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * cl, b - lat); };
-      const taken = (lo, la) => cp.some((p) => { let dl = Math.abs(p[0] - lo); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * Math.cos(la * Math.PI / 180), p[1] - la) < 0.8; });
-      const FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {}, Y = turnYear(G.turn);
-      let best = null, bd = 1e9;
-      if (typeof REAL_CITIES !== 'undefined') for (const k in REAL_CITIES) { if (!COLON[fk(f)] && COLON[k] && k !== fk(f)) continue; for (const c of REAL_CITIES[k]) { if (used.has(norm(c[0])) || NUEVA.test(c[0]) || ((c[3] | 0) > eraOf(f)) || (FY[c[0]] != null && FY[c[0]] > Y) || taken(c[1], c[2])) continue; const d = dd(c[1], c[2]); if (d < bd) { bd = d; best = c[0]; } } }
-      if (best && bd <= 10) return best;
-      const Fc = FACTIONS[f];
-      for (const n of [].concat(Fc.names || [], Fc.namesE || [])) if (n && !NUEVA.test(n) && !/\d/.test(n) && !used.has(norm(n))) return n;
-    } catch (e) { console.error('[nombres]', e); }
-    return r;
-  };
-
-  // ---------- 2) raya de Tordesillas ----------
-  const LINE = { '100': -38, '250': -42, '370': -46.6 };
-  const tordLine = () => { const t = G && G.dec && G.dec.fl && G.dec.fl.tord; if (!t || t === 'none') return null; return LINE[t] != null ? LINE[t] : -46.6; };
-  const newLand = (lon, lat) => lon < -25 || lon > 145 || (lat < 20 && lon > -20 && lon < 55) || (lon > 60 && lat < 25);
-  window.tordBan = function (f, x, y) {
-    if (!G || f < 0 || isNeutral(f) || !G.rel || !G.rel.state) return null;
-    const L = tordLine(); if (L == null || turnYear(G.turn) >= 1750) return null;
-    if (G.rel.state[f] !== 'catolicismo' || capLon(f) < -30) return null;
-    const lon = xToLon(x), lat = yToLat(y); if (!newLand(lon, lat)) return null;
-    const z = (lon < L || lon > 145) ? 'cat' : 'por', k = fk(f);
-    return k === z ? null : z;
-  };
-  const banTxt = (z) => z === 'cat'
-    ? tz('Esta tierra cae del lado de Castilla según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
-    : tz('Esta tierra cae del lado de Portugal según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
-  // Castilla y Portugal firmaron: no pueden. Los demás católicos pueden desobedecer, pero lo pagan (Sofía: «debe sufrir consecuencias»)
-  const hard = (f) => fk(f) === 'cat' || fk(f) === 'por';
-  const _cfc = canFoundCity;
-  canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && hard(f) && tordBan(f, x, y)) return false; } catch (e) { } return true; };
-  const _ss = siteScore;
-  siteScore = function (f, x, y) { try { if (G.started && f >= 0 && tordBan(f, x, y)) { if (hard(f)) return -999; const v = _ss.apply(this, arguments); return v * 0.5 - 6; } } catch (e) { } return _ss.apply(this, arguments); };
-  const _fc = foundCity;
-  foundCity = function (f, x, y) {
-    let z = null; try { if (G.started && f >= 0 && !hard(f)) z = tordBan(f, x, y); } catch (e) { }
-    const r = _fc.apply(this, arguments);
-    try { if (z && G.cities.some((c) => c.x === x && c.y === y && c.owner === f)) defy(f, z, x, y); } catch (e) { console.error('[raya]', e); }
-    return r;
-  };
-  function defy(f, z, x, y) {
-    const zo = FACTIONS.findIndex((F) => F.key === z), fs0 = G.fac[f]; fs0.defy = (fs0.defy || 0) + 1;
-    for (let o = 0; o < G.fac.length; o++) { if (o === f || !G.fac[o] || !G.fac[o].alive || !G.rel || G.rel.state[o] !== 'catolicismo') continue; G.attitude[o][f] = Math.max(-100, G.attitude[o][f] - (o === zo ? 40 : 20)); }
-    try { influence(f, -20); } catch (e) { }
-    for (const c of G.cities) if (c.owner === f) { c.fth = c.fth || {}; c.fth.catolicismo = Math.max(0, (c.fth.catolicismo || 0) - 10); }
-    const F = FACTIONS[f].name, Z = zo >= 0 ? FACTIONS[zo].name : z;
-    let war = false; if (zo >= 0 && zo !== G.human && G.fac[zo] && G.fac[zo].alive && G.attitude[zo][f] <= -60 && !atWar(zo, f)) war = declareWar(zo, f);
-    if (f === G.human) note(f, tz(`Has fundado al otro lado de la raya del papa: Roma te reprende, los reinos católicos te miran peor, ${Z} se siente agraviada${war ? ' y te declara la guerra' : ''}, pierdes influencia y la fe de tus ciudades se resiente.`, `You founded beyond the papal line: Rome rebukes you, Catholic realms frown on you, ${Z} feels wronged${war ? ' and declares war' : ''}, you lose influence and your cities' faith suffers.`), x, y);
-    else if (G.human >= 0 && (G.human === zo || (G.contact[G.human] && G.contact[G.human][f]))) note(G.human, tz(`${F} desafía la raya del papa y funda en tierras de ${Z}. Roma la reprende.`, `${F} defies the papal line and founds in ${Z}'s lands. Rome rebukes it.`), x, y);
-  }
-  const _cmf = cmdFound;
-  cmdFound = function (u) {
-    try { if (u && u.owner === G.human && hard(u.owner)) { const z = tordBan(u.owner, u.x, u.y); if (z) { note(u.owner, banTxt(z), u.x, u.y); try { if (typeof toast === 'function') toast(banTxt(z)); } catch (e) { } return; } } } catch (e) { }
-    return _cmf.apply(this, arguments);
-  };
-
-  // ---------- 3) expediciones solo cuando se puede ----------
-  const PRE = { balboa: ['colon'], ponce_leon: ['colon'], orellana: ['colon'], hernando_soto: ['colon'], coronado: ['colon'], golfo_retorno: ['colon'],
-    lewis_clark: ['colon'], transcontinental: ['colon'], vuelta_mundo: ['balboa'], tornaviaje: ['vuelta_mundo'], cook: ['vuelta_mundo'], beagle: ['vuelta_mundo'], ruta_cabo: ['ruta_guinea'] };
-  const WHY = { colon: ['aún no se ha descubierto el Nuevo Mundo', 'the New World has not been discovered yet'], balboa: ['aún nadie ha visto el Pacífico (el Mar del Sur de Balboa)', 'nobody has sighted the Pacific yet (Balboa\'s South Sea)'],
-    vuelta_mundo: ['aún nadie ha cruzado el Pacífico (la vuelta al mundo)', 'nobody has crossed the Pacific yet (the circumnavigation)'], ruta_guinea: ['aún no se conoce la costa de Guinea', 'the Guinea coast is not known yet'] };
-  const pdone = (id) => { const st = G.proj && G.proj[id]; return !!st && st.st === 'done'; };
-  window.prjMissing = function (id) { const L = PRE[id]; if (!L) return null; for (const q of L) if (PRJ_BY[q] && !pdone(q)) return q; return null; };
-  const _pa = prjAvailable;
-  prjAvailable = function (f, p) { if (p && prjMissing(p.id)) return false; return _pa.apply(this, arguments); };
-  const _ps = prjStart;
-  prjStart = function (f, id) {
-    const q = prjMissing(id); if (q) { const w = WHY[q] || ['falta «' + PRJ_BY[q].n + '»', '«' + PRJ_BY[q].n + '» is missing']; return tz('Todavía no es posible: ' + w[0] + '.', 'Not possible yet: ' + w[1] + '.'); }
-    const r = _ps.apply(this, arguments);
-    try {
-      if (!r && f === G.human) { const p = PRJ_BY[id], u = G.units.find((v) => v.expe === id && v.owner === f && !v.dead);
-        if (p && u && (p.kind === 'S' || p.kind === 'L')) { const c = G.cities.find((cc) => cc.x === u.x && cc.y === u.y); const nm = (UNITS[u.type] && UNITS[u.type].n) || '';
-          G.expQ = G.expQ || []; G.expQ.push({ id, txt: p.kind === 'S' ? tz(`se compra ${nm} en ${c ? c.name : 'tu puerto'} y zarpa hacia el primer hito.`, `${nm} is bought in ${c ? c.name : 'your port'} and sails for the first waypoint.`) : tz(`la columna sale de ${c ? c.name : 'tu capital'}.`, `the column sets out from ${c ? c.name : 'your capital'}.`), x: u.x, y: u.y });
-          setTimeout(() => { try { expFlush(); } catch (e) { } }, 400); } }
-    } catch (e) { console.error('[expediciones]', e); }
-    return r;
-  };
-
-  // ---------- 4) sale del puerto de la capital ----------
-  const _mr = prjMakeRoute;
-  prjMakeRoute = function (f, p) {
-    const e = _mr.apply(this, arguments); if (e) return e;
-    try {
-      const cap = capitalOf(f); if (!cap || !p.wp) return null;
-      let home = cap;
-      if (p.kind === 'S' && !isCoastal(cap.x, cap.y)) { const cs = G.cities.filter((c) => c.owner === f && isCoastal(c.x, c.y)).sort((a, b) => cheb(a.x, a.y, cap.x, cap.y) - cheb(b.x, b.y, cap.x, cap.y)); if (cs[0]) home = cs[0]; }
-      const st = prjState(p.id), R = st.route && st.route[f]; if (!R) return null;
-      const hp = [home.name + tz(home === cap ? ' (tu capital)' : ' (tu puerto)', home === cap ? ' (your capital)' : ' (your port)'), xToLon(home.x), yToLat(home.y)];
-      const back = p.wp[p.wp.length - 1][0] === p.wp[0][0];
-      R[0] = hp; if (back) R[R.length - 1] = hp;
-    } catch (err) { console.error('[expediciones]', err); }
-    return null;
-  };
-
-  // ---------- cámara: cada aviso de hito lleva la cámara a su sitio cuando aparece ----------
-  if (typeof window.expFlush === 'function') {
-    window.expFlush = function () {
-      if (!G || !G.expQ || !G.expQ.length) return;
-      if (UI.modal || (typeof BT !== 'undefined' && BT && BT.el)) { setTimeout(expFlush, 700); return; }
-      let bx = document.getElementById('exp-toasts'); if (!bx) { bx = document.createElement('div'); bx.id = 'exp-toasts'; document.body.appendChild(bx); }
-      const L = G.expQ.splice(0).slice(-5);
-      L.forEach((e, n) => setTimeout(() => {
-        if (e.x != null) { try { centerOn(e.x, e.y); UI.dirty = true; } catch (er) { } }
-        const p = PRJ_BY[e.id], d = document.createElement('div'); d.className = 'exp-t' + (e.bad ? ' bad' : '');
-        d.innerHTML = `<i>${p && p.kind === 'L' ? '⚑' : '⚓'}</i><div><b>${p ? p.n : tz('Expedición', 'Expedition')}</b> · ${e.txt}</div>`;
-        d.onclick = () => { if (e.x != null) { centerOn(e.x, e.y); UI.dirty = true; } d.remove(); };
-        bx.appendChild(d); requestAnimationFrame(() => d.classList.add('in'));
-        setTimeout(() => { d.classList.remove('in'); setTimeout(() => d.remove(), 400); }, 4600);
-      }, n * 1700));
-    };
-  }
-})();
-/* [/expediciones_logica] */
 
 /* [unidades_sanas] */
 (function () {
@@ -34629,3 +34501,140 @@ try { (function () {
   };
 })();
 /* [/laminas_enteras] */
+
+/* [expediciones_logica] */
+(function () {
+  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
+  const norm = (t) => String(t || '').toLowerCase().replace(/^(la|el|los|las|the)\s+/, '').trim();
+  const fk = (f) => (FACTIONS[f] ? FACTIONS[f].key : '');
+  const capLon = (f) => { const c = capitalOf(f); return c ? xToLon(c.x) : 0; };
+
+  // ---------- 1) nombres «Nueva …» ----------
+  const NUEVA = /^(Nueva|Nuevo|Nova|New) /;
+  const COLON = { cat: 1, por: 1, ing: 1, fra: 1, hol: 1, pro: 1 };
+  const _cn = cityName;
+  cityName = function (f, x, y) {
+    const r = _cn.apply(this, arguments);
+    try {
+      if (x == null || !NUEVA.test(r) || !G) return r;
+      const mine = G.cities.filter((c) => c.owner === f && NUEVA.test(c.name)).length;
+      if (COLON[fk(f)] && mine < 2) return r;
+      const used = new Set(G.cities.map((c) => norm(c.name))), lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180);
+      const cp = G.cities.map((c) => [xToLon(c.x), yToLat(c.y)]);
+      const dd = (a, b) => { let dl = Math.abs(a - lon); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * cl, b - lat); };
+      const taken = (lo, la) => cp.some((p) => { let dl = Math.abs(p[0] - lo); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * Math.cos(la * Math.PI / 180), p[1] - la) < 0.8; });
+      const FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {}, Y = turnYear(G.turn);
+      let best = null, bd = 1e9;
+      if (typeof REAL_CITIES !== 'undefined') for (const k in REAL_CITIES) { if (!COLON[fk(f)] && COLON[k] && k !== fk(f)) continue; for (const c of REAL_CITIES[k]) { if (used.has(norm(c[0])) || NUEVA.test(c[0]) || ((c[3] | 0) > eraOf(f)) || (FY[c[0]] != null && FY[c[0]] > Y) || taken(c[1], c[2])) continue; const d = dd(c[1], c[2]); if (d < bd) { bd = d; best = c[0]; } } }
+      if (best && bd <= 10) return best;
+      const Fc = FACTIONS[f];
+      for (const n of [].concat(Fc.names || [], Fc.namesE || [])) if (n && !NUEVA.test(n) && !/\d/.test(n) && !used.has(norm(n))) return n;
+    } catch (e) { console.error('[nombres]', e); }
+    return r;
+  };
+
+  // ---------- 2) raya de Tordesillas ----------
+  const LINE = { '100': -38, '250': -42, '370': -46.6 };
+  const tordLine = () => { const t = G && G.dec && G.dec.fl && G.dec.fl.tord; if (!t || t === 'none') return null; return LINE[t] != null ? LINE[t] : -46.6; };
+  const newLand = (lon, lat) => lon < -25 || lon > 145 || (lat < 20 && lon > -20 && lon < 55) || (lon > 60 && lat < 25);
+  window.tordBan = function (f, x, y) {
+    if (!G || f < 0 || isNeutral(f) || !G.rel || !G.rel.state) return null;
+    const L = tordLine(); if (L == null || turnYear(G.turn) >= 1750) return null;
+    if (G.rel.state[f] !== 'catolicismo' || capLon(f) < -30) return null;
+    const lon = xToLon(x), lat = yToLat(y); if (!newLand(lon, lat)) return null;
+    const z = (lon < L || lon > 145) ? 'cat' : 'por', k = fk(f);
+    return k === z ? null : z;
+  };
+  const banTxt = (z) => z === 'cat'
+    ? tz('Esta tierra cae del lado de Castilla según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
+    : tz('Esta tierra cae del lado de Portugal según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
+  // Castilla y Portugal firmaron: no pueden. Los demás católicos pueden desobedecer, pero lo pagan (Sofía: «debe sufrir consecuencias»)
+  const hard = (f) => fk(f) === 'cat' || fk(f) === 'por';
+  const _cfc = canFoundCity;
+  canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && hard(f) && tordBan(f, x, y)) return false; } catch (e) { } return true; };
+  const _ss = siteScore;
+  siteScore = function (f, x, y) { try { if (G.started && f >= 0 && tordBan(f, x, y)) { if (hard(f)) return -999; const v = _ss.apply(this, arguments); return v * 0.5 - 6; } } catch (e) { } return _ss.apply(this, arguments); };
+  const _fc = foundCity;
+  foundCity = function (f, x, y) {
+    let z = null; try { if (G.started && f >= 0 && !hard(f)) z = tordBan(f, x, y); } catch (e) { }
+    const r = _fc.apply(this, arguments);
+    try { if (z && G.cities.some((c) => c.x === x && c.y === y && c.owner === f)) defy(f, z, x, y); } catch (e) { console.error('[raya]', e); }
+    return r;
+  };
+  function defy(f, z, x, y) {
+    const zo = FACTIONS.findIndex((F) => F.key === z), fs0 = G.fac[f]; fs0.defy = (fs0.defy || 0) + 1;
+    for (let o = 0; o < G.fac.length; o++) { if (o === f || !G.fac[o] || !G.fac[o].alive || !G.rel || G.rel.state[o] !== 'catolicismo') continue; G.attitude[o][f] = Math.max(-100, G.attitude[o][f] - (o === zo ? 40 : 20)); }
+    try { influence(f, -20); } catch (e) { }
+    for (const c of G.cities) if (c.owner === f) { c.fth = c.fth || {}; c.fth.catolicismo = Math.max(0, (c.fth.catolicismo || 0) - 10); }
+    const F = FACTIONS[f].name, Z = zo >= 0 ? FACTIONS[zo].name : z;
+    let war = false; if (zo >= 0 && zo !== G.human && G.fac[zo] && G.fac[zo].alive && G.attitude[zo][f] <= -60 && !atWar(zo, f)) war = declareWar(zo, f);
+    if (f === G.human) note(f, tz(`Has fundado al otro lado de la raya del papa: Roma te reprende, los reinos católicos te miran peor, ${Z} se siente agraviada${war ? ' y te declara la guerra' : ''}, pierdes influencia y la fe de tus ciudades se resiente.`, `You founded beyond the papal line: Rome rebukes you, Catholic realms frown on you, ${Z} feels wronged${war ? ' and declares war' : ''}, you lose influence and your cities' faith suffers.`), x, y);
+    else if (G.human >= 0 && (G.human === zo || (G.contact[G.human] && G.contact[G.human][f]))) note(G.human, tz(`${F} desafía la raya del papa y funda en tierras de ${Z}. Roma la reprende.`, `${F} defies the papal line and founds in ${Z}'s lands. Rome rebukes it.`), x, y);
+  }
+  const _cmf = cmdFound;
+  cmdFound = function (u) {
+    try { if (u && u.owner === G.human && hard(u.owner)) { const z = tordBan(u.owner, u.x, u.y); if (z) { note(u.owner, banTxt(z), u.x, u.y); try { if (typeof toast === 'function') toast(banTxt(z)); } catch (e) { } return; } } } catch (e) { }
+    return _cmf.apply(this, arguments);
+  };
+
+  // ---------- 3) expediciones solo cuando se puede ----------
+  const PRE = { balboa: ['colon'], ponce_leon: ['colon'], orellana: ['colon'], hernando_soto: ['colon'], coronado: ['colon'], golfo_retorno: ['colon'],
+    lewis_clark: ['colon'], transcontinental: ['colon'], vuelta_mundo: ['balboa'], tornaviaje: ['vuelta_mundo'], cook: ['vuelta_mundo'], beagle: ['vuelta_mundo'], ruta_cabo: ['ruta_guinea'] };
+  const WHY = { colon: ['aún no se ha descubierto el Nuevo Mundo', 'the New World has not been discovered yet'], balboa: ['aún nadie ha visto el Pacífico (el Mar del Sur de Balboa)', 'nobody has sighted the Pacific yet (Balboa\'s South Sea)'],
+    vuelta_mundo: ['aún nadie ha cruzado el Pacífico (la vuelta al mundo)', 'nobody has crossed the Pacific yet (the circumnavigation)'], ruta_guinea: ['aún no se conoce la costa de Guinea', 'the Guinea coast is not known yet'] };
+  const pdone = (id) => { const st = G.proj && G.proj[id]; return !!st && st.st === 'done'; };
+  window.prjMissing = function (id) { const L = PRE[id]; if (!L) return null; for (const q of L) if (PRJ_BY[q] && !pdone(q)) return q; return null; };
+  const _pa = prjAvailable;
+  prjAvailable = function (f, p) { if (p && prjMissing(p.id)) return false; return _pa.apply(this, arguments); };
+  const _ps = prjStart;
+  prjStart = function (f, id) {
+    const q = prjMissing(id); if (q) { const w = WHY[q] || ['falta «' + PRJ_BY[q].n + '»', '«' + PRJ_BY[q].n + '» is missing']; return tz('Todavía no es posible: ' + w[0] + '.', 'Not possible yet: ' + w[1] + '.'); }
+    const r = _ps.apply(this, arguments);
+    try {
+      if (!r && f === G.human) { const p = PRJ_BY[id], u = G.units.find((v) => v.expe === id && v.owner === f && !v.dead);
+        if (p && u && (p.kind === 'S' || p.kind === 'L')) { const c = G.cities.find((cc) => cc.x === u.x && cc.y === u.y); const nm = (UNITS[u.type] && UNITS[u.type].n) || '';
+          G.expQ = G.expQ || []; G.expQ.push({ id, txt: p.kind === 'S' ? tz(`se compra ${nm} en ${c ? c.name : 'tu puerto'} y zarpa hacia el primer hito.`, `${nm} is bought in ${c ? c.name : 'your port'} and sails for the first waypoint.`) : tz(`la columna sale de ${c ? c.name : 'tu capital'}.`, `the column sets out from ${c ? c.name : 'your capital'}.`), x: u.x, y: u.y });
+          setTimeout(() => { try { expFlush(); } catch (e) { } }, 400); } }
+    } catch (e) { console.error('[expediciones]', e); }
+    return r;
+  };
+
+  // ---------- 4) sale del puerto de la capital ----------
+  const _mr = prjMakeRoute;
+  prjMakeRoute = function (f, p) {
+    const e = _mr.apply(this, arguments); if (e) return e;
+    try {
+      const cap = capitalOf(f); if (!cap || !p.wp) return null;
+      let home = cap;
+      if (p.kind === 'S' && !isCoastal(cap.x, cap.y)) { const cs = G.cities.filter((c) => c.owner === f && isCoastal(c.x, c.y)).sort((a, b) => cheb(a.x, a.y, cap.x, cap.y) - cheb(b.x, b.y, cap.x, cap.y)); if (cs[0]) home = cs[0]; }
+      const st = prjState(p.id), R = st.route && st.route[f]; if (!R) return null;
+      const hp = [home.name + tz(home === cap ? ' (tu capital)' : ' (tu puerto)', home === cap ? ' (your capital)' : ' (your port)'), xToLon(home.x), yToLat(home.y)];
+      const back = p.wp[p.wp.length - 1][0] === p.wp[0][0];
+      R[0] = hp; if (back) R[R.length - 1] = hp;
+    } catch (err) { console.error('[expediciones]', err); }
+    return null;
+  };
+
+  // ---------- rutas: una expedición hecha (por el panel o por una decisión) abre sus corrientes a su dueño ----------
+  function rutasHechas() { if (!G || !G.proj || typeof openRoute !== 'function') return; for (const id in G.proj) { const st = G.proj[id], p = PRJ_BY[id]; if (st && st.st === 'done' && st.owner >= 0 && p && p.opens && G.fac[st.owner] && G.fac[st.owner].alive) for (const z of p.opens) if (!routeOpen(st.owner, z)) openRoute(st.owner, z, true); } }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
+  { const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
+  // ---------- cámara: cada aviso de hito lleva la cámara a su sitio cuando aparece ----------
+  if (typeof window.expFlush === 'function') {
+    window.expFlush = function () {
+      if (!G || !G.expQ || !G.expQ.length) return;
+      if (UI.modal || (typeof BT !== 'undefined' && BT && BT.el)) { setTimeout(expFlush, 700); return; }
+      let bx = document.getElementById('exp-toasts'); if (!bx) { bx = document.createElement('div'); bx.id = 'exp-toasts'; document.body.appendChild(bx); }
+      const L = G.expQ.splice(0).slice(-5);
+      L.forEach((e, n) => setTimeout(() => {
+        if (e.x != null) { try { centerOn(e.x, e.y); UI.dirty = true; } catch (er) { } }
+        const p = PRJ_BY[e.id], d = document.createElement('div'); d.className = 'exp-t' + (e.bad ? ' bad' : '');
+        d.innerHTML = `<i>${p && p.kind === 'L' ? '⚑' : '⚓'}</i><div><b>${p ? p.n : tz('Expedición', 'Expedition')}</b> · ${e.txt}</div>`;
+        d.onclick = () => { if (e.x != null) { centerOn(e.x, e.y); UI.dirty = true; } d.remove(); };
+        bx.appendChild(d); requestAnimationFrame(() => d.classList.add('in'));
+        setTimeout(() => { d.classList.remove('in'); setTimeout(() => d.remove(), 400); }, 4600);
+      }, n * 1700));
+    };
+  }
+})();
+/* [/expediciones_logica] */
