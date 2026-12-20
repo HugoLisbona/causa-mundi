@@ -2,7 +2,7 @@ window.IMP_LANG = 'en';
 function seasonEN(s) { return ({ invierno: 'Winter', primavera: 'Spring', verano: 'Summer', 'otoño': 'Autumn' })[s] || (s ? s[0].toUpperCase() + s.slice(1) : ''); }
 (function () {
   try {
-    document.documentElement.lang = 'en'; document.title = 'Imperios · Chronicle of Humanity';
+    document.documentElement.lang = 'en'; document.title = 'Civilization Chronicles · A chronicle of humankind';
     const L = { 'btn-tech': 'Science', 'btn-cities': 'Cities', 'btn-adv': 'Advisors', 'btn-goal': 'Goal', 'btn-res': 'Resources', 'btn-dip': 'Diplomacy', 'btn-help': 'Civilopedia', 'btn-menu': 'Menu', 'btn-end': 'End turn' };
     for (const id in L) { const e = document.getElementById(id); if (e) e.textContent = L[id]; }
   } catch (e) { }
@@ -2165,7 +2165,7 @@ function workRoad(u) {
   u.mp = 0; u.moved = true;
   if (G.roadWork[i] >= roadNeed(i)) {
     G.road[i] = 1; G.roadWork[i] = 0;
-    note(u.owner, isRiver(i) ? 'Puente construido.' : "Road built.", u.x, u.y);
+    note(u.owner, isRiver(i) ? 'Bridge built.' : "Road built.", u.x, u.y);
     return 'done';
   }
   return 'working';
@@ -2192,7 +2192,7 @@ function contactBetween(a, b) {
   G.contact[a][b] = G.contact[b][a] = true;
   if (a === G.human || b === G.human) {
     const o = a === G.human ? b : a;
-    note(G.human, `First contact with the ${FACTIONS[o].adj} civilization!`);
+    note(G.human, `First contact with ${FACTIONS[o].name}!`);
     if (G.sfx) G.sfx('contact');
   }
 }
@@ -4556,7 +4556,7 @@ function aiDiplomacy(f) {
     } else if (G.turn >= 15 && myWars === 0 && G.turn - G.peaceSince[f][o] >= 10) {
       let dmin = 999;
       for (const a of G.cities) if (a.owner === f) for (const b of G.cities) if (b.owner === o) dmin = Math.min(dmin, cheb(a.x, a.y, b.x, b.y));
-      if (dmin > KS(100)) continue;
+      if (dmin > (G.startEra === 3 && !G.rand ? 28 : KS(100))) continue;
       if (strengthOf(f) < strengthOf(o) * 0.8) continue;
       const p = 0.03 + Math.max(0, -G.attitude[f][o]) / 1500 + (dmin < 40 ? 0.02 : 0);
       if (G.rng() < p) { declareWar(f, o); return; }
@@ -6598,7 +6598,7 @@ function openTechAdvice(a, more) {
       <button class="btn primary" data-i="${i}">Research</button></div>`;
   };
   showModal(`<div class="adv"><div class="adv-head"><div class="adv-big" id="adv-big"></div><div><h2>${a && a.done ? `Discovery: ${a.done}!` : "Research"}</h2>
-    <p><b>${adv.name}</b> <span class="dim">· ${adv.title}</span></p><p>What shall we study next?${more ? ` <span class="dim">(${more} more decisions)</span>` : ''}</p></div></div>
+    <p><b>${adv.name}</b> <span class="dim">· ${adv.title}</span></p><p>What shall we study next?${more ? ` <span class="dim">(${more} more decision${more === 1 ? '' : 's'})</span>` : ''}</p></div></div>
     <div class="adv-cards">${recs.map(card).join('')}</div>
     <div class="mrow"><button class="btn" id="ta-tree">See the full tree</button><button class="btn" id="ta-later">Decide later</button></div></div>`, () => {
     $('adv-big').appendChild(portraitCanvas(f, 'cie', 110, 128));
@@ -6708,7 +6708,7 @@ function nationalReport(f, field) {
   const nog = cs.filter(c => !unitsAt(gi(c.x, c.y)).some(u => UNITS[u.type].a > 0)).length;
   switch (field) {
     case 'mil': return [wars.length ? `At war with ${wars.join(', ')}.` : "We are at peace.", `${mil} combat units · ${G.imp.reduce((a, v, i) => a + (v === 3 && G.impOwner[i] === f ? 1 : 0), 0)} forts.`, nog ? `${nog} cities without a garrison.` : "All cities have a garrison.", (() => { const fm = Object.entries(fs.fame || {}).filter(([k, v]) => v > 0 && UNITS[k]).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([k, v]) => `${UNITS[k].n}: ${v >= FAME_N ? "feared" : v + '/' + FAME_N + " victories"}`); return fm.length ? "Military fame: " + fm.join(' · ') + '.' : "You don't have famous units yet: win battles with the same type of unit to make them feared."; })(), ...intelLines(f)];
-    case 'eco': return [`Net income: ${inc.net >= 0 ? '+' : ''}${inc.net} <i class="ic ic-oro"></i> per turn.`, `Tesoro: ${Math.floor(fs.gold)} <i class="ic ic-oro"></i>.`, `Trade: ${inc.trade.city} between cities + ${inc.trade.ext} with other civilizations. ${cs.filter(c => c.bld.mercado).length} of ${cs.length} cities have a market.`, `${nLuxury(f)} ${nLuxury(f) === 1 ? "different luxury" : "different luxuries"}.`];
+    case 'eco': return [`Net income: ${__l1s(inc)} <i class="ic ic-oro"></i> per turn.`, `Treasury: ${Math.floor(fs.gold)} <i class="ic ic-oro"></i>.`, `Trade: ${inc.trade.city} between cities + ${inc.trade.ext} with other civilizations. ${cs.filter(c => c.bld.mercado).length} of ${cs.length} cities have a market.`, `${nLuxury(f)} ${nLuxury(f) === 1 ? "different luxury" : "different luxuries"}.`];
     case 'nav': { const cl = colonyStats(f), coast = cs.filter(c => isCoastal(c.x, c.y)).length, expl = G.explored ? Math.round(100 * G.explored.reduce((a, v, i) => a + (v && G.terrain[i] > 1 ? 1 : 0), 0) / Math.max(1, G.terrain.reduce((a, v) => a + (v > 1 ? 1 : 0), 0))) : 0; return [`Known land: ${expl} % of the world.`, coast ? `${ships} ship${ships === 1 ? '' : 's'} · ${coast} coastal cities.` : "Landlocked: our exploration is by land.", cl.n ? `${cl.n} colonies, ${cl.d} defended (they give access to their resource and improve relations with other nations).` : "We have no colonies yet: workers must found them on resources we lack, and garrisons must protect them.", cl.n > cl.d ? `${cl.n - cl.d} undefended colonies: they are easy prey.` : (cl.n ? "All colonies are defended." : ''), (coast && !hasTech(f, 'navegacion')) ? "We still need Navigation to cross the sea." : ''].filter(Boolean); }
     case 'obr': { const rl = roadLinks(f); return [`${workers} workers for ${cs.length} cities.`, rl.total ? (rl.linked >= rl.total ? "All cities are linked by road." : `Only ${rl.linked} of ${rl.total} cities are linked by road (${rl.comps} separate networks).`) : '', `${nBridges(f)} bridges · ${cs.filter(c => c.bld.acueducto).length} aqueducts${cs.filter(c => c.size >= 8 && !c.bld.acueducto).length ? ` (${cs.filter(c => c.size >= 8 && !c.bld.acueducto).length} cities need it)` : ''}.`, G.hz && G.hz.some(v => v === 1 || v === 2) ? `Clima: ${climateText() || 'estable'}` : 'Caminos despejados.'].filter(Boolean); }
     case 'fe': return [riots ? `${riots} cit${riots > 1 ? 'ies' : 'y'} in riots!` : "The people are calm.", `${cs.filter(c => c.bld.templo).length} of ${cs.length} cities have a temple.`];
@@ -6730,7 +6730,7 @@ function advisorRecs(f, k) {
     const cq = firstWith(c => c.size >= 4 && !c.bld.cuartel && canBuild(c, 'building', 'cuartel')); if (cq && (war || !R.length)) R.push({ t: "Barracks make recruiting cheaper and train veterans.", b: `Barracks in ${cq.name}`, fn: queue(cq, 'building', 'cuartel') });
     const mu = firstWith(c => c.size >= 5 && !c.bld.murallas && canBuild(c, 'building', 'murallas')); if (war && mu) R.push({ t: "With the enemy nearby, it's wise to wall the large cities.", b: `Walls in ${mu.name}`, fn: queue(mu, 'building', 'murallas') });
   } else if (k === 'eco') {
-    const inc = factionIncome(f);
+    const inc = Object.assign({}, factionIncome(f)); inc.net -= __l1w(f);
     if (inc.net < 0 && (fs0().tax == null ? 5 : fs0().tax) < 8) R.push({ t: `We spend more than we earn (${Math.round(inc.net)} per turn). It would be wise to raise taxes.`, b: "Raise taxes", fn: () => { const q = G.fac[f]; q.tax = Math.min(10, (q.tax == null ? 5 : q.tax) + 1); for (const c of G.cities) if (c.owner === f) computeCity(c); } });
     else if (inc.net > 40 && (fs0().tax == null ? 5 : fs0().tax) >= 6) R.push({ t: "We have a surplus and the people suffer from taxes: we can lower them.", b: "Lower taxes", fn: () => { const q = G.fac[f]; q.tax = Math.max(0, (q.tax == null ? 5 : q.tax) - 1); for (const c of G.cities) if (c.owner === f) computeCity(c); } });
     const mk = firstWith(c => c.size >= 3 && !c.bld.mercado && canBuild(c, 'building', 'mercado')); if (mk) R.push({ t: "A Market increases the city's gold by 50 % and lets it trade its resources.", b: `Market in ${mk.name}`, fn: queue(mk, 'building', 'mercado') });
@@ -6769,9 +6769,9 @@ function showAdvisors(kk) {
       (k === 'nav' ? `<div class="advops worksbtn"><button class="btn primary big" data-go="expe">Expeditions and voyages</button><span class="dim">${prjActive(f).filter(i => PRJ_BY[i] && (PRJ_BY[i].kind === 'S' || PRJ_BY[i].kind === 'L')).length} underway · ${PRJ.filter(q => (q.kind === 'S' || q.kind === 'L') && prjAvailable(f, q) && !prjActive(f).includes(q.id)).length} available</span></div>` + colonySitesHTML(f) : '') +
       (pols.length ? `<div class="advops"><span class="dim">Orders to workers:</span> ${pols.map(x => `<button class="btn sm ${pol === x ? 'primary' : ''}" data-pol="${x}">${WPOL[x === 'mina' ? 'mina' : x] || x}</button>`).join('')}</div>` : '');
     return `<div class="advcard big"><div class="ac-por" data-f="${k}"></div><div class="ac-body"><div class="ac-name"><b>${a.name}</b><span class="dim"> · ${a.title} (${a.years})</span></div>
-      <div class="ac-field">${ADV_FIELDS[k].icon} ${ADV_FIELDS[k].n}</div><div class="dim">${a.bio}</div><ul class="rep">${(() => { const known = rep.filter(t => !/sin información|no information/.test(t)), unk = rep.length - known.length; return known.concat(unk ? ["No information on" + unk + " civilizations: send spies to learn about them."] : []).map(t => `<li>${t}</li>`).join(''); })()}</ul>${(UI.advRecs[k] = advisorRecs(f, k)).length ? `<div class="advrec"><b>Recomienda:</b>${UI.advRecs[k].map((r, q) => `<div class="rec"><span>${r.t}</span><button class="btn sm primary" data-rec="${k}:${q}">${r.b}</button></div>`).join('')}</div>` : "<div class=\"advrec\"><b>Recommends:</b> <span class=\"dim\">nothing urgent in my field.</span></div>"}${extra}${k === 'fe' ? relPanelHtml(f) : ''}
+      <div class="ac-field">${ADV_FIELDS[k].icon} ${ADV_FIELDS[k].n}</div><div class="dim">${a.bio}</div><ul class="rep">${(() => { const known = rep.filter(t => !/sin información|no information/.test(t)), unk = rep.length - known.length; return known.concat(unk ? ["No information on" + unk + " civilizations: send spies to learn about them."] : []).map(t => `<li>${t}</li>`).join(''); })()}</ul>${(UI.advRecs[k] = advisorRecs(f, k)).length ? `<div class="advrec"><b>Recommends:</b>${UI.advRecs[k].map((r, q) => `<div class="rec"><span>${r.t}</span><button class="btn sm primary" data-rec="${k}:${q}">${r.b}</button></div>`).join('')}</div>` : "<div class=\"advrec\"><b>Recommends:</b> <span class=\"dim\">nothing urgent in my field.</span></div>"}${extra}${k === 'fe' ? relPanelHtml(f) : ''}
       </div></div>`; };
-  const taxBar = `<div class="focusbar"><b>Taxes</b> <span class="dim">— what you collect from your cities:</span><div class="advops">${TAX.map((T, k) => { const old = fs.tax; fs.tax = k; const net = factionIncome(f).net; fs.tax = old; return `<button class="btn sm ${(fs.tax == null ? 5 : fs.tax) === k ? 'primary' : ''}" data-tax="${k}" title="${T.d}">${T.n} · ${net >= 0 ? '+' : ''}${Math.round(net)} gold</button>`; }).join('')}</div><div class="dim">${taxOf(f).d} The net income per turn is shown for each level.</div></div>`;
+  const taxBar = `<div class="focusbar"><b>Taxes</b> <span class="dim">— what you collect from your cities:</span><div class="advops">${TAX.map((T, k) => { const old = fs.tax; fs.tax = k; const net = factionIncome(f).net - __l1w(f); fs.tax = old; return `<button class="btn sm ${(fs.tax == null ? 5 : fs.tax) === k ? 'primary' : ''}" data-tax="${k}" title="${T.d}">${T.n} · ${net >= 0 ? '+' : ''}${Math.round(net)} gold</button>`; }).join('')}</div><div class="dim">${taxOf(f).d} The net income per turn is shown for each level.</div></div>`;
   showModal(`<div class="adv"><h2>${MINISTRY[tab].t}</h2><p class="min-sub">${MINISTRY[tab].d}</p>${tab === 'eco' ? taxBar : ''}<div class="min-cols solo"><div class="adv-cards one">${card(tab)}</div>${minFnHTML(tab)}</div><div class="mrow"><button class="btn" id="m-close">Close</button></div></div>`, () => {
     $('m-close').onclick = closeModal;
     document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { const [kk, q] = b.dataset.rec.split(':'); const r = UI.advRecs[kk] && UI.advRecs[kk][Number(q)]; if (r) { r.fn(); sfx('found'); updateTopbar(); UI.dirty = true; showAdvisors(); } });
@@ -6898,21 +6898,21 @@ function payGold(n) { const fs = G.fac[G.human]; fs.gold = Math.max(0, fs.gold -
 function growSome(n) { const cs = G.cities.filter(c => c.owner === G.human); if (cs.length) { const c = cs[Math.floor(G.rng() * cs.length)]; c.size += n; return c.name; } return ''; }
 const DIP_EVENTS = [
   { id: 'embajada', img: 'ev2_embajada_amistad', need: 0, title: o => `Embassy from ${o}`, text: o => `An ambassador from ${o} arrives with gifts and proposes a treaty of friendship and trade between both peoples.`,
-    opts: [{ n: "Accept the treaty", d: "Relations +14 and +25 gold.", fx: o => { attAdj(o, 14); G.fac[G.human].gold += 25; } }, { n: "Receive them coldly", d: 'Relaciones −8.', fx: o => attAdj(o, -8) }] },
+    opts: [{ n: "Accept the treaty", d: "Relations +14 and +25 gold.", fx: o => { attAdj(o, 14); G.fac[G.human].gold += 25; } }, { n: "Receive them coldly", d: 'Relations −8.', fx: o => attAdj(o, -8) }] },
   { id: "border", img: 'ev2_frontera', need: 0, title: o => `Border incident with ${o}`, text: o => `An armed band from ${o} has crossed your borders and plundered some farms. Their envoys say it was a misunderstanding.`,
-    opts: [{ n: "Accept their apologies", d: 'Relaciones +6.', fx: o => attAdj(o, 6) }, { n: "Demand compensation", d: "+45 gold, relations −12.", fx: o => { G.fac[G.human].gold += 45; attAdj(o, -12); } }, { n: "Respond with a warning", d: "Relations −20; they will respect you more.", fx: o => { attAdj(o, -20); influence(G.human, 3); } }] },
+    opts: [{ n: "Accept their apologies", d: 'Relations +6.', fx: o => attAdj(o, 6) }, { n: "Demand compensation", d: "+45 gold, relations −12.", fx: o => { G.fac[G.human].gold += 45; attAdj(o, -12); } }, { n: "Respond with a warning", d: "Relations −20; they will respect you more.", fx: o => { attAdj(o, -20); influence(G.human, 3); } }] },
   { id: 'boda', img: 'ev2_boda', need: 60, title: o => `A wedding with ${o}`, text: o => `The court of ${o} proposes marrying a prince to a noblewoman of your house to seal peace between the two crowns. The festivities will cost money.`,
-    opts: [{ n: "Celebrate the wedding", d: "−60 gold, relations +28.", fx: o => { payGold(60); attAdj(o, 28); } }, { n: "Politely decline", d: 'Relaciones −4.', fx: o => attAdj(o, -4) }] },
+    opts: [{ n: "Celebrate the wedding", d: "−60 gold, relations +28.", fx: o => { payGold(60); attAdj(o, 28); } }, { n: "Politely decline", d: 'Relations −4.', fx: o => attAdj(o, -4) }] },
   { id: 'refugiados', img: 'ev2_refugiados', need: 0, title: o => `Refugees from ${o}`, text: o => `Thousands of peasants flee persecution in ${o} and ask for asylum in your lands.`,
     opts: [{ n: "Take them in", d: "A city grows +1; relations with" + "they −12.", fx: o => { const n = growSome(1); attAdj(o, -12); note(G.human, `The refugees settle in ${n}.`); } }, { n: "Close the border", d: "Relations +6 with their government.", fx: o => attAdj(o, 6) }] },
   { id: 'tributo', img: 'ev2_tributo', need: 0, hostile: true, title: o => `${o} demands tribute`, text: o => `The envoys of ${o}, disdainful, demand a tribute of 40 coins "for peace on the borders".`,
     opts: [{ n: "Pay the tribute", d: "−40 gold, relations +10.", fx: o => { payGold(40); attAdj(o, 10); } }, { n: "Refuse", d: "Relations −15 and risk of war.", fx: o => attAdj(o, -15) }] },
   { id: 'hambruna', img: 'ev2_hambruna_vecino', need: 30, title: o => `${o} is starving`, text: o => `The harvests of ${o} have failed and their court begs for grain. Your granaries could help them.`,
-    opts: [{ n: "Send grain", d: "−30 gold, relations +20.", fx: o => { payGold(30); attAdj(o, 20); } }, { n: "Sell them the grain at a high price", d: "+30 gold, relations −6.", fx: o => { G.fac[G.human].gold += 30; attAdj(o, -6); } }, { n: "Reject", d: 'Relaciones −10.', fx: o => attAdj(o, -10) }] },
+    opts: [{ n: "Send grain", d: "−30 gold, relations +20.", fx: o => { payGold(30); attAdj(o, 20); } }, { n: "Sell them the grain at a high price", d: "+30 gold, relations −6.", fx: o => { G.fac[G.human].gold += 30; attAdj(o, -6); } }, { n: "Reject", d: 'Relations −10.', fx: o => attAdj(o, -10) }] },
   { id: 'espia', img: 'ev2_espia', need: 0, title: o => `A spy from ${o} is captured`, text: o => `Your guards have arrested an agent of ${o} taking notes next to your walls.`,
-    opts: [{ n: "Execute him", d: "Relations −20, your people feel safe (+3 influence).", fx: o => { attAdj(o, -20); influence(G.human, 3); } }, { n: "Send him back with a warning", d: 'Relaciones +8.', fx: o => attAdj(o, 8) }] },
+    opts: [{ n: "Execute him", d: "Relations −20, your people feel safe (+3 influence).", fx: o => { attAdj(o, -20); influence(G.human, 3); } }, { n: "Send him back with a warning", d: 'Relations +8.', fx: o => attAdj(o, 8) }] },
   { id: 'alianza', img: 'ev2_alianza', need: 0, third: true, title: (o, t) => `${o} proposes a league against ${t}`, text: (o, t) => `${o} invites you to a secret league against ${t}, whose ambition threatens the balance of the world.`,
-    opts: [{ n: "Join the league", d: "Relations with the proposer +22; with the other −25.", fx: (o, t) => { attAdj(o, 22); attAdj(t, -25); } }, { n: 'Mantenerse neutral', d: "No change.", fx: () => {} }, { n: "Warn the threatened party", d: "Relations with them +20, with the proposer −18.", fx: (o, t) => { attAdj(t, 20); attAdj(o, -18); } }] },
+    opts: [{ n: "Join the league", d: "Relations with the proposer +22; with the other −25.", fx: (o, t) => { attAdj(o, 22); attAdj(t, -25); } }, { n: 'Stay neutral', d: "No change.", fx: () => {} }, { n: "Warn the threatened party", d: "Relations with them +20, with the proposer −18.", fx: (o, t) => { attAdj(t, 20); attAdj(o, -18); } }] },
   { id: 'peregrinos', img: 'ev2_peregrinos', need: 0, title: o => `Pilgrims from ${o}`, text: o => `A long caravan of pilgrims from ${o} crosses your lands on its way to a distant shrine. They ask for safe conduct and protection.`,
     opts: [{ n: "Escort them", d: "−15 gold, relations +16.", fx: o => { payGold(15); attAdj(o, 16); } }, { n: 'Cobrarles peaje', d: "+30 gold, relations −10.", fx: o => { G.fac[G.human].gold += 30; attAdj(o, -10); } }] },
 ];
@@ -7093,7 +7093,7 @@ function relFound(id) {
   for (let f = 0; f < G.fac.length; f++) if (!isNeutral(f) && f !== h && G.fac[f].alive && relDefault(f, turnYear()) === id) relAdopt(f, id, true);
   if (h >= 0 && G.fac[h].alive) {
     const cur = G.rel.state[h];
-    const opts = [{ n: "Adopt the new faith", d: "It becomes your state religion: your temples will spread this faith." }, { n: "Keep our religion", d: "We continue with" + relName(cur) + '.' }, { n: "Persecute it", d: "It is banned in your lands: its influence declines, but tension grows with those who follow it." }];
+    const opts = [{ n: "Adopt the new faith", d: "It becomes your state religion: your temples will spread this faith." }, { n: "Keep our religion", d: "We continue with " + relName(cur) + '.' }, { n: "Persecute it", d: "It is banned in your lands: its influence declines, but tension grows with those who follow it." }];
     const fns = [() => relAdopt(h, id), () => {}, () => { G.rel.persec[h] = id; note(h, `You persecute ${relName(id)} in your lands.`); }];
     if (relDefault(h, turnYear()) === id) { opts.length = 1; fns.length = 1; }
     evPush({ kind: 'ev_concilio', img: 'ev2_religion', kicker: "Religion", x: best ? best.x : null, y: best ? best.y : null, title: `${R.n} is born`, text: `${best ? 'In ' + best.name + ', ' : ''}a new faith arises: ${R.n}. Each people can follow its own, adopt this one or persecute it.`, opts, fns });
@@ -7220,7 +7220,7 @@ function rebelTurn() {
     const cap = cs[0];
     const rebels = cs.filter(c => c !== cap).sort((a, b) => (b.riot ? 1000 : 0) + cheb(b.x, b.y, cap.x, cap.y) - ((a.riot ? 1000 : 0) + cheb(a.x, a.y, cap.x, cap.y))).slice(0, Math.max(1, Math.floor(cs.length / 3)));
     let to = -1;
-    for (let q = 0; q < G.fac.length; q++) if (q !== G.human && !isNeutral(q) && !G.fac[q].alive && !(G.fac[q].dormant && DORMANT[FACTIONS[q].key] && turnYear() < DORMANT[FACTIONS[q].key].year)) { to = q; break; }
+    for (let q = 0; q < G.fac.length; q++) if (q !== G.human && !isNeutral(q) && !G.fac[q].alive && (typeof __p2near !== 'function' || __p2near(q, rebels)) && !(G.fac[q].dormant && DORMANT[FACTIONS[q].key] && turnYear() < DORMANT[FACTIONS[q].key].year)) { to = q; break; }
     if (to < 0) to = G.fac.findIndex((x, i) => isNeutral(i));
     const revive = to >= 0 && !isNeutral(to);
     if (to < 0) continue;
@@ -7842,7 +7842,7 @@ function dipBreak(a, b, why) {
   dipInit(); const k = pk2(a, b); let any = false;
   if (G.ally[k]) { delete G.ally[k]; any = true; }
   if (G.pass[k]) { delete G.pass[k]; any = true; }
-  if (any) { expelFromBorders(a, b); expelFromBorders(b, a); note(a, `The pacts with ${FACTIONS[b].name} are broken${why ? ' (' + why + ')' : ''}.`); note(b, `The pacts with ${FACTIONS[a].name} are broken${why ? ' (' + why + ')' : ''}.`); }
+  if (any) { expelFromBorders(a, b); expelFromBorders(b, a); note(a, `The pacts with ${FACTIONS[b].name} are broken${why ? ' (' + (why === 'guerra' ? 'war' : why) + ')' : ''}.`); note(b, `The pacts with ${FACTIONS[a].name} are broken${why ? ' (' + (why === 'guerra' ? 'war' : why) + ')' : ''}.`); }
   return any;
 }
 function proposePass(p, r) {
@@ -7922,14 +7922,14 @@ function dipTurn() {
         if (price >= 30) {
           const O = { res: [want] }, A = { gold: price };
           evPush({ kind: 'ev_embajador', img: 'ev2_embajada', kicker: "Diplomacy", title: `${FACTIONS[o].name} wants ${RES[want].n}`, text: `Their merchants offer ${price} gold per turn for a deal to buy ${RES[want].n} from your lands. A deal improves friendship; if you refuse, they won't forget.`,
-            opts: [{ n: "Accept the deal", d: `+${price} gold and better attitude` }, { n: "Reject", d: 'Relaciones −3' }],
+            opts: [{ n: "Accept the deal", d: `+${price} gold and better attitude` }, { n: "Reject", d: 'Relations −3' }],
             fns: [() => { if (!validTrade(h, o, O, A)) applyTrade(h, o, O, A); }, () => attAdj(o, -3)] });
           G.fac[o].aiWait = 12; continue;
         }
       }
     }
     if (r > 0.94 && att >= 30 && !passOK(o, h)) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev2_paso', kicker: "Diplomacy", title: `${FACTIONS[x].name} proposes a right of passage`, text: "They want their caravans and troops to cross each other's borders in peace.", opts: [{ n: "Accept", d: "They can cross your lands and you theirs" }, { n: "Reject", d: "No consequences" }], fns: [() => { dipInit(); G.pass[pk2(h, x)] = G.turn; note(h, `Right of passage with ${FACTIONS[x].name}.`); }, () => {}] }); G.fac[o].aiWait = 10; }
-    else if (r > 0.91 && att >= 45 && !allied(o, h) && G.fac.some(x => x.alive && x.id !== o && x.id !== h && atWar(o, x.id))) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev2_alianza', kicker: "Diplomacy", title: `${FACTIONS[x].name} proposes an alliance`, text: "They are at war and looking for a reliable partner: you would share maps and help each other in your wars.", opts: [{ n: "Accept the alliance", d: "You join their wars if they ask" }, { n: "Reject", d: 'Relaciones −2' }], fns: [() => { dipInit(); G.ally[pk2(h, x)] = G.turn; note(h, `Alliance with ${FACTIONS[x].name}.`); for (const e of G.fac) if (e.alive && e.id !== h && atWar(x, e.id) && !atWar(h, e.id) && !isNeutral(e.id)) declareWar(h, e.id); }, () => attAdj(x, -2)] }); G.fac[o].aiWait = 14; }
+    else if (r > 0.91 && att >= 45 && !allied(o, h) && G.fac.some(x => x.alive && x.id !== o && x.id !== h && atWar(o, x.id))) { const x = o; evPush({ kind: 'ev_embajador', img: 'ev2_alianza', kicker: "Diplomacy", title: `${FACTIONS[x].name} proposes an alliance`, text: "They are at war and looking for a reliable partner: you would share maps and help each other in your wars.", opts: [{ n: "Accept the alliance", d: "You join their wars if they ask" }, { n: "Reject", d: 'Relations −2' }], fns: [() => { dipInit(); G.ally[pk2(h, x)] = G.turn; note(h, `Alliance with ${FACTIONS[x].name}.`); for (const e of G.fac) if (e.alive && e.id !== h && atWar(x, e.id) && !atWar(h, e.id) && !isNeutral(e.id)) declareWar(h, e.id); }, () => attAdj(x, -2)] }); G.fac[o].aiWait = 14; }
   }
 }
 
@@ -8593,7 +8593,7 @@ const ERA_CAMP = {};
     sea: [["European trading posts", "The Portuguese and the Dutch ask for ports in exchange for weapons and silver.", 'ev_colon', ["Open ports", "+70 gold", { gold: 70 }], ["Keep control", "+10 influence", { score: 10 }]],
           ["The Suez Canal", "European ships flood the strait and colonial tensions rise.", 'ev_vuelta', ['Cobrar peajes', "+80 gold", { gold: 80 }], ["Fortify the coast", "+12 influence", { score: 12 }]],
           ["The Bandung Conference", "The new nations meet to defend their independence.", 'ev_olimpiadas', ["Forge alliances", "+15 influence", { score: 15 }], ["Open trade", "+90 gold", { gold: 90 }]]],
-    ing: [["The Royal Society", "Newton, Boyle and Hooke found English experimental science.", 'bacon', ["Fund the scholars", "+12 influence", { score: 12 }], ['Patentar inventos', "+60 gold", { gold: 60 }]],
+    ing: [["The Royal Society", "Newton, Boyle and Hooke found English experimental science.", 'bacon', ["Fund the scholars", "+12 influence", { score: 12 }], ['Patent inventions', "+60 gold", { gold: 60 }]],
           ["The Great Exhibition", "The Crystal Palace shows the world the inventions of the workshop of the world.", 'leonardo', ["Invest in factories", "+12 influence", { score: 12 }], ["Export coal", "+70 gold", { gold: 70 }]],
           ["Radar and penicillin", "English laboratories save lives and ships.", 'leonardo', ["Found institutes", "+15 influence", { score: 15 }], ['Licenciar patentes', "+90 gold", { gold: 90 }]]],
   };
@@ -9841,7 +9841,7 @@ function hintsTurn() {
   const h = G.human; if (h < 0 || !G.fac[h].alive) return;
   const hasW = G.units.some(u => u.owner === h && isWorkerU(u));
   if (hasW) hintOnce('terreno', "Workers also reshape the terrain", "Besides roads and improvements, your workers can clean up the damage from earthquakes, tsunamis, ash and pollution, plant forests, clear jungles and, with Engineering, reclaim deserts. Reshaped tiles resist climate change. Select a worker and look at its icons.", 'ev_cometa');
-  if (G.fac[h].tech && hasTech(h, 'ingenieria') && PRJ.some(p => prjAvailable(h, p))) hintOnce('obras', "Great engineering works", "Your people can now undertake great works (canals, wonders, expeditions). Open the engineering adviser, under Advisers > Works, choose a project and send workers to the marked tile. Each step costs gold and labor, and finished works have upkeep.", 'ev_vuelta');
+  if (G.fac[h].tech && hasTech(h, 'ingenieria') && PRJ.some(p => prjAvailable(h, p))) hintOnce('obras', "Great engineering works", "Your people can now undertake great works (canals, wonders, expeditions). Open Works, on the top bar, choose a project and send workers to the marked tile. Each step costs gold and labor, and finished works have upkeep.", 'ev_vuelta');
   if (hasTech(h, 'motor')) hintOnce('maquinaria', "Heavy machinery", "With the combustion engine your workers become heavy machinery: they work three times as fast on roads, improvements, terrain and great works.", 'ev_colon');
 }
 
@@ -9910,7 +9910,7 @@ const PEDIA = [
     <p>Each turn lasts <b>a quarter of a year</b> (winter, spring, summer, autumn). Distances are real: a caravel crosses the Atlantic in one or two turns; technology improves the speed of ships and roads.</p>
     <ul><li><b>Cities:</b> a <b>Settler</b> founds a city with the B key (the city producing it needs size 2). Click a city to see its view and choose what to produce.</li>
     <li><b>Advisers:</b> when a city finishes a work, your advisers propose the next one. You can also consult them with the <i>Advisers</i> button.</li>
-    <li><b>Goal:</b> the button shows your civilization's campaign, in three historical stages.</li></ul>`],
+    <li><b>Chronicle (📖):</b> the Book of the Chronicle guides your game: each historical stage is a chapter with pages still to be written.</li></ul>`],
   ['ctrl', "Controls", () => `
     <ul><li><b>Click</b> selects; <b>right-click</b> moves or attacks; <b>wheel</b> zooms; <b>arrows</b> scroll the map.</li>
     <li><b>Q W E / A D / Z X C</b> (or the numeric keypad) move the selected unit.</li>
@@ -10178,6 +10178,7 @@ function drawPass(shift) {
     } }
   drawHazards(ctx, sx, sy, ts, x0, y0, x1, y1); drawSettlerSites(ctx, sx, sy, ts, x0, y0, x1, y1); drawDamageMarks(ctx, sx, sy, ts, x0, y0, x1, y1);
   // ciudades
+  window.__p2lab = [];
   for (const c of G.cities) {
     if (c.x < x0 - 3 || c.x > x1 + 3 || c.y < y0 - 2 || c.y > y1 + 3) continue;   // margen amplio: las ciudades grandes no se cortan en el borde
     if (!isExplored(gi(c.x, c.y))) continue;
@@ -10189,7 +10190,7 @@ function drawPass(shift) {
       if (!G.rel && typeof relInit === 'function') relInit(); const fs = Math.max(10, Math.min(19, ts * 0.46)), rel = typeof relOfCity === 'function' ? relOfCity(c) : null, RL = rel && RELIGIONS[rel];
       ctx.save(); ctx.font = `600 ${fs}px Georgia, "Times New Roman", serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       const nm = c.name, sz = String(c.size), tw = ctx.measureText(nm).width, h = fs * 1.5, r = fs * .5, dot = RL ? h * .62 : 0, pad = fs * .5, szw = fs * 1.3;
-      const w = pad + (dot ? dot + fs * .35 : 0) + tw + fs * .55 + szw + pad * .6, x0p = px + ts / 2 - w / 2, y0p = py + ts * 1.04;
+      const w = pad + (dot ? dot + fs * .35 : 0) + tw + fs * .55 + szw + pad * .6, x0p = px + ts / 2 - w / 2; let y0p = py + ts * 1.04; try { const Lb = window.__p2lab || (window.__p2lab = []); for (let k = 0; k < 4; k++) { const hb = Lb.find((b) => x0p < b[0] + b[2] && x0p + w > b[0] && y0p < b[1] + b[3] && y0p + h > b[1]); if (!hb) break; y0p = hb[1] + hb[3] + 1; } Lb.push([x0p, y0p, w, h]); } catch (e) { }
       ctx.beginPath(); ctx.moveTo(x0p + r, y0p); ctx.arcTo(x0p + w, y0p, x0p + w, y0p + h, r); ctx.arcTo(x0p + w, y0p + h, x0p, y0p + h, r); ctx.arcTo(x0p, y0p + h, x0p, y0p, r); ctx.arcTo(x0p, y0p, x0p + w, y0p, r); ctx.closePath();
       ctx.fillStyle = 'rgba(18,16,12,.74)'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = col; ctx.globalAlpha = .9; ctx.stroke(); ctx.globalAlpha = 1;
       let cx = x0p + pad;
@@ -10249,7 +10250,7 @@ function drawPass(shift) {
     const L = P[P.length - 1]; ctx.fillStyle = UI.dragPath.ok ? '#ffe066' : '#ef5350'; ctx.beginPath(); ctx.arc(sx(L[0]) + ts / 2, sy(L[1]) + ts / 2, Math.max(4, ts * .28), 0, 7); ctx.fill(); ctx.restore();
   }
   if (UI.selTile) { ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2; ctx.strokeRect(sx(UI.selTile.x) + 1, sy(UI.selTile.y) + 1, ts - 2, ts - 2); }
-  if (UI.hover) { ctx.strokeStyle = UI.mode === 'goto' ? '#80deea' : 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.strokeRect(sx(UI.hover.x) + 0.5, sy(UI.hover.y) + 0.5, ts - 1, ts - 1); }
+  if (UI.hover) { { const hx = sx(UI.hover.x) + ts / 2, hy = sy(UI.hover.y) + ts / 2; ctx.save(); ctx.beginPath(); ctx.ellipse(hx, hy, ts * 0.46, ts * 0.34, 0, 0, 7); ctx.fillStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.16)' : 'rgba(255,240,200,.10)'; ctx.fill(); ctx.strokeStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.75)' : 'rgba(255,240,200,.45)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); } }
 }
 
 const MM = { base: null, data: null, t: 0, rgb: null, lon0: null, lat0: 15, last: 0, rot: false };
@@ -10514,7 +10515,7 @@ function updateTopbar() {
   $('tb-fac').innerHTML = `<span class="dot" style="background:${f.color}"></span><b>${f.name}</b>`;
   $('tb-turn').textContent = `${dateLabel()}`;
   const inc = factionIncome(h >= 0 ? h : 0);
-  $('tb-gold').textContent = `gold ${Math.floor(fs.gold)} (${inc.net >= 0 ? '+' : ''}${inc.net})`;
+  $('tb-gold').textContent = `gold ${Math.floor(fs.gold)} (${__l1s(inc)})`;
   Music.setWar(h >= 0 && G.fac.some(x => x.alive && x.id !== h && atWar(h, x.id)));
   $('tb-score').textContent = ` ${ERAS[eraOf(h >= 0 ? h : 0)].n}  ·  science ${fs.research ? TECHS[fs.research].n : 'elegir'}`;
   const idle = G.units.filter(needsOrders).length;
@@ -10699,7 +10700,7 @@ function handleProposals() {
   const pr = G.proposals.shift();
   if (!pr) { showAdvice(); return; }
   if (!atWar(pr.from, G.human) || !G.fac[pr.from].alive) { handleProposals(); return; }
-  showModal(`<h2>Peace proposal</h2><p>The <b style="color:${FACTIONS[pr.from].light}">${FACTIONS[pr.from].adj}</b> civilization proposes to end the war.</p>
+  showModal(`<h2>Peace proposal</h2><p><b style="color:${FACTIONS[pr.from].light}">${FACTIONS[pr.from].name}</b> proposes to end the war.</p>
     <div class="mrow"><button class="btn primary" id="m-yes">Accept peace</button><button class="btn" id="m-no">Reject</button></div>`, () => {
     $('m-yes').onclick = () => { makePeace(pr.from, G.human); sfx('peacestart'); closeModal(); refreshPanel(); UI.dirty = true; handleProposals(); };
     $('m-no').onclick = () => { G.attitude[pr.from][G.human] -= 3; closeModal(); handleProposals(); };
@@ -10784,7 +10785,7 @@ function showIntro() {
   let pg = 0;
   const draw = () => {
     const P = PG[pg];
-    showModal(`<div class="st intro"><div class="st-top"><h1>IMPERIOS</h1><div class="st-sub">Chronicle of Humanity</div></div>
+    showModal(`<div class="st intro"><div class="st-top"><h1 class="cc-t"><small>Civilization</small>CHRONICLES</h1><div class="st-sub">A chronicle of humankind</div></div>
       <div class="in-body"><small class="in-k">${pg + 1} / ${PG.length}</small><h2>${P[0]}</h2><p class="in-p">${P[1]}</p>
       <div class="in-grid">${P[2].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div></div>
       <div class="st-act">${pg ? '<button class="mm-link" id="in-prev">‹ Previous</button>' : ''}<button class="mm-go" id="in-next">${pg < PG.length - 1 ? "Next" : "Choose civilization"}</button>${saved && pg === PG.length - 1 ? "<button class=\"mm-link\" id=\"in-load\">Load game</button>" : ''}<button class="mm-link" id="in-skip">${pg < PG.length - 1 ? "Skip" : ''}</button></div>
@@ -10822,7 +10823,7 @@ function showStart() {
   const saved = anySaved();
   const st = { sel: -1, diff: 1, era: 3, reg: "All" };
   const list = () => FACTIONS.map((f, i) => [f, i]).filter(([f]) => !f.neutral);
-  const frame = (inner) => `<div class="st"><div class="st-top"><h1>IMPERIOS</h1><div class="st-sub">Chronicle of Humanity</div><div class="st-steps"><span id="st-s1">1 · Civilization</span><i></i><span id="st-s2">2 · Era and goals</span></div></div>${inner}${creditHTML(true)}</div>`;
+  const frame = (inner) => `<div class="st"><div class="st-top"><h1 class="cc-t"><small>Civilization</small>CHRONICLES</h1><div class="st-sub">A chronicle of humankind</div><div class="st-steps"><span id="st-s1">1 · Civilization</span><i></i><span id="st-s2">2 · Era and goals</span></div></div>${inner}${creditHTML(true)}</div>`;
   const finish = () => {
     const art = /* [caminos-lamina] */ (document.getElementById('st-eras') && window.campArt && campArt(st.sel, st.era)) || HIST_IMG.c_venecia || HIST_IMG.ev_magallanes; if (art) $('modal').style.background = `linear-gradient(rgba(8,8,10,.8),rgba(8,8,10,.94)), url(${art}) center/cover`;
     $('modal-box').classList.add('mmbox'); fitModal();
@@ -11094,12 +11095,12 @@ window.addEventListener('load', boot);
 
 /* Acabado: pantalla completa, créditos y licencia, y suelo de legibilidad para todo el texto de menús y paneles */
 'use strict';
-const GAME_NAME = 'Imperios', GAME_SUB = "Chronicle of Humanity", GAME_VER = '2.2';
+const GAME_NAME = 'Civilization Chronicles', GAME_SUB = "A chronicle of humankind", GAME_VER = '2.2';
 const AUTHOR_URL = 'https://www.linkedin.com/in/hugolisbona/';
 function creditHTML(compact) {
   const a = `<a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a>`;
   return compact
-    ? `<div class="credit">Imperios v${GAME_VER} · a game by ${a} · You may play and share it under the author's Creative Commons license, crediting the author.</div>`
+    ? `<div class="credit">Civilization Chronicles v${GAME_VER} · a game by ${a} · You may play and share it under the author's Creative Commons license, crediting the author.</div>`
     : `<div class="credit big"><div class="orn"></div><p>${GAME_NAME}: ${GAME_SUB}</p><p>Created by ${a} (LinkedIn).</p><p>It may be freely played and shared under the author's Creative Commons license (attribution), <b>always crediting him</b> as the game's author.</p><p class="dim">Third-party art: Kenney (CC0); Freeciv, Amplio 2 tilesets (Erwan, CapTVK, Smiley) and Cimpletoon (YD), under GPL v2; painted vehicle by Zuujis (CC0); Old Stone Buildings (CC0).</p></div>`;
 }
 function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
@@ -15709,7 +15710,7 @@ function irrigWater(i) {
     <p><b>Turn length:</b> before 1492 each turn is several years (more in Antiquity); from 1492, each turn is a <b>quarter</b> (winter, spring, summer, autumn). Distances are real and technology speeds up ships and roads.</p>
     <ul><li><b>Cities:</b> the <b>Settler</b> founds with the B key. Click a city to see its side panel: from there you produce directly or enter the city view.</li>
     <li><b>Ministries:</b> the buttons in the top bar (War, Finance, Exploration, Works, Worship, Science, Diplomacy, Cities, Palace) group the government decisions.</li>
-    <li><b>Goal:</b> your civilization's campaign, in historical stages, with its own goals (★) that cost less and yield more.</li>
+    <li><b>Chronicle (📖):</b> your civilization's campaign written as a book: each era is a volume, each stage a chapter and each goal a page. Its own works (★) cost less and yield more.</li>
     <li><b>Campaigns:</b> each victory unlocks new eras and playable civilizations.</li></ul>`);
 
   set('epo', "Eras", () => `<p>History is divided into <b>${ERA_NAMES.length} eras</b>: ${ERA_NAMES.join(', ')}. When you learn the first technology of a new era your civilization evolves: its cities, units, buildings and name change.</p>
@@ -17089,7 +17090,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
     if (shown) return _si.apply(this, arguments); shown = true;
     const self = this, args = arguments;
     const d = document.createElement('div'); d.id = 'cover'; d.style.backgroundImage = `url(${COVER_IMG})`;
-    d.innerHTML = `<div class="cv-top"><h1>IMPERIOS</h1><div class="rule"></div><div class="sub">Chronicle of Humanity</div></div>
+    d.innerHTML = `<div class="cv-top"><h1 class="cc-t"><small>Civilization</small>CHRONICLES</h1><div class="rule"></div><div class="sub">A chronicle of humankind</div></div>
       <div class="cv-foot"><div class="cv-go">Tap to start</div><div class="cv-by">a game by @hugo.lisbona</div><div class="cv-lic">Creative Commons BY-NC-SA 4.0 License</div></div>`;
     document.body.appendChild(d);
     let gone = false;
@@ -17685,7 +17686,7 @@ if (typeof ART2 !== "undefined") Object.assign(ART2.imp, {
         ${row("Gross income (taxes at " + t.n + ')', '+' + inc.gold)}
         ${b.wealth ? row("· of which, cities producing wealth", '+' + b.wealth) : ''}
         ${row("Building upkeep", '−' + b.bld)}
-        ${row(`Army (${b.nU} units, ${b.free} free)`, '−' + b.army)}
+        ${row(`Army (${b.nU} units${b.nU <= b.free ? ', all free: up to ' + b.free : ', ' + b.free + ' free'})`, '−' + b.army)}
         ${row(`Administration (${cs.length} cities, 3 free)`, '−' + b.admin)}
         ${b.works ? row("Great works", '−' + b.works) : ''}
         ${b.loan ? row("War loan", '−' + b.loan) : ''}
@@ -18130,10 +18131,10 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
   }
   let last = 0;
   function tickFx(now) {
-    const ov = BT.el, cv = ov && ov.__fx; if (!cv) { P.length = 0; return; } now = now || performance.now(); const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+    const ov = BT.el, cv = ov && ov.__fx; if (!cv) { P.length = 0; return; } now = now || performance.now(); const dt = Math.max(0, Math.min(.05, (now - (last || now)) / 1000)); last = Math.max(last, now);
     const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
     for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.life -= dt; if (p.life <= 0) { P.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; if (p.spark) p.vy += 220 * dt; else { p.r += 14 * dt; p.vx *= .98; }
-      g.globalAlpha = Math.min(1, p.life) * (p.spark ? 1 : .45); g.fillStyle = `rgb(${p.c})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
+      g.globalAlpha = Math.min(1, p.life) * (p.spark ? 1 : .45); g.fillStyle = `rgb(${p.c})`; g.beginPath(); g.arc(p.x, p.y, Math.max(0.1, p.r), 0, 7); g.fill(); }
     g.globalAlpha = 1; requestAnimationFrame(tickFx);
   }
   // ---- sonido: tambores y fanfarria (composición propia, con osciladores)
@@ -18165,7 +18166,7 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
         const p = Math.round(stkOdds(B) * 100), A = Math.round(stkStrength(B, 'a', 'd') * 10) / 10, D = Math.round(stkStrength(B, 'd', 'a') * 10) / 10;
         const na = stkAlive(B.a).length, nd = stkAlive(B.d).length, loss = Math.max(0, Math.round(na * (1 - p / 100) * .8)), kill = Math.round(nd * p / 100);
         const mods = [].concat(B.ev.mods.a.map(t => '⚔ ' + t), B.ev.mods.d.map(t => '🛡 ' + t)).slice(0, 7);
-        showModal(`<h2>Before attacking</h2><p style="font-size:17px">${UNITS[a.type].n}${na > 1 ? ' y ' + (na - 1) + " more" : ''} against ${UNITS[B.d.units[0].u.type].n}${nd > 1 ? ' y ' + (nd - 1) + " more" : ''} (${FACTIONS[B.d.owner].name}).</p>
+        showModal(`<h2>Before attacking</h2><p style="font-size:17px">${UNITS[a.type].n}${na > 1 ? ' and ' + (na - 1) + " more" : ''} against ${UNITS[B.d.units[0].u.type].n}${nd > 1 ? ' and ' + (nd - 1) + " more" : ''} (${FACTIONS[B.d.owner].name}).</p>
           <table class="dip"><tr><td>Your strength</td><td><b>${A}</b></td><td>Their strength</td><td><b>${D}</b></td></tr><tr><td>Chance of victory</td><td colspan="3"><b style="color:${p >= 60 ? '#9fe0a0' : p >= 40 ? '#f2d27a' : '#ef9a9a'}">${p} %</b></td></tr>
           <tr><td>Likely losses</td><td colspan="3">you lose ~${loss} · you defeat ~${kill}</td></tr></table>${mods.length ? `<ul class="dim" style="margin:8px 0">${mods.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}
           <div class="mrow"><button class="btn primary" id="pa-go">Attack</button><button class="btn" id="pa-no">Cancel</button></div>`, () => {
@@ -18219,7 +18220,7 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
       <div class="tinfo" id="tax29-i"></div></div>`;
   }
   function info(f, t) {
-    const fs = G.fac[f], old = fs.tax; fs.tax = t; const T = taxOf(f); let net = 0; try { net = factionIncome(f).net; } catch (e) { } fs.tax = old;
+    const fs = G.fac[f], old = fs.tax; fs.tax = t; const T = taxOf(f); let net = 0; try { net = factionIncome(f).net - __l1w(f); } catch (e) { } fs.tax = old;
     const gov = (window.GOVS && GOVS[gk(f)]) ? GOVS[gk(f)].n : '';
     return `<span>Balance: <b class="${net >= 0 ? 'good' : 'bad'}">${net >= 0 ? '+' : ''}${Math.round(net)}</b> gold per turn</span><span>Mood: <b class="${T.c > 0 ? 'good' : T.c < 0 ? 'bad' : ''}">${T.c > 0 ? '+' + T.c + ' content' : T.c < 0 ? T.c + ' unhappy' : 'no effect'}</b> per city</span><span class="dim">${gov}: cap ${taxMax(f) * 10} %</span>`;
   }
@@ -19385,7 +19386,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24k9";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19942,9 +19943,9 @@ window.IMP_VERSION="24k9";window.IMP_FORM={"action": "https://docs.google.com/fo
     { id: 'hola', next: true,
       t: () => L('Primeros pasos', 'First steps'),
       d: () => { const g = goal(); return L(
-        `Te acompaño en tus primeros turnos: qué hacer primero y dónde está cada cosa. Cada paso se marca solo cuando lo haces.${g ? `<br><br>Tu meta en esta campaña: ${b(g.goalName)}. La tienes siempre en el botón ${b('Objetivo')} (iluminado arriba).` : ''}`,
-        `I'll walk you through your first turns: what to do first and where everything is. Each step ticks itself off when you do it.${g ? `<br><br>Your goal in this campaign: ${b(g.goalName)}. It's always under the ${b('Goal')} button (highlighted at the top).` : ''}`); },
-      sel: '#btn-goal' },
+        `Te acompaño en tus primeros turnos: qué hacer primero y dónde está cada cosa. Cada paso se marca solo cuando lo haces.${g ? `<br><br>Tu meta en esta campaña: ${b(g.goalName)}. La irás escribiendo en el ${b('Libro de la Crónica')} (📖, iluminado arriba): cada etapa es un capítulo.` : ''}`,
+        `I'll walk you through your first turns: what to do first and where everything is. Each step ticks itself off when you do it.${g ? `<br><br>Your goal in this campaign: ${b(g.goalName)}. You will write it in the ${b('Book of the Chronicle')} (📖, highlighted at the top): each stage is a chapter.` : ''}`); },
+      sel: '#btn-cron' },
     { id: 'fundar', when: () => myCities().length === 0, ok: () => myCities().length > 0, modal: true,
       t: () => L('Funda tu primera ciudad', 'Found your first city'),
       d: () => L(`Todo empieza con una ciudad. Selecciona tu ${b('colono')} y pulsa ${b('Fundar ciudad')} en el panel de la derecha. Junto a un río o la costa crecerá más deprisa.`,
@@ -19988,8 +19989,8 @@ window.IMP_VERSION="24k9";window.IMP_FORM={"action": "https://docs.google.com/fo
         `You've played a turn. From now on the big button always takes you to what's pending: units that finish their orders and cities that complete a build. The notices at the top left can be tapped to go to the spot. The game saves itself at the end of every turn.`) },
     { id: 'barra', next: true, sel: '#btn-mil',
       t: () => L('Los ministerios, en la barra de arriba', 'The ministries, on the top bar'),
-      d: () => L(`De izquierda a derecha: ${b('Guerra')}, ${b('Hacienda')} (impuestos y cuentas), ${b('Exploración')}, ${b('Obras')} (maravillas y grandes proyectos), ${b('Culto')}, ${b('Ciencia')}, ${b('Diplomacia')} (tratados, comercio, guerra), ${b('Ciudades')}, ${b('Palacio')} y ${b('Objetivo')}. Pasa el ratón por un icono para ver su nombre.`,
-        `From left to right: ${b('War')}, ${b('Finance')} (taxes and accounts), ${b('Exploration')}, ${b('Works')} (wonders and great projects), ${b('Worship')}, ${b('Science')}, ${b('Diplomacy')} (treaties, trade, war), ${b('Cities')}, ${b('Palace')} and ${b('Goal')}. Hover over an icon to see its name.`) },
+      d: () => L(`De izquierda a derecha: ${b('Guerra')}, ${b('Hacienda')} (impuestos y cuentas), ${b('Exploración')}, ${b('Obras')} (maravillas y grandes proyectos), ${b('Culto')}, ${b('Ciencia')}, ${b('Diplomacia')} (tratados, comercio, guerra), ${b('Ciudades')}, ${b('Palacio')} y ${b('Crónica')} (📖). Pasa el ratón por un icono para ver su nombre.`,
+        `From left to right: ${b('War')}, ${b('Finance')} (taxes and accounts), ${b('Exploration')}, ${b('Works')} (wonders and great projects), ${b('Worship')}, ${b('Science')}, ${b('Diplomacy')} (treaties, trade, war), ${b('Cities')}, ${b('Palace')} and ${b('Chronicle')} (📖). Hover over an icon to see its name.`) },
     { id: 'fin', next: true, last: true, sel: '#btn-help',
       t: () => L('¡A gobernar!', 'Now rule!'),
       d: () => L(`En ${b('Menú')} guardas y cargas partidas; en ${b('Civilopedia')} (?) tienes la ayuda completa y puedes repetir esta guía. Si algo no se entiende, cuéntanoslo con ${b('💡 Sugerir')}.`,
@@ -20429,7 +20430,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
 /* [caminos] tres caminos hacia la victoria: comercio, diplomacia y fe en las campañas (herramientas/caminos.js) */
 (function () {
   try {
-    const TX = {"path":{"com":"Trade","dip":"Diplomacy","fe":"Faith"},"icon":{"com":"🪙","dip":"🤝","fe":"🕯️"},"win":{"com":"Trade victory","dip":"Diplomatic victory","fe":"Victory of faith"},"hito":{"com":["Caravans and barter","Mediterranean and Silk Roads","Fairs and guilds","The spice route","Trading companies","Free trade","The world market","Globalisation"],"dip":["Pacts of hospitality","Embassies and treaties","Dynastic marriages","Court diplomacy","The balance of power","The Concert of Nations","The League of Nations","United Nations"],"fe":["Shrines and rites","Temples and oracles","Pilgrimages","Missions","Tolerance and faith","Schools and missions","Faith and charity","Dialogue between religions"]},"it":{"trx":"Exchanges with other civilisations this era","contact":"Peoples you are in contact with","mkt":"Cities with a market or harbour","socios":"Trade partners (active resource deals)","amigos":"Friendly peoples (relation 30 or more)","paz":"Turns in a row at peace with everyone","emb":"Embassies open","ally":"Allies or right-of-passage pacts","devotas":"Devout cities (temple and your religion)","sacer":"Cities with priests in the temple (worker assigned)","conv":"Foreign cities following your faith"},"sph":" (+ partners, allies and faithful)","covered":"covered by the milestone of ","grand":"grand path of ","opt":{"com":["Leave it to the merchants","+20 gold and +20 more per trade partner · better relations with your partners"],"dip":["Summon the envoys","+6 relations with every people at peace · influence that grows with your allies and embassies"],"fe":["Entrust it to the priests","+12 faith in your cities · cities with a temple grow (more the more devout cities you have)"]},"ui":{"title":"Three paths","stage":"stage","help":"Each milestone you meet gives its reward and covers the requirement you are furthest from in the stage. Meet the same path in all three stages of the era and you win the objective that way.","done":"done","sphere":"Sphere of influence","sphereD":"counts towards «Cities in total»","partners":"partners","allies":"allies","conv":"faithful cities","streak":"Streak of stages on time","streakD":"each stage met before its date gives an extra reward that grows with the streak"},"ev":{"hito":"Milestone of ","reward":"Reward","cover":"This milestone covers the requirement you are furthest from in the current stage.","grandNext":"You have kept this path in every stage of the era: meet the milestone of the last stage too and you win the objective this way.","grandWin":"You have kept this path through all three stages: the era objective is yours this way.","almost":"Almost! Just 1 more for «","ontime":"On time!","streak":"streak of","stages":"stages","gold":"gold","introT":"Three paths to victory","introX":"The sword alone does not win an era. Every stage of your path has three optional milestones: trade (exchanges and partners), diplomacy (friends, embassies and alliances) and faith (temples, faithful and conversions).\n\n· Each milestone met gives a reward and covers the requirement you are furthest from in the stage.\n· Meet the same path in all three stages of an era and you win its objective that way. In 1517 and in the Modern era that is the final victory: trade, diplomatic or faith.\n· Your trade partners, allies and foreign cities following your faith also count towards «Cities in total».\n· Stages met before their date give an extra reward that grows with the streak.\n\nYou can follow all of this in the Objective window.","winR":"won by the path of","viaCom":"The merchants strike deals","viaDip":"The envoys weave friendships","viaFe":"The priests rekindle the faith","rel":"relations","grow":"city(ies) grow","faith":"faith rising"}};
+    const TX = {"path":{"com":"Trade","dip":"Diplomacy","fe":"Faith"},"icon":{"com":"🪙","dip":"🤝","fe":"🕯️"},"win":{"com":"Trade victory","dip":"Diplomatic victory","fe":"Victory of faith"},"hito":{"com":["Caravans and barter","Mediterranean and Silk Roads","Fairs and guilds","The spice route","Trading companies","Free trade","The world market","Globalisation"],"dip":["Pacts of hospitality","Embassies and treaties","Dynastic marriages","Court diplomacy","The balance of power","The Concert of Nations","The League of Nations","United Nations"],"fe":["Shrines and rites","Temples and oracles","Pilgrimages","Missions","Tolerance and faith","Schools and missions","Faith and charity","Dialogue between religions"]},"it":{"trx":"Exchanges with other civilisations this era","contact":"Peoples you are in contact with","mkt":"Cities with a market or harbour","socios":"Trade partners (active resource deals)","amigos":"Friendly peoples (relation 30 or more)","paz":"Turns in a row at peace with everyone","emb":"Embassies open","ally":"Allies or right-of-passage pacts","devotas":"Devout cities (temple and your religion)","sacer":"Cities with priests in the temple (worker assigned)","conv":"Foreign cities following your faith"},"sph":" (+ partners, allies and faithful)","covered":"covered by the milestone of ","grand":"grand path of ","opt":{"com":["Leave it to the merchants","+20 gold and +20 more per trade partner · better relations with your partners"],"dip":["Summon the envoys","+6 relations with every people at peace · influence that grows with your allies and embassies"],"fe":["Entrust it to the priests","+12 faith in your cities · cities with a temple grow (more the more devout cities you have)"]},"ui":{"title":"Three paths","stage":"stage","help":"Each milestone you meet gives its reward and covers the requirement you are furthest from in the stage. Meet the same path in all three stages of the era and you win the objective that way.","done":"done","sphere":"Sphere of influence","sphereD":"counts towards «Cities in total»","partners":"partners","allies":"allies","conv":"faithful cities","streak":"Streak of stages on time","streakD":"each stage met before its date gives an extra reward that grows with the streak"},"ev":{"hito":"Milestone of ","reward":"Reward","cover":"This milestone covers the requirement you are furthest from in the current stage.","grandNext":"You have kept this path in every stage of the era: meet the milestone of the last stage too and you win the objective this way.","grandWin":"You have kept this path through all three stages: the era objective is yours this way.","almost":"Almost! Just 1 more for «","ontime":"On time!","streak":"streak of","stages":"stages","gold":"gold","introT":"Three paths to victory","introX":"The sword alone does not win an era. Every stage of your path has three optional milestones: trade (exchanges and partners), diplomacy (friends, embassies and alliances) and faith (temples, faithful and conversions).\n\n· Each milestone met gives a reward and covers the requirement you are furthest from in the stage.\n· Meet the same path in all three stages of an era and you win its objective that way. In 1517 and in the Modern era that is the final victory: trade, diplomatic or faith.\n· Your trade partners, allies and foreign cities following your faith also count towards «Cities in total».\n· Stages met before their date give an extra reward that grows with the streak.\n\nYou can follow all of this in the Book of the Chronicle (📖).","winR":"won by the path of","viaCom":"The merchants strike deals","viaDip":"The envoys weave friendships","viaFe":"The priests rekindle the faith","rel":"relations","grow":"city(ies) grow","faith":"faith rising"}};
     const P3 = ['com', 'dip', 'fe'];
     const rivals = (f) => G.fac.filter(o => o && o.alive && o.id !== f && !isNeutral(o.id));
     const cont = (f, o) => !!(G.contact && G.contact[f] && G.contact[f][o]);
@@ -21231,7 +21232,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function howTo(w, V, f) {
     const P = G.palace || {}, nr = nearRuin(f), known = (G.ruins || []).filter(r => G.explored && G.explored[gi(r.x, r.y)]).length;
     switch (w.id) {
-      case 'trono': return [L('Cumple las etapas de tu camino histórico (ventana Objetivo). También cuenta 1 punto por cada 4 ciudades y cada 15 técnicas.', 'Complete the stages of your historical path (Objective window). Every 4 cities and every 15 techs also add 1 point.'), ['goal']];
+      case 'trono': return [L('Cumple las etapas de tu camino histórico (Libro de la Crónica, 📖). También cuenta 1 punto por cada 4 ciudades y cada 15 técnicas.', 'Complete the stages of your historical path (Book of the Chronicle, 📖). Every 4 cities and every 15 techs also add 1 point.'), ['goal']];
       case 'galeria': return [L('Cada 2 etapas cumplidas, cada 5 victorias y cada maravilla traen un cuadro. O encárgalo tú con oro.', 'Every 2 completed stages, every 5 victories and every wonder bring a painting. Or commission one with gold.'), ['goal']];
       case 'jardines': return [V.plants ? L(`Tienes ${V.plants} ${V.plants === 1 ? 'cultivo' : 'cultivos'} de lujo: cada nivel pide otro más y un pueblo contento durante años (impuestos bajos, templos, lujos).`, `You have ${V.plants} luxury ${V.plants === 1 ? 'crop' : 'crops'}: each level needs one more and a people content for years (low taxes, temples, luxuries).`)
         : L('Consigue un cultivo de lujo (vino, té, especias, café, cacao, azúcar…) con un obrero, una colonia o comerciando, y mantén contento a tu pueblo.', 'Get a luxury crop (wine, tea, spices, coffee, cocoa, sugar…) with a worker, a colony or by trade, and keep your people content.'), ['res', 'eco']];
@@ -23104,7 +23105,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   try {
     const CRON = [[{"id":"enheduanna","img":"m_enheduanna","n":"Enheduanna","r":"high priestess of Ur, the first known author","pref":["isl","per","mso"],"say":["I write on clay tablets what the gods allow mortals to see.","Cities rise and fall like the waters of the Euphrates. This is what I have seen."]},{"id":"ptahhotep","img":"cr_ptahhotep","n":"Ptahhotep","r":"vizier and sage of Memphis","pref":["egy","afr"],"say":["Listen, my son: the wise man tells what he sees without flattering kings.","I sent the scribes to measure the strength of every people, as one measures the Nile flood."]}],[{"id":"plinio","img":"cr_plinio","n":"Pliny the Elder","r":"Roman naturalist and historian","pref":["cat","ita","gre","fra","car"],"say":["Nothing is so great or so wonderful that it was not once seen small. Let us see how each people grows.","As in my Natural History, I have noted all that travellers and merchants report."]},{"id":"banzhao","img":"cr_banzhao","n":"Ban Zhao","r":"historian of the Han court","pref":["bud","kor","vie","jap"],"say":["I finish the history my brother began: kingdoms are measured by their virtue and their granaries.","On bamboo slips it is written who rises and who fades under Heaven."]},{"id":"simaqian","img":"cr_simaqian","n":"Sima Qian","r":"Grand Historian of the Han","pref":["bud","ind","sea"],"say":["I examine what lies between Heaven and men, and what changes from past to present.","The Records forgive no one: here is the rank of every ruling house."]}],[{"id":"ibnjaldun","img":"cr_ibnjaldun","n":"Ibn Khaldun","r":"historian and scholar of the Maghreb","pref":["isl","car","mso","afr","mal","per"],"say":["Dynasties are born, grow and age like men. Let us see what age yours has reached.","A people's cohesion decides its fate more than gold. Still, I have counted the gold too."]},{"id":"anacomnena","img":"cr_anacomnena","n":"Anna Komnene","r":"Byzantine princess and historian","pref":["gre","rus","ita","pol","pro"],"say":["Time sweeps all things into oblivion; I save them by writing them down.","From the Purple I watch every realm. This is what they are worth today."]},{"id":"murasaki","img":"m_murasaki","n":"Murasaki Shikibu","r":"lady of the Heian court and writer","pref":["jap","kor","bud"],"say":["Maple leaves fall and kingdoms change colour. I note what is whispered at court.","No one says it aloud, but everyone watches who is ahead."]}],[{"id":"guamanpoma","img":"cr_guamanpoma","n":"Guaman Poma de Ayala","r":"Andean chronicler","pref":["bra","mes","usa","por","cat"],"say":["I write to the king so he knows how the world truly fares, not how he is told.","I have walked from town to town with my drawings. This is what I saw."]},{"id":"leon","img":"cr_leon","n":"Leo Africanus","r":"traveller and geographer of Granada and Fez","pref":["afr","mal","isl","car","ita","mso"],"say":["I have crossed desert and sea; I have served sultans and popes. I tell you what their realms are worth.","In the markets of Timbuktu and Rome they talk of the same thing: who rules and who pays."]}],[{"id":"sorjuana","img":"m_sorjuana","n":"Sor Juana Inés de la Cruz","r":"poet and scholar of New Spain","pref":["cat","mes","bra","por","usa","fra"],"say":["Books and news from all the world reach my cell. With them I keep the tally.","It is better to know than to rule; but since you rule, see how you fare."]},{"id":"evliya","img":"cr_evliya","n":"Evliya Çelebi","r":"Ottoman traveller","pref":["isl","per","rus","pol","mso","gre"],"say":["Forty years of travel and ten volumes: no one has seen more of the world than I.","In every caravanserai they tell me who prospers. I have set it all in order."]}],[{"id":"equiano","img":"cr_equiano","n":"Olaudah Equiano","r":"writer and abolitionist","pref":["afr","ing","usa","bra","ned"],"say":["I have seen the world from a ship's hold and from London drawing rooms. I know what every empire weighs.","The wealth of nations has a price that is missing from their ledgers. Here are the ledgers."]},{"id":"seacole","img":"cr_seacole","n":"Mary Seacole","r":"Jamaican nurse and traveller","pref":["ing","usa","bra","rus","fra"],"say":["From the Caribbean to Crimea I have nursed soldiers of many flags. This is what they told me.","Generals boast; the wounded tell the truth. Here it is."]}],[{"id":"marti","img":"cr_marti","n":"José Martí","r":"Cuban poet and chronicler","pref":["cat","usa","bra","mes","por"],"say":["I write chronicles for the newspapers of our America: the world moves fast.","To be educated is the only way to be free. Let us see who learns fastest."]},{"id":"wells","img":"cr_wells","n":"Ida B. Wells","r":"investigative journalist","pref":["usa","ing","afr"],"say":["The way to right wrongs is to turn the light of truth upon them. Here are the facts.","I have checked every figure. The powerful cannot say I lie."]},{"id":"luxun","img":"cr_luxun","n":"Lu Xun","r":"Chinese writer and chronicler","pref":["bud","jap","kor","vie","sea"],"say":["Hope is like a path in the countryside: it is made by walking. Let us see who walks furthest.","I write to wake the sleepers. Look where you stand."]}],[{"id":"gellhorn","img":"cr_gellhorn","n":"Martha Gellhorn","r":"war correspondent","pref":["usa","ing","fra","cat","pro"],"say":["I have been on every front that mattered. I tell you how the world stands, without frills.","Official communiqués lie. My notebooks do not."]},{"id":"kapuscinski","img":"cr_kapuscinski","n":"Ryszard Kapuściński","r":"reporter of five continents","pref":["pol","rus","afr","ind","mes"],"say":["To understand the world you must go and see it. I came back with this in my notebook.","Powers change places faster than their governments believe."]}]], TX = {"kick":"📜 Chronicle","title":"The state of the world, according to {n}","race":"The race to victory","you":"You","stage":"stage {k} of {n}: “{s}” · {a} of {b} requirements","pathT":"Paths","paths":{"com":"trade","dip":"diplomacy","fe":"faith"},"front":"Ahead on their goals","youPos":"You are {p} of {n} toward your era objective.","rank":"Rankings","rk":{"pow":"Power","sci":"Science","gold":"Wealth","pop":"Population","trade":"Trade","faith":"Faith"},"lead":"leader:","unknown":"a distant people","up":"up","down":"down","bestUp":"Since my last chronicle you have gained ground in {r}.","worstDown":"Careful: you have lost places in {r}.","steady":"Since my last chronicle, your place has not changed.","first":"This is my first chronicle of this era. I will return in a while.","close":"I will return with more news.","topOne":"You lead in {r}! All eyes are on you.","ok":"Thank you, chronicler"}, IMGS = ["cr_ptahhotep","cr_plinio","cr_banzhao","cr_simaqian","cr_ibnjaldun","cr_anacomnena","cr_guamanpoma","cr_leon","cr_evliya","cr_equiano","cr_seacole","cr_marti","cr_wells","cr_luxun","cr_gellhorn","cr_kapuscinski"], ORD = (n => n + ([, 'st', 'nd', 'rd'][(n % 100 >> 3 ^ 1) && n % 10] || 'th'));
     for (const k of IMGS) if (typeof HIST_IMG !== 'undefined' && !HIST_IMG[k]) HIST_IMG[k] = 'arte/' + k + '.webp';
-    const EVERY = 16, FIRST = 8;   // turnos entre crónicas; la primera llega a los 8 turnos de empezar la época
+    const EVERY = 40, FIRST = 20;   // turnos entre crónicas; la primera llega a los 8 turnos de empezar la época
     const rivals = () => G.fac.filter(o => o && o.alive && !isNeutral(o.id) && !o.dormant);
     const known = (o) => o === G.human || !!(G.contact && G.contact[G.human] && G.contact[G.human][o]);
     const nm = (o) => known(o) ? FACTIONS[o].name : TX.unknown;
@@ -23147,7 +23148,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         html += '<div>' + TX.youPos.replace('{p}', ORD(gs.findIndex(x => x[0] === h) + 1)).replace('{n}', gs.length) + '</div>';
       }
       const top = gs.filter(x => x[0] !== h).slice(0, 3);
-      if (top.length) html += '<div class="dim" style="font-size:14px">' + TX.front + ': ' + top.map(x => nm(x[0]) + ' ' + Math.round(x[1].v * 100) + ' %').join(' · ') + '</div>';
+      if (top.length) html += typeof __p3front === 'function' ? __p3front(gs, h, nm, TX.unknown) : '<div class="dim" style="font-size:14px">' + TX.front + ': ' + top.map(x => nm(x[0]) + ' ' + Math.round(x[1].v * 100) + ' %').join(' · ') + '</div>';
       // rankings
       const pos = {}; html += '<div style="font-variant:small-caps;letter-spacing:.05em;color:#e9c36a;margin-top:8px">' + TX.rank + '</div><div style="display:grid;grid-template-columns:auto auto 1fr;gap:1px 12px;font-size:15px">';
       for (const k in RK) {
@@ -23182,7 +23183,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
           const era = campEra(G.human), t0 = (G.camp.base && G.camp.base[era] && G.camp.base[era].t) || G.cron.t0 || G.turn;
           if (G.cron.eraSeen !== era) { G.cron.eraSeen = era; G.cron.t0 = G.turn; G.cron.last = null; }
           const since = G.cron.last == null ? G.turn - G.cron.t0 : G.turn - G.cron.last, need = G.cron.last == null ? FIRST : EVERY;
-          if (since >= need) chronicle();
+          if (since >= need && !window.CRONICA) chronicle();
         }
       } catch (e) { console.error('cronista', e); }
       return r;
@@ -24437,7 +24438,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       text: F.pregunta + (() => { const L = causeLine(F, f); return L.length ? tz(`\n\nLo han empujado: ${L.join(', ')}.`, `\n\nWhat pushed it: ${L.join(', ')}.`) : ''; })() + tz(`\n\nLas causas están maduras (100 %). En la historia real ocurrió en ${F.real}.`, `\n\nThe causes are ripe (100%). In real history it happened in ${F.real}.`),
       opts: [{ n: F.si, d: F.siD }, no],
       fns: [() => { if (F.cuesta && G.fac[f].gold < F.cuesta) { note(f, tz('No hay oro suficiente: la ocasión espera.', 'Not enough gold: the chance waits.')); S().m[key(F.id, f)] = 90; return; } if (F.cuesta) G.fac[f].gold -= F.cuesta; ocurre(F, f, false); },
-        () => { if (F.fxNo) { const r = F.fxNo(f); logPage(F.id, f, r); if (!F.noCierra) { S().m[key(F.id, f)] = 30; } else ocurre(F, f, false, true); } else S().m[key(F.id, f)] = 60; }] });
+        () => { if (F.fxNo) { const r = F.fxNo(f); logPage(F.id, f, r); if (!F.noCierra) { const z0 = S(), k0 = key(F.id, f); z0.done[k0] = { f, t: G.turn, no: 1 }; z0.m[k0] = 0; } else ocurre(F, f, false, true); } else S().m[key(F.id, f)] = 60; }] });
   }
   function aiDecide(F, f) {
     const ch = { cabo: 'rutas', indico: 'guerra', lepanto: 'fe', corsarios: 'guerra', sefardies: 'fe', potosi: 'rutas' }[F.id] || 'guerra';
@@ -24532,7 +24533,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function motivoDe(a, b) {
     const RK = (typeof RES_KEYS !== 'undefined' ? RES_KEYS : []);
     const lack = (t) => RK.find((k) => RES[k] && RES[k].t === t && !hasRes(a, k) && hasOwnRes(b, k));
-    const sk = lack('str'); if (sk) return tz(`el ${RES[sk].n.toLowerCase()} que le falta y que ${fname(b)} tiene`, `the ${RES[sk].n.toLowerCase()} it lacks and ${fname(b)} has`);
+    const sk = lack('str'); if (sk) return tz(`${((n) => /as$/.test(n) ? 'las' : /s$/.test(n) ? 'los' : /a$/.test(n) ? 'la' : 'el')(RES[sk].n.toLowerCase())} ${RES[sk].n.toLowerCase()} que le falta${/s$/.test(RES[sk].n) ? 'n' : ''} y que ${fname(b)} tiene`, `the ${RES[sk].n.toLowerCase()} it lacks and ${fname(b)} has`);
     if (stateRel(a) && stateRel(b) && stateRel(a) !== stateRel(b)) return tz(`la fe (${relName(stateRel(a))} contra ${relName(stateRel(b))})`, `faith (${relName(stateRel(a))} against ${relName(stateRel(b))})`);
     const sp = SPICES.find((k) => !hasRes(a, k) && hasOwnRes(b, k)); if (sp) return tz(`las especias de ${fname(b)}`, `${fname(b)}'s spices`);
     let best = null, bd = 1e9; for (const x of citiesOf(a)) for (const y of citiesOf(b)) { const d = cheb(x.x, x.y, y.x, y.y); if (d < bd) { bd = d; best = y; } }
@@ -24590,7 +24591,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
         ctx.strokeStyle = mine ? (s.m >= 85 ? '#ff8a50' : '#f4d27a') : FACTIONS[s.f].light; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, s.m / 100)); ctx.stroke();
         ctx.fillStyle = mine ? '#f4d27a' : FACTIONS[s.f].light; ctx.font = `bold ${Math.max(8, Math.round(r * 0.95))}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✦', cx, cy + 0.5);
-        if (ts >= 22) { ctx.font = `600 ${Math.max(9, Math.round(ts * 0.3))}px Georgia, serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; const lb = `${s.F.n} ${nPct(s.m)} %`; ctx.strokeText(lb, cx, cy - r - 7); ctx.fillStyle = '#f6e6b8'; ctx.fillText(lb, cx, cy - r - 7); }
+        if (false) { ctx.font = `600 ${Math.max(9, Math.round(ts * 0.3))}px Georgia, serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; const lb = `${s.F.n} ${nPct(s.m)} %`; ctx.strokeText(lb, cx, cy - r - 7); ctx.fillStyle = '#f6e6b8'; ctx.fillText(lb, cx, cy - r - 7); }
         ctx.restore();
       }
     } catch (e) { }
@@ -24750,6 +24751,3014 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const tryBtn = () => { try { addBtn(); } catch (e) { } };
   tryBtn(); setInterval(tryBtn, 1500);
   window.CZ = { FICHAS, FICHA, S, presion, czTurn, ocurre, showCronica, sellos };
+})();
+
+/* [arreglos 24l1] Feedback de Sofía tras jugar 1492 (19-dic): un solo saldo en Hacienda, Granada una sola vez,
+   máximo dos ventanas informativas por turno (las demás esperan a los turnos siguientes) y cronistas menos frecuentes
+   (eso último es un reemplazo en el bloque [cronista]). Se añade antes de lang.js con aplicar_24l1.js. ES/EN. */
+(function () {
+  try {
+    const EN = true;
+    // ---- Hacienda: el saldo que se muestra en todas partes ya descuenta el mantenimiento de las grandes obras
+    window.__l1w = function (f) { try { return (window.econBreakdown ? econBreakdown(f).works : 0) || 0; } catch (e) { return 0; } };
+    window.__l1s = function (inc) { const v = Math.round((inc && inc.net || 0) - __l1w(G.human)); return (v >= 0 ? '+' : '') + v; };
+
+    // ---- Granada: la caída ya la cuenta la apertura de 1492; fuera el acontecimiento repetido
+    try { for (const k in PRE_EV) PRE_EV[k] = PRE_EV[k].filter(e => e.id !== 'x_granada'); } catch (e) { }
+
+    // ---- Ritmo: como mucho 2 ventanas informativas por turno. Las que traen una decisión siempre salen.
+    const MAXW = 2, KEEP = 10;   // KEEP: turnos que una ventana puede esperar antes de pasar al registro
+    const urgent = (e) => !!(e.opts || e.festival || e.fns || e.gp || e.dip || e.cid || e.war || e.urgent ||
+      /guerra|war|paz|peace|perdida|lost|conquista|conquest|rebeli|revolt/i.test(String(e.kicker || '') + ' ' + String(e.title || '')));
+    const B = () => { const b = G.l1b || (G.l1b = { t: -1, n: 0, q: [] }); if (b.t !== G.turn) { b.t = G.turn; b.n = 0; } return b; };
+    const _oe = openEvent;
+    openEvent = function (a, more) {
+      try {
+        const e = a && a.event;
+        if (e && G && G.human >= 0 && !urgent(e)) {
+          const b = B();
+          if (b.n >= MAXW) { b.q.push(a); setTimeout(() => { try { if (!UI.modal) showAdvice(); } catch (er) { } }, 0); return; }
+          b.n++;
+        }
+      } catch (er) { console.error('24l1', er); }
+      return _oe.apply(this, arguments);
+    };
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try {
+        if (G && G.human >= 0 && G.l1b && G.l1b.q.length) {
+          const b = G.l1b, keep = [];
+          for (const a of b.q) {
+            if (G.turn - (a.turn || G.turn) > KEEP) { try { const e = a.event; note(G.human, (e.title || '') + (e.text ? ': ' + String(e.text).replace(/<[^>]+>/g, '').slice(0, 140) : '')); } catch (er) { } }
+            else keep.push(a);
+          }
+          b.q = []; G.advice.push(...keep);   // detrás de lo nuevo del turno
+        }
+      } catch (er) { console.error('24l1', er); }
+      return r;
+    };
+  } catch (e) { console.error('arreglos 24l1', e); }
+})();
+
+/* [pila] Órdenes para toda la pila y centinelas (24L, feedback de Sofía del 19-dic). ES/EN.
+   1) «Mover pila»: botón en el panel de la unidad (o Mayúsculas + clic derecho, o arrastrar con Mayúsculas) que lleva
+      juntas todas las unidades terrestres propias de la casilla al destino, al paso de la más lenta (no se separan; si la
+      ruta dura varios turnos, la orden se guarda para todo el grupo). Barcos, aviones, unidades embarcadas, fortificadas
+      en una ciudad o trabajando se quedan. Si el destino es un enemigo, ataca solo la seleccionada (como antes).
+   2) Centinela: al empezar tu turno, una unidad dormida (no las fortificadas) despierta si ve un enemigo en guerra a
+      3 casillas o menos, y lo anota en el registro. No vuelve a despertar por los mismos enemigos si la duermes otra vez.
+   Se añade antes de lang.js con aplicar_pila.js (después de aplicar_24l1.js). */
+(function () {
+  try {
+    const EN = true;
+    const L = (es, en) => EN ? en : es;
+    const R_WAKE = 3;
+
+    // ---------- 1) mover la pila ----------
+    const landOk = (v) => { const K = UNITS[v.type]; return K && K.kind === 'land' && !isWaterT(G.terrain[gi(v.x, v.y)]); };
+    // compañeros que se moverían con la unidad u (incluida ella)
+    function pilaMates(u) {
+      if (!u || u.dead || u.owner !== G.human || !landOk(u)) return [];
+      const i = gi(u.x, u.y), city = G.cmap.get(i);
+      const busy = (v) => v.order && v.order !== 'explore' && !(v.order.t === 'goto');   // obreros trabajando, auto…
+      const list = unitsAt(i).filter(v => v === u || (v.owner === u.owner && !v.dead && landOk(v) && v.mp > 0 && !busy(v) && !(v.fort && city)));
+      return list.length > 1 ? list : [];
+    }
+    window.pilaMates = pilaMates;
+    // ¿hay un enemigo o ciudad enemiga en el destino? entonces no es un movimiento de pila
+    function hostileAt(u, x, y) {
+      const i = gi(x, y);
+      if (unitsAt(i).some(v => !v.dead && v.owner !== u.owner)) return true;
+      const c = G.cmap.get(i); return !!(c && c.owner !== u.owner);
+    }
+    let GID = 0;
+    // avanza el grupo paso a paso mientras TODAS sus unidades tengan movimiento; devuelve 'arrived' | 'moving' | 'stop'
+    function pilaStep(group, tx, ty) {
+      group = group.filter(v => !v.dead);
+      if (!group.length) return 'stop';
+      const lead = group[0];
+      // los generales al final: su ejército los sigue con armyFollow y no debe dar el paso dos veces
+      const order = group.slice().sort((a, b) => ((a.type === 'general') - (b.type === 'general')));
+      let guard = 0;
+      while (guard++ < 200) {
+        if (lead.x === tx && lead.y === ty) return 'arrived';
+        if (group.some(v => v.mp <= 0)) return 'moving';
+        const path = findPath(lead, tx, ty);
+        if (!path || !path.length) return 'stop';
+        const nx = path[0] % MAP_W, ny = (path[0] / MAP_W) | 0;
+        // todos deben poder entrar sin atacar ni conquistar
+        for (const v of group) { const c = canEnter(v, nx, ny); if (!c.ok || c.attack || c.capture) return 'stop'; }
+        const x0 = lead.x, y0 = lead.y;
+        for (const v of order) {
+          if (v.dead || v.x !== x0 || v.y !== y0) continue;   // ya lo ha llevado su general
+          const r = moveUnit(v, nx, ny);
+          if (r !== 'moved') return 'stop';
+        }
+        if (group.some(v => !v.dead && (v.x !== nx || v.y !== ny))) return 'stop';
+      }
+      return 'moving';
+    }
+    window.pilaStep = pilaStep;
+    // orden de mover toda la pila de la unidad u hasta (x, y). Devuelve true si se ha hecho como pila.
+    function pilaMove(u, x, y) {
+      if (y < 0) { y = 0; x += HALF_W; } else if (y >= MAP_H) { y = MAP_H - 1; x += HALF_W; }
+      x = nrmX(x);
+      const group = pilaMates(u);
+      if (group.length < 2 || (x === u.x && y === u.y) || hostileAt(u, x, y)) return false;
+      group.sort((a, b) => (a === u ? -1 : b === u ? 1 : 0));
+      const path = findPath(u, x, y);
+      if (!path) { sfx('error'); setStatus(L('No hay ruta por tierra para la pila hasta ese destino.', 'There is no land route for the stack to that destination.')); return true; }
+      const gid = (G.turn * 1000 + (++GID)) + '-' + u.id;
+      for (const v of group) { v.order = { t: 'goto', tx: x, ty: y, pila: gid }; v.fort = false; v.sleep = false; v.wait = null; }
+      const r = pilaStep(group, x, y);
+      if (r !== 'moving') for (const v of group) if (v.order && v.order.pila === gid) v.order = null;
+      const n = group.length;
+      if (r === 'stop') { sfx('error'); setStatus(L(`La pila (${n} unidades) no puede seguir: algo bloquea el paso.`, `The stack (${n} units) cannot go on: something blocks the way.`)); }
+      else setStatus(r === 'arrived' ? L(`La pila de ${n} unidades llega a su destino.`, `The stack of ${n} units reaches its destination.`)
+        : L(`La pila de ${n} unidades avanza junta, al paso de la más lenta.`, `The stack of ${n} units advances together, at the pace of the slowest.`));
+      sfx('move');
+      if (!u.dead) { UI.selTile = { x: u.x, y: u.y }; try { ensureVisible(u.x, u.y); } catch (e) { } }
+      afterAction();
+      return true;
+    }
+    window.pilaMove = pilaMove;
+
+    // órdenes de pila en turnos siguientes: el grupo entero avanza junto la primera vez que se procesa uno de ellos
+    const _po = processOrders;
+    processOrders = function (u) {
+      const o = u && !u.dead && u.order;
+      if (o && o.t === 'goto' && o.pila) {
+        const group = G.units.filter(v => !v.dead && v.owner === u.owner && v.order && v.order.pila === o.pila && v.x === u.x && v.y === u.y);
+        for (const v of G.units) if (v.order && v.order.pila === o.pila && !group.includes(v)) delete v.order.pila;   // se separó: sigue sola
+        if (group.length < 2) { delete o.pila; return _po.apply(this, arguments); }
+        const r = pilaStep(group, o.tx, o.ty);
+        if (r !== 'moving') for (const v of group) if (v.order && v.order.pila === o.pila) v.order = null;
+        return;
+      }
+      return _po.apply(this, arguments);
+    };
+
+    // Mayúsculas en el clic (derecho o arrastre): se lee antes que los manejadores del mapa
+    let shiftNow = false;
+    const rd = (e) => { shiftNow = !!e.shiftKey; };
+    window.addEventListener('mousedown', rd, true);
+    window.addEventListener('mouseup', rd, true);
+    const _ct = commandTo;
+    commandTo = function (x, y) {
+      try {
+        const u = UI.sel, want = UI.mode === 'pila' || shiftNow;
+        if (UI.mode === 'pila') UI.mode = null;
+        if (want && u && !u.dead && u.owner === G.human && pilaMove(u, x, y)) return;
+      } catch (e) { console.error('pila', e); }
+      return _ct.apply(this, arguments);
+    };
+    const _tc = onTileClick;
+    onTileClick = function (x, y) {
+      if (UI.mode === 'pila' && UI.sel && inB(x, y)) { commandTo(x, y); return; }
+      return _tc.apply(this, arguments);
+    };
+    // Escape cancela el modo
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && typeof UI !== 'undefined' && UI.mode === 'pila') { UI.mode = null; setStatus(''); UI.dirty = true; } });
+
+    // botón en el panel de la unidad
+    const _rp = renderUnitPanel;
+    renderUnitPanel = function (p, u) {
+      const r = _rp.apply(this, arguments);
+      try {
+        if (!u || u.owner !== G.human) return r;
+        const g = pilaMates(u); if (g.length < 2) return r;
+        const rows = p.querySelectorAll('.card.unit .ibrow'); const row = rows[rows.length - 1]; if (!row) return r;
+        const on = UI.mode === 'pila';
+        const b = ibtn('army', L('Mover pila', 'Move stack'), () => {
+          if (UI.mode === 'pila') { UI.mode = null; setStatus(''); }
+          else { UI.mode = 'pila'; setStatus(L(`Elige el destino: las ${g.length} unidades de la casilla irán juntas, al paso de la más lenta. Esc para cancelar.`, `Choose the destination: the ${g.length} units on this tile will travel together, at the pace of the slowest. Esc to cancel.`)); }
+          UI.dirty = true; refreshPanel();
+        }, on ? 'on' : 'primary', g.length, L(`Mayús + clic derecho · mueve juntas las ${g.length} unidades terrestres de la casilla`, `Shift + right-click · moves the ${g.length} land units on this tile together`));
+        const ref = row.querySelector('.ibtn'); const goto = [...row.querySelectorAll('.ibtn')].find(x => /^(Ir a…|Go to…)$/.test(x.dataset.lb || ''));
+        if (goto && goto.nextSibling) row.insertBefore(b, goto.nextSibling); else if (ref) row.insertBefore(b, ref); else row.appendChild(b);
+      } catch (e) { console.error('pila UI', e); }
+      return r;
+    };
+
+    // ---------- 2) centinelas: las unidades dormidas despiertan si se acerca un enemigo ----------
+    function pilaWake() {
+      if (!G || G.human < 0 || G.over) return 0;
+      const h = G.human, foes = G.units.filter(v => !v.dead && v.owner !== h && atWar(h, v.owner) && isVisible(gi(v.x, v.y)));
+      let n = 0;
+      for (const u of G.units) {
+        if (u.dead || u.owner !== h || !u.sleep || u.fort) continue;
+        const near = foes.filter(v => cheb(u.x, u.y, v.x, v.y) <= R_WAKE);
+        if (!near.length) { if (u.pw) delete u.pw; continue; }
+        const seen = u.pw || [];
+        if (near.every(v => seen.includes(v.id))) continue;   // ya despertó por estos y la volviste a dormir
+        u.sleep = false; u.pw = near.map(v => v.id); n++;
+        let best = null, bd = 1e9;
+        for (const c of G.cities) { const d = cheb(c.x, c.y, u.x, u.y); if (d < bd) { bd = d; best = c; } }
+        const nm = UNITS[u.type].n + (u.nm ? ' ' + u.nm : '');
+        note(h, best && bd <= 6 ? L(`${nm} despierta: hay enemigos cerca de ${best.name}.`, `${nm} wakes up: enemies near ${best.name}.`)
+          : L(`${nm} despierta: hay enemigos a la vista.`, `${nm} wakes up: enemies in sight.`), u.x, u.y);
+      }
+      return n;
+    }
+    window.pilaWake = pilaWake;
+    const _et = endTurn;
+    endTurn = function () {
+      const r = _et.apply(this, arguments);
+      try { pilaWake(); } catch (e) { console.error('pila centinela', e); }
+      return r;
+    };
+  } catch (e) { console.error('pila', e); }
+})();
+
+/* [mapa1492] Mapa real de 1492 (feedback de Sofía: «no veo al califato», «no existe Granada, ni Santiago»).
+   Solo cuando la partida empieza en 1492 (época 3) y no es un mundo aleatorio: cada civilización viva en 1492 y las neutrales
+   salen con sus ciudades reales de ese año, en sus coordenadas [lon, lat] y con un tamaño según su población (orden de magnitud:
+   2 < 15 000 hab.; 3 ≈ 15-35 000; 4 ≈ 35-70 000; 5 ≈ 70-150 000; 6 ≈ 150-300 000; 7 > 300 000).
+   - La línea 'car' (Fenicios → Cartago → Córdoba) vive en 1492 como «Nazaríes y el Magreb»: Granada, Fez, Tremecén, Túnez…
+     Al pasar el primer turno Granada se entrega a Castilla (un solo aviso en el registro); si juegas con 'car' no cae sola.
+   - El Egipto mameluco ('egy', «Sultanato mameluco») vive en 1492 con El Cairo, Alejandría, Damasco, Alepo, Jerusalén, La Meca y Medina.
+   - Otomanos sin Egipto, Siria ni Bagdad (1516-1534); Persia de los Aq Qoyunlu con Tabriz y Bagdad; Sicilia y Cerdeña, de la Corona de Aragón.
+   - Guerras iniciales reales (Castilla-Granada, otomanos-Habsburgo) y dos años de tregua para la IA con el resto.
+   No cambia índices de FACTIONS ni partidas guardadas. Se añade antes de lang.js con aplicar_mapa1492.js. ES/EN. */
+(function () {
+  try {
+    const EN = true;
+    const tz = (es, en) => EN ? en : es;
+    // [nombre, lon, lat, tamaño, 'c' costera | 'i' interior | '', nombre en inglés]
+    const M = {
+      cat: [   // corte itinerante: Toledo como capital (sede primada, centro de Castilla); Sicilia y Cerdeña eran de la Corona de Aragón
+        ['Toledo', -4.02, 39.86, 4, 'i'], ['Sevilla', -5.98, 37.39, 5, 'i', 'Seville'], ['Valencia', -0.38, 39.47, 5, 'c'], ['Barcelona', 2.17, 41.39, 4, 'c'],
+        ['Valladolid', -4.72, 41.65, 3, 'i'], ['Burgos', -3.70, 42.34, 3, 'i'], ['Zaragoza', -0.88, 41.65, 3, 'i'], ['Córdoba', -4.78, 37.88, 3, 'i'],
+        ['Santiago de Compostela', -8.54, 42.88, 2, 'i'], ['Palma', 2.65, 39.57, 3, 'c'], ['Palermo', 13.36, 38.12, 4, 'c'], ['Cagliari', 9.11, 39.22, 2, 'c'],
+        ['Las Palmas', -15.42, 28.10, 2, 'c']],
+      por: [
+        ['Lisboa', -9.14, 38.72, 5, 'c', 'Lisbon'], ['Oporto', -8.61, 41.15, 3, 'c'], ['Coímbra', -8.43, 40.21, 2, 'i'], ['Évora', -7.91, 38.57, 3, 'i'],
+        ['Lagos', -8.67, 37.10, 2, 'c'], ['Tánger', -5.81, 35.77, 2, 'c', 'Tangier'], ['Funchal', -16.91, 32.65, 2, 'c'], ['Ponta Delgada', -25.67, 37.74, 2, 'c'],
+        ['Elmina', -1.35, 5.08, 2, 'c']],
+      car: [   // Granada nazarí; Fez wattasí; Tremecén zayyaní; Túnez, Argel y Trípoli hafsíes
+        ['Granada', -3.60, 37.18, 5, 'i'], ['Fez', -4.98, 34.03, 6, 'i'], ['Tremecén', -1.32, 34.88, 4, 'i', 'Tlemcen'], ['Túnez', 10.17, 36.81, 5, 'c', 'Tunis'],
+        ['Marrakech', -7.99, 31.63, 3, 'i'], ['Argel', 3.06, 36.75, 2, 'c', 'Algiers'], ['Trípoli', 13.19, 32.89, 2, 'c', 'Tripoli']],
+      egy: [   // Sultanato mameluco: el califa abasí vive en El Cairo
+        ['El Cairo', 31.24, 30.04, 7, 'i', 'Cairo'], ['Alejandría', 29.92, 31.20, 4, 'c', 'Alexandria'], ['Damasco', 36.29, 33.51, 5, 'i', 'Damascus'],
+        ['Alepo', 37.16, 36.20, 5, 'i', 'Aleppo'], ['Jerusalén', 35.23, 31.78, 3, 'i', 'Jerusalem'], ['La Meca', 39.83, 21.42, 3, 'i', 'Mecca'], ['Medina', 39.61, 24.47, 2, 'i']],
+      isl: [   // Bayezid II: Balcanes, Anatolia y Crimea
+        ['Estambul', 28.98, 41.01, 6, 'c', 'Istanbul'], ['Edirne', 26.56, 41.68, 4, 'i'], ['Bursa', 29.06, 40.19, 4, 'i'], ['Salónica', 22.95, 40.64, 4, 'c', 'Thessaloniki'],
+        ['Ankara', 32.86, 39.93, 3, 'i'], ['Konya', 32.49, 37.87, 3, 'i'], ['Trebisonda', 39.72, 41.00, 3, 'c', 'Trebizond'], ['Atenas', 23.73, 37.98, 2, 'c', 'Athens'],
+        ['Sofía', 23.32, 42.70, 2, 'i', 'Sofia'], ['Sarajevo', 18.41, 43.86, 2, 'i'], ['Kaffa', 35.38, 45.03, 3, 'c']],
+      per: [   // Aq Qoyunlu: Tabriz capital, Bagdad suya hasta 1508; Herat y Mashhad, timúridas
+        ['Tabriz', 46.29, 38.08, 5, 'i'], ['Isfahán', 51.67, 32.65, 4, 'i', 'Isfahan'], ['Shiraz', 52.53, 29.59, 4, 'i'], ['Bagdad', 44.36, 33.31, 4, 'i', 'Baghdad'],
+        ['Yazd', 54.37, 31.90, 3, 'i'], ['Kermán', 57.08, 30.28, 2, 'i', 'Kerman'], ['Hamadán', 48.51, 34.80, 2, 'i', 'Hamadan'], ['Qazvín', 50.00, 36.27, 2, 'i', 'Qazvin'],
+        ['Diyarbakır', 40.22, 37.91, 3, 'i'], ['Mosul', 43.13, 36.34, 2, 'i']],
+      ita: [   // Estados italianos: papado, Venecia (con Creta, Corfú y Chipre), Milán, Florencia, Nápoles y Génova
+        ['Roma', 12.50, 41.90, 4, 'i', 'Rome'], ['Venecia', 12.33, 45.44, 6, 'c', 'Venice'], ['Milán', 9.19, 45.46, 6, 'i', 'Milan'], ['Nápoles', 14.25, 40.85, 6, 'c', 'Naples'],
+        ['Florencia', 11.25, 43.77, 5, 'i', 'Florence'], ['Génova', 8.93, 44.41, 4, 'c', 'Genoa'], ['Bolonia', 11.34, 44.49, 4, 'i', 'Bologna'], 
+        ['Bari', 16.87, 41.12, 3, 'c'], ['Candía', 25.14, 35.34, 3, 'c', 'Candia'], ['Corfú', 19.92, 39.62, 2, 'c', 'Corfu'], ['Famagusta', 33.94, 35.12, 2, 'c']],
+      fra: [
+        ['París', 2.35, 48.86, 6, 'i', 'Paris'], ['Ruan', 1.10, 49.44, 4, 'i', 'Rouen'], ['Lyon', 4.84, 45.76, 4, 'i'], ['Toulouse', 1.44, 43.60, 4, 'i'],
+        ['Burdeos', -0.58, 44.84, 3, '', 'Bordeaux'], ['Marsella', 5.37, 43.30, 3, 'c', 'Marseille'], ['Orleans', 1.91, 47.90, 3, 'i', 'Orléans'], ['Tours', 0.69, 47.39, 3, 'i'],
+        ['Nantes', -1.55, 47.22, 3, ''], ['Dijon', 5.04, 47.32, 3, 'i']],
+      ing: [   // Calais, inglesa hasta 1558; Dublín y el Pale; Escocia es un reino aparte (Edimburgo, neutral)
+        ['Londres', -0.13, 51.51, 5, '', 'London'], ['York', -1.08, 53.96, 3, 'i'], ['Bristol', -2.59, 51.45, 3, 'c'], ['Norwich', 1.30, 52.63, 3, 'i'],
+        ['Exeter', -3.53, 50.72, 2, ''], ['Newcastle', -1.61, 54.97, 2, 'c'], ['Calais', 1.86, 50.95, 2, 'c'], ['Dublín', -6.26, 53.35, 2, 'c', 'Dublin']],
+      pro: [   // Sacro Imperio: Viena (Habsburgo, recuperada en 1490), ciudades libres, Bohemia y los Países Bajos de los Habsburgo
+        ['Viena', 16.37, 48.21, 4, 'i', 'Vienna'], ['Colonia', 6.96, 50.94, 4, 'i', 'Cologne'], ['Núremberg', 11.08, 49.45, 4, 'i', 'Nuremberg'], ['Praga', 14.42, 50.08, 4, 'i', 'Prague'],
+        ['Augsburgo', 10.90, 48.37, 3, 'i', 'Augsburg'], ['Lübeck', 10.69, 53.87, 3, 'c'], ['Amberes', 4.40, 51.22, 3, 'c', 'Antwerp'], ['Estrasburgo', 7.75, 48.58, 3, 'i', 'Strasbourg'],
+        ['Magdeburgo', 11.63, 52.13, 3, 'i', 'Magdeburg'], ['Breslavia', 17.04, 51.11, 3, 'i', 'Breslau'], ['Fráncfort', 8.68, 50.11, 2, 'i', 'Frankfurt'], ['Berlín', 13.40, 52.52, 2, 'i', 'Berlin']],
+      pol: [   // Dánzig, de la Corona polaca desde 1466
+        ['Cracovia', 19.94, 50.06, 4, 'i', 'Krakow'], ['Dánzig', 18.65, 54.35, 4, 'c', 'Danzig'], ['Poznań', 16.93, 52.41, 3, 'i'], ['Leópolis', 24.03, 49.84, 3, 'i', 'Lwów'],
+        ['Toruń', 18.60, 53.01, 2, 'i'], ['Lublin', 22.57, 51.25, 2, 'i'], ['Varsovia', 21.01, 52.23, 2, 'i', 'Warsaw']],
+      rus: [   // Iván III; Smolensk es lituana hasta 1514
+        ['Moscú', 37.62, 55.75, 5, 'i', 'Moscow'], ['Nóvgorod', 31.27, 58.52, 4, 'i', 'Novgorod'], ['Pskov', 28.33, 57.82, 3, 'i'], ['Tver', 35.90, 56.86, 3, 'i'],
+        ['Yaroslavl', 39.89, 57.63, 2, 'i'], ['Vladímir', 40.40, 56.13, 2, 'i', 'Vladimir'], ['Nizhni Nóvgorod', 44.00, 56.33, 2, 'i', 'Nizhny Novgorod'], ['Vólogda', 39.89, 59.22, 2, 'i', 'Vologda']],
+      bud: [
+        ['Pekín', 116.40, 39.90, 7, 'i', 'Beijing'], ['Nankín', 118.80, 32.06, 6, '', 'Nanjing'], ['Hangzhou', 120.16, 30.27, 5, 'c'], ['Suzhou', 120.62, 31.30, 5, ''],
+        ['Cantón', 113.26, 23.13, 5, 'c', 'Canton'], ["Xi'an", 108.94, 34.27, 4, 'i'], ['Kaifeng', 114.31, 34.80, 4, 'i'], ['Chengdú', 104.07, 30.67, 4, 'i', 'Chengdu'],
+        ['Wuchang', 114.31, 30.55, 3, 'i'], ['Fuzhou', 119.30, 26.08, 3, 'c'], ['Jinan', 117.00, 36.67, 3, 'i'], ['Datong', 113.30, 40.09, 3, 'i'], ['Kunming', 102.71, 25.04, 3, 'i']],
+      jap: [
+        ['Kioto', 135.77, 35.01, 5, 'i', 'Kyoto'], ['Yamaguchi', 131.47, 34.18, 3, ''], ['Hakata', 130.40, 33.59, 3, 'c'], ['Edo', 139.69, 35.69, 2, 'c'],
+        ['Sunpu', 138.38, 34.98, 2, ''], ['Kagoshima', 130.56, 31.60, 2, 'c']],
+      kor: [
+        ['Seúl', 126.98, 37.57, 5, 'i', 'Seoul'], ['Pionyang', 125.75, 39.02, 3, 'i', 'Pyongyang'], ['Jeonju', 127.15, 35.82, 3, 'i'], ['Gyeongju', 129.22, 35.86, 2, 'i'],
+        ['Hamhung', 127.54, 39.92, 2, '']],
+      vie: [   // Prey Nokor (Saigón) es jemer en 1492
+        ['Thăng Long', 105.85, 21.03, 5, 'i'], ['Tây Đô', 105.60, 20.08, 2, 'i'], ['Vinh', 105.68, 18.67, 2, ''], ['Thuận Hóa', 107.58, 16.46, 2, 'c'], ['Đồ Bàn', 109.10, 13.90, 2, '']],
+      sea: [   // Ayutthaya y el sultanato de Malaca; Camboya, Pegu y Lan Na son reinos aparte (neutrales)
+        ['Ayutthaya', 100.57, 14.35, 5, 'i'], ['Phitsanulok', 100.26, 16.82, 2, 'i'], ['Nakhon Si Thammarat', 99.96, 8.43, 2, 'c'], ['Malaca', 102.25, 2.19, 4, 'c', 'Malacca']],
+      ind: [   // Sultanato de Delhi de los Lodi; Vijayanagara, Gujarat, Bengala y los bahmaníes son Estados aparte (neutrales)
+        ['Delhi', 77.21, 28.61, 4, 'i'], ['Agra', 78.01, 27.18, 2, 'i'], ['Lahore', 74.34, 31.55, 4, 'i'], ['Multán', 71.47, 30.20, 3, 'i', 'Multan'], ['Benarés', 83.00, 25.32, 3, 'i', 'Benares']],
+      afr: [   // Etiopía cristiana; Harar es del sultanato de Adal (neutral)
+        ['Axum', 38.72, 14.12, 3, 'i', 'Aksum'], ['Lalibela', 39.04, 12.03, 2, 'i'], ['Debre Berhan', 39.53, 9.68, 2, 'i']],
+      mal: [   // Songhai; Niani sigue siendo la capital del Imperio de Malí (neutral)
+        ['Gao', 0.04, 16.27, 5, 'i'], ['Tombuctú', -3.00, 16.77, 4, 'i', 'Timbuktu'], ['Djenné', -4.55, 13.91, 3, 'i'], ['Walata', -7.03, 17.29, 2, 'i']],
+      mes: [   // Triple Alianza de Ahuízotl; Tlaxcala y los reinos mayas, independientes (neutrales)
+        ['Tenochtitlán', -99.13, 19.43, 7, 'i', 'Tenochtitlan'], ['Xilotepec', -99.53, 19.95, 2, 'i'], ['Cempoala', -96.40, 19.43, 3, ''], ['Cuetlaxtlan', -96.03, 18.75, 2, 'i'],
+        ['Huaxyacac', -96.72, 17.06, 2, 'i']],
+    };
+    // neutrales nuevas de 1492: [nombre, lon, lat, tamaño, costa, inglés, estilo]
+    const NEU = [
+      ['Edimburgo', -3.19, 55.95, 3, '', 'Edinburgh', 'pro'], ['Copenhague', 12.57, 55.68, 3, 'c', 'Copenhagen', 'pro'], ['Buda', 19.04, 47.50, 4, 'i', 'Buda', 'pro'],
+      ['Pamplona', -1.64, 42.82, 2, 'i', 'Pamplona', 'cat'], ['Vilna', 25.28, 54.69, 3, 'i', 'Vilnius', 'pro'], ['Herat', 62.20, 34.35, 4, 'i', 'Herat', 'isl'],
+      ['Harar', 42.12, 9.31, 3, 'i', 'Harar', 'isl'], ['Niani', -9.20, 11.40, 3, 'i', 'Niani', 'isl'], ['Mbanza Kongo', 14.27, -6.27, 3, 'i', 'Mbanza Kongo', 'isl'],
+      ['Kilwa', 39.51, -8.96, 2, 'c', 'Kilwa', 'isl'], ['Vijayanagara', 76.47, 15.33, 6, 'i', 'Vijayanagara', 'bud'], ['Ahmedabad', 72.57, 23.02, 4, 'i', 'Ahmedabad', 'bud'],
+      ['Gaur', 88.14, 24.87, 3, 'i', 'Gaur', 'bud'], ['Bidar', 77.52, 17.91, 3, 'i', 'Bidar', 'bud'], ['Phnom Penh', 104.92, 11.56, 3, 'i', 'Phnom Penh', 'bud'],
+      ['Pegu', 96.48, 17.33, 3, 'i', 'Pegu', 'bud'], ['Chiang Mai', 98.99, 18.79, 3, 'i', 'Chiang Mai', 'bud'], ['Tlaxcala', -98.24, 19.31, 3, 'i', 'Tlaxcala', 'cat'],
+      ['Maní', -89.39, 20.39, 2, 'i', 'Maní', 'cat'], ['Nojpetén', -89.88, 16.93, 2, 'i', 'Nojpetén', 'cat'], ['Utatlán', -91.17, 15.02, 3, 'i', 'Utatlán', 'cat'],
+      ['Quito', -78.50, -0.22, 3, 'i', 'Quito', 'cat'],
+    ];
+    const NEU_DROP = new Set(['Gdansk', 'Tánger', 'Tangier']);   // Dánzig es polaca y Tánger portuguesa en 1492
+    window.MAPA_1492 = M; window.MAPA_1492_NEU = NEU;
+    const nm = (r) => (EN && r[5]) ? r[5] : r[0];
+    const fk = (k) => FACTIONS.findIndex(F => F.key === k);
+    const on92 = (E) => E === 3 && !(typeof RAND !== 'undefined' && RAND.on);
+
+    // ---- 'car' y 'egy' existen en 1492 (y se pueden elegir en esa época)
+    for (const k of ['car', 'egy']) { const F = FACTIONS[fk(k)]; if (F && F.eras && !F.eras.includes(3)) F.eras = F.eras.concat([3]).sort((a, b) => a - b); }
+    P1492.car = { name: tz('Nazaríes y el Magreb', 'Nasrids and the Maghreb'), adj: tz('nazarí', 'Nasrid'),
+      L: () => { const c = G && G.cities && G.cities.find(q => q.name === nm(M.car[0])), f = fk('car'); return c && c.owner === f ? [tz('Boabdil (Muhammad XII)', 'Boabdil (Muhammad XII)'), tz('último sultán nazarí de Granada', 'last Nasrid sultan of Granada')] : ['Muhammad al-Shaykh', tz('sultán wattasí de Fez', 'Wattasid sultan of Fez')]; } };
+    P1492.egy = { name: tz('Sultanato mameluco', 'Mamluk Sultanate'), adj: tz('mameluca', 'Mamluk'), L: ['Qaitbay', tz('sultán mameluco; el califa abasí reside en El Cairo', 'Mamluk sultan; the Abbasid caliph resides in Cairo')] };
+
+    // ---- colocación: casilla de tierra válida más cercana a su sitio real (radio 3), sin pisar otra ciudad (distancia mínima 2)
+    function spotFor(lon, lat, fl) {
+      const cx = lonToX(lon), cy = latToY(lat); let best = null, bs = 1e9;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const x = nrmX(cx + dx), y = cy + dy; if (!inB(x, y)) continue; const i = gi(x, y), t = G.terrain[i];
+        if (isWaterT(t) || t === T.SNOW || t === T.MOUNTAIN || G.cmap.has(i)) continue;
+        if (G.cities.some(c => cheb(c.x, c.y, x, y) < 2)) continue;
+        const us = G.umap.get(i); if (us && us.length) continue;
+        let dl = Math.abs(xToLon(x) - lon); dl = Math.min(dl, 360 - dl);
+        const co = isCoastal(x, y);
+        const s = Math.hypot(dl * Math.cos(lat * .01745), yToLat(y) - lat) + (fl === 'c' && !co ? .6 : 0) + (fl === 'i' && co ? .25 : 0);
+        if (s < bs) { bs = s; best = [x, y]; }
+      }
+      return best && bs < 2.2 ? best : null;
+    }
+    function place(f, r) {
+      const sp = spotFor(r[1], r[2], r[4]); if (!sp) { (G.m92.skip = G.m92.skip || []).push(r[0]); return null; }
+      const i = gi(sp[0], sp[1]), to = G.tileOwner[i], md = G._md; G.tileOwner[i] = -1; G._md = 2;
+      let c = null; try { c = foundCity(f, sp[0], sp[1], nm(r)); } finally { G._md = md; }
+      if (!c) { G.tileOwner[i] = to; (G.m92.skip = G.m92.skip || []).push(r[0]); return null; }
+      c.size = r[3]; return c;
+    }
+    const _sf = startForces;
+    startForces = function (f, E, D, seed) {
+      const F = FACTIONS[f], L = F && M[F.key];
+      if (!on92(E) || !L) return _sf.apply(this, arguments);
+      G.m92 = G.m92 || { v: 1 };
+      G.fac[f].alive = true; G.fac[f].dormant = false;
+      const ai = f !== G.human, placed = [];
+      for (const r of L) { const c = place(f, r); if (c) placed.push(c); }
+      if (!placed.length) return _sf.apply(this, arguments);
+      placed.forEach((c, k) => {
+        for (const b of START_BLD[E]) c.bld[b] = 1;
+        if (isCoastal(c.x, c.y)) c.bld.puerto = 1;
+        if (k > 1 && c.size < 4) delete c.bld.biblioteca;
+        if (c.size >= 5 || k === 0) c.bld.murallas = 1;
+        // menos unidades = turnos más rápidos: las ciudades menores (de la 7.ª en adelante) solo llevan una guarnición
+        for (const ty of (k >= 6 ? START_GARRISON[E].slice(0, 1) : START_GARRISON[E])) addUnit(f, ty, c.x, c.y);
+        if (c.size >= 6 && k < 6) addUnit(f, START_GARRISON[E][0], c.x, c.y);
+        if (k === 0) { addUnit(f, 'colono', c.x, c.y); addUnit(f, 'obrero', c.x, c.y); addUnit(f, 'caballero', c.x, c.y); }
+        else if (k % 3 === 0) addUnit(f, 'obrero', c.x, c.y);
+        if (START_NAVY[E] && isCoastal(c.x, c.y) && k < 2) addUnit(f, START_NAVY[E], c.x, c.y);
+        computeCity(c);
+      });
+      G.fac[f].gold = 60 + E * 90 + (ai && D >= 2 ? 80 : 0);
+    };
+
+    // ---- neutrales de 1492: las de siempre que aún tienen sentido, más los Estados que faltaban; todas en su sitio real
+    const _in = initNeutral;
+    initNeutral = function () {
+      if (!on92(G.startEra | 0)) return _in.apply(this, arguments);
+      G.m92 = G.m92 || { v: 1 };
+      const list = [], E0 = 3, nk = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(La|El) /, '').toLowerCase();
+      for (const [name, lon, lat, style, coast] of NEUTRAL_CITIES) {
+        if (NEU_DROP.has(name)) continue; const ag = NEUTRAL_AGE[name] || [3]; let n = name;
+        if (ag[3] != null && E0 > ag[3]) continue;
+        if (E0 < ag[0]) { if (ag[1] && E0 >= (ag[2] == null ? 1 : ag[2])) n = ag[1]; else continue; }
+        list.push([n, lon, lat, 2 + (name === 'Jerusalén' || name === 'Cantón' ? 1 : 0), coast ? 'c' : '', null, style, name]);
+      }
+      for (const r of NEU) list.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[0]]);
+      const AL = { canton: 'canton', cusco: 'cuzco', timbuktu: 'tombuctu', mecca: 'meca', jerusalem: 'jerusalen', alexandria: 'alejandria', moscow: 'moscu', seoul: 'seul', venice: 'venecia', lisbon: 'lisboa', tangier: 'tanger' };
+      for (const k in M) for (const q of M[k]) if (q[5]) AL[nk(q[5])] = nk(q[0]);
+      const cn = x => { const a = nk(x); return AL[a] || a; };
+      const have = new Set(G.cities.map(q => cn(q.name)));
+      for (const r of list) {
+        if (have.has(cn(nm(r))) || have.has(cn(r[0]))) continue;
+        const c = place(NEUTRAL, r); if (!c) continue; have.add(cn(c.name));
+        c.style = r[6]; c.tl = neutralLevelOf(r[7]); c.bld.templo = 1; c.bld.murallas = 1;   // ciudades amuralladas: no caen en el primer asalto
+        addUnit(NEUTRAL, 'lancero', c.x, c.y); addUnit(NEUTRAL, 'arquero', c.x, c.y); if (c.size >= 5 && UNITS.piquero) addUnit(NEUTRAL, 'piquero', c.x, c.y);
+        // las neutrales de 1492 no levantan ejércitos «por provocación» (en la versión anterior todas tenían tamaño 2 y nunca lo hacían)
+        G.raidCool = G.raidCool || {}; G.raidCool[c.id] = 1e9;
+        computeCity(c);
+      }
+      G._md = 0;
+    };
+
+    // ---- guerras y relaciones de partida; ejército de Castilla ante Granada
+    const pair = (a, b, fn) => { const x = fk(a), y = fk(b); if (x >= 0 && y >= 0 && G.fac[x] && G.fac[y] && G.fac[x].alive && G.fac[y].alive) fn(x, y); };
+    const setAtt = (a, b, v) => { G.attitude[a][b] = G.attitude[b][a] = v; };
+    const WAR_OK = [['cat', 'car'], ['isl', 'pro'], ['fra', 'ing'], ['rus', 'pol']];   // guerras que sí pueden estallar en 1492-1493
+    function setup92() {
+      const m = G.m92 = G.m92 || { v: 1 }; m.t0 = G.turn; m.truce = G.turn + 8;
+      const n = FACTIONS.length;
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (a !== b && !isNeutral(a) && !isNeutral(b)) { G.warSince[a][b] = 0; G.peaceSince[a][b] = G.turn; }
+      const war = (x, y) => { G.warSince[x][y] = G.warSince[y][x] = G.turn; G.contact[x][y] = G.contact[y][x] = true; setAtt(x, y, Math.min(G.attitude[x][y], -60)); };
+      pair('cat', 'car', war);                 // guerra de Granada (1482-1492)
+      pair('isl', 'pro', war);                 // incursiones otomanas en Carniola y Carintia (Villach, 1492)
+      pair('cat', 'isl', (x, y) => setAtt(x, y, -25));
+      pair('cat', 'ing', (x, y) => setAtt(x, y, 30));    // tratado de Medina del Campo (1489)
+      pair('cat', 'por', (x, y) => setAtt(x, y, Math.max(G.attitude[x][y], 40)));
+      pair('cat', 'pro', (x, y) => setAtt(x, y, 20));    // alianza con los Habsburgo (bodas de 1496-1497)
+      pair('isl', 'egy', (x, y) => setAtt(x, y, -20));   // guerra otomano-mameluca de 1485-1491
+      pair('isl', 'per', (x, y) => setAtt(x, y, -15));
+      pair('fra', 'ing', (x, y) => setAtt(x, y, -30));   // Enrique VII sitia Boulogne en octubre de 1492
+      // Granada: guarnición nazarí y el real de Santa Fe a sus puertas
+      const gr = G.cities.find(c => c.name === nm(M.car[0]) && c.owner === fk('car')), cat = fk('cat');
+      if (gr && cat >= 0 && G.fac[cat].alive) {
+        m.gr = 0; gr.bld.murallas = 1; if (UNITS.ballestero) addUnit(gr.owner, 'ballestero', gr.x, gr.y);
+        let sp = null, bd = 1e9;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const x = nrmX(gr.x + dx), y = gr.y + dy; if (!inB(x, y) || (!dx && !dy)) continue; const i = gi(x, y);
+          if (isWaterT(G.terrain[i]) || G.terrain[i] === T.MOUNTAIN || G.cmap.has(i)) continue; const us = G.umap.get(i); if (us && us.some(u => u.owner !== cat)) continue;
+          const d = Math.abs(dx + 1) + Math.abs(dy) * 1.2; if (d < bd) { bd = d; sp = [x, y]; }   // al oeste, en la Vega (Santa Fe)
+        }
+        if (sp) for (const ty of ['caballero', 'caballero', 'piquero', 'mosquetero', 'canon']) if (UNITS[ty]) addUnit(cat, ty, sp[0], sp[1]);
+        m.army = sp;
+      }
+      // Si juegas con los nazaríes, la crónica de apertura no da Granada por perdida
+      try { const h = G.human; if (h >= 0 && FACTIONS[h].key === 'car' && G.m92.gr === 0) G.m92.gr = 'res'; } catch (e) { }
+    }
+    // la IA no abre guerras nuevas en los dos primeros años, salvo las que de verdad estallaron entonces
+    const _dw = declareWar;
+    declareWar = function (a, b) {
+      try {
+        const m = G && G.m92; if (m && m.truce && G.turn < m.truce && a !== G.human && b !== G.human && !isNeutral(a) && !isNeutral(b)) {
+          const ka = FACTIONS[a].key, kb = FACTIONS[b].key;
+          if (!WAR_OK.some(p => (p[0] === ka && p[1] === kb) || (p[0] === kb && p[1] === ka))) return false;
+        }
+        if (m && m.truce && G.turn < m.truce && a !== G.human && b === G.human && !isNeutral(a)) {
+          const ka = FACTIONS[a].key, kb = FACTIONS[b].key;
+          if (!WAR_OK.some(p => (p[0] === ka && p[1] === kb) || (p[0] === kb && p[1] === ka))) return false;
+        }
+      } catch (e) { }
+      return _dw.apply(this, arguments);
+    };
+    // Granada se entrega a Castilla al pasar el primer turno (capitulaciones de noviembre de 1491, entrada el 2 de enero de 1492)
+    function granada() {
+      const m = G && G.m92; if (!m || m.gr !== 0 || G.turn < (m.t0 || 0) + 1) return;
+      const car = fk('car'), cat = fk('cat'), gr = G.cities.find(c => c.name === nm(M.car[0]));
+      m.gr = 1; if (!gr || gr.owner !== car || cat < 0 || !G.fac[cat].alive || G.human === car) return;
+      const rest = G.cities.filter(c => c.owner === car && c !== gr), dest = rest.sort((a, b) => cheb(a.x, a.y, gr.x, gr.y) - cheb(b.x, b.y, gr.x, gr.y))[0];
+      for (const u of unitsAt(gi(gr.x, gr.y)).slice()) if (u.owner === car) { if (dest && UNITS[u.type].kind !== 'sea') { try { relocate(u, dest.x, dest.y); } catch (e) { removeUnit(u); } } else removeUnit(u); }
+      gr.owner = cat; gr.build = null; gr.stock = 0; gr.foodBox = 0;
+      try { const sr = G.rel && G.rel.state && G.rel.state[cat]; if (sr) { const o = gr.rel; gr.fth = {}; gr.fth[sr] = 70; if (o && o !== sr) gr.fth[o] = 25; gr.rel = sr; } } catch (e) { }   // mudéjares en minoría: la ciudad no «vuelve» al Magreb por la fe
+      G.warSince[cat][car] = G.warSince[car][cat] = 0; G.peaceSince[cat][car] = G.peaceSince[car][cat] = G.turn;
+      if (m.army) for (const u of unitsAt(gi(m.army[0], m.army[1])).slice(0, 2)) if (u.owner === cat) { try { relocate(u, gr.x, gr.y); } catch (e) { } }
+      computeTerritory(); G._rc = null; G.terrV = (G.terrV || 0) + 1; computeCity(gr);
+      const txt = tz('Boabdil entrega las llaves de la Alhambra: Granada pasa a Castilla y los nazaríes conservan el Magreb.', 'Boabdil hands over the keys of the Alhambra: Granada passes to Castile and the Nasrids keep the Maghreb.');
+      G.log.push({ turn: G.turn, text: txt, x: gr.x, y: gr.y });
+      try { if (G.human >= 0) updateVisibility(); UI.dirty = true; } catch (e) { }
+    }
+    const _sg = startGame;
+    startGame = function (opts) {
+      const E = (opts && opts.era) | 0, carH = on92(E) && opts && opts.human != null && FACTIONS[opts.human] && FACTIONS[opts.human].key === 'car';
+      const st = typeof STORY !== 'undefined' ? STORY.find(e => e.id === 'st_1492') : null;
+      if (st) { if (st.__t0 == null) st.__t0 = st.text; st.text = st.__t0; }   // el texto vuelve a ser el de siempre en cada partida nueva
+      if (st && carH) st.text = st.text.replace(tz('Granada se rinde en enero y la Monarquía Hispánica queda unida de mar a mar.', 'Granada surrenders in January and the Hispanic Monarchy is united from sea to sea.'),
+        tz('Castilla asedia Granada, el último reino nazarí de la península: de su resistencia depende que los Reyes Católicos unan sus reinos de mar a mar.', 'Castile besieges Granada, the last Nasrid kingdom in the peninsula: on its resistance depends whether the Catholic Monarchs unite their realms from sea to sea.'));
+      const r = _sg.apply(this, arguments);
+      try { if (on92(E) && G && G.m92) { setup92(); apply1492(); for (const c of G.cities) computeCity(c); computeTerritory(); updateVisibility(); UI.dirty = true; if (typeof refreshPanel === 'function') refreshPanel(); } } catch (e) { console.error('mapa1492', e); }
+      return r;
+    };
+    const _et = endTurn;
+    endTurn = function () { const r = _et.apply(this, arguments); try { granada(); } catch (e) { console.error('mapa1492/granada', e); } return r; };
+  } catch (e) { console.error('mapa1492', e); }
+})();
+
+/* [cronica] 24L · Civilization Chronicles: los objetivos pasan a ser capítulos del Libro de la Crónica (ES/EN).
+   - El botón «Objetivo» desaparece: el Libro de la Crónica (📖) es la guía de la partida. Cada época es un volumen y cada
+     etapa de campaña un capítulo con título y fechas; cada requisito de la etapa es una página escrita como pregunta abierta
+     de la historia, que se rellena con lo que hizo el jugador y lleva al lado su versión histórica.
+   - El capítulo se cierra al cumplir sus páginas o al llegar su fecha final; el cronista de la época escribe entonces el
+     resumen y da la recompensa (el cronista periódico se desactiva). Los tres caminos rellenan páginas; los hechos del motor
+     de causas y las decisiones (CRONICA.addPage) se escriben en el capítulo de su fecha.
+   - Arreglo: una etapa ya no se da por cumplida en los primeros turnos con lo heredado y dos hitos (España 1492, turno 3).
+   - Nombre: Civilization CHRONICLES. Estado en G.cro (serializable). Se añade antes de lang.js con aplicar_cronica.js. */
+(function () {
+  try {
+    const EN = true;
+    const L = (es, en) => (EN ? en : es);
+    const MIN_T = 8;            // turnos mínimos que un capítulo está abierto antes de poder cumplirse
+    const MIN_T_LATE = 20;      // si nada se logra durante el capítulo (todo heredado), hacen falta estos turnos
+    const ROM = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const P3 = ['com', 'dip', 'fe'];
+    const PATH = { com: L('Comercio', 'Trade'), dip: L('Diplomacia', 'Diplomacy'), fe: L('Fe', 'Faith') };
+    const PICON = { com: '🪙', dip: '🤝', fe: '🕯️' };
+    const VIA = { com: L('por el camino del comercio', 'by way of trade'), dip: L('por el camino de la diplomacia', 'by way of diplomacy'), fe: L('por el camino de la fe', 'by way of faith') };
+    const CORE = /Nuevo Mundo|New World|en tu poder|in your hands|bajo tu protecci|under your protection|Media Luna|Crescent|conquistadas|conquered/i;
+    const ok = () => typeof G !== 'undefined' && G && G.human >= 0 && G.fac && G.fac[G.human] && typeof campDefOf === 'function';
+    const yNum = (y) => { if (typeof y === 'number') return y; const s = String(y), m = s.match(/\d+/); if (!m) return null; let n = +m[0]; if (/a\.\s*C|BC|B\.C/i.test(s)) n = -n; return n; };
+    const yr = (t) => { try { return yearStr(turnYear(t)); } catch (e) { return String(t); } };
+    const civ = () => FACTIONS[G.human].name;
+    const defOf = (e) => { const k = FACTIONS[G.human].key; try { return e === 3 ? CAMP[k] : (ERA_CAMP[k] || [])[e]; } catch (er) { return null; } };
+    const eraName = (e) => (typeof ERAS !== 'undefined' && ERAS[e] ? ERAS[e].n : '');
+
+    // ---------- lo que pasó de verdad (campañas de 1492-1517, una frase por etapa) ----------
+    const HIST = EN ? {
+      cat: ['Columbus reaches Guanahani in 1492; Castile founds Santo Domingo (1496) and takes Puerto Rico, Cuba and Panama before 1520.', 'Cortés takes Tenochtitlan in 1521 and Pizarro enters Cuzco in 1533; the viceroyalty of New Spain is born in 1535.', 'The sack of Rome (1527) leaves the pope in the shadow of Charles V; the Council of Trent opens in 1545 and Philip II inherits in 1556.'],
+      isl: ['Selim I defeats the Mamluks in 1516-1517 and the Ottoman sultan becomes guardian of Mecca, Medina and Jerusalem.', 'Suleiman takes Belgrade (1521) and Rhodes (1522), wins at Mohács (1526) and besieges Vienna in 1529.', 'Rome never fell: after Preveza (1538) Barbarossa\'s fleet ruled the Mediterranean, but the «red apple» remained a dream.'],
+      bud: ['Under the Ming, China is the most populous state on earth; after Zheng He\'s voyages (1405-1433) the court bans private sea trade (haijin).', 'Japanese silver, and from 1571 American silver through Manila, floods China; the sea ban is lifted in 1567 and Canton is the great southern port.', 'Portugal takes Malacca in 1511 and settles in Macao in 1557 with Ming consent; China never ruled Malacca, but its silk and porcelain drove world trade.'],
+      pro: ['Luther posts his 95 theses in Wittenberg in 1517, stands at Worms in 1521, and the Peasants\' War breaks out in 1524-1525.', 'The princes protest at Speyer (1529), present the Augsburg Confession (1530) and form the Schmalkaldic League (1531).', 'The Peace of Augsburg (1555) lets each prince choose the faith of his land: cuius regio, eius religio.'],
+      fra: ['Francis I wins at Marignano (1515), brings Leonardo to Amboise and is taken prisoner at Pavia in 1525.', 'Jacques Cartier sails up the St. Lawrence (1534-1542) and Francis I founds the Collège royal (1530) while building Chambord.', 'The Peace of Cateau-Cambrésis (1559) ends the Italian Wars; the death of Henry II that year opens the way to the Wars of Religion.'],
+      ing: ['Henry VIII and Cardinal Wolsey rule England; the Mary Rose (1511) heralds a royal navy armed with cannon.', 'The Act of Supremacy (1534) makes the king head of the Church of England; the monasteries are dissolved between 1536 and 1541.', 'Elizabeth I reigns from 1558; Raleigh tries to settle Roanoke (1585-1587) and the Spanish Armada fails in 1588.'],
+      mes: ['In 1492 the Triple Alliance of Tenochtitlan, Texcoco and Tlacopan rules central Mexico; Ahuitzotl (1486-1502) takes his armies as far as Soconusco.', 'Tenochtitlan fell in 1521 to Cortés and his Tlaxcalan allies, in the middle of a smallpox epidemic; Mexico City was built on its ruins.', 'There was no Mexica Fifth Sun after 1521: the Nahua peoples lived on under the viceroyalty of New Spain.'],
+      afr: ['Christian Ethiopia trades across the Red Sea; in 1520 the Portuguese embassy of Rodrigo de Lima reaches the court of Negus Lebna Dengel.', 'Imam Ahmad Gragn, with Ottoman muskets, ravages Ethiopia from 1529; in 1541 Cristóvão da Gama lands with 400 Portuguese musketeers.', 'Gelawdewos defeats and kills Ahmad Gragn at Wayna Daga (1543) and rebuilds the kingdom; in 1557 the Ottomans take Massawa.'],
+      ind: ['Babur defeats Sultan Ibrahim Lodi at Panipat (1526) and founds the Mughal Empire in Delhi and Agra.', 'Humayun loses the throne to Sher Shah Suri (1540), who reforms the coinage and builds the great northern road.', 'Akbar takes the throne in 1556 and wins the second battle of Panipat: the Mughal golden age begins.'],
+      jap: ['Japan lives through the Sengoku: after the Ōnin War (1467-1477) the daimyo fight each other from their castles.', 'Portuguese traders reach Tanegashima in 1543 with arquebuses; within a few years Japanese smiths make them by the thousand.', 'Oda Nobunaga and then Toyotomi Hideyoshi unify Japan; in 1590 Odawara falls and the whole archipelago obeys a single lord.'],
+      sea: ['Ayutthaya is one of the great ports of Asia: Chinese, Persian and, from 1511, Portuguese merchants trade on its river.', 'Portugal holds Malacca from 1511, and the sultanates of Aceh, Johor and Banten compete for pepper and cloves.', 'After Ayutthaya falls to Burma (1569), Naresuan frees it in 1584 and makes it a great emporium again.'],
+      ita: ['Lorenzo the Magnificent dies in 1492; the Medici return to Florence in 1512 and become dukes in 1532.', 'Venice is Europe\'s printing capital (Aldus Manutius) and its fleet fights at Lepanto in 1571.', 'After the sack of 1527 the popes rebuild Rome: the dome of St Peter\'s is closed in 1590.'],
+      gre: ['The Greeks live under the sultan since 1453, but their merchants and sailors fill the Aegean; Venice still holds Crete and Corfu.', 'The Patriarchate of Constantinople, in the Phanar, keeps Greek schools alive; Greek books are printed in Venice.', 'In Venetian Crete Domenikos Theotokopoulos, El Greco, is trained; in 1577 he settles in Toledo.'],
+      per: ['Ismail I founds the Safavid dynasty in Tabriz (1501) and imposes Twelver Shiism; he loses to the Ottomans at Chaldiran (1514).', 'Tahmasp I (1524-1576) holds off the Ottomans and moves the capital to Qazvin; reform will come with Abbas the Great (1588).', 'Abbas the Great makes Isfahan his capital in 1598: «Isfahan is half the world», people said.'],
+      egy: ['Qaitbay dies in 1496; in 1516-1517 Selim I defeats the Mamluks and Egypt becomes an Ottoman province.', 'Egypt, ruled by an Ottoman pasha, is the granary of Istanbul and the gateway of the Red Sea trade.', 'The mosque-university of al-Azhar, founded in 970, is still the great centre of Sunni learning.'],
+      mso: ['Ismail I takes Baghdad in 1508; Suleiman the Magnificent conquers it for the Ottomans in 1534.', 'Basra passes to the Ottomans in 1546 and becomes their port on the Persian Gulf, facing the Portuguese of Hormuz.', 'Mosul, on the caravan road between Aleppo and Persia, is an Ottoman frontier province disputed with the Safavids.'],
+      vie: ['Lê Thánh Tông (1460-1497) issues the Hồng Đức code and takes Vijaya, capital of Champa, in 1471.', 'After 1471 the Vietnamese keep moving south through the lands of Champa: the Nam tiến, the march to the south.', 'Mạc Đăng Dung usurps the throne in 1527; the Lê, backed by the Trịnh, retake Thăng Long in 1592.'],
+      mal: ['Askia Mohammad takes power in Songhai in 1493 and makes the pilgrimage to Mecca in 1496-1497 with a great retinue.', 'Timbuktu lives its golden age: the scholars of Sankore copy and sell thousands of manuscripts.', 'The Moroccan musketeers of Judar Pasha defeat Songhai at Tondibi in 1591.'],
+      car: ['The Wattasids reign in Fez while Portugal holds ports on the Atlantic coast; the Saadians rise in the south.', 'In 1578, at Alcácer Quibir (the battle of the Three Kings), the Saadians defeat and kill King Sebastian of Portugal.', 'Ahmad al-Mansur sends Judar Pasha across the Sahara and takes Timbuktu and Gao in 1591.'],
+      usa: ['On the Atlantic coast live Algonquian peoples, such as the Powhatan, in villages of maize, beans and squash.', 'Basque, Breton and English fishermen reach Newfoundland and begin to trade furs for metal goods.', 'The Haudenosaunee (Iroquois) Confederacy unites five nations; the Powhatan form a confederacy in Virginia.'],
+      bra: ['Cabral reaches Brazil in 1500; in 1534 John III divides the coast into hereditary captaincies.', 'The sugar mills of Pernambuco and Bahia, worked by enslaved people, make Brazil the world\'s leading sugar producer.', 'Tomé de Sousa founds Salvador da Bahia in 1549 as the capital of Portuguese Brazil.'],
+      rus: ['Ivan III throws off the Tatar yoke (1480) and Vasily III completes the gathering of the Russian lands with Pskov (1510) and Smolensk (1514).', 'Ivan IV the Terrible, crowned tsar in 1547, conquers Kazan in 1552 and Astrakhan in 1556.', 'In 1589 Moscow gets its own patriarchate: the «Third Rome» the monk Philotheus spoke of.'],
+      kor: ['Joseon rules from Hanyang (Seoul) with Confucian scholars trained in academies and examinations.', 'King Sejong presented the hangul alphabet in 1446; in the 16th century it spreads in songs, letters and devotional books.', 'Private academies (seowon) multiply; in 1592 Japan invades and Admiral Yi Sun-sin defends the sea with his turtle ships.'],
+      por: ['Portugal already holds São Jorge da Mina (1482); Vasco da Gama reaches Calicut in 1498 and Cabral Brazil in 1500.', 'Albuquerque takes Goa (1510), Malacca (1511) and Hormuz (1515): the Estado da Índia is born.', 'Lisbon distributes the pepper of Asia; the Portuguese reach Japan (1543) and settle in Macao (1557).'],
+      ned: ['The Burgundian Low Countries pass to the Habsburgs; around 1500 Antwerp is the great market of northern Europe.', 'The Antwerp exchange (1531) moves the silver, spices and cloth of half of Europe.', 'The revolt against Philip II breaks out in 1568; after the sack (1576) and fall (1585) of Antwerp, Amsterdam takes over.'],
+      pol: ['The Jagiellonians reign in Poland and Lithuania; Copernicus studies in Kraków and the court fills with humanists.', 'The Union of Lublin (1569) merges Poland and Lithuania into the Commonwealth of the Two Nations.', 'From 1573 the nobility elects its kings; the Warsaw Confederation (1573) guarantees religious tolerance.'],
+    } : {
+      cat: ['Colón llega a Guanahani en 1492; Castilla funda Santo Domingo (1496) y ocupa Puerto Rico, Cuba y Panamá antes de 1520.', 'Cortés toma Tenochtitlan en 1521 y Pizarro entra en Cuzco en 1533; en 1535 nace el virreinato de Nueva España.', 'El saco de Roma (1527) deja al papa a la sombra de Carlos V; el concilio de Trento se abre en 1545 y Felipe II hereda en 1556.'],
+      isl: ['Selim I vence a los mamelucos en 1516-1517 y el sultán otomano pasa a ser guardián de La Meca, Medina y Jerusalén.', 'Solimán toma Belgrado (1521) y Rodas (1522), vence en Mohács (1526) y asedia Viena en 1529.', 'Roma nunca cayó: tras Préveza (1538) la flota de Barbarroja dominó el Mediterráneo, pero la «manzana roja» siguió siendo un sueño.'],
+      bud: ['Bajo los Ming, China es el estado más poblado del mundo; tras los viajes de Zheng He (1405-1433) la corte prohíbe el comercio privado por mar (haijin).', 'La plata japonesa y, desde 1571, la americana por Manila inundan China; la prohibición marítima se levanta en 1567 y Cantón es el gran puerto del sur.', 'Portugal toma Malaca en 1511 y se instala en Macao en 1557 con permiso Ming; China nunca gobernó Malaca, pero su seda y su porcelana movían el comercio del mundo.'],
+      pro: ['Lutero publica sus 95 tesis en Wittenberg en 1517, comparece en Worms en 1521 y la guerra de los campesinos estalla en 1524-1525.', 'Los príncipes protestan en Espira (1529), presentan la Confesión de Augsburgo (1530) y forman la Liga de Esmalcalda (1531).', 'La paz de Augsburgo (1555) deja a cada príncipe elegir la fe de su tierra: cuius regio, eius religio.'],
+      fra: ['Francisco I vence en Marignano (1515), lleva a Leonardo a Amboise y cae preso en Pavía en 1525.', 'Jacques Cartier remonta el San Lorenzo (1534-1542) y Francisco I funda el Colegio Real (1530) mientras levanta Chambord.', 'La paz de Cateau-Cambrésis (1559) cierra las guerras de Italia; la muerte de Enrique II ese mismo año abre paso a las guerras de religión.'],
+      ing: ['Enrique VIII y el cardenal Wolsey gobiernan Inglaterra; la Mary Rose (1511) anuncia una marina real armada con cañones.', 'El Acta de Supremacía (1534) hace al rey cabeza de la Iglesia de Inglaterra; los monasterios se disuelven entre 1536 y 1541.', 'Isabel I reina desde 1558; Raleigh intenta poblar Roanoke (1585-1587) y la Gran Armada fracasa en 1588.'],
+      mes: ['En 1492 la Triple Alianza de Tenochtitlan, Texcoco y Tlacopan domina el centro de México; Ahuízotl (1486-1502) lleva sus ejércitos hasta el Soconusco.', 'Tenochtitlan cayó en 1521 ante Cortés y sus aliados tlaxcaltecas, en plena epidemia de viruela; sobre sus ruinas nació la Ciudad de México.', 'No hubo un Quinto Sol mexica después de 1521: los pueblos nahuas siguieron vivos bajo el virreinato de Nueva España.'],
+      afr: ['La Etiopía cristiana comercia por el mar Rojo; en 1520 la embajada portuguesa de Rodrigo de Lima llega a la corte del negus Lebna Dengel.', 'El imán Ahmad Grañ, con mosquetes otomanos, arrasa Etiopía desde 1529; en 1541 desembarca Cristóvão da Gama con 400 mosqueteros portugueses.', 'Gelawdewos vence y mata a Ahmad Grañ en Wayna Daga (1543) y reconstruye el reino; en 1557 los otomanos toman Massawa.'],
+      ind: ['Babur vence al sultán Ibrahim Lodi en Panipat (1526) y funda el Imperio mogol en Delhi y Agra.', 'Humayun pierde el trono ante Sher Shah Suri (1540), que reforma la moneda y construye la gran ruta del norte.', 'Akbar sube al trono en 1556 y vence en la segunda batalla de Panipat: empieza la edad de oro mogola.'],
+      jap: ['Japón vive el Sengoku: tras la guerra de Ōnin (1467-1477) los daimios luchan entre sí desde sus castillos.', 'Unos mercaderes portugueses llegan a Tanegashima en 1543 con arcabuces; en pocos años los herreros japoneses los fabrican por miles.', 'Oda Nobunaga y después Toyotomi Hideyoshi unifican Japón; en 1590 cae Odawara y todo el archipiélago obedece a un solo señor.'],
+      sea: ['Ayutthaya es uno de los grandes puertos de Asia: mercaderes chinos, persas y, desde 1511, portugueses comercian en su río.', 'Portugal domina Malaca desde 1511 y los sultanatos de Aceh, Johor y Bantén compiten por la pimienta y el clavo.', 'Tras caer Ayutthaya ante Birmania (1569), Naresuan la libera en 1584 y la vuelve a hacer un gran emporio.'],
+      ita: ['Lorenzo el Magnífico muere en 1492; los Médici vuelven a Florencia en 1512 y son duques desde 1532.', 'Venecia es la capital europea de la imprenta (Aldo Manuzio) y su flota combate en Lepanto en 1571.', 'Tras el saco de 1527 los papas reconstruyen Roma: la cúpula de San Pedro se cierra en 1590.'],
+      gre: ['Los griegos viven bajo el sultán desde 1453, pero sus mercaderes y marinos llenan el Egeo; Venecia aún guarda Creta y Corfú.', 'El patriarcado de Constantinopla, en el Fanar, sostiene escuelas griegas; los libros griegos se imprimen en Venecia.', 'En la Creta veneciana se forma Doménikos Theotokópoulos, El Greco, que en 1577 se instala en Toledo.'],
+      per: ['Ismail I funda la dinastía safávida en Tabriz (1501) e impone el chiismo duodecimano; pierde ante los otomanos en Chaldirán (1514).', 'Tahmasp I (1524-1576) resiste a los otomanos y lleva la capital a Qazvín; las reformas llegarán con Abás el Grande (1588).', 'Abás el Grande hace de Isfahán su capital en 1598: «Isfahán es la mitad del mundo», se decía.'],
+      egy: ['Qaitbay muere en 1496; en 1516-1517 Selim I vence a los mamelucos y Egipto pasa a ser provincia otomana.', 'Egipto, gobernado por un bajá otomano, es el granero de Estambul y la puerta del comercio del mar Rojo.', 'La mezquita-universidad de al-Azhar, fundada en el 970, sigue siendo el gran centro del saber suní.'],
+      mso: ['Ismail I toma Bagdad en 1508; Solimán el Magnífico la conquista para los otomanos en 1534.', 'Basora pasa a los otomanos en 1546 y se convierte en su puerto del golfo Pérsico, frente a los portugueses de Ormuz.', 'Mosul, en la ruta de caravanas entre Alepo y Persia, es una provincia otomana de frontera disputada con los safávidas.'],
+      vie: ['Lê Thánh Tông (1460-1497) promulga el código Hồng Đức y toma Vijaya, capital de Champa, en 1471.', 'Tras 1471 los vietnamitas siguen bajando hacia el sur por tierras de Champa: es la Nam tiến, la marcha hacia el sur.', 'Mạc Đăng Dung usurpa el trono en 1527; los Lê, apoyados por los Trịnh, recuperan Thăng Long en 1592.'],
+      mal: ['Askia Mohamed toma el poder en Songhai en 1493 y peregrina a La Meca en 1496-1497 con un gran séquito.', 'Tombuctú vive su edad de oro: los sabios de Sankore copian y venden miles de manuscritos.', 'Los mosqueteros marroquíes de Yuder Pachá derrotan a Songhai en Tondibi en 1591.'],
+      car: ['Los wattasíes reinan en Fez mientras Portugal ocupa puertos de la costa atlántica; los saadíes se alzan en el sur.', 'En 1578, en Alcazarquivir (la batalla de los Tres Reyes), los saadíes vencen y matan al rey Sebastián de Portugal.', 'Ahmad al-Mansur envía a Yuder Pachá a través del Sáhara y toma Tombuctú y Gao en 1591.'],
+      usa: ['En la costa atlántica viven pueblos algonquinos, como los powhatan, en aldeas de maíz, frijol y calabaza.', 'Pescadores vascos, bretones e ingleses llegan a Terranova y empiezan a cambiar pieles por objetos de metal.', 'La Confederación haudenosaunee (iroquesa) une a cinco naciones; los powhatan forman una confederación en Virginia.'],
+      bra: ['Cabral llega a Brasil en 1500; en 1534 Juan III divide la costa en capitanías hereditarias.', 'Los ingenios de azúcar de Pernambuco y Bahía, con trabajo esclavo, hacen de Brasil el primer productor de azúcar del mundo.', 'Tomé de Sousa funda Salvador de Bahía en 1549 como capital del Brasil portugués.'],
+      rus: ['Iván III se libera del yugo tártaro (1480) y Basilio III completa la reunión de las tierras rusas con Pskov (1510) y Smolensk (1514).', 'Iván IV el Terrible, coronado zar en 1547, conquista Kazán en 1552 y Astracán en 1556.', 'En 1589 Moscú obtiene su propio patriarcado: la «Tercera Roma» de la que hablaba el monje Filoteo.'],
+      kor: ['Joseon gobierna desde Hanyang (Seúl) con letrados confucianos formados en academias y exámenes.', 'El rey Sejong presentó el alfabeto hangul en 1446; en el siglo XVI se extiende en canciones, cartas y libros piadosos.', 'Las academias privadas (seowon) se multiplican; en 1592 Japón invade y el almirante Yi Sun-sin defiende el mar con sus barcos tortuga.'],
+      por: ['Portugal ya tiene São Jorge da Mina (1482); Vasco da Gama llega a Calicut en 1498 y Cabral a Brasil en 1500.', 'Albuquerque toma Goa (1510), Malaca (1511) y Ormuz (1515): nace el Estado da Índia.', 'Lisboa reparte la pimienta de Asia; los portugueses llegan a Japón (1543) y se instalan en Macao (1557).'],
+      ned: ['Los Países Bajos borgoñones pasan a los Habsburgo; hacia 1500 Amberes es el gran mercado del norte de Europa.', 'La bolsa de Amberes (1531) mueve la plata, las especias y los paños de media Europa.', 'La revuelta contra Felipe II estalla en 1568; tras el saqueo (1576) y la caída (1585) de Amberes, Ámsterdam toma el relevo.'],
+      pol: ['Los Jagellón reinan en Polonia y Lituania; Copérnico estudia en Cracovia y la corte se llena de humanistas.', 'La Unión de Lublin (1569) funde Polonia y Lituania en la República de las Dos Naciones.', 'Desde 1573 la nobleza elige a sus reyes; la Confederación de Varsovia (1573) garantiza la tolerancia religiosa.'],
+    };
+    // etapas (o páginas) que en la historia no llegaron a ocurrir: cumplirlas es cambiar la historia
+    const CF_STAGE = { mes: [1, 2], isl: [2], mal: [2] };
+    const CF_ITEM = /Malaca en tu poder|Malacca in your hands|Gdansk/i;
+    const isCF = (e, k, t) => (e === 3 && (CF_STAGE[FACTIONS[G.human].key] || []).includes(k)) || (e === 3 && CF_ITEM.test(t || ''));
+    const histOf = (e, k) => (e === 3 && HIST[FACTIONS[G.human].key] ? HIST[FACTIONS[G.human].key][k] : null);
+
+    // ---------- preguntas abiertas de la historia ----------
+    const BLD_EN = { universidad: 'university', puerto: 'harbor', murallas: 'walls', granero: 'granary', biblioteca: 'library', ferrocarril: 'railway', mina: 'mine', banco: 'bank', templo: 'temple', mercado: 'market' };
+    const clean = (t) => { let s = String(t || '').split(' — ')[0].replace(/ \(\+[^)]*\)$/, ''); if (EN) s = s.replace(/^Cities with(?=\S)/, 'Cities with ').replace(/^(Cities with )(\w+)$/, (m, a, b) => a + (BLD_EN[b] || b)); return s; };
+    function question(t0) {
+      const t = clean(t0), c = civ();
+      if (/Nuevo Mundo|New World/i.test(t)) return L('¿Quién dominará la Carrera de Indias?', 'Who will rule the route to the Indies?');
+      let m = t.match(/^(.+?) (?:en tu poder|bajo tu protección|bajo la Media Luna)$/) || t.match(/^(.+?) (?:in your hands|under your protection|under the Crescent)$/);
+      if (m) return L(`¿En qué manos acabará ${m[1]}?`, `Whose hands will ${m[1]} end up in?`);
+      if (/conquistadas|conquered/i.test(t)) return L('¿Quién se impondrá por las armas?', 'Who will prevail by force of arms?');
+      if (/Lujos|luxuries/i.test(t)) return L('¿Quién reunirá las riquezas del mundo?', 'Who will gather the riches of the world?');
+      if (/Oro acumulado|Gold accumulated/i.test(t)) return L('¿Quién hará fortuna con el comercio?', 'Who will make a fortune from trade?');
+      if (/en total|in total/i.test(t)) return L('¿Hasta dónde llegarán tus fronteras?', 'How far will your borders reach?'); if (/^(Ciudades en|Cities in) (?!total)/.test(t)) return L(`¿Cuántas ciudades tendrás en ${t.replace(/^Ciudades en /, '')}?`, `How many cities will you have in ${t.replace(/^Cities in /, '')}?`);
+      if (/^(Ciudades con|Cities with)/i.test(t)) {
+        if (/templo|iglesia|santuario|catedral|capilla|pagoda|pirámide|temple|church|shrine|cathedral|chapel|pyramid/i.test(t)) return L('¿Arraigará la fe en tus ciudades?', 'Will faith take root in your cities?');
+        if (/universidad|biblioteca|university|library/i.test(t)) return L('¿Dónde florecerá el saber?', 'Where will learning flourish?');
+        if (/fábrica|taller|central|ferrocarril|mina|factory|workshop|power|railway|mine/i.test(t)) return L('¿Quién encenderá antes sus fábricas?', 'Who will light up their factories first?');
+        if (/puerto|mercado|banco|harbor|market|bank/i.test(t)) return L('¿Qué puertos y mercados serán los más ricos?', 'Whose ports and markets will be the richest?');
+        if (/murallas|walls/i.test(t)) return L('¿Resistirán tus murallas?', 'Will your walls hold?');
+        if (/granero|granary/i.test(t)) return L('¿Habrá pan para todos?', 'Will there be bread for everyone?');
+        return L(`¿Cuántas de tus ciudades tendrán ${t.replace(/^Ciudades con /i, '').toLowerCase()}?`, `How many of your cities will have a ${t.replace(/^Cities with /i, '').toLowerCase()}?`);
+      }
+      return L(`¿Dominarás a tiempo «${t}»?`, `Will you master «${t}» in time?`);
+    }
+
+    // ---------- estado ----------
+    function S() { if (!G.cro) G.cro = { v: 1, ch: {}, pages: [], vol: {}, skip: 0 }; const c = G.cro; c.ch = c.ch || {}; c.pages = c.pages || []; c.vol = c.vol || {}; c.skip = c.skip || 0; return c; }
+    const pageById = (id) => S().pages.find((p) => p.id === id);
+    // requisitos (páginas) de un capítulo: los guardados al abrirlo o, si no se abrió, los de la campaña
+    const itemsOf = (e, k) => { const r = S().ch[e + '_' + k]; if (r && r.items && r.items.length) return r.items; const d = defOf(e); return d && d.stages[k] ? d.stages[k].items.map((it) => ({ t: it.t, need: it.need })) : []; };
+    const chKey = (e, k) => e + '_' + k;
+    function chapterAt(e, turn) {
+      const C = S(); let best = null;
+      for (const id in C.ch) { const r = C.ch[id]; if (r.e !== e) continue; if (r.t0 <= turn && (r.t1 == null || turn <= r.t1)) { if (!best || r.k > best.k) best = r; } }
+      if (best) return best.k;
+      let open = null; for (const id in C.ch) { const r = C.ch[id]; if (r.e === e && r.t1 == null) open = r; }
+      return open ? open.k : 0;
+    }
+    // capítulo en curso de la época actual (lo crea si hace falta; cierra el volumen anterior al cambiar de época)
+    function ensure() {
+      if (!ok()) return null;
+      const C = S(), h = G.human; let era; try { era = campEra(h); } catch (e) { return null; }
+      const d = campDefOf(h); if (!d || !d.stages || !d.stages.length) return null;
+      if (C.era != null && C.era !== era) {
+        for (const id in C.ch) { const r = C.ch[id]; if (r.e === C.era && r.t1 == null) { r.t1 = G.turn; r.how = 'era'; } }
+        const v = C.vol[C.era]; if (v && v.t1 == null) { v.t1 = G.turn; v.how = 'era'; v.score = volScore(C.era); try { note(h, L(`Se cierra el Volumen ${ROM(C.era + 1)} de tu crónica (${eraName(C.era)}): parecido con la historia ${v.score.pct} %.`, `Volume ${ROM(C.era + 1)} of your chronicle closes (${eraName(C.era)}): ${v.score.pct}% like history.`)); } catch (e) { } }
+      }
+      C.era = era; if (!C.vol[era]) C.vol[era] = { t0: G.turn, t1: null };
+      campInit(); G.camp.sg = G.camp.sg || {};
+      const k = Math.min(G.camp.sg[era] || 0, d.stages.length - 1), id = chKey(era, k);
+      let rec = C.ch[id];
+      if (!rec) {
+        rec = C.ch[id] = { e: era, k, t0: G.turn, t1: null, how: null, pre: [], items: [] };
+        // las páginas salen de los requisitos reales de la etapa (otros bloques pueden añadir alguno a los de CAMP)
+        let its = null; try { its = _cp(h).items; } catch (e) { }
+        if (!its) its = d.stages[k].items.map((it) => { let hv = 0; try { hv = it.have(h); } catch (e) { } return { t: it.t, need: it.need, have: hv }; });
+        its.forEach((x, i) => { rec.items.push({ t: String(x.t).split(' — ')[0], need: x.need }); if (x.have >= x.need) rec.pre.push(i); });
+      }
+      return { era, k, d, st: d.stages[k], rec };
+    }
+    const label = (e, k) => { const d = defOf(e); const st = d && d.stages[k]; if (!st) return ''; return L('Capítulo ', 'Chapter ') + ROM(k + 1) + ' · ' + st.name + ', ' + yearsOf(e, k); };
+    function yearsOf(e, k) {
+      const d = defOf(e), st = d && d.stages[k]; if (!st) return '';
+      const r = S().ch[chKey(e, k)];
+      let y0 = r ? yr(r.t0) : k > 0 ? d.stages[k - 1].year : (S().vol[e] ? yr(S().vol[e].t0) : '');
+      if (r && k > 0 && yNum(y0) != null && yNum(yr(r.t0)) != null && yNum(yr(r.t0)) > yNum(st.year)) y0 = yr(r.t0);
+      const y1 = r && r.t1 != null ? yr(r.t1) : st.year; if (y0 !== '' && yNum(y0) != null && yNum(y1) != null && yNum(y0) > yNum(y1)) return String(y0); return y0 !== '' && String(y0) !== String(y1) ? `${y0}-${y1}` : String(y1);
+    }
+    function volScore(e) {
+      const ps = S().pages.filter((p) => p.era === e && typeof p.hist === 'boolean');
+      const same = ps.filter((p) => p.hist).length, n = ps.length;
+      return { same, n, pct: n ? Math.round(100 * same / n) : 0 };
+    }
+    function addRaw(p) { const C = S(), i = C.pages.findIndex((x) => x.id === p.id); if (i >= 0) C.pages[i] = p; else C.pages.push(p); return p; }
+
+    // página rellenada de una pregunta del capítulo
+    function fillPage(e, k, i, x, opts) {
+      const id = 'q:' + e + ':' + k + ':' + i; if (pageById(id)) return;
+      const d = defOf(e), st = d.stages[k], it = itemsOf(e, k)[i] || (x ? { t: x.t, need: x.need } : null); if (!it) return;
+      const t = clean(it.t), cf = isCF(e, k, it.t);
+      const via = opts && opts.via, pre = opts && opts.pre;
+      const have = x ? Math.min(x.have, x.need) : it.need;
+      let text = pre ? L(`Ya era así al abrirse el capítulo (${yr(G.turn)}).`, `It was already so when the chapter opened (${yr(G.turn)}).`)
+        : L(`${civ()} lo consiguió en ${yr(G.turn)}`, `${civ()} achieved it in ${yr(G.turn)}`) + (via ? ' ' + VIA[via] : '') + '.';
+      text += via ? ` · ${t}` : ` ${have}/${it.need} · ${t}`;
+      addRaw({ id, kind: 'q', era: e, ch: k, turn: G.turn, title: question(it.t), text, hist: cf ? false : !via, histText: cf ? L('No llegó a ocurrir.', 'It never happened.') : L(`Ocurrió antes de ${st.year}.`, `It happened before ${st.year}.`), via: via || null, item: t });
+    }
+    function missPage(e, k, i) {
+      const id = 'q:' + e + ':' + k + ':' + i; if (pageById(id)) return;
+      const d = defOf(e), st = d.stages[k], it = itemsOf(e, k)[i]; if (!it) return; const cf = isCF(e, k, it.t);
+      addRaw({ id, kind: 'q', era: e, ch: k, turn: G.turn, title: question(it.t), text: L(`No ocurrió antes de ${st.year}.`, `It did not happen before ${st.year}.`) + ' · ' + clean(it.t), hist: !!cf, histText: cf ? L('Tampoco ocurrió.', 'It did not happen either.') : L(`Ocurrió antes de ${st.year}.`, `It happened before ${st.year}.`), miss: true, item: clean(it.t) });
+    }
+    // sincroniza: páginas cumplidas del capítulo en curso y hechos del motor de causas
+    function sync() {
+      const c = ensure(); if (!c) return;
+      if (c.rec.t1 == null) {
+        let p = null; try { p = campProgress(G.human); } catch (e) { }
+        if (p && p.stage === c.k) p.items.forEach((x, i) => { if (x.ok) fillPage(c.era, c.k, i, x, { via: x.via || null, pre: c.rec.pre.includes(i) && c.rec.t0 === G.turn }); });
+      }
+      try {
+        const z = G.cz; if (z && z.done && window.CZ && CZ.FICHAS) {
+          for (const F of CZ.FICHAS) {
+            const d = z.done[F.id], id = 'cz:' + F.id; if (pageById(id)) continue;
+            const prota = F.prota ? FACTIONS.findIndex((x) => x.key === F.prota) : -1;
+            if (d && !d.hist) {
+              const who = d.f === G.human ? civ() : (G.contact && G.contact[G.human] && G.contact[G.human][d.f]) ? FACTIONS[d.f].name : L('un pueblo lejano', 'a distant people');
+              addRaw({ id, kind: 'cz', era: c.era, ch: chapterAt(c.era, d.t), turn: d.t, title: F.n, text: L(`Lo vivió ${who} en ${yr(d.t)}.`, `${who} lived it in ${yr(d.t)}.`), hist: prota >= 0 ? prota === d.f : null, histText: (F.verdad || '') + (F.real ? ` (${F.real})` : ''), mine: d.f === G.human });
+            } else if (!d && z.cerr && z.cerr[F.id]) {
+              addRaw({ id, kind: 'cz', era: c.era, ch: chapterAt(c.era, G.turn), turn: G.turn, title: F.n, text: L('No llegó a ocurrir: su momento pasó.', 'It never happened: its moment passed.'), hist: false, histText: (F.verdad || '') + (F.real ? ` (${F.real})` : '') });
+            }
+          }
+        }
+      } catch (e) { console.error('cronica/causas', e); }
+    }
+
+    // ---------- API para otras partes (decisiones históricas) ----------
+    window.CRONICA = {
+      addPage(entry) {
+        try {
+          if (!ok() || !entry) return null; const c = ensure();
+          const era = entry.era != null ? +entry.era : (c ? c.era : 0), turn = entry.turn != null ? +entry.turn : G.turn;
+          const p = { id: String(entry.id || ('dec:' + turn + ':' + S().pages.length)), kind: String(entry.kind || 'dec'), era, ch: entry.ch != null ? +entry.ch : chapterAt(era, turn), turn,
+            title: String(entry.title || ''), text: String(entry.text || ''), hist: entry.hist === true ? true : entry.hist === false ? false : null, histText: String(entry.histText || '') };
+          return addRaw(p);
+        } catch (e) { console.error('cronica/addPage', e); return null; }
+      },
+      pages: () => (G && G.cro ? G.cro.pages.slice() : []),
+      open: (v) => openLibro(v),
+      score: (e) => volScore(e == null ? (G.cro ? G.cro.era : 0) : e),
+    };
+
+    // ---------- progreso: arreglo de la etapa cumplida sin hacer nada ----------
+    // Antes, dos hitos (p. ej. una embajada y un intercambio) cubrían dos requisitos y el tercero (Cartografía) venía heredado:
+    // España cumplía «Las Indias de Castilla» en el turno 3. Ahora: un hito cubre como mucho un requisito, nunca uno de
+    // lugar (Nuevo Mundo, ciudades concretas, conquistas); algo tiene que lograrse durante el capítulo y el capítulo dura
+    // al menos MIN_T turnos.
+    const _cp = campProgress;
+    campProgress = function (f) {
+      const r = _cp.apply(this, arguments);
+      try {
+        if (!r || !r.items || !ok() || f !== G.human || !G.camp) return r;
+        const c = ensure(); if (!c || c.k !== r.stage) return r;
+        if (!r.via) {
+          const raw = itemsOf(c.era, c.k), hs = r.hitos || []; let cov = 0;
+          r.items.forEach((x, i) => {
+            if (x.ok && x.have < x.need) {
+              if (cov >= 1 || CORE.test((raw[i] && raw[i].t) || x.t) || cov >= hs.length) { x.ok = false; x.t = String(x.t).split(' — ')[0]; }
+              else { x.via = hs[cov]; cov++; }
+            }
+          });
+        }
+        const age = G.turn - c.rec.t0, fresh = r.items.some((x, i) => x.have >= x.need && !c.rec.pre.includes(i));
+        const all = r.items.every((x) => x.ok);
+        r.wait = all && !r.via ? Math.max(0, MIN_T - age, fresh ? 0 : MIN_T_LATE - age) : 0;
+        r.done = all && (r.via || r.wait === 0);
+      } catch (e) { console.error('cronica/progreso', e); }
+      return r;
+    };
+    // en el trono y en la victoria por plazo no cuentan los capítulos cerrados solo por fecha
+    if (typeof campStagesDone === 'function') { const _sd = campStagesDone; campStagesDone = function (f) { const n = _sd.apply(this, arguments); try { if (ok() && f === G.human && G.cro) return Math.max(0, n - (G.cro.skip || 0)); } catch (e) { } return n; }; }
+
+    // ---------- recompensas en texto ----------
+    function rewardTxt(rw) {
+      if (!rw) return ''; const o = [];
+      if (rw.gold) o.push(L(`+${rw.gold} de oro`, `+${rw.gold} gold`));
+      if (rw.goldPerAmerica) o.push(L(`+${rw.goldPerAmerica} de oro por ciudad en América`, `+${rw.goldPerAmerica} gold per city in America`));
+      if (rw.score) o.push(L(`+${rw.score} de influencia`, `+${rw.score} influence`));
+      if (rw.bp) o.push(L(`+${rw.bp} de ciencia`, `+${rw.bp} science`));
+      if (rw.grow) o.push(L(`${rw.grow} ciudades crecen`, `${rw.grow} cities grow`));
+      if (rw.unit && typeof UNITS !== 'undefined' && UNITS[rw.unit]) o.push(UNITS[rw.unit].n);
+      return o.join(' · ');
+    }
+
+    // ---------- cierre de capítulo: lo escribe el cronista ----------
+    const B = (s, st) => `<span style="display:block;${st || ''}">${s}</span>`;
+    const seal = (p) => p.hist === true ? `<b style="color:#9ccc65">${L('Como en la historia', 'As in history')}</b>` : p.hist === false ? `<b style="color:#f0a35a">${L('Cambiaste la historia', 'You changed history')}</b>` : '';
+    function closeChapter(e, k, how, adv0) {
+      const C = S(), rec = C.ch[chKey(e, k)]; if (!rec || rec.t1 != null) return;
+      const d = defOf(e), st = d.stages[k], h = G.human, last = k === d.stages.length - 1;
+      // páginas: las cumplidas se escriben, las demás quedan como «no ocurrió»
+      try { const sv = G.camp.sg[e]; let p = null; G.camp.sg[e] = k; try { p = campProgress(h); } finally { G.camp.sg[e] = sv; } if (p && p.stage === k) p.items.forEach((x, i) => { if (x.ok) fillPage(e, k, i, x, { via: x.via || null }); }); } catch (er) { }
+      if (how === 'done') itemsOf(e, k).forEach((it, i) => fillPage(e, k, i, null, {}));
+      sync();
+      itemsOf(e, k).forEach((it, i) => missPage(e, k, i));
+      rec.t1 = G.turn; rec.how = how;
+      const pages = C.pages.filter((p) => p.era === e && p.ch === k);
+      const qs = pages.filter((p) => p.kind === 'q'), facts = pages.filter((p) => p.kind !== 'q');
+      const sc = pages.filter((p) => typeof p.hist === 'boolean'), same = sc.filter((p) => p.hist).length;
+      // recompensa: la de la etapa (ya la dio campTurn) o, si se cierra por fecha, una parte por cada página escrita
+      let rwLine = '';
+      if (how === 'date') {
+        const filled = qs.filter((p) => !p.miss).length, g = filled * (20 + 5 * Math.min(e, 7));
+        if (g) { G.fac[h].gold += g; rwLine = L(`El cronista paga las páginas que escribiste: +${g} de oro.`, `The chronicler pays for the pages you wrote: +${g} gold.`); }
+        else rwLine = L('No escribiste ninguna página: no hay recompensa.', 'You wrote no page: there is no reward.');
+        if (!last) { C.skip = (C.skip || 0) + 1; G.camp.sg[e] = k + 1; }
+      }
+      // el resumen
+      let html = B(how === 'date' ? L(`Llegó ${st.year} y el capítulo se cerró sin esperar a nadie.`, `${st.year} came and the chapter closed without waiting for anyone.`) : L(`${civ()} cierra el capítulo en ${yr(G.turn)}.`, `${civ()} closes the chapter in ${yr(G.turn)}.`), 'margin-bottom:6px');
+      for (const p of qs) html += B(`${p.miss ? '✗' : '✓'} <i>${esc(p.title)}</i> ${esc(p.text)} · ${seal(p)}`, 'font-size:15px');
+      for (const p of facts.slice(-4)) html += B(`• <b>${esc(p.title)}</b>: ${esc(p.text)} ${seal(p)}`, 'font-size:15px');
+      if (sc.length) html += B(L(`Parecido con la historia en este capítulo: ${same} de ${sc.length} páginas.`, `Likeness to history in this chapter: ${same} of ${sc.length} pages.`), 'margin-top:6px;color:#e9c36a');
+      // lo que añadía el aviso de etapa cumplida (recompensa, racha, victoria por un camino)
+      let baseIdx = -1, keep = [];
+      if (adv0 != null) for (let i = G.advice.length - 1; i >= adv0; i--) {
+        const ev = G.advice[i] && G.advice[i].event; if (!ev || ev.cid || ev.opts) continue;
+        if (ev.kind === 'ev_concilio' || /Objetivo de época|Era objective|Era goal/.test(ev.kicker || '')) { baseIdx = i; keep = String(ev.text || '').split('\n\n').filter((s) => /^(Recompensa|Reward|⏳|🪙|🤝|🕯️|Has completado|You have completed)/.test(s.trim())); break; }
+      }
+      if (keep.length) html += B(keep.map(esc).join('<br>'), 'margin-top:6px');
+      if (rwLine) html += B(rwLine, 'margin-top:6px');
+      // siguiente capítulo o fin del volumen
+      if (!last && d.stages[k + 1]) html += B(L(`Se abre el ${label(e, k + 1)}.`, `${label(e, k + 1)} begins.`), 'margin-top:6px');
+      else {
+        const v = C.vol[e] || (C.vol[e] = { t0: rec.t0 }); v.t1 = G.turn; v.how = how; v.score = volScore(e);
+        html += B(L(`Se cierra el Volumen ${ROM(e + 1)} de tu crónica. Parecido con la historia: ${v.score.pct} % · divergencia: ${100 - v.score.pct} %.`, `Volume ${ROM(e + 1)} of your chronicle closes. Likeness to history: ${v.score.pct}% · divergence: ${100 - v.score.pct}%.`), 'margin-top:6px;color:#e9c36a');
+      }
+      html += B(`<button class="btn sm" data-crlib="${last ? 'all' : 'ch:' + e + '_' + k}">📖 ${L('Abrir el Libro de la Crónica', 'Open the Book of the Chronicle')}</button>`, 'margin-top:8px');
+      rec.sum = html.replace(/<button[^>]*>.*?<\/button>/g, '');
+      // el cronista de la época pone su voz y sus rankings
+      let cap = null;
+      if (typeof window.cronista === 'function') { const _ep = evPush; evPush = function (ev) { cap = ev; }; try { window.cronista(); } catch (er) { console.error('cronica/cronista', er); } finally { evPush = _ep; } }
+      const ev = { e32: 'p0', urgent: true, kind: 'ev_olimpiadas', img: (cap && cap.img) || 'ev2_logro', kicker: '📜 ' + L('Crónica', 'Chronicle') + ' · ' + dateLabel(G.turn),
+        title: L(`Se cierra el ${label(e, k).split(',')[0]}`, `${label(e, k).split(',')[0]} closes`), sub: cap && cap.sub, text: html + (cap && cap.text ? B('<hr style="border:0;border-top:1px solid rgba(226,182,80,.3);margin:10px 0">') + cap.text : '') };
+      if (baseIdx >= 0) G.advice[baseIdx] = { event: ev, turn: G.turn }; else evPush(ev);
+    }
+
+    // ---------- turno ----------
+    const _ct = campTurn;
+    campTurn = function () {
+      let pre = null;
+      try {
+        if (ok() && !G.over && G.fac[G.human].alive) {
+          campInit(); const C = S();
+          if (!G.camp.viaIntro) G.camp.viaIntro = G.turn;   // la presentación de los tres caminos la hace ahora el Libro
+          const c = ensure();
+          if (c) {
+            pre = { era: c.era, k: c.k, sg: G.camp.sg[c.era] || 0, won: !!(G.camp.eraWon || {})[c.era], over: !!G.over, adv: G.advice.length };
+            if (!C.intro) { C.intro = G.turn; introEvent(c); }
+          }
+        }
+      } catch (e) { console.error('cronica/turno', e); pre = null; }
+      const res = _ct.apply(this, arguments);
+      try {
+        if (pre && ok()) {
+          const era = pre.era, sg1 = (G.camp.sg || {})[era] || 0, won1 = !!(G.camp.eraWon || {})[era];
+          if (sg1 > pre.sg || (!pre.won && won1) || (!pre.over && G.over && G.over.camp)) closeChapter(era, pre.k, 'done', pre.adv);
+          else if (!G.over) {
+            const C = S(), rec = C.ch[chKey(era, pre.k)], d = defOf(era), st = d && d.stages[pre.k];
+            const y1 = st ? yNum(st.year) : null, y = turnYear(G.turn), age = rec ? G.turn - rec.t0 : 0;
+            const openedLate = rec && y1 != null && yNum(yr(rec.t0)) != null && turnYear(rec.t0) > y1;
+            if (rec && rec.t1 == null && y1 != null && y > y1 && age >= (openedLate ? MIN_T_LATE : MIN_T)) closeChapter(era, pre.k, 'date', null);
+          }
+          sync();
+        }
+      } catch (e) { console.error('cronica/turno2', e); }
+      return res;
+    };
+    function introEvent(c) {
+      const yrs = yearsOf(c.era, c.k);
+      evPush({ kind: 'ev_olimpiadas', img: (window.campArtKey && campArtKey(G.human, c.era)) || 'ev2_logro', kicker: '📖 ' + L('Libro de la Crónica', 'Book of the Chronicle'),
+        title: L(`Volumen ${ROM(c.era + 1)}: ${c.d.title}`, `Volume ${ROM(c.era + 1)}: ${c.d.title}`),
+        text: L(`Tu partida es una crónica. Cada época es un volumen y cada etapa de tu historia, un capítulo con sus fechas. Empieza el Capítulo ${ROM(c.k + 1)} · ${c.st.name}, ${yrs}.\n\nSus páginas son preguntas que la historia aún no ha contestado: tú las escribes con lo que hagas. Al lado de cada una verás qué pasó de verdad, y si vas como en la historia o la estás cambiando. El comercio, la diplomacia y la fe son otras maneras de escribirlas.\n\nEl capítulo se cierra al completar sus páginas o al llegar ${c.st.year}. Entonces el cronista de la época lo resume y te da la recompensa.`,
+          `Your game is a chronicle. Each era is a volume and each stage of your history, a chapter with its dates. Chapter ${ROM(c.k + 1)} begins · ${c.st.name}, ${yrs}.\n\nIts pages are questions history has not yet answered: you write them with what you do. Beside each one you will see what really happened, and whether you are following history or changing it. Trade, diplomacy and faith are other ways of writing them.\n\nThe chapter closes when its pages are complete or when ${c.st.year} arrives. Then the chronicler of the era sums it up and gives you the reward.`)
+          + `\n<button class="btn sm" data-crlib="1">📖 ${L('Abrir el Libro de la Crónica', 'Open the Book of the Chronicle')}</button>` });
+    }
+
+    // ---------- el Libro ----------
+    function pageCard(p, open) {
+      if (open) {
+        const pct = Math.round(100 * Math.min(1, open.have / Math.max(1, open.need)));
+        return `<div class="cr-pg open"><div class="cr-q">${esc(open.q)}</div><div class="cr-prog"><span class="cz-bar"><i style="width:${pct}%"></i></span><b>${Math.min(open.have, open.need)}/${open.need}</b> <span>${esc(open.t)}</span></div><div class="dim tiny">${L('Página por escribir', 'Page still to be written')}${open.wait ? ' · ' + L(`podrá cerrarse dentro de ${open.wait} turnos`, `may close in ${open.wait} turns`) : ''}</div><div class="cr-h"><b>${L('En la historia', 'In history')}:</b> ${esc(open.ht)}</div></div>`;
+      }
+      return `<div class="cr-pg ${p.hist === true ? 'same' : p.hist === false ? 'chg' : ''}"><div class="cr-q">${esc(p.title)}</div><div class="cr-a">${esc(p.text)}</div>${seal(p) ? `<div class="cr-seal">${seal(p)}</div>` : ''}${p.histText ? `<div class="cr-h"><b>${L('En la historia', 'In history')}:</b> ${esc(p.histText)}</div>` : ''}</div>`;
+    }
+    function caminosHTML(e, k) {
+      if (!window.CAMINOS || !CAMINOS.hitoItems) return '';
+      try {
+        const defs = CAMINOS.hitoItems(e, k, G.human), H = ((G.camp && G.camp.hito) || {})[e + '_' + k] || {};
+        const col = (p) => { const its = defs[p].map((x) => { const hv = x.have(G.human); return `<li class="${hv >= x.need ? 'ok' : ''}"><b>${Math.min(hv, x.need)}/${x.need}</b> ${esc(x.t)}</li>`; }).join('');
+          return `<div class="cr-path ${H[p] ? 'on' : ''}"><b>${PICON[p]} ${PATH[p]}</b>${H[p] ? ` <span class="ok-line">✓ ${L('hecho', 'done')}</span>` : ''}<ul>${its}</ul></div>`; };
+        return `<h4 class="cr-h4">${L('Otras maneras de escribir este capítulo', 'Other ways to write this chapter')}</h4><p class="dim tiny">${L('Cada camino cumplido escribe la página que más te falte (una por capítulo, y nunca una de lugares o conquistas) y da su premio. Escribirla así cambia la historia.', 'Each path completed writes the page you most lack (one per chapter, never one about places or conquests) and gives its prize. Writing it this way changes history.')}</p><div class="cr-paths">${P3.map(col).join('')}</div>`;
+      } catch (er) { return ''; }
+    }
+    function starsHTML() {
+      try {
+        if (typeof civGoals !== 'function' || G.rand) return '';
+        const f = G.human, ids = civGoals(f).filter((id) => PRJ_BY[id]); if (!ids.length) return '';
+        const act = typeof prjActive === 'function' ? prjActive(f) : [];
+        const row = (id) => { const p = PRJ_BY[id], s = prjState(id); let st, cls = '';
+          if (s.st === 'done' && s.owner === f) { st = L('cumplida', 'done'); cls = 'ok'; }
+          else if (s.st === 'done') st = L('la terminó ', 'finished by ') + ((FACTIONS[s.owner] || {}).name || '?');
+          else if (act.includes(id)) st = L('en marcha', 'under way');
+          else if (prjAvailable(f, p)) st = L('disponible', 'available');
+          else st = L('aún no disponible', 'not yet available');
+          return `<li class="${cls}"><b>★</b> ${esc(p.n)} <span class="dim">· ${st}</span></li>`; };
+        return `<h4 class="cr-h4">★ ${L('Obras que la historia espera de ti', 'Works history expects of you')}</h4><ul class="fd-goal">${ids.map(row).join('')}</ul>`;
+      } catch (er) { return ''; }
+    }
+    function chapterHTML(e, k) {
+      const C = S(), d = defOf(e), st = d && d.stages[k]; if (!st) return '';
+      const rec = C.ch[chKey(e, k)], cur = ensure(), isOpen = cur && cur.era === e && cur.k === k && rec && rec.t1 == null;
+      const state = !rec ? L(`Por venir · antes de ${st.year}`, `To come · before ${st.year}`)
+        : rec.t1 == null ? L(`En curso · se cierra al completar sus páginas o al llegar ${st.year}`, `In progress · closes when its pages are complete or when ${st.year} arrives`)
+        : rec.how === 'date' ? L(`Cerrado por fecha en ${yr(rec.t1)}`, `Closed by date in ${yr(rec.t1)}`) : rec.how === 'era' ? L(`Quedó abierto al cambiar de época (${yr(rec.t1)})`, `Left open when the era changed (${yr(rec.t1)})`) : L(`Escrito en ${yr(rec.t1)}`, `Written in ${yr(rec.t1)}`);
+      const ps = C.pages.filter((p) => p.era === e && p.ch === k);
+      let cards = '';
+      if (isOpen) {
+        let pr = null; try { pr = campProgress(G.human); } catch (er) { }
+        itemsOf(e, k).forEach((it, i) => {
+          const pg = pageById('q:' + e + ':' + k + ':' + i);
+          if (pg) cards += pageCard(pg);
+          else { const x = pr && pr.stage === k ? pr.items[i] : { have: 0, need: it.need }; cards += pageCard(null, { q: question(it.t), have: x.have, need: x.need, t: clean(it.t), wait: x.ok ? pr.wait : 0, ht: isCF(e, k, it.t) ? L('No llegó a ocurrir.', 'It never happened.') : L(`Ocurrió antes de ${st.year}.`, `It happened before ${st.year}.`) }); }
+        });
+      } else if (rec) cards = ps.filter((p) => p.kind === 'q').map((p) => pageCard(p)).join('');
+      else cards = st.items.map((it) => `<div class="cr-pg fut"><div class="cr-q">${esc(question(it.t))}</div><div class="dim tiny">${it.need} · ${esc(clean(it.t))}</div></div>`).join('');
+      const facts = ps.filter((p) => p.kind !== 'q').sort((a, b) => a.turn - b.turn);
+      const hist = histOf(e, k);
+      const sc = ps.filter((p) => typeof p.hist === 'boolean'), same = sc.filter((p) => p.hist).length;
+      return `<div class="cr-chap"><div class="cr-ban" id="cr-ban"></div><div class="evt-k">${L('Volumen', 'Volume')} ${ROM(e + 1)} · ${esc(eraName(e))} · ${esc(d.title)}</div><h2>${esc(label(e, k))}</h2><div class="cr-state">${state}${sc.length ? ` · ${L('parecido con la historia', 'likeness to history')}: ${same}/${sc.length}` : ''}</div>
+        <p class="cr-intro">${esc(st.text)}</p>${hist ? `<div class="cr-real"><b>${L('Lo que pasó de verdad', 'What really happened')}</b> ${esc(hist)}</div>` : ''}
+        <h4 class="cr-h4">${L('Las páginas del capítulo', 'The pages of the chapter')}</h4><div class="cr-pages">${cards}</div>
+        ${facts.length ? `<h4 class="cr-h4">${L('Hechos y decisiones de este capítulo', 'Events and decisions in this chapter')}</h4><div class="cr-pages">${facts.map((p) => pageCard(p)).join('')}</div>` : ''}
+        ${rec && rec.sum && rec.t1 != null ? `<h4 class="cr-h4">${L('El cronista escribió', 'The chronicler wrote')}</h4><div class="cr-sum">${rec.sum}</div>` : ''}
+        ${isOpen ? caminosHTML(e, k) : ''}
+        ${isOpen && rewardTxt(st.reward) ? `<p class="cr-rew">${L('Al completar sus páginas, el cronista te dará', 'When its pages are complete, the chronicler will give you')}: <b>${rewardTxt(st.reward)}</b>${k === d.stages.length - 1 && e === 3 ? ' · ' + L('y la victoria de la campaña', 'and victory in the campaign') : ''}</p>` : isOpen && k === d.stages.length - 1 ? `<p class="cr-rew">${L('Completar este capítulo cierra el volumen con su objetivo', 'Completing this chapter closes the volume with its goal')}: <b>${esc(d.goalName)}</b></p>` : ''}
+        ${isOpen ? starsHTML() : ''}</div>`;
+    }
+    function allHTML() {
+      const C = S(), eras = Object.keys(C.vol).map(Number).sort((a, b) => a - b);
+      let tot = { same: 0, n: 0 };
+      const vols = eras.map((e) => {
+        const d = defOf(e), v = C.vol[e], s = volScore(e); tot.same += s.same; tot.n += s.n;
+        const chs = (d ? d.stages : []).map((st, k) => {
+          const rec = C.ch[chKey(e, k)]; if (!rec) return '';
+          const ps = C.pages.filter((p) => p.era === e && p.ch === k);
+          return `<div class="cr-all-ch"><b>${esc(label(e, k))}</b> <span class="dim">${rec.t1 == null ? L('en curso', 'in progress') : rec.how === 'date' ? L('cerrado por fecha', 'closed by date') : rec.how === 'era' ? L('sin terminar', 'unfinished') : L('escrito', 'written')}</span><ul>${ps.map((p) => `<li>${p.kind === 'q' ? (p.miss ? '✗' : '✓') : '•'} <i>${esc(p.title)}</i> ${esc(p.text)} ${seal(p)}</li>`).join('') || `<li class="dim">${L('Aún sin páginas escritas.', 'No pages written yet.')}</li>`}</ul></div>`;
+        }).join('');
+        return `<div class="cr-all-vol"><h3>${L('Volumen', 'Volume')} ${ROM(e + 1)} · ${esc(eraName(e))}${d ? ' · ' + esc(d.title) : ''}</h3><div class="cr-score"><span>${L('Parecido con la historia', 'Likeness to history')} <b>${s.pct} %</b></span><span class="cr-dual"><i style="width:${s.pct}%"></i></span><span>${L('Divergencia', 'Divergence')} <b>${s.n ? 100 - s.pct : 0} %</b></span>${v && v.t1 == null ? `<span class="dim">(${L('provisional', 'provisional')})</span>` : ''}</div>${chs}</div>`;
+      }).join('');
+      const pct = tot.n ? Math.round(100 * tot.same / tot.n) : 0;
+      const verdict = !tot.n ? L('Tu crónica aún está en blanco.', 'Your chronicle is still blank.') : pct >= 70 ? L('Tu mundo se parece mucho al que fue.', 'Your world closely resembles the one that was.') : pct >= 40 ? L('Tu mundo se parece al que fue, pero con giros propios.', 'Your world resembles the one that was, with twists of its own.') : L('Has escrito otra historia.', 'You have written another history.');
+      return `<div class="cr-all"><h2>${L('La crónica entera', 'The whole chronicle')}</h2><p class="cr-intro">${verdict} ${tot.n ? L(`${tot.same} de ${tot.n} páginas como en la historia.`, `${tot.same} of ${tot.n} pages as in history.`) : ''}</p>${vols}</div>`;
+    }
+    function openLibro(view) {
+      if (!ok()) return; sync();
+      const C = S(), cur = ensure(); if (UI.modal) closeModal();
+      let sel = typeof view === 'string' && /^(ch:|all)/.test(view) ? view : (cur ? 'ch:' + cur.era + '_' + cur.k : 'all');
+      const render = () => {
+        const eras = Object.keys(C.vol).map(Number).sort((a, b) => a - b);
+        const nav = eras.map((e) => { const d = defOf(e); if (!d) return ''; return `<div class="cr-vol">${L('Volumen', 'Volume')} ${ROM(e + 1)} · ${esc(eraName(e))}</div>` + d.stages.map((st, k) => {
+          const rec = C.ch[chKey(e, k)], id = 'ch:' + e + '_' + k, mk = !rec ? '○' : rec.t1 == null ? '✒' : rec.how === 'date' ? '⌛' : rec.how === 'era' ? '—' : '✓';
+          return `<button class="cz-tab ${sel === id ? 'on' : ''} ${rec && rec.t1 != null ? 'done' : ''}" data-crv="${id}"><span>${ROM(k + 1)} · ${esc(st.name)}<br><small class="dim">${esc(yearsOf(e, k))}</small></span><b>${mk}</b></button>`; }).join(''); }).join('');
+        const czBtn = (typeof window.showCronica === 'function' && G.cz && G.cz.init) ? `<button class="btn sm" id="cr-cz">${L('Hechos y sus causas', 'Events and their causes')}</button>` : '';
+        let body = '';
+        if (sel === 'all') body = allHTML();
+        else { const m = sel.match(/^ch:(\d+)_(\d+)$/); body = m ? chapterHTML(+m[1], +m[2]) : allHTML(); }
+        if (!eras.length) body = `<p class="dim">${L('Esta partida no tiene campaña histórica: el Libro queda en blanco.', 'This game has no historical campaign: the Book stays blank.')}</p>`;
+        showModal(`<div class="cz-book cr-book"><div class="cz-head"><h2>📖 ${L('Libro de la Crónica', 'Book of the Chronicle')}</h2><span class="dim">${L('Cada época es un volumen; cada etapa, un capítulo que escribes tú.', 'Each era is a volume; each stage, a chapter you write.')}</span><span class="cz-modo"><button class="btn sm ${sel === 'all' ? 'primary' : ''}" data-crv="all">${L('La crónica entera', 'The whole chronicle')}</button>${czBtn}</span></div>
+          <div class="cz-body"><div class="cz-tabs">${nav}</div><div class="cz-page"><div class="cz-txt cr-txt">${body}</div></div></div><div class="mrow"><button class="btn primary" id="cr-close">${L('Cerrar', 'Close')}</button></div></div>`, () => {
+          $('cr-close').onclick = () => { closeModal(); setTimeout(() => { try { if (!UI.modal) showAdvice(); } catch (er) { } }, 50); };
+          document.querySelectorAll('[data-crv]').forEach((b) => b.onclick = () => { sel = b.dataset.crv; sfx('click'); render(); });
+          const cz = $('cr-cz'); if (cz) cz.onclick = () => { closeModal(); window.showCronica(); };
+          const bn = $('cr-ban'); if (bn && typeof histCanvas === 'function') { try { const m = sel.match(/^ch:(\d+)_(\d+)$/); const Lk = window.campArtList ? campArtList(G.human, +m[1]) : []; const key = Lk.length ? Lk[(+m[2]) % Lk.length] : null; if (key) bn.appendChild(histCanvas(key, 720, 240)); else bn.remove(); } catch (er) { bn.remove(); } }
+          $('modal-box').style.maxWidth = '1240px'; try { fitModal(); } catch (er) { }
+        }, true);
+      };
+      render();
+    }
+    window.openLibro = openLibro;
+    // la ventana Objetivo es ahora el Libro (atajos, guía y pantallas que la abrían)
+    showGoal = function () { openLibro(); };
+    document.addEventListener('click', (ev) => {
+      const b = ev.target && ev.target.closest && ev.target.closest('[data-crlib]'); if (!b) return;
+      ev.preventDefault(); ev.stopPropagation(); const v = b.dataset.crlib; openLibro(v === '1' ? undefined : v);
+    }, true);
+    // el botón 📖 abre el Libro; el de Objetivo se oculta
+    const hook = () => { const b = document.getElementById('btn-cron'); if (b && !b.__cr) { b.__cr = true; b.onclick = () => { if (G && !UI.modal && G.human >= 0) openLibro(); }; } };
+    hook(); setInterval(hook, 1500);
+
+    // ---------- Civilization Chronicles ----------
+    const SUB = L('Crónica de la humanidad', 'A chronicle of humankind');
+    try { document.title = 'Civilization Chronicles · ' + SUB; } catch (e) { }
+    const css = document.createElement('style');
+    css.textContent = `#btn-goal{display:none!important}
+    h1.cc-t{line-height:.95!important}h1.cc-t small{display:block;font-family:Georgia,serif;font-weight:400;font-size:.3em;letter-spacing:.42em;color:#efe3c4;-webkit-text-fill-color:#efe3c4;margin:0 0 .25em .42em;text-shadow:0 2px 8px #000c}
+    .st-top h1.cc-t{font:700 46px/1 'Cinzel','Trajan Pro',Georgia,serif!important;letter-spacing:.16em!important;color:#f2cf7a!important;background:linear-gradient(180deg,#fff2c4 0%,#f0cf7c 40%,#b8862f 65%,#f3d88f 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+    .st-top h1.cc-t small{font-size:15px;letter-spacing:.5em}
+    #cover .cv-top h1.cc-t{font-size:clamp(40px,7vw,118px)}#cover .cv-top h1.cc-t small{font-size:clamp(14px,1.9vw,30px)}
+    @media (max-height:880px){.st-top h1.cc-t{font-size:32px!important}.st-top h1.cc-t small{font-size:12px}}
+    .cr-txt{max-height:62vh}.cr-book .cz-tab span small{font-size:11px}.cr-vol{font-variant:small-caps;letter-spacing:.06em;color:#e2b650;margin:8px 0 2px;font-size:13px}
+    .cr-ban canvas{display:block;width:100%;height:120px;object-fit:cover;object-position:50% 35%;border-radius:6px;margin-bottom:8px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+    .cr-chap h2{margin:2px 0 4px}.cr-state{color:#f4d27a;font-size:14px;margin-bottom:6px}.cr-intro{margin:4px 0 8px;line-height:1.45}
+    .cr-real{margin:6px 0 10px;padding:8px 12px;border-left:3px solid #e2b650;background:rgba(226,182,80,.07);line-height:1.45}.cr-real b{color:#e2b650;margin-right:6px}
+    .cr-h4{margin:12px 0 6px;color:#e2b650}.cr-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+    .cr-pg{border:1px solid rgba(226,182,80,.25);border-radius:8px;padding:9px 11px;background:rgba(255,248,225,.04)}.cr-pg.same{border-color:rgba(156,204,101,.55);background:rgba(156,204,101,.07)}.cr-pg.chg{border-color:rgba(240,163,90,.6);background:rgba(240,163,90,.07)}.cr-pg.fut{opacity:.6}
+    .cr-q{font-family:Georgia,serif;font-style:italic;font-size:16px;color:#f2e3bd;margin-bottom:5px}.cr-a{margin:3px 0}.cr-seal{margin:4px 0}.cr-h{font-size:13px;opacity:.85;margin-top:6px;border-top:1px dashed rgba(226,182,80,.25);padding-top:5px}
+    .cr-prog{display:grid;grid-template-columns:90px auto 1fr;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+    .cr-paths{display:flex;gap:8px;flex-wrap:wrap}.cr-path{flex:1;min-width:180px;border:1px solid #5a4a30;border-radius:8px;padding:6px 10px;font-size:14px}.cr-path.on{background:rgba(120,170,90,.15)}.cr-path ul{margin:4px 0 0;padding-left:16px}.cr-path li.ok{color:#9ccc65}
+    .cr-rew{margin-top:10px;color:#f2e3bd}.cr-sum{font-size:14px;line-height:1.45}
+    .cr-score{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.cr-dual{display:inline-block;width:200px;height:10px;border-radius:5px;background:linear-gradient(90deg,#f0a35a,#c77a2e);overflow:hidden}.cr-dual i{display:block;height:100%;background:linear-gradient(90deg,#7fb24a,#b5dc7d)}
+    .cr-all-vol{margin:10px 0 16px}.cr-all-vol h3{margin:6px 0}.cr-all-ch{margin:6px 0 10px}.cr-all-ch ul{margin:4px 0;padding-left:18px;font-size:14px}.cr-all-ch li{margin:2px 0}
+    @media (max-width:820px){.cr-pages{grid-template-columns:1fr}}`;
+    document.head.appendChild(css);
+  } catch (e) { console.error('cronica', e); }
+})();
+
+/* [decisiones] Momentos de crónica 1492-1650 · 24L
+   Petición de Sofía: que los acontecimientos sean funcionales, que alineen al jugador con la crónica y le hagan partícipe.
+   - Decisiones con fecha real para España, Portugal, otomanos, Inglaterra, Francia y mexicas: 2-3 opciones, una «como en
+     la historia», cada una con su efecto mecánico escrito antes de elegir (oro, ciencia, ánimo, influencia, relaciones,
+     unidades, ciudades, guerra/paz) y con empuje sobre las fichas del motor de causas (G.cz).
+   - Cadenas (una decisión abre o cierra otras), misiones con plazo, viajes y consecuencias años después.
+   - La IA decide las de su civilización (al azar, ponderado hacia la historia) y eso puede llegarte (Colón rechazado
+     llama a tu puerta, Tordesillas, guerras de Italia...). Lo que decide la IA llega como «crónica del mundo».
+   - Ritmo: un momento de crónica cada 3-5 turnos para el jugador humano (decisión / hecho del mundo / consecuencia).
+   - Cada decisión se registra en window.CRONICA.addPage si existe; siempre en G.dec.log.
+   Sustituye los acontecimientos fijos equivalentes de PRE_EV. Estado en G.dec. Se añade con aplicar_decisiones.js. ES/EN. */
+(function () {
+  'use strict';
+  try {
+    const EN = true;
+    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
+    const tz = (es, en) => (EN ? en : es);
+    const KI = {}; FACTIONS.forEach((F, i) => { KI[F.key] = i; });
+    const FK = (k) => (KI[k] == null ? -1 : KI[k]);
+    const keyOf = (f) => (FACTIONS[f] ? FACTIONS[f].key : '');
+    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
+    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
+    const citiesOf = (f) => G.cities.filter((c) => c.owner === f && !c.dead);
+    const cap = (f) => citiesOf(f)[0] || null;
+    const stateRel = (f) => (G.rel && G.rel.state ? G.rel.state[f] : null);
+    const Q = (y, q) => PRE_T + 1 + 4 * (y - 1492) + (q || 0);
+    const yr = () => turnYear();
+    const cz = () => { try { return typeof window.czState === 'function' ? window.czState() : null; } catch (e) { return null; } };
+    const sgn = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+    const clampA = (v) => Math.max(-100, Math.min(100, Math.round(v)));
+    const lonOf = (c) => xToLon(c.x), latOf = (c) => yToLat(c.y);
+    const nearDeg = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
+    const inBox = (x, y, b) => { const lo = xToLon(x), la = yToLat(y); return lo >= b[0] && lo <= b[1] && la >= b[2] && la <= b[3]; };
+    const BOX = { caribe: [-100, -58, 8, 30], indico: [38, 105, -35, 26], america: [-170, -30, -60, 75] };
+    const isAmerican = (f) => { const c = cap(f); return !!c && lonOf(c) < -30; };
+    const unitsOf = (f, pred) => G.units.filter((u) => u.owner === f && !u.dead && (!pred || pred(u)));
+    const isSea = (u) => UNITS[u.type] && UNITS[u.type].kind === 'sea';
+    const isMil = (u) => UNITS[u.type] && UNITS[u.type].kind === 'land' && UNITS[u.type].a > 0;
+    // ciudad por nombre (o, si el mapa la ha renombrado, la más cercana a sus coordenadas)
+    function city(names, lon, lat, r) {
+      for (const n of [].concat(names || [])) { const c = G.cities.find((x) => !x.dead && x.name === n); if (c) return c; }
+      if (lon == null) return null; let best = null, bd = r || 1.2;
+      for (const c of G.cities) { if (c.dead) continue; let dl = Math.abs(lonOf(c) - lon); if (dl > 180) dl = 360 - dl; const d = Math.max(dl, Math.abs(latOf(c) - lat)); if (d < bd) { bd = d; best = c; } }
+      return best;
+    }
+    const CITY = {
+      napoles: () => city(['Nápoles'], 14.25, 40.85), milan: () => city(['Milán'], 9.19, 45.46), cairo: () => city(['El Cairo'], 31.2, 30.05),
+      goa: () => city(['Goa'], 73.8, 15.5), malaca: () => city(['Malaca'], 102.25, 2.2), valencia: () => city(['Valencia'], -0.37, 39.47),
+      tenoch: () => city(['Tenochtitlán', 'Tenochtitlan'], -99.13, 19.43), lisboa: () => city(['Lisboa'], -9.14, 38.72), tlaxcala: () => city(['Tlaxcala'], -98.24, 19.32, 0.35),
+    };
+    const okU = (f, k) => UNITS[k] && (!UNITS[k].tech || hasTech(f, UNITS[k].tech)) && (typeof window.unitAllowed !== 'function' || window.unitAllowed(f, k) !== false);
+    const bestSea = (f) => ['galeon', 'carabela', 'coca', 'trirreme'].find((k) => okU(f, k)) || 'carabela';
+    const bestLand = (f) => ['mosquetero', 'hombre_armas', 'ballestero', 'piquero', 'espadachin', 'arquero', 'lancero'].find((k) => okU(f, k)) || 'lancero';
+    const unitType = (f, kind) => kind === 'sea' ? bestSea(f) : kind === 'land' ? bestLand(f) : kind === 'cab' ? (okU(f, 'caballero') ? 'caballero' : bestLand(f)) : kind === 'art' ? (okU(f, 'canon') ? 'canon' : okU(f, 'catapulta') ? 'catapulta' : bestLand(f)) : (UNITS[kind] ? kind : bestLand(f));
+    function freeTile(x, y, water, maxR) {
+      for (let r = 0; r <= (maxR || 8); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const nx = nrmX(x + dx), ny = y + dy; if (!inB(nx, ny)) continue; const i = gi(nx, ny);
+        if (isWaterT(G.terrain[i]) !== !!water) continue; if (!water && G.cmap && G.cmap.has(i)) continue; const us = unitsAt(i); if (us.length) continue; return [nx, ny];
+      }
+      return null;
+    }
+    function portOf(f) { const cs = citiesOf(f); return cs.find((c) => isCoastal(c.x, c.y)) || cs[0] || null; }
+    function spawnAt(f, type, x, y, n) {
+      const water = UNITS[type] && UNITS[type].kind === 'sea'; let k = 0;
+      for (let j = 0; j < (n || 1); j++) { const p = freeTile(x, y, water, 9); if (!p) break; try { addUnit(f, type, p[0], p[1]); k++; } catch (e) { } }
+      return k;
+    }
+    function spawn(f, kind, n, where, lat) {
+      const type = unitType(f, kind); let x, y;
+      if (where === 'cap' || where == null) { const c = cap(f); if (!c) return 0; x = c.x; y = c.y; }
+      else if (where === 'port') { const c = portOf(f); if (!c) return 0; x = c.x; y = c.y; }
+      else { x = lonToX(where); y = latToY(lat); }
+      return spawnAt(f, type, x, y, n);
+    }
+    function transferCity(c, f) {
+      if (!c || c.dead || c.owner === f) return false; const old = c.owner;
+      for (const u of unitsAt(gi(c.x, c.y)).slice()) if (u.owner !== f) { try { removeUnit(u); } catch (e) { } }
+      c.owner = f; c.build = null; c.stock = 0; c.riot = false; if (G.rel && G.rel.state) c.rel = c.rel || G.rel.state[f];
+      try { computeTerritory(); G._rc = null; G.terrV = (G.terrV || 0) + 1; if (G.human >= 0) updateVisibility(); } catch (e) { }
+      note(f, tz(`${c.name} pasa a ${fname(f)}.`, `${c.name} passes to ${fname(f)}.`), c.x, c.y); if (old !== f) note(old, tz(`Has perdido ${c.name}.`, `You have lost ${c.name}.`), c.x, c.y);
+      return true;
+    }
+    const FN = {
+      cabo: tz('La ruta del Cabo', 'The Cape Route'), sefardies: tz('La diáspora sefardí', 'The Sephardic diaspora'), reforma: tz('La Reforma', 'The Reformation'),
+      tenoch: tz('La caída de Tenochtitlan', 'The fall of Tenochtitlan'), potosi: tz('La plata de Potosí', 'The silver of Potosí'), indico: tz('La guerra del Índico', 'The Indian Ocean war'),
+      lepanto: tz('La Liga Santa y Lepanto', 'The Holy League and Lepanto'), corsarios: tz('Los corsarios', 'The privateers'), flandes: tz('La rebelión de Flandes', 'The Dutch Revolt'), treinta: tz('La guerra de los Treinta Años', 'The Thirty Years\' War'),
+    };
+    const CZC = { sefardies: ['fervor', 'cruzada', 'comunidad', 'inquisicion'], tenoch: ['viruela', 'tributo', 'acero', 'guerra'], cabo: ['especias', 'levante', 'costa', 'oro'], reforma: ['oro_roma', 'imprenta', 'descontento', 'principes'] };
+    const REL_N = { catolicismo: tz('los reinos católicos', 'the Catholic realms'), protestantismo: tz('los reinos protestantes', 'the Protestant realms'), islam: tz('los reinos del islam', 'the Islamic realms') };
+
+    // ---------- estado ----------
+    function S() {
+      const d = G.dec || (G.dec = {});
+      d.st = d.st || {}; d.fl = d.fl || {}; d.open = d.open || {}; d.closed = d.closed || {}; d.later = d.later || []; d.mis = d.mis || [];
+      d.mood = d.mood || []; d.hold = d.hold || []; d.wq = d.wq || []; d.seenW = d.seenW || {}; d.log = d.log || []; d.mom = d.mom || [];
+      if (d.lastM == null) d.lastM = G.turn; if (!d.lastT) d.lastT = 'dec';
+      return d;
+    }
+    window.decState = S;
+    function moodOf(f) { const d = G.dec; if (!d || !d.mood || !d.mood.length) return 0; let n = 0; for (const m of d.mood) if (m.f === f && m.u > G.turn) n += m.n; return Math.max(-3, Math.min(3, n)); }
+
+    // ---------- efectos: los mismos para la vista previa (dry) y para aplicarlos ----------
+    function ek(f) { const d = S(); d.ek = d.ek || {}; const c = d.ek[f]; if (c && c.t === G.turn) return c.k; let n = 0; try { n = factionIncome(f).net; } catch (e) { } const k = Math.max(4, Math.min(15, Math.round(n / 15))); d.ek[f] = { t: G.turn, k }; return k; }
+    // las cantidades de oro y ciencia se escalan con la economía del reino (Sofía: «piden muy poco oro»)
+    function fxOf(o, f) { const fx0 = (typeof o.fx === 'function' ? o.fx(f) : o.fx) || {}; const k = ek(f); const fx = Object.assign({}, fx0); const r10 = (v) => Math.round(v / 10) * 10; if (fx.gold) fx.gold = r10(fx.gold * k); if (fx.sci) fx.sci = r10(fx.sci * k); if (fx.ing) fx.ing = Math.round(fx.ing * Math.max(1.5, k / 4)); return fx; }
+    function doFx(f, fx, dry) {
+      const out = [], fs = G.fac[f], z = cz(); if (!fs) return out;
+      const tgt = (k) => (typeof k === 'number' ? k : /^-?\d+$/.test(String(k)) ? Number(k) : FK(k));
+      if (fx.gold) {
+        let n = fx.gold;
+        if (!dry) { if (n < 0 && fs.gold + n < 0) { const debt = -(fs.gold + n); fs.gold = 0; const k = Math.ceil(debt / 25); if (z) z.ing[f] = (z.ing[f] || 0) - k; out.push(tz(`${sgn(n)} oro (préstamo: −${k} oro por turno)`, `${sgn(n)} gold (loan: −${k} gold per turn)`)); n = 0; } else fs.gold += n; }
+        if (n || dry) out.push(`${sgn(fx.gold)} ${tz('oro', 'gold')}`);
+      }
+      if (fx.sci) { if (!dry) { fs.rp = (fs.rp || 0) + fx.sci; if (!fs.research) fs.stash = (fs.stash || 0) + fx.sci; } out.push(`${sgn(fx.sci)} ${tz('ciencia', 'science')}`); }
+      if (fx.ing) { if (!dry && z) z.ing[f] = (z.ing[f] || 0) + fx.ing; out.push(`${sgn(fx.ing)} ${tz('oro por turno', 'gold per turn')}`); }
+      if (fx.inf) { if (!dry) { try { if (fx.inf > 0) influence(f, fx.inf, null, null, true); } catch (e) { } if (fx.inf < 0) for (let o = 0; o < G.fac.length; o++) if (alive(o) && o !== f && G.contact[f] && G.contact[f][o]) G.attitude[o][f] = clampA(G.attitude[o][f] + fx.inf / 3); } out.push(`${sgn(fx.inf)} ${tz('influencia', 'influence')}`); }
+      if (fx.fe) { if (!dry) { const s = stateRel(f); if (s) for (const c of citiesOf(f)) { c.fth = c.fth || {}; c.fth[s] = Math.max(0, Math.min(100, (c.fth[s] || 0) + fx.fe)); } } out.push(`${tz('fe', 'faith')} ${sgn(fx.fe)}`); }
+      if (fx.mood) { const [n, t] = fx.mood; if (!dry) S().mood.push({ f, n, u: G.turn + t }); out.push(tz(`ánimo ${sgn(n)} en tus ciudades (${t} turnos)`, `morale ${sgn(n)} in your cities (${t} turns)`)); }
+      if (fx.att) { const L2 = []; for (const k in fx.att) { const o = tgt(k), n = fx.att[k]; if (!alive(o) || o === f || !n) continue; if (!dry) { G.attitude[o][f] = clampA(G.attitude[o][f] + n); G.attitude[f][o] = clampA(G.attitude[f][o] + n / 2); G.contact[o][f] = G.contact[f][o] = true; } L2.push(`${fname(o)} ${sgn(n)}`); } if (L2.length) out.push(tz('relaciones: ', 'relations: ') + L2.join(', ')); }
+      if (fx.attRel) { const { rel, n } = fx.attRel; let k = 0; for (let o = 0; o < G.fac.length; o++) { if (!alive(o) || o === f || stateRel(o) !== rel) continue; k++; if (!dry) G.attitude[o][f] = clampA(G.attitude[o][f] + n); } if (k) out.push(`${REL_N[rel] || rel} ${sgn(n)}`); }
+      if (fx.ally) { const o = tgt(fx.ally); if (alive(o) && o !== f && !atWar(f, o)) { if (!dry) { try { dipInit(); G.ally[pk2(f, o)] = G.turn; } catch (e) { } G.attitude[o][f] = clampA(G.attitude[o][f] + 15); G.attitude[f][o] = clampA(G.attitude[f][o] + 15); } out.push(tz(`alianza con ${fname(o)}`, `alliance with ${fname(o)}`)); } }
+      if (fx.unally) { const o = tgt(fx.unally); if (alive(o) && G.ally && G.ally[pk2(f, o)]) { if (!dry) delete G.ally[pk2(f, o)]; out.push(tz(`se rompe la alianza con ${fname(o)}`, `the alliance with ${fname(o)} breaks`)); } }
+      if (fx.peace) { const o = tgt(fx.peace); if (alive(o) && atWar(f, o)) { if (!dry) makePeace(f, o); out.push(tz(`paz con ${fname(o)}`, `peace with ${fname(o)}`)); } }
+      if (fx.war) { const o = tgt(fx.war); if (alive(o) && o !== f && !atWar(f, o)) { if (!dry) declareWar(f, o); out.push(tz(`⚔ guerra con ${fname(o)}`, `⚔ war with ${fname(o)}`)); } }
+      if (fx.warBy) { const o = tgt(fx.warBy); if (alive(o) && o !== f && !atWar(f, o)) { if (!dry) declareWar(o, f); out.push(tz(`⚔ ${fname(o)} te declara la guerra`, `⚔ ${fname(o)} declares war on you`)); } }
+      if (fx.units) for (const [kind, n, w, lat] of fx.units) { const ty = unitType(f, kind); const k = dry ? n : spawn(f, kind, n, w, lat); if (k) out.push(`+${k} ${UNITS[ty].n}`); }
+      if (fx.lose) { const n = fx.lose; if (!dry) { const us = unitsOf(f, isMil).sort((a, b) => (UNITS[a.type].a - UNITS[b.type].a)).slice(0, n); for (const u of us) { try { removeUnit(u); } catch (e) { } } } out.push(tz(`−${n} unidades`, `−${n} units`)); }
+      if (fx.loseSea) { if (!dry) { const us = unitsOf(f, isSea); for (const u of us.slice(0, Math.ceil(us.length * fx.loseSea))) { try { removeUnit(u); } catch (e) { } } } out.push(tz(`pierdes ${Math.round(fx.loseSea * 100)} % de tus barcos`, `you lose ${Math.round(fx.loseSea * 100)}% of your ships`)); }
+      if (fx.city) { const c = CITY[fx.city] ? CITY[fx.city]() : null; if (c && c.owner !== f && (c.owner !== G.human || f === G.human)) { if (!dry) transferCity(c, f); out.push(tz(`${c.name} pasa a tu reino`, `${c.name} joins your realm`)); } }
+      if (fx.size) { const [w, n] = fx.size; const c = w === 'cap' ? cap(f) : (CITY[w] ? CITY[w]() : null); if (c && c.owner === f) { if (!dry) c.size = Math.max(1, Math.min(MAX_CITY_SIZE, c.size + n)); out.push(tz(`${c.name}: población ${sgn(n)}`, `${c.name}: population ${sgn(n)}`)); } }
+      if (fx.sizeAm) { const cs = citiesOf(f).filter((c) => lonOf(c) < -30); if (cs.length) { if (!dry) for (const c of cs) c.size = Math.max(1, c.size + fx.sizeAm); out.push(tz(`ciudades de América: población ${sgn(fx.sizeAm)}`, `American cities: population ${sgn(fx.sizeAm)}`)); } }
+      if (fx.tech) { const t = fx.tech; if (TECHS[t] && !hasTech(f, t)) { if (!dry) { fs.tech = fs.tech || {}; fs.tech[t] = true; } out.push(tz(`aprendes ${TECHS[t].n}`, `you learn ${TECHS[t].n}`)); } }
+      if (fx.cz && z) for (const [id, op, n, ck] of fx.cz) {
+        const k = id + ':' + f;
+        if (op === 'push') { if (!dry) z.pushq[k] = (z.pushq[k] || 0) + n; out.push(`${FN[id]}: ${n > 0 ? tz('madura', 'ripens') + ' +' + n : tz('se aleja', 'recedes') + ' ' + sgn(n)}`); }
+        else if (op === 'pushK') { const g = FK(ck); if (alive(g)) { if (!dry) z.pushq[id + ':' + g] = (z.pushq[id + ':' + g] || 0) + n; out.push(tz(`${FN[id]} madura en ${fname(g)} (+${n})`, `${FN[id]} ripens in ${fname(g)} (+${n})`)); } }
+        else if (op === 'calm') { if (!dry) { for (const c of CZC[id] || []) z.calm[id + ':' + c + ':' + f] = G.turn + n; z.m[k] = Math.min(z.m[k] || 0, 10); z.dly[k] = G.turn + n; S().hold.push({ id, f, u: G.turn + n }); } out.push(tz(`${FN[id]}: se frena (${n} turnos)`, `${FN[id]}: held back (${n} turns)`)); }
+        else if (op === 'calmOthers') { const ex = String(ck || '').split(','); if (!dry) for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || ex.includes(FACTIONS[g].key) || z.done[id + ':' + g]) continue; for (const c of CZC[id] || []) z.calm[id + ':' + c + ':' + g] = G.turn + n; z.m[id + ':' + g] = Math.min(z.m[id + ':' + g] || 0, 15); S().hold.push({ id, f: g, u: G.turn + n }); } out.push(tz(`${FN[id]}: tampoco se contagia a otros reinos (${n} turnos)`, `${FN[id]}: does not spread to other realms either (${n} turns)`)); }
+        else if (op === 'calmG') { if (!dry) z.calm[id + ':' + ck] = G.turn + n; out.push(tz(`${FN[id]}: se frena una causa`, `${FN[id]}: one cause held back`)); }
+        else if (op === 'calmAll') { if (!dry) for (let g = 0; g < G.fac.length; g++) z.calm[id + ':' + ck + ':' + g] = G.turn + n; out.push(tz(`${FN[id]}: se frena (${n} turnos)`, `${FN[id]}: held back (${n} turns)`)); }
+        else if (op === 'calmK') { const g = FK(ck); if (alive(g)) { if (!dry) { for (const c of CZC[id] || []) z.calm[id + ':' + c + ':' + g] = G.turn + n; z.m[id + ':' + g] = Math.min(z.m[id + ':' + g] || 0, 20); S().hold.push({ id, f: g, u: G.turn + n }); } out.push(tz(`${FN[id]} se frena en ${fname(g)}`, `${FN[id]} is held back in ${fname(g)}`)); } }
+        else if (op === 'm') { if (!dry) z.m[k] = n; out.push(`${FN[id]}: ${n}%`); }
+        else if (op === 'dly') { if (!dry) z.dly[k] = G.turn + n; }
+        else if (op === 'done') { if (!dry) { z.done[k] = z.done[k] || { f, t: G.turn }; if (n !== 'mine') z.done[id] = z.done[id] || { f, t: G.turn }; z.m[k] = 100; } out.push(tz(`${FN[id]}: resuelta`, `${FN[id]}: settled`)); }
+      }
+      if (fx.gamble) { const g = fx.gamble; if (dry) out.push(tz(`incierto (${Math.round(g.p * 100)} %): si sale bien ${doFx(f, g.win, true).join(', ')}; si sale mal ${doFx(f, g.lose, true).join(', ')}`, `uncertain (${Math.round(g.p * 100)}%): if it goes well ${doFx(f, g.win, true).join(', ')}; if badly ${doFx(f, g.lose, true).join(', ')}`)); else { const win = G.rng() < g.p; out.push(win ? tz('¡sale bien!', 'it goes well!') : tz('sale mal', 'it goes badly')); out.push(...doFx(f, win ? g.win : g.lose, false)); } }
+      if (fx.mis) { const M = MIS[fx.mis]; if (M) { if (!dry) startMis(fx.mis, f); out.push('🎯 ' + misLabel(M, f)); } }
+      return out;
+    }
+    function misLabel(M, f) {
+      if (M.voy) return tz(`viaje de ${M.voy} turnos (éxito ${Math.round(misP(M, f) * 100)} %): ${L(M.n)}`, `${M.voy}-turn voyage (${Math.round(misP(M, f) * 100)}% success): ${L(M.n)}`);
+      return tz(`misión: ${L(M.n)} en ${M.turns} turnos`, `mission: ${L(M.n)} within ${M.turns} turns`);
+    }
+    const misP = (M, f) => Math.max(0.05, Math.min(0.98, typeof M.p === 'function' ? M.p(f) : (M.p || 0.75)));
+
+    // ---------- misiones y viajes ----------
+    function startMis(id, f) { const M = MIS[id]; S().mis.push({ id, f, t0: G.turn, until: G.turn + (M.voy || M.turns) }); }
+    function misOk(M, f) {
+      if (M.chk) { try { return !!M.chk(f); } catch (e) { return false; } }
+      const a = M.at; if (!a) return false;
+      if (a.need === 'ship') return G.units.some((u) => u.owner === f && isSea(u) && nearDeg(u.x, u.y, a.lon, a.lat, a.r));
+      return G.units.some((u) => u.owner === f && UNITS[u.type].kind !== 'air' && nearDeg(u.x, u.y, a.lon, a.lat, a.r)) || G.cities.some((c) => c.owner === f && !c.dead && nearDeg(c.x, c.y, a.lon, a.lat, a.r));
+    }
+    function misTick() {
+      const d = S(), h = G.human, keep = [];
+      for (const m of d.mis) {
+        const M = MIS[m.id]; if (!M || !alive(m.f)) continue; let res = null;
+        if (M.voy) { if (G.turn >= m.until) res = G.rng() < misP(M, m.f); }
+        else if (m.f === h) { if (misOk(M, m.f)) res = true; else if (G.turn >= m.until) res = false; }
+        else if (G.turn >= m.until) res = G.rng() < (M.aiP || 0.5);
+        if (res == null) { keep.push(m); continue; }
+        const lab = []; let extra = '';
+        if (res) {
+          if (M.spawn) { const [kind, lon, lat] = M.spawn; const ty = unitType(m.f, kind); const k = spawnAt(m.f, ty, lonToX(lon), latToY(lat), 1); if (k) lab.push(`+1 ${UNITS[ty].n}`); }
+          lab.push(...doFx(m.f, typeof M.ok === 'function' ? M.ok(m.f) : (M.ok || {}), false));
+          if (M.okRun) { try { extra = L(M.okRun(m.f)) || ''; } catch (e) { console.error('[decisiones]', e); } }
+          if (M.set) Object.assign(d.fl, typeof M.set === 'function' ? M.set(m.f) : M.set);
+        } else {
+          lab.push(...doFx(m.f, M.fail || {}, false));
+          if (M.failRun) { try { M.failRun(m.f); } catch (e) { } }
+        }
+        const title = res ? (M.okTitle ? L(M.okTitle) : tz('Lo has logrado: ', 'Achieved: ') + L(M.n)) : (M.failTitle ? L(M.failTitle) : (M.voy ? tz('Fracasa el viaje: ', 'The voyage fails: ') : tz('Misión fallida: ', 'Mission failed: ')) + L(M.n));
+        const text = L(typeof (res ? M.okT : M.failT) === 'function' ? (res ? M.okT : M.failT)(m.f) : (res ? M.okT : M.failT));
+        if (m.f === h) {
+          push({ type: 'mis', ev: { kind: M.img, img: M.img, __dec: 'mis', kicker: tz('La Crónica · ', 'The Chronicle · ') + (res ? tz('misión cumplida', 'mission accomplished') : tz('misión fallida', 'mission failed')) + ' · ' + dateLabel(), title, text: text + (extra ? '\n\n' + extra : '') + (lab.length ? '\n\n' + lab.join(' · ') : '') }, now: true });
+          page({ id: 'mis_' + m.id + '_' + G.turn, title, text: text + (extra ? ' ' + extra : ''), hist: !!res === (M.histOk !== false), histText: M.histText });
+        } else if (h >= 0 && G.contact[h] && G.contact[h][m.f] && M.world) {
+          d.wq.push({ t: G.turn, f: m.f, img: M.img, title: fname(m.f) + ' · ' + title, text: L(M.world(m.f, res)) });
+        }
+      }
+      d.mis = keep;
+    }
+
+    // ---------- registro en la Crónica ----------
+    function page(p) {
+      const d = S(); const e = Object.assign({ era: (G.fac[G.human] && G.fac[G.human].era) || 3, turn: G.turn, year: yr() }, p);
+      d.log.push({ id: e.id, t: G.turn, title: e.title, text: e.text, hist: e.hist, who: e.who }); if (d.log.length > 300) d.log.shift();
+      try { if (window.CRONICA && typeof window.CRONICA.addPage === 'function') window.CRONICA.addPage({ id: e.id, era: e.era, turn: e.turn, title: e.title, text: e.text, hist: e.hist, histText: L(e.histText), who: e.who, img: e.img }); } catch (er) { console.error('[decisiones] CRONICA', er); }
+    }
+    function czLog(id, f, txt) { const z = cz(); if (!z) return; z.log.push({ t: G.turn, id, f, txt }); if (z.log.length > 200) z.log.shift(); }
+
+    // ---------- resolver una decisión ----------
+    function defText(D, f) { const t = typeof D.text === 'function' ? D.text(f) : D.text; return L(t); }
+    function defOpts(D, f) { const v = D.alt && D.alt.cond(f) ? D.alt : D; return (typeof v.opts === 'function' ? v.opts(f) : v.opts) || []; }
+    function defTitle(D, f) { const v = D.alt && D.alt.cond(f) ? D.alt : D; return L(v.title); }
+    function defTextV(D, f) { const v = D.alt && D.alt.cond(f) ? D.alt : D; return defText(v, f); }
+    function resolve(D, f, k, ai) {
+      const d = S(), opts = defOpts(D, f), o = opts[k]; if (!o) return '';
+      d.st[D.id] = { k, f, t: G.turn, ai: ai ? 1 : 0 };
+      const lab = doFx(f, fxOf(o, f), false);
+      let extra = '';
+      let noW = false;
+      if (o.run) { try { const r = o.run(f, !!ai); if (r && typeof r === 'object' && !Array.isArray(r)) { extra = L(r.txt); noW = !!r.noWorld; } else if (r) extra = L(r); } catch (e) { console.error('[decisiones]', D.id, e); } }
+      if (o.set) Object.assign(d.fl, typeof o.set === 'function' ? o.set(f) : o.set);
+      for (const id of o.open || []) if (!d.closed[id]) d.open[id] = G.turn;
+      for (const id of o.close || []) d.closed[id] = G.turn;
+      for (const [n, cid] of o.later || []) d.later.push({ id: cid, f, t: G.turn + n, src: D.id });
+      for (const id of D.rep || []) { try { G.camp = G.camp || {}; G.camp.done = G.camp.done || {}; G.camp.pre = G.camp.pre || {}; G.camp.done[id] = true; G.camp.pre[id] = true; } catch (e) { } }
+      const hist = D.hist === k;
+      const txt = `${L(o.n)}${extra ? '. ' + extra : ''}`;
+      for (const c of D.cz || []) czLog(c, f, (ai ? fname(f) + ': ' : '') + defTitle(D, f) + ' — ' + L(o.n) + '.');
+      const h = G.human;
+      if (f === h) { note(h, tz('Decisión: ', 'Decision: ') + defTitle(D, f) + ' — ' + L(o.n) + (lab.length ? ' (' + lab.join(' · ') + ')' : '')); page({ id: 'dec_' + D.id, title: defTitle(D, f), text: txt + (lab.length ? ' (' + lab.join(' · ') + ')' : ''), hist, histText: D.histText, who: keyOf(f), img: D.img }); }
+      else if (h >= 0) {
+        const rel = lab.length && (fxOf(o, f).war === keyOf(h) || fxOf(o, f).war === h || (fxOf(o, f).att && Math.abs(fxOf(o, f).att[keyOf(h)] || 0) >= 15) || fxOf(o, f).ally === keyOf(h));
+        const known = D.tell || rel || (G.contact[h] && G.contact[h][f]);
+        if ((o.open || []).some((id) => { const X = DEFS.find((x) => x.id === id); return X && X.civ === keyOf(h); })) noW = true;   // ya te lo cuenta tu propia decisión
+        const w0 = o.w || (WT[D.id] && WT[D.id][k]);
+        const wt = w0 ? L(typeof w0 === 'function' ? w0(f) : w0) : tz(`${fname(f)} ha decidido: «${L(o.n)}».`, `${fname(f)} has decided: “${L(o.n)}”.`);
+        const cmp = D.hist == null ? '' : hist ? tz('\n\nAsí ocurrió también en la historia.', '\n\nThis is also what happened in history.') : '\n\n' + tz('En la historia: ', 'In history: ') + L(D.histText);
+        if (known && !noW) d.wq.push({ t: G.turn, f, img: D.img, title: fname(f) + ' · ' + defTitle(D, f), text: wt + (extra ? ' ' + extra : '') + cmp, rel: !!(rel || D.tell) });
+        page({ id: 'dec_' + D.id, title: fname(f) + ' · ' + defTitle(D, f), text: wt, hist, histText: D.histText, who: keyOf(f), ai: true, img: D.img });
+      }
+      return txt;
+    }
+    function aiPick(D, f) {
+      const opts = defOpts(D, f); if (!opts.length) return -1;
+      const hm = !cz() || cz().modo !== 'libre';
+      let w = D.aiW ? D.aiW.slice() : opts.map((o, i) => (D.hist === i ? (hm ? 0.72 : 0.45) : (hm ? 0.28 : 0.55) / Math.max(1, opts.length - (D.hist == null ? 0 : 1))));
+      if (D.hist == null && !D.aiW) w = opts.map(() => 1);
+      // la IA no elige lo que no puede pagar
+      w = w.map((x, i) => { const fx = fxOf(opts[i], f); return fx.gold < 0 && G.fac[f].gold + fx.gold < -60 ? x * 0.3 : x; });
+      let s = w.reduce((a, b) => a + b, 0), r = G.rng() * s; for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return i; } return w.length - 1;
+    }
+    function optHTML(D, o, i, f) {
+      const lab = doFx(f, fxOf(o, f), true); if (o.lab) lab.push(L(o.lab));
+      const tag = D.hist === i ? `<span class="dec-h">${tz('como en la historia', 'as in history')}</span> ` : '';
+      return { n: L(o.n), d: `${tag}${L(o.d)}${lab.length ? `<br><span class="dec-fx">${lab.join(' · ')}</span>` : ''}` };
+    }
+    function fireDecision(D, f) {
+      const d = S(); d.st[D.id] = { pending: G.turn, f };
+      const opts = defOpts(D, f);
+      const c = D.loc ? D.loc() : null;
+      const ev = { kind: D.img, img: D.img, __dec: D.id, kicker: tz('La Crónica · decides tú · ', 'The Chronicle · your decision · ') + (D.fecha ? L(D.fecha) : dateLabel()), title: defTitle(D, f), text: defTextV(D, f),
+        opts: opts.map((o, i) => optHTML(D, o, i, f)), fns: opts.map((o, i) => () => { const st = S().st[D.id]; if (st && st.k != null) return; resolve(D, f, i, false); }) };
+      if (c) { ev.x = c.x; ev.y = c.y; }
+      return ev;
+    }
+    function fireCons(Cn, it) {
+      const f = it.f, lab = doFx(f, fxOf(Cn, f), false);
+      let extra = ''; if (Cn.run) { try { extra = L(Cn.run(f)) || ''; } catch (e) { console.error('[decisiones]', e); } }
+      for (const id of Cn.rep || []) { try { G.camp.done[id] = true; G.camp.pre[id] = true; } catch (e) { } }
+      const title = L(typeof Cn.title === 'function' ? Cn.title(f) : Cn.title), text = L(typeof Cn.text === 'function' ? Cn.text(f) : Cn.text);
+      if (f === G.human) { page({ id: 'cons_' + it.id + '_' + G.turn, title, text: text + (extra ? ' ' + extra : ''), hist: Cn.hist, histText: Cn.histText }); return { kind: Cn.img, img: Cn.img, __dec: 'cons', kicker: tz('La Crónica · consecuencia · ', 'The Chronicle · consequence · ') + dateLabel(), title, text: text + (extra ? '\n\n' + extra : '') + (lab.length ? '\n\n' + lab.join(' · ') : '') }; }
+      { const w3 = L(Cn.world ? Cn.world(f) : (typeof __p2w3 === 'function' ? __p2w3(it.id, text) : text)); if (w3 && G.human >= 0 && G.contact[G.human] && G.contact[G.human][f]) S().wq.push({ t: G.turn, f, img: Cn.img, title: fname(f) + ' · ' + title, text: w3 }); }
+      return null;
+    }
+
+    // ---------- el director de ritmo ----------
+    const MIN = 3, FILL = 4;
+    function push(it) { const d = S(); d.lastM = G.turn; d.lastT = it.type; d.mom.push([G.turn, it.type]); if (d.mom.length > 400) d.mom.shift(); it.ev.e32 = 'p0'; try { if (G.ev32) { G.ev32.last = G.turn; d.l32 = G.turn; } } catch (e) { } _evPush(it.ev); }
+    let _evPush = null;
+    const CHRON = /Historia|History|Crónica|Chronicle/i;
+    // ventanas informativas de la crónica (avisos de las causas, cronistas) que llegan pegadas a otra: esperan su turno
+    let XQ = [], XG = null; const xq = () => { if (XG !== G) { XG = G; XQ = []; } return XQ; };
+    function defer(ev) {
+      if (!G || G.human < 0 || !ev || ev.__dec || ev.opts || ev.fns || ev.festival || ev.gp || ev.dip || ev.cid || G.rand || G.turn <= PRE_T || yr() > 1660) return false;
+      if (!/^(La Crónica|The Chronicle|📜)/.test(String(ev.kicker || ''))) return false;
+      const d = S(), gap = G.turn - d.lastM; if (gap >= 2) return false;
+      const X = xq(); if (X.length >= 6) return false; X.push({ t: G.turn, ev }); return true;
+    }
+    function mark(ev) { try { if (!G || G.human < 0 || !ev || ev.__dec) return; if (ev.cid || CHRON.test(String(ev.kicker || ''))) { const d = S(); if (d.lastM !== G.turn) { d.lastM = G.turn; d.lastT = 'ext'; d.mom.push([G.turn, 'ext']); } } } catch (e) { } }
+
+    function reqOk(D, f) { if (!D.req) return true; try { return !!D.req(f); } catch (e) { return false; } }
+    function limitOf(D) { return D.until ? Q(D.until, 3) : D.t + (D.w || 4) + 12; }
+    function pastInit() {
+      // partidas que empiezan después: lo anterior ocurrió como en la historia (sin efectos)
+      const d = S(); if (d.past) return; d.past = 1;
+      const cut = Math.max(G.t0 || 0, G.turn - 4);   // una partida guardada antes de este parche no recibe de golpe lo atrasado
+      for (const D of DEFS) { if (D.t >= cut || d.st[D.id]) continue; d.st[D.id] = { past: 1, k: D.hist }; const o = D.hist != null ? (D.opts && !(typeof D.opts === 'function') ? D.opts[D.hist] : null) : null; if (o) { if (o.set) Object.assign(d.fl, typeof o.set === 'function' ? o.set(FK(D.civ)) : o.set); for (const id of o.close || []) d.closed[id] = 1; } }
+      if (cut > Q(1493)) { d.fl.colon = d.fl.colon || 'cat'; d.fl.indias = d.fl.indias || 'cat'; }
+    }
+    // fichas frenadas por una decisión: no maduran (ni avisan) hasta que pase el plazo; la expulsión, hasta que se decida
+    function holdTick(d) {
+      const z = cz(); if (!z) return;
+      d.hold = d.hold.filter((x) => { if (G.turn >= x.u) return false; const k = x.id + ':' + x.f; if (!z.done[k]) { z.m[k] = Math.min(z.m[k] || 0, 15); if (z.seen[k]) z.seen[k] = 0; } return true; });
+      const D = DEFS.find((x) => x.id === 'cat_expulsion'), c = FK('cat');
+      // la diáspora la cuentan ya las decisiones (cat, por, isl): tras decidir Castilla, nada de expulsiones en cadena por otros reinos hasta 1520
+      if (G.turn < Q(1520) && ((d.st.cat_expulsion && d.st.cat_expulsion.k != null) || z.done['sefardies:' + c])) for (let g = 0; g < G.fac.length; g++) { const fk = FACTIONS[g].key; if (fk === 'cat' || fk === 'por' || !alive(g)) continue; const k = 'sefardies:' + g; if (!z.done[k]) { z.m[k] = Math.min(z.m[k] || 0, 15); if (z.seen[k]) z.seen[k] = 0; } }
+      if (D && alive(c) && !(d.st[D.id] && d.st[D.id].k != null) && !d.st[D.id + '_x']) { const k = 'sefardies:' + c; if (!z.done[k]) { z.m[k] = Math.min(z.m[k] || 0, 40); z.seen[k] = 2; } }
+      else if (D && !d.st[D.id + '_x'] && d.st[D.id] && d.st[D.id].k != null) { d.st[D.id + '_x'] = 1; const k = 'sefardies:' + c; if (z.seen[k] === 2 && !z.done[k]) z.seen[k] = 0; }
+    }
+    function tick() {
+      if (!G || G.rand || G.turn <= PRE_T || yr() > 1660) return;
+      const d = S(); pastInit();
+      const h = G.human, hk = h >= 0 ? keyOf(h) : '';
+      holdTick(d);
+      // 1) la IA resuelve las suyas en su fecha
+      for (const D of DEFS) {
+        if (d.st[D.id] || G.turn < D.t) continue;
+        if (D.needOpen && !d.open[D.id]) { if (d.closed[D.id] || G.turn > limitOf(D)) d.st[D.id] = { skip: 1 }; continue; }
+        if (d.closed[D.id]) { d.st[D.id] = { skip: 1 }; continue; }
+        if (D.mirror && D.mirror === hk) { d.st[D.id] = { skip: 'mirror' }; continue; }
+        const f = D.civ === '*' ? (d.open[D.id] != null && d.fl['for_' + D.id] != null ? d.fl['for_' + D.id] : -1) : FK(D.civ);
+        if (!alive(f)) { if (G.turn > limitOf(D)) d.st[D.id] = { skip: 1 }; continue; }
+        if (f === h) continue;   // las del jugador las programa el director
+        if (D.humanOnly) { d.st[D.id] = { skip: 'ai' }; continue; }
+        if (!reqOk(D, f)) { if (G.turn > limitOf(D)) d.st[D.id] = { skip: 1 }; continue; }
+        const k = aiPick(D, f); if (k >= 0) resolve(D, f, k, true);
+      }
+      misTick();
+      // 2) consecuencias de la IA (silenciosas) y del jugador (al director)
+      const consDue = [];
+      d.later = d.later.filter((it) => {
+        if (G.turn < it.t) return true; const Cn = CONS[it.id]; if (!Cn || !alive(it.f)) return false;
+        if (Cn.req) { let ok = false; try { ok = Cn.req(it.f); } catch (e) { } if (!ok) return false; }
+        if (it.f !== h) { fireCons(Cn, it); return false; }
+        consDue.push(it); return false;
+      });
+      if (h < 0) return;
+      // 3) decisiones del jugador que tocan
+      const due = [];
+      for (const D of DEFS) {
+        const st = d.st[D.id];
+        if (st && st.pending != null && st.k == null && G.turn - st.pending > 40) { resolve(D, h, D.hist != null ? D.hist : 0, true); continue; }
+        if (st || G.turn < D.t - 4) continue;
+        const f = D.civ === '*' ? (d.fl['for_' + D.id] === h ? h : -1) : FK(D.civ);
+        if (f !== h) continue;
+        if (D.needOpen && !d.open[D.id]) continue;
+        if (!reqOk(D, h)) { if (G.turn > limitOf(D)) d.st[D.id] = { skip: 1 }; continue; }
+        due.push({ D, early: G.turn < D.t, over: G.turn >= D.t + (D.w || 4) });
+      }
+      const gap = G.turn - d.lastM;   // solo cuentan los momentos de crónica (los míos y los de la historia, las causas y la campaña)
+      const fire = (type) => {
+        if (type === 'dec') { const it = due.find((x) => !x.early); if (!it) return false; push({ type: 'dec', ev: fireDecision(it.D, h) }); return true; }
+        if (type === 'cons') { const it = consDue.shift(); if (!it) return false; const ev = fireCons(CONS[it.id], it); if (ev) push({ type: 'cons', ev }); return true; }
+        if (type === 'world') { const w = takeWorld(); if (!w) return false; push({ type: 'world', ev: w }); return true; }
+        if (type === 'x') { const X = xq(); if (!X.length) return false; push({ type: 'ext', ev: X.shift().ev }); return true; }
+        if (type === 'pull') { const it = due.find((x) => x.early); if (!it) return false; push({ type: 'dec', ev: fireDecision(it.D, h) }); return true; }
+        return false;
+      };
+      let done = false;
+      const hard = due.find((x) => x.over && !x.early);
+      if (hard && (gap >= 2 || G.turn >= hard.D.t + (hard.D.w || 4) + 4)) { push({ type: 'dec', ev: fireDecision(hard.D, h) }); done = true; }
+      const oc = consDue.find((it) => G.turn - it.t >= 3);
+      if (!done && oc && gap >= 2) { consDue.splice(consDue.indexOf(oc), 1); const ev = fireCons(CONS[oc.id], oc); if (ev) push({ type: 'cons', ev }); done = true; }
+      if (!done && gap >= MIN) {
+        const relW = d.wq.some((w) => w.rel);
+        // alternar: decisión / consecuencia / crónica aplazada / hecho del mundo
+        const order = d.lastT === 'dec' ? ['cons', 'x', 'world', 'dec'] : d.lastT === 'cons' ? ['dec', 'x', 'world', 'cons'] : ['dec', 'cons', 'x', 'world'];
+        for (const t of order) { if (t === 'world' && !relW && gap < FILL) continue; if (fire(t)) { done = true; break; } }
+        if (!done && gap >= FILL) done = fire('world') || fire('pull');
+      }
+      // las consecuencias que no han cabido esperan al turno siguiente (conservan su fecha)
+      for (const it of consDue) d.later.push(it);
+      { const X = xq(); while (X.length && G.turn - X[0].t > 12) { const e = X.shift().ev; note(h, (e.title || '') + ': ' + String(e.text || '').replace(/<[^>]+>/g, '').replace(/\n+/g, ' ').slice(0, 140)); } }
+      d.wq = d.wq.filter((w) => { if (G.turn - w.t > 16) { note(h, w.title + ': ' + String(w.text).replace(/\n+/g, ' ').slice(0, 160)); return false; } return true; });
+    }
+    function takeWorld() {
+      const d = S(), h = G.human;
+      let i = d.wq.findIndex((w) => w.rel); if (i < 0 && d.wq.length) i = 0;
+      if (i >= 0) { const w = d.wq.splice(i, 1)[0]; return { kind: w.img, img: w.img, __dec: 'world', kicker: tz('Crónica del mundo · ', 'World chronicle · ') + dateLabel(), title: w.title, text: w.text }; }
+      // hechos de otras civilizaciones (acontecimientos de su línea que no te llegan de otro modo)
+      const P = pool(); const t = G.turn;
+      for (const e of P) {
+        if (d.seenW[e.id] || e.t > t || e.t < t - 24 || e.t < (G.t0 || 0)) continue; const f = FK(e.k); if (!alive(f) || f === h) continue;
+        d.seenW[e.id] = 1;
+        const known = G.contact[h] && G.contact[h][f];
+        return { kind: e.img, img: e.img, __dec: 'world', kicker: tz('Crónica del mundo · ', 'World chronicle · ') + dateLabel(), title: (known ? fname(f) : tz('Noticias lejanas', 'Distant news')) + ' · ' + e.title, text: e.text };
+      }
+      return null;
+    }
+    let _pool = null, _poolK = null;
+    const HOLDIDS = new Set(['x_gama', 'x_calicut', 'x_judios', 'a2', 's2', 'n2', 'p1', 'p2', 'p4', 'p6', 'p6b', 'p6c', 'p7', 'p8', 'c6', 'c6b', 'i3', 'i4', 'i5', 'i6', 'm4', 'c3b']);
+    function pool() {
+      const h = G.human, hk = keyOf(h); if (_pool && _poolK && _poolK[0] === G && _poolK[1] === h) return _pool; _poolK = [G, h]; const out = [];
+      const second = EN ? /\b(you|your|yours)\b/i : /\b(tu|tus|te|ti|vuestr[oa]s?|tuy[oa]s?)\b/i;
+      try { for (const k in PRE_EV) { if (k === hk) continue; for (const e of PRE_EV[k]) { if (e.at || REPL.has(e.id)) continue; out.push({ id: 'p_' + k + '_' + e.id, k, t: e.t, img: e.img, title: e.title, text: e.text }); } } } catch (e) { }
+      try { for (const k in CAMP) { if (k === hk || !CAMP[k].events) continue; const rep = new Set(); for (const D of DEFS) if (D.civ === k) for (const r of D.rep || []) rep.add(r); for (const e of CAMP[k].events) { if (e.at || e.opts || HOLDIDS.has(e.id) || rep.has(e.id) || second.test(e.text || '')) continue; out.push({ id: 'c_' + k + '_' + e.id, k, t: e.t, img: e.img, title: e.title, text: e.text }); } } } catch (e) { }
+      out.sort((a, b) => a.t - b.t); return (_pool = out);
+    }
+
+    // ---------- auxiliares históricos ----------
+    function expel(f) {   // la expulsión: como la ficha [causas] «sefardíes», resuelta en su fecha
+      const z = cz(), s = stateRel(f); let n = 0;
+      for (const c of citiesOf(f)) { c.fth = c.fth || {}; if ((c.fth.judaismo || 0) >= 1) n++; c.fth.judaismo = 0; }
+      const pref = ['isl', 'ned', 'pol', 'ita', 'car', 'por']; let to = -1; for (const k of pref) { const i = FK(k); if (alive(i) && i !== f) { to = i; break; } }
+      if (to >= 0) { for (const c of citiesOf(to).sort((a, b) => b.size - a.size).slice(0, 3)) { c.fth = c.fth || {}; c.fth.judaismo = Math.max(c.fth.judaismo || 0, 20); } if (keyOf(to) !== 'isl' && z) z.ing[to] = (z.ing[to] || 0) + 6; if (z) z.dias = to; }
+      S().fl.expulsion = keyOf(f); S().fl.refugio = to >= 0 ? keyOf(to) : null;
+      return to >= 0 ? tz(`Los sefardíes buscan refugio en ${fname(to)} y en Portugal.`, `The Sephardim seek refuge in ${fname(to)} and in Portugal.`) : '';
+    }
+    function resolveCabo(f) {
+      const z = cz(); if (!z || z.done.cabo) return '';
+      z.ing[f] = (z.ing[f] || 0) + 10; const v = FK('ita'), o = FK('isl'); if (alive(v) && v !== f) z.ing[v] = (z.ing[v] || 0) - 4; if (alive(o) && o !== f) z.ing[o] = (z.ing[o] || 0) - 4;
+      z.pushq['indico:' + f] = (z.pushq['indico:' + f] || 0) + 35; G.firsts = G.firsts || {}; if (G.firsts.buena_esperanza == null) G.firsts.buena_esperanza = f;
+      z.done['cabo:' + f] = { f, t: G.turn }; z.done.cabo = { f, t: G.turn }; z.m['cabo:' + f] = 100;
+      const txt = tz(`${fname(f)} abre la ruta del Cabo: las especias llegan por mar (+10 de oro por turno). Venecia y los otomanos pierden parte de su comercio.`, `${fname(f)} opens the Cape route: spices arrive by sea (+10 gold per turn). Venice and the Ottomans lose part of their trade.`);
+      czLog('cabo', f, txt); return txt;
+    }
+    // Colón rechazado: llama a otra corona atlántica (al jugador si es Portugal, Inglaterra o Francia)
+    function colonElsewhere(f) {
+      const d = S(), h = G.human, C = ['por', 'ing', 'fra'].map(FK).filter((g) => alive(g) && g !== f);
+      if (h >= 0 && C.includes(h)) { d.fl.for_x_colon_oferta = h; d.open.x_colon_oferta = G.turn; return { txt: tz('Colón se marcha con sus mapas a otra corte.', 'Columbus leaves with his charts for another court.'), noWorld: true }; }
+      const W = { por: 0.4, ing: 0.3, fra: 0.3 }; let s = 0; for (const g of C) s += W[keyOf(g)]; let r = G.rng() * s, to = -1; for (const g of C) { r -= W[keyOf(g)]; if (r <= 0) { to = g; break; } }
+      if (to < 0) return '';
+      d.fl.colon = keyOf(to); startMis('colon', to);
+      d.wq.push({ t: G.turn, f: to, img: 'prj_colon', rel: true, title: fname(to) + ' · ' + tz('Colón zarpa bajo otra bandera', 'Columbus sails under another flag'), text: tz(`Rechazado en Castilla, Cristóbal Colón ha convencido a ${fname(to)}: sus naves navegan hacia poniente.`, `Rejected in Castile, Christopher Columbus has won over ${fname(to)}: its ships are sailing west.`) + '\n\n' + tz('En la historia, fueron los Reyes Católicos quienes lo financiaron en 1492.', 'In history, it was the Catholic Monarchs who funded him in 1492.') });
+      return tz(`Colón se marcha a ${fname(to)}.`, `Columbus goes to ${fname(to)}.`);
+    }
+    function foreignNear(f, lon, lat, r) { for (const u of G.units) { if (u.owner === f || u.dead || isNeutral(u.owner) || isAmerican(u.owner)) continue; if (nearDeg(u.x, u.y, lon, lat, r)) return u.owner; } return -1; }
+    function invader(f) { const t = CITY.tenoch(); const o = t ? foreignNear(f, lonOf(t), latOf(t), 6) : -1; if (o >= 0) return o; const z = cz(); if (z && z.exp && z.exp.tenoch >= 0) return z.exp.tenoch; const k = S().fl.indias; return k ? FK(k) : FK('cat'); }
+    function inAmerica(f) { return citiesOf(f).some((c) => inBox(c.x, c.y, BOX.caribe)) || unitsOf(f).some((u) => inBox(u.x, u.y, BOX.caribe)); }
+    function inIndico(f) { return citiesOf(f).some((c) => inBox(c.x, c.y, BOX.indico)) || unitsOf(f, isSea).some((u) => inBox(u.x, u.y, BOX.indico)); }
+    const holds = (f, ck) => { const c = CITY[ck](); return !!c && c.owner === f; };
+    const atWarK = (f, k) => { const o = FK(k); return alive(o) && atWar(f, o); };
+    const okK = (f, k) => { const o = FK(k); return alive(o) && o !== f; };
+
+    // ================= misiones =================
+    const MIS = {
+      colon: { n: ['las Antillas', 'the Antilles'], voy: 3, p: 0.9, aiP: 0.9, img: 'ev2_colon_antillas', spawn: ['sea', -71, 21], ok: { gold: 80, sci: 40, inf: 15, cz: [['tenoch', 'push', 10]] }, set: (f) => ({ indias: keyOf(f) }),
+        okTitle: ['Colón toca tierra en las Antillas', 'Columbus makes landfall in the Antilles'], okT: ['Tras semanas de mar abierto, un marinero grita «¡tierra!». El Almirante cree haber llegado a las Indias, pero ha tocado un continente desconocido para Europa, habitado por taínos que le reciben con curiosidad. Una de tus naves queda en esas aguas.', 'After weeks of open sea, a sailor cries “land!”. The Admiral believes he has reached the Indies, but he has touched a continent unknown to Europe, home to Taíno people who greet him with curiosity. One of your ships remains in those waters.'],
+        failT: ['La flota vuelve sin haber visto tierra, con la tripulación al borde del motín: en la corte se burlan del genovés.', 'The fleet returns without sighting land, its crew on the verge of mutiny: the court mocks the Genoese.'],
+        histText: ['El 12 de octubre de 1492 Colón llegó a Guanahaní, en las Bahamas, y luego a Cuba y La Española.', 'On 12 October 1492 Columbus reached Guanahaní in the Bahamas, then Cuba and Hispaniola.'],
+        world: (f, ok) => ok ? tz(`Las naves de Colón, al servicio de ${fname(f)}, han llegado a tierras desconocidas al otro lado del océano.`, `Columbus\'s ships, in the service of ${fname(f)}, have reached unknown lands across the ocean.`) : tz('La expedición de Colón ha vuelto sin ver tierra.', 'Columbus\'s expedition has returned without sighting land.') },
+      colon_g: { n: ['las Antillas', 'the Antilles'], voy: 3, p: 0.9, aiP: 0.9, img: 'ev2_colon_antillas', spawn: ['sea', -71, 21], ok: { gold: 40, sci: 40, inf: 10, cz: [['tenoch', 'push', 10]] }, set: (f) => ({ indias: keyOf(f) }),
+        okTitle: ['Colón toca tierra en las Antillas', 'Columbus makes landfall in the Antilles'], okT: ['El Almirante ha llegado a unas islas que cree de las Indias. Los banqueros genoveses que pagaron la mitad reclaman ya la mitad del oro.', 'The Admiral has reached islands he believes to be the Indies. The Genoese bankers who paid half already claim half the gold.'],
+        failT: ['La flota vuelve sin haber visto tierra. Los banqueros genoveses dan por perdido su dinero.', 'The fleet returns without sighting land. The Genoese bankers write off their money.'] },
+      brasil_cat: { n: ['toma posesión de la costa de Brasil (lleva una unidad allí)', 'take possession of the Brazilian coast (bring a unit there)'], at: { lon: -39, lat: -12, r: 12, need: 'unit' }, turns: 28, aiP: 0.4, img: 'ev2_cabral', ok: { ing: 3, inf: 10, sci: 20 }, set: (f) => ({ brasil: keyOf(f) }),
+        okT: ['Tus hombres plantan las armas de Castilla en una costa de palo brasil, loros y pueblos tupí. La raya del papa ya no es solo papel.', 'Your men plant the arms of Castile on a coast of brazilwood, parrots and Tupi peoples. The papal line is no longer only on paper.'], failT: ['Nadie ha ido a reclamar la costa del sur: la raya del papa se queda en papel.', 'No one has gone to claim the southern coast: the papal line stays on paper.'] },
+      gama: { n: ['Calicut por el cabo de Buena Esperanza', 'Calicut via the Cape of Good Hope'], voy: 4, p: (f) => 0.72 + (hasTech(f, 'astronomia') ? 0.1 : 0) + (hasTech(f, 'geografia') ? 0.08 : 0), aiP: 0.85, img: 'ev2_gama_calicut', spawn: ['sea', 74, 11], ok: { gold: 120, sci: 60 }, okRun: (f) => resolveCabo(f),
+        okTitle: ['Vasco da Gama llega a Calicut', 'Vasco da Gama reaches Calicut'], okT: ['Tras bordear África y cruzar el Índico guiados por un piloto de Malindi, tus naves fondean ante Calicut, la ciudad de la pimienta. El samorín recibe con desdén los regalos, pero la ruta está abierta.', 'After rounding Africa and crossing the Indian Ocean guided by a pilot from Malindi, your ships anchor off Calicut, the city of pepper. The Zamorin receives the gifts with disdain, but the route is open.'],
+        failT: ['Tormentas en el cabo y escorbuto: la flota vuelve diezmada sin haber visto la India.', 'Storms at the Cape and scurvy: the fleet returns decimated without having seen India.'],
+        histText: ['Vasco da Gama llegó a Calicut en mayo de 1498.', 'Vasco da Gama reached Calicut in May 1498.'], world: (f, ok) => ok ? tz(`Las naves de ${fname(f)} han llegado a la India por el sur de África.`, `${fname(f)}\'s ships have reached India around southern Africa.`) : '' },
+      brasil_por: { n: ['la Tierra de Vera Cruz (Brasil)', 'the Land of the True Cross (Brazil)'], voy: 3, p: 0.9, aiP: 0.9, img: 'ev2_cabral', spawn: ['sea', -38, -16], ok: { gold: 60, sci: 30, ing: 3, inf: 8 }, set: (f) => ({ brasil: keyOf(f) }),
+        okTitle: ['Cabral avista Brasil', 'Cabral sights Brazil'], okT: ['Desviada por los vientos del Atlántico sur, la flota divisa una costa verde: Porto Seguro. Los tupiniquim se acercan a las naves; el escribano Pero Vaz de Caminha escribe al rey que la tierra es tan grande que no se le ve el fin.', 'Carried by the South Atlantic winds, the fleet sights a green coast: Porto Seguro. The Tupiniquim approach the ships; the scribe Pero Vaz de Caminha writes to the king that the land is so large its end cannot be seen.'],
+        failT: ['La flota no encuentra tierra al oeste y sigue hacia la India.', 'The fleet finds no land to the west and sails on to India.'] },
+      malaca: { n: ['conquista Malaca', 'conquer Malacca'], chk: (f) => holds(f, 'malaca'), turns: 16, aiP: 0.55, img: 'ev2_malaca1511', ok: { ing: 6, inf: 10 }, okT: ['Malaca es tuya: el clavo, la nuez moscada y la seda china pasan por tus aduanas.', 'Malacca is yours: cloves, nutmeg and Chinese silk pass through your customs.'], failT: ['El asalto a Malaca ha fracasado; el sultán sigue dominando el estrecho.', 'The assault on Malacca has failed; the sultan still rules the strait.'], failRun: () => { } , okRun: (f) => { if (f !== G.human) { const c = CITY.malaca(); if (c && c.owner !== G.human) transferCity(c, f); } return ''; } },
+      magallanes: { n: ['el Mar del Sur y las islas de las Especias', 'the South Sea and the Spice Islands'], voy: 8, p: 0.6, aiP: 0.6, img: 'ev2_elcano', spawn: ['sea', 124, 10], ok: { sci: 80, inf: 25, ing: 2 }, okRun: (f) => { G.firsts = G.firsts || {}; if (G.firsts.vuelta == null) G.firsts.vuelta = f; if (G.firsts.pacifico == null) G.firsts.pacifico = f; return ''; },
+        okTitle: ['La primera vuelta al mundo', 'The first voyage around the world'], okT: ['Tres años después, una sola nao, la Victoria, vuelve con dieciocho hombres y la bodega llena de clavo. Magallanes murió en Mactán, en Filipinas; Juan Sebastián Elcano ha completado la vuelta. Una de tus naves queda en aquellas islas.', 'Three years later a single ship, the Victoria, returns with eighteen men and a hold full of cloves. Magellan died at Mactan, in the Philippines; Juan Sebastián Elcano has completed the circumnavigation. One of your ships remains in those islands.'],
+        failT: ['La armada se ha perdido en el estrecho del sur. Solo vuelve una nao desarbolada.', 'The fleet has been lost in the southern strait. Only one dismasted ship returns.'] },
+      tenoch_cortes: { n: ['llega a Tenochtitlan', 'reach Tenochtitlan'], at: { lon: -99.13, lat: 19.43, r: 2.5, need: 'unit' }, turns: 14, aiP: 0.6, img: 'ev2_encuentro', ok: { inf: 10, cz: [['tenoch', 'push', 30]] },
+        okT: ['Desde el paso entre los volcanes tus hombres contemplan una ciudad sobre un lago, unida a tierra por calzadas, más grande que Sevilla. Bernal Díaz escribirá que parecía cosa de encantamiento.', 'From the pass between the volcanoes your men behold a city on a lake, joined to land by causeways, larger than Seville. Bernal Díaz will write that it seemed a thing of enchantment.'], failT: ['La expedición se ha quedado en la costa, diezmada por las fiebres y las emboscadas.', 'The expedition has stayed on the coast, worn down by fevers and ambushes.'] },
+      napoles_fra: { n: ['llega a Nápoles', 'reach Naples'], at: { lon: 14.25, lat: 40.85, r: 1.6, need: 'unit' }, turns: 12, aiP: 0.65, img: 'ev2_alpes1494', ok: { gold: 100, inf: 10 }, okT: ['Tus tropas entran en Nápoles casi sin combatir: el rey Alfonso II ha huido. Los italianos se asombran de tu artillería, que derriba en horas murallas que resistían meses.', 'Your troops enter Naples almost without a fight: King Alfonso II has fled. The Italians marvel at your artillery, which brings down in hours walls that once held for months.'], failT: ['La campaña se ha atascado en los Apeninos y el oro se acaba.', 'The campaign has bogged down in the Apennines and the gold is running out.'] },
+      milan: { n: ['lleva tropas a Milán', 'bring troops to Milan'], at: { lon: 9.19, lat: 45.46, r: 1.2, need: 'unit' }, turns: 10, aiP: 0.55, img: 'ev2_milan1499', ok: { city: 'milan', inf: 8 }, okT: ['Ludovico Sforza ha huido al Tirol: Milán abre sus puertas a tus tropas.', 'Ludovico Sforza has fled to the Tyrol: Milan opens its gates to your troops.'], failT: ['Milán resiste y Ludovico Sforza recupera el ducado.', 'Milan holds out and Ludovico Sforza recovers the duchy.'] },
+      cairo: { n: ['conquista El Cairo', 'conquer Cairo'], chk: (f) => holds(f, 'cairo'), turns: 20, aiP: 0.6, img: 'ev2_selim', ok: { inf: 20, ing: 5, fe: 8 }, okRun: (f) => { if (f !== G.human) { const c = CITY.cairo(); if (c && c.owner !== G.human) transferCity(c, f); } return ''; }, okT: ['El Cairo es tuya: el sultán se proclama servidor de las dos ciudades santas.', 'Cairo is yours: the sultan proclaims himself servant of the two holy cities.'], failT: ['Los mamelucos resisten en el Nilo.', 'The Mamluks hold out on the Nile.'] },
+      caboto: { n: ['Terranova y los bancos de bacalao', 'Newfoundland and the cod banks'], voy: 3, p: 0.8, aiP: 0.8, img: 'ev2_caboto', spawn: ['sea', -53, 47], ok: { gold: 40, sci: 30, ing: 2 }, okTitle: ['Caboto llega a Terranova', 'Cabot reaches Newfoundland'], okT: ['El Matthew cruza el Atlántico norte y encuentra bancos de bacalao tan densos que frenan los barcos. Caboto cree haber llegado a Asia.', 'The Matthew crosses the North Atlantic and finds cod banks so dense they slow the ships. Cabot believes he has reached Asia.'], failT: ['El Matthew vuelve sin ver tierra, con las velas rotas por las tormentas del norte.', 'The Matthew returns without sighting land, its sails torn by northern storms.'] },
+      cartier: { n: ['el río San Lorenzo y Stadacona', 'the St Lawrence River and Stadacona'], voy: 4, p: 0.85, aiP: 0.85, img: 'ev2_cartier', spawn: ['sea', -68, 48.5], ok: { sci: 50, inf: 8, ing: 2 }, okTitle: ['Cartier remonta el San Lorenzo', 'Cartier sails up the St Lawrence'], okT: ['Cartier llega a Stadacona, pueblo iroqués del jefe Donnacona, y sube hasta Hochelaga. No hay paso hacia Asia, pero sí pieles y un río que entra en el corazón del continente.', 'Cartier reaches Stadacona, the Iroquoian town of chief Donnacona, and goes up to Hochelaga. There is no passage to Asia, but there are furs and a river leading into the heart of the continent.'], failT: ['El invierno y el escorbuto acaban con la expedición.', 'Winter and scurvy finish off the expedition.'] },
+      virginia: { n: ['la bahía de Chesapeake', 'Chesapeake Bay'], voy: 4, p: 0.7, aiP: 0.7, img: 'ev2_primera_colonia', spawn: ['colono', -76.7, 37.3], ok: { ing: 3, sci: 20 }, okTitle: ['Jamestown resiste', 'Jamestown survives'], okT: ['Tras un invierno de hambre, los colonos sobreviven gracias al maíz de los powhatan y empiezan a cultivar tabaco. Un colono tuyo espera en la bahía para fundar una ciudad.', 'After a starving winter, the colonists survive thanks to Powhatan maize and begin growing tobacco. A colonist of yours waits on the bay to found a city.'], failT: ['La colonia desaparece, como la de Roanoke.', 'The colony vanishes, like Roanoke.'] },
+      quebec: { n: ['Quebec, en el San Lorenzo', 'Quebec, on the St Lawrence'], voy: 4, p: 0.85, aiP: 0.85, img: 'ev2_cartier', spawn: ['colono', -71.3, 46.9], ok: { ing: 3, sci: 20 }, okTitle: ['Champlain funda Quebec', 'Champlain founds Quebec'], okT: ['Champlain levanta una «habitación» de madera donde el río se estrecha. Los wendat traen pieles de castor. Un colono tuyo espera para fundar una ciudad.', 'Champlain builds a wooden “habitation” where the river narrows. The Wendat bring beaver pelts. A colonist of yours waits to found a city.'], failT: ['El escorbuto mata a la mitad de los colonos y el resto vuelve a Francia.', 'Scurvy kills half the colonists and the rest return to France.'] },
+    };
+
+    // ================= consecuencias =================
+    const CONS = {
+      cat_plazo: { img: 'ev2_sefardies', title: ['Vence el plazo de conversión', 'The conversion deadline expires'], text: ['Muchos se han bautizado y conservan oficio y bienes; otros han vendido sus casas a bajo precio y esperan barco en los puertos. Los conversos serán vigilados durante generaciones.', 'Many have been baptised and keep their trades and property; others have sold their houses cheaply and wait for ships in the ports. The converts will be watched for generations.'], fx: { fe: 8, ing: -2, sci: 15, cz: [['sefardies', 'done', 'mine']] }, run: (f) => { const z = cz(), to = FK('isl'); if (z && alive(to) && to !== f) z.ing[to] = (z.ing[to] || 0) + 3; S().fl.expulsion = keyOf(f); return ''; } },
+      cat_tol_20: { img: 'ev2_sefardies', title: ['Hace veinte años toleraste a los sefardíes', 'Twenty years ago you tolerated the Sephardim'], text: ['Las aljamas de Toledo, Zaragoza y Sevilla siguen abiertas. Sus prestamistas adelantan dinero a las flotas y sus médicos enseñan en Salamanca, aunque los predicadores aún claman contra ellas.', 'The Jewish quarters of Toledo, Zaragoza and Seville are still open. Their lenders advance money to the fleets and their physicians teach at Salamanca, though preachers still rail against them.'], fx: { ing: 4, sci: 60, inf: 6 }, hist: false },
+      tord_tension: { img: 'ev2_tordesillas', req: (f) => okK(f, 'por'), title: ['Portugal no olvida la raya', 'Portugal does not forget the line'], text: (f) => { const o = FK('por'); return G.attitude[o][f] < -20 ? ['Juan II no acepta la raya del papa: sus carabelas patrullan el Atlántico y sus embajadores han salido de la corte.', 'John II does not accept the papal line: his caravels patrol the Atlantic and his ambassadors have left the court.'] : ['Lisboa protesta por la raya del papa, pero no quiere una guerra.', 'Lisbon protests at the papal line, but does not want a war.']; }, fx: (f) => { const o = FK('por'); return G.attitude[o][f] < -20 && o !== G.human ? { warBy: 'por' } : { att: { por: -5 } }; } },
+      cat_alpujarras: { img: 'ev2_granada', title: ['La rebelión de las Alpujarras', 'The Revolt of the Alpujarras'], text: ['El Albaicín se ha levantado y los pueblos de la sierra le siguen. Hacen falta tropas y dinero para someterlos, y la guerra deja aldeas quemadas y odio para un siglo.', 'The Albaicín has risen and the mountain villages follow. Troops and money are needed to subdue them, and the war leaves burned villages and a century of hatred.'], fx: { gold: -40, mood: [-1, 8] }, hist: true, histText: ['La rebelión duró de 1499 a 1501. En 1568 estalló una segunda, aún más dura.', 'The revolt lasted from 1499 to 1501. A second, even harsher one broke out in 1568.'] },
+      cat_encomienda: { img: 'ev2_esclavos', title: ['La gran mortandad de las Antillas', 'The great dying in the Antilles'], text: ['Los taínos de La Española mueren por el trabajo forzado, el hambre y las epidemias. Los encomenderos piden esclavos africanos para sustituirlos; en Roma y en Salamanca se habla de tu reino con vergüenza.', 'The Taíno of Hispaniola are dying from forced labour, hunger and epidemics. The encomenderos ask for enslaved Africans to replace them; in Rome and Salamanca your realm is spoken of with shame.'], fx: { ing: -2, inf: -8, sizeAm: -1 } },
+      cat_colonos: { img: 'ev2_secesion', title: ['Los encomenderos se rebelan', 'The encomenderos rebel'], text: ['Sin indios que trabajen para ellos, los colonos de ultramar se niegan a obedecer y amenazan con proclamar su propio rey.', 'Without Indigenous labour, the overseas colonists refuse to obey and threaten to proclaim their own king.'], fx: { gold: -50, mood: [-1, 6] }, histText: ['En 1544 Gonzalo Pizarro se rebeló en el Perú contra las Leyes Nuevas.', 'In 1544 Gonzalo Pizarro rebelled in Peru against the New Laws.'] },
+      cat_armada_fin: { img: 'ev2_armada', title: ['Los vientos del mar del Norte', 'The winds of the North Sea'], text: ['Los brulotes ingleses han deshecho la formación en Gravelinas y las tormentas han arrastrado a la Armada alrededor de Escocia e Irlanda. Vuelve menos de la mitad de los barcos.', 'English fireships broke the formation at Gravelines and storms swept the Armada around Scotland and Ireland. Fewer than half the ships return.'], fx: { loseSea: 0.5, inf: -10 }, hist: true },
+      cat_restauracao: { img: 'ev2_lisboa', req: (f) => okK(f, 'por'), title: ['Portugal se levanta', 'Portugal rises'], text: ['Hace sesenta años reclamaste la corona de Portugal. Hoy un grupo de nobles ha arrojado por una ventana al secretario de la virreina en Lisboa y ha proclamado rey al duque de Braganza.', 'Sixty years ago you claimed the crown of Portugal. Today a group of nobles has thrown the vicereine\'s secretary out of a window in Lisbon and proclaimed the Duke of Braganza king.'], fx: (f) => ({ unally: 'por', ing: -6, warBy: FK('por') === G.human ? undefined : 'por' }), hist: true },
+      por_colon_crisis: { img: 'prj_colon', req: (f) => okK(f, 'cat'), title: ['Castilla exige las cartas de Colón', 'Castile demands Columbus\'s charts'], text: (f) => G.attitude[FK('cat')][f] < -30 ? ['Los Reyes Católicos consideran la detención de su almirante un acto de guerra.', 'The Catholic Monarchs consider the detention of their admiral an act of war.'] : ['Castilla protesta, pero los Reyes prefieren negociar.', 'Castile protests, but the Monarchs prefer to negotiate.'], fx: (f) => G.attitude[FK('cat')][f] < -30 && FK('cat') !== G.human ? { warBy: 'cat' } : { att: { cat: -5 } } },
+      por_tord_guerra: { img: 'ev2_tordesillas', req: (f) => okK(f, 'cat'), title: ['Guerra en el Atlántico', 'War in the Atlantic'], text: (f) => G.attitude[FK('cat')][f] < -25 ? ['Sin tratado, las carabelas castellanas y portuguesas se disputan cada isla y cada costa.', 'Without a treaty, Castilian and Portuguese caravels fight over every island and every coast.'] : ['Sin tratado, la tensión crece, pero nadie dispara.', 'Without a treaty, tension grows, but no one fires.'], fx: (f) => G.attitude[FK('cat')][f] < -25 && FK('cat') !== G.human ? { warBy: 'cat' } : { att: { cat: -5 } } },
+      isl_paz_venecia: { img: 'ev2_zonchio', req: (f) => okK(f, 'ita'), title: ['La paz con Venecia', 'Peace with Venice'], text: ['Venecia pide la paz y cede Lepanto, Modon y Coron: los ojos de la Serenísima en el Jónico son ahora tuyos.', 'Venice sues for peace and cedes Lepanto, Modon and Coron: the Serenissima\'s eyes on the Ionian are now yours.'], fx: { peace: 'ita', ing: 3, inf: 8 }, hist: true },
+      isl_cruzada: { img: 'ev2_borgia', title: ['El papa predica una cruzada', 'The pope preaches a crusade'], text: ['Sin tu pensión, el papa exhibe a tu hermano Cem como futuro sultán y llama a los reyes cristianos a la cruzada. Nadie se mueve todavía, pero los jenízaros murmuran.', 'Without your pension, the pope parades your brother Cem as a future sultan and calls Christian kings to crusade. No one moves yet, but the Janissaries murmur.'], fx: { mood: [-1, 6], att: { fra: -10, ita: -10 } } },
+      ing_monasterios: { img: 'ev2_monasterios', rep: ['i4'], title: ['La disolución de los monasterios', 'The dissolution of the monasteries'], text: ['Los comisarios de Cromwell visitan abadías y conventos: sus tierras, plata y campanas pasan a la Corona, que las vende a la gentry. En el norte estalla la Peregrinación de Gracia.', 'Cromwell\'s commissioners visit abbeys and convents: their lands, silver and bells pass to the Crown, which sells them to the gentry. In the north the Pilgrimage of Grace breaks out.'], fx: { gold: 150, mood: [-1, 6] }, hist: true },
+      ing_armada: { img: 'ev2_armada', req: (f) => okK(f, 'cat'), title: ['La Armada en el Canal', 'The Armada in the Channel'], text: ['Felipe II ha respondido a la muerte de María Estuardo: una gran armada sube por el Canal para escoltar a los tercios de Flandes. Tus barcos, más ligeros y artillados, la esperan.', 'Philip II has answered Mary Stuart\'s death: a great armada sails up the Channel to escort the tercios from Flanders. Your lighter, better-gunned ships await it.'], fx: (f) => ({ warBy: FK('cat') === G.human ? undefined : 'cat', gamble: { p: 0.75, win: { inf: 20, gold: 60 }, lose: { mood: [-1, 8], gold: -60 } } }), hist: true, histText: ['En agosto de 1588 los brulotes de Gravelinas y las tormentas deshicieron la Armada.', 'In August 1588 the fireships at Gravelines and the storms broke the Armada.'] },
+      ing_surat: { img: 'ev2_especias_india', title: ['La factoría de Surat', 'The factory at Surat'], text: ['Tras derrotar a una flota portuguesa en Swally, la Compañía obtiene del emperador mogol permiso para comerciar en Surat. El algodón y el índigo de Gujarat llegan a Londres.', 'After defeating a Portuguese fleet at Swally, the Company obtains permission from the Mughal emperor to trade at Surat. Gujarati cotton and indigo reach London.'], fx: { ing: 4, att: { por: -10 } }, hist: true },
+      fra_liga: { img: 'ev2_alpes1494', title: ['La Liga de Venecia', 'The League of Venice'], text: ['El papa, Venecia, Milán, Fernando de Aragón y Maximiliano se alían contra ti. Tu ejército tendrá que abrirse paso hacia el norte, como en Fornovo.', 'The pope, Venice, Milan, Ferdinand of Aragon and Maximilian ally against you. Your army will have to fight its way north, as at Fornovo.'], fx: { att: { cat: -20, ita: -15, pro: -15 } }, hist: true },
+      mes_inundacion: { img: 'ev2_chinampas', title: ['Tenochtitlan inundada', 'Tenochtitlan flooded'], text: ['El agua de Acuecuexco ha desbordado los canales: barrios enteros de Tenochtitlan están bajo el agua. Ahuízotl, herido al huir de su palacio, gobierna desde el lecho.', 'The water of Acuecuexco has overflowed the canals: whole districts of Tenochtitlan are under water. Ahuitzotl, injured fleeing his palace, rules from his bed.'], fx: { size: ['cap', -1], gold: -40, mood: [-1, 6] }, hist: true },
+      mes_preso: { img: 'ev2_encuentro', title: ['Moctezuma, prisionero en su palacio', 'Moctezuma, a prisoner in his palace'], text: ['Los huéspedes han tomado preso al tlatoani en el palacio de Axayácatl. Desde allí da órdenes que ya no son suyas; los nobles empiezan a mirar a Cuitláhuac.', 'The guests have taken the tlatoani prisoner in the palace of Axayacatl. From there he gives orders that are no longer his own; the nobles begin to look to Cuitláhuac.'], fx: (f) => ({ ing: -3, mood: [-1, 8], cz: [['tenoch', 'pushK', 20, keyOf(invader(f))]] }), hist: true },
+    };
+
+
+    // lo que se cuenta en la «crónica del mundo» cuando la decisión la toma la IA (por opción)
+    const WT = {
+      cat_tordesillas: [['Castilla y Portugal firman en Tordesillas la raya de las 370 leguas.', 'Castile and Portugal sign the 370-league line at Tordesillas.'], ['Castilla exige a Portugal la raya del papa: 100 leguas al oeste de las Azores.', 'Castile demands the papal line from Portugal: 100 leagues west of the Azores.'], ['Castilla y Portugal llevan su disputa atlántica al papa Borgia.', 'Castile and Portugal take their Atlantic dispute to the Borgia pope.']],
+      cat_italia: [['España entra en la Liga de Venecia y envía al Gran Capitán a Calabria.', 'Spain joins the League of Venice and sends the Great Captain to Calabria.'], ['España se mantiene neutral en las guerras de Italia.', 'Spain stays neutral in the Italian Wars.'], ['Fernando de Aragón y el rey de Francia pactan repartirse Nápoles.', 'Ferdinand of Aragon and the King of France agree to partition Naples.']],
+      cat_napoles: [['Tras Ceriñola, el reino de Nápoles pasa a la Corona de Aragón.', 'After Cerignola, the Kingdom of Naples passes to the Crown of Aragon.'], ['España deja Nápoles a un rey vasallo a cambio de tributo.', 'Spain leaves Naples to a vassal king in exchange for tribute.'], ['España y Francia firman la paz en Italia.', 'Spain and France make peace in Italy.']],
+      cat_moriscos: [['Castilla respeta las capitulaciones de Granada.', 'Castile honours the capitulations of Granada.'], ['Cisneros impone en Granada el bautismo forzoso y quema los libros árabes.', 'Cisneros imposes forced baptism in Granada and burns the Arabic books.'], ['En Granada se predica en árabe, sin prisas.', 'In Granada they preach in Arabic, without haste.']],
+      cat_isabel: [['Juana y Felipe el Hermoso reinan en Castilla: entran los Habsburgo.', 'Joanna and Philip the Handsome reign in Castile: the Habsburgs arrive.'], ['Fernando de Aragón gobierna Castilla como regente.', 'Ferdinand of Aragon rules Castile as regent.'], ['Un consejo presidido por Cisneros gobierna Castilla.', 'A council headed by Cisneros governs Castile.']],
+      cat_magallanes: [['España financia la armada de Magallanes hacia las islas de las Especias.', 'Spain funds Magellan\'s fleet to the Spice Islands.'], null],
+      cat_cortes: [['Hernán Cortés desembarca en la costa de Veracruz con quinientos hombres.', 'Hernán Cortés lands on the Veracruz coast with five hundred men.'], ['España envía una embajada a los mexicas.', 'Spain sends an embassy to the Mexica.'], ['Velázquez detiene la expedición de Cortés.', 'Velázquez stops Cortés\'s expedition.']],
+      cat_comuneros: [['Las tropas reales aplastan a los comuneros en Villalar.', 'Royal troops crush the comuneros at Villalar.'], ['Carlos I acepta las peticiones de las Cortes de Castilla.', 'Charles I accepts the demands of the Cortes of Castile.']],
+      cat_portugal: [['Felipe II se hace con la corona de Portugal.', 'Philip II takes the crown of Portugal.'], ['España reconoce a un rey portugués de la casa de Braganza.', 'Spain recognises a Portuguese king of the House of Braganza.']],
+      cat_armada: [['Una gran armada española zarpa de Lisboa contra Inglaterra.', 'A great Spanish armada sails from Lisbon against England.'], null, ['España busca la paz con Inglaterra.', 'Spain seeks peace with England.']],
+      por_gama: [['Cuatro naves portuguesas zarpan de Restelo hacia la India por el sur de África.', 'Four Portuguese ships sail from Restelo for India around southern Africa.'], null, null],
+      por_cabral: [['La flota de Cabral se desvía hacia el oeste en busca de tierra.', 'Cabral\'s fleet bears west in search of land.'], null],
+      por_goa: [['Afonso de Albuquerque toma Goa.', 'Afonso de Albuquerque takes Goa.'], null],
+      por_malaca: [['Una flota portuguesa ataca Malaca.', 'A Portuguese fleet attacks Malacca.'], null],
+      por_sebastian: [['El rey Sebastián de Portugal muere en Alcazarquivir sin dejar heredero.', 'King Sebastian of Portugal dies at Alcácer Quibir without an heir.'], null],
+      isl_venecia: [['La flota otomana de Kemal Reis ataca a Venecia en el Jónico.', 'Kemal Reis\'s Ottoman fleet attacks Venice in the Ionian Sea.'], null],
+      isl_chaldiran: [['Selim marcha sobre Tabriz contra el sah Ismail.', 'Selim marches on Tabriz against Shah Ismail.'], ['Otomanos y safavíes fijan una frontera.', 'Ottomans and Safavids settle a border.']],
+      isl_mamelucos: [['Selim ataca al sultanato mameluco.', 'Selim attacks the Mamluk sultanate.'], ['Otomanos y mamelucos se alían contra los portugueses.', 'Ottomans and Mamluks ally against the Portuguese.']],
+      isl_mohacs: [['Solimán marcha Danubio arriba hacia Hungría.', 'Suleiman marches up the Danube toward Hungary.'], ['Hungría paga tributo al sultán.', 'Hungary pays tribute to the sultan.']],
+      isl_francia: [['El sultán y el rey de Francia firman una alianza contra los Habsburgo.', 'The sultan and the King of France sign an alliance against the Habsburgs.'], null, null],
+      isl_chipre: [['Los otomanos desembarcan en Chipre.', 'The Ottomans land on Cyprus.'], null],
+      ing_caboto: [['Juan Caboto zarpa de Bristol hacia el Atlántico norte.', 'John Cabot sails from Bristol into the North Atlantic.'], null],
+      ing_supremacia: [['Enrique VIII rompe con Roma y se proclama cabeza de la Iglesia de Inglaterra.', 'Henry VIII breaks with Rome and proclaims himself head of the Church of England.'], null],
+      ing_hawkins: [['Isabel I concede patentes de corso contra las flotas españolas.', 'Elizabeth I grants letters of marque against the Spanish fleets.'], null],
+      ing_maria: [['María Estuardo es decapitada en Fotheringhay.', 'Mary Stuart is beheaded at Fotheringhay.'], null],
+      fra_italia: [['Carlos VIII de Francia cruza los Alpes con su artillería y baja hacia Nápoles.', 'Charles VIII of France crosses the Alps with his artillery and heads for Naples.'], ['Francia renuncia a sus sueños italianos.', 'France gives up its Italian dreams.']],
+      fra_milan: [['Luis XII de Francia marcha sobre Milán.', 'Louis XII of France marches on Milan.'], null],
+      fra_pavia: [['El ejército francés presenta batalla ante Pavía.', 'The French army gives battle before Pavia.'], null, null],
+      fra_bartolome: [['Matanza de hugonotes en París la noche de San Bartolomé.', 'Massacre of Huguenots in Paris on St Bartholomew\'s night.'], ['El rey de Francia protege a los hugonotes.', 'The King of France protects the Huguenots.']],
+      fra_nantes: [['Enrique IV firma el Edicto de Nantes.', 'Henry IV signs the Edict of Nantes.'], null],
+      fra_richelieu: [['Francia declara la guerra a España.', 'France declares war on Spain.'], null],
+      mes_moctezuma: [['Moctezuma II endurece el tributo y cierra la corte a los plebeyos.', 'Moctezuma II hardens the tribute and closes the court to commoners.'], ['El nuevo tlatoani alivia el tributo de los pueblos sometidos.', 'The new tlatoani eases the tribute of the subject peoples.']],
+      mes_tlaxcala: [null, ['Los mexicas firman la paz con Tlaxcala.', 'The Mexica make peace with Tlaxcala.'], ['Los mexicas lanzan sus ejércitos contra Tlaxcala.', 'The Mexica hurl their armies against Tlaxcala.']],
+      mes_cortes: [['Moctezuma recibe a los extranjeros como huéspedes en Tenochtitlan.', 'Moctezuma receives the strangers as guests in Tenochtitlan.'], ['Los mexicas cierran la calzada y atacan a los extranjeros.', 'The Mexica close the causeway and attack the strangers.'], ['Los mexicas se ganan a los aliados indígenas de los extranjeros.', 'The Mexica win over the strangers\' Indigenous allies.']],
+    };
+    // ================= decisiones =================
+    const DEFS = [
+      // ---------------- MONARQUÍA HISPÁNICA ----------------
+      { id: 'cat_expulsion', civ: 'cat', t: Q(1492, 0), w: 1, img: 'ev2_sefardies', fecha: ['marzo de 1492', 'March 1492'], cz: ['sefardies'],
+        title: ['El edicto de expulsión', 'The Edict of Expulsion'],
+        text: ['Granada ha caído y la corte, empujada por el inquisidor Torquemada, pide la unidad de la fe: los judíos de Castilla y Aragón deben bautizarse o marcharse antes de agosto. Con ellos se irían médicos, artesanos, recaudadores y prestamistas que sostienen a la Corona.', 'Granada has fallen and the court, urged by the inquisitor Torquemada, demands unity of faith: the Jews of Castile and Aragon must be baptised or leave before August. With them would go physicians, craftsmen, tax farmers and lenders who sustain the Crown.'],
+        hist: 0, histText: ['El 31 de marzo de 1492 los Reyes Católicos firmaron el edicto en Granada. Entre 50 000 y 100 000 judíos partieron hacia Portugal, Navarra, Italia, el Magreb y el Imperio otomano; muchos otros se bautizaron y quedaron bajo la vigilancia de la Inquisición.', 'On 31 March 1492 the Catholic Monarchs signed the edict in Granada. Between 50,000 and 100,000 Jews left for Portugal, Navarre, Italy, the Maghreb and the Ottoman Empire; many others were baptised and lived under the eye of the Inquisition.'],
+        opts: [
+          { n: ['Firmar el edicto', 'Sign the edict'], d: ['Unidad de la fe; el comercio sefardí se irá a otro reino.', 'Unity of faith; Sephardic trade will go to another realm.'], fx: { fe: 15, ing: -5, attRel: { rel: 'catolicismo', n: 8 }, cz: [['sefardies', 'done']] }, run: (f) => expel(f), open: ['isl_sefardies', 'por_acoger'], w: ['La Monarquía Hispánica expulsa a los judíos que no se bauticen. Barcos cargados de familias salen de Cádiz, Cartagena y Valencia.', 'The Spanish Monarchy expels Jews who refuse baptism. Ships laden with families leave Cádiz, Cartagena and Valencia.'] },
+          { n: ['Proteger a las aljamas', 'Protect the Jewish quarters'], d: ['Prestamistas y médicos se quedan; Roma y la Inquisición protestan.', 'Lenders and physicians stay; Rome and the Inquisition protest.'], fx: { gold: 40, sci: 30, attRel: { rel: 'catolicismo', n: -10 }, mood: [-1, 8], cz: [['sefardies', 'calm', 120], ['sefardies', 'calmOthers', 80, 'por']] }, set: { tolerancia: 'cat' }, close: ['isl_sefardies', 'por_acoger'], later: [[80, 'cat_tol_20']], w: ['Contra el consejo de la Inquisición, la Monarquía Hispánica protege a sus comunidades judías.', 'Against the Inquisition\'s advice, the Spanish Monarchy protects its Jewish communities.'] },
+          { n: ['Conversión pactada, sin expulsión inmediata', 'Negotiated conversion, no immediate expulsion'], d: ['Un año para bautizarse sin perder los bienes; quien no lo haga se irá después.', 'A year to be baptised without losing property; those who refuse will leave later.'], fx: { fe: 6, cz: [['sefardies', 'calm', 6]] }, later: [[4, 'cat_plazo']], close: ['por_acoger'] },
+        ] },
+      { id: 'cat_santafe', civ: 'cat', t: Q(1492, 1), w: 2, img: 'prj_colon', fecha: ['abril de 1492', 'April 1492'], tell: true,
+        title: ['Las Capitulaciones de Santa Fe', 'The Capitulations of Santa Fe'],
+        text: ['Un marino genovés, Cristóbal Colón, insiste: navegando hacia poniente llegará a Cipango y Catay. Pide tres naves, el título de almirante, el virreinato de lo que descubra y la décima parte de sus riquezas. Los sabios de Salamanca creen que ha calculado mal el tamaño de la Tierra, y tienen razón.', 'A Genoese mariner, Christopher Columbus, insists that by sailing west he will reach Cipangu and Cathay. He asks for three ships, the title of admiral, the viceroyalty of whatever he finds and a tenth of its riches. The scholars of Salamanca think he has miscalculated the size of the Earth, and they are right.'],
+        hist: 0, histText: ['El 17 de abril de 1492 los Reyes firmaron las Capitulaciones; Luis de Santángel adelantó buena parte del dinero. La Pinta, la Niña y la Santa María zarparon de Palos el 3 de agosto y el 12 de octubre llegaron a Guanahaní, en las Bahamas.', 'On 17 April 1492 the Monarchs signed the Capitulations; Luis de Santángel advanced much of the money. The Pinta, the Niña and the Santa María sailed from Palos on 3 August and on 12 October reached Guanahaní, in the Bahamas.'],
+        opts: [
+          { n: ['Financiar a Colón', 'Fund Columbus'], d: ['Tres naves zarpan de Palos hacia poniente.', 'Three ships sail west from Palos.'], fx: { gold: -40, mis: 'colon' }, set: { colon: 'cat' }, w: ['Los Reyes Católicos financian a Colón: tres naves zarpan de Palos hacia poniente.', 'The Catholic Monarchs fund Columbus: three ships sail west from Palos.'] },
+          { n: ['Rechazar la empresa', 'Reject the venture'], d: ['Ahorras el oro; Colón buscará otra corona atlántica.', 'You save the gold; Columbus will look for another Atlantic crown.'], fx: { gold: 10 }, run: (f) => colonElsewhere(f), lab: ['otra corona puede adelantarse en el Nuevo Mundo', 'another crown may get ahead in the New World'], w: ['La Monarquía Hispánica rechaza el proyecto de Colón.', 'The Spanish Monarchy rejects Columbus\'s plan.'] },
+          { n: ['A medias con banqueros genoveses', 'Jointly with Genoese bankers'], d: ['Menos riesgo para el Tesoro; los banqueros se llevarán su parte.', 'Less risk for the Treasury; the bankers will take their share.'], fx: { gold: -15, att: { ita: 10 }, mis: 'colon_g' }, set: { colon: 'cat' } },
+        ] },
+      { id: 'x_colon_oferta', civ: '*', t: Q(1492, 1), w: 1, until: 1500, needOpen: true, humanOnly: true, img: 'prj_colon',
+        title: ['Colón llama a tu puerta', 'Columbus knocks at your door'],
+        text: ['Rechazado por los Reyes Católicos, el genovés Cristóbal Colón se presenta en tu corte con sus mapas: promete Catay navegando hacia poniente a cambio de naves, títulos y una parte de lo que encuentre.', 'Rejected by the Catholic Monarchs, the Genoese Christopher Columbus arrives at your court with his charts: he promises Cathay by sailing west in exchange for ships, titles and a share of whatever he finds.'],
+        hist: null, histText: ['En la historia, Juan II de Portugal le rechazó en 1485 y su hermano Bartolomé no logró convencer a Inglaterra ni a Francia: fue Castilla quien lo financió.', 'In history, John II of Portugal turned him down in 1485 and his brother Bartholomew failed to persuade England or France: it was Castile that funded him.'],
+        opts: [
+          { n: ['Financiar la expedición', 'Fund the expedition'], d: ['El Nuevo Mundo puede ser tuyo antes que de Castilla.', 'The New World may be yours before Castile\'s.'], fx: { gold: -40, mis: 'colon' }, set: (f) => ({ colon: keyOf(f) }) },
+          { n: ['Despedirle', 'Send him away'], d: ['Nadie más le escuchará.', 'No one else will listen to him.'], fx: {} },
+        ] },
+      { id: 'cat_tordesillas', civ: 'cat', mirror: 'por', t: Q(1494, 1), w: 3, until: 1497, img: 'ev2_tordesillas', fecha: ['junio de 1494', 'June 1494'],
+        req: (f) => S().fl.colon === 'cat' && S().fl.indias === 'cat' && okK(f, 'por') && !atWarK(f, 'por'),
+        title: ['El Tratado de Tordesillas', 'The Treaty of Tordesillas'],
+        text: ['Juan II de Portugal no acepta las bulas del papa Alejandro VI, que dan a Castilla casi todo lo que se descubra al oeste de una raya a 100 leguas de las Azores. Sus embajadores proponen moverla a 370 leguas al oeste de Cabo Verde. Tus juristas creen que es ceder demasiado; tus capitanes temen una guerra en el mar.', 'John II of Portugal does not accept the bulls of Pope Alexander VI, which give Castile almost everything discovered west of a line 100 leagues beyond the Azores. His ambassadors propose moving it to 370 leagues west of Cape Verde. Your jurists think that concedes too much; your captains fear a war at sea.'],
+        hist: 0, histText: ['El 7 de junio de 1494 Castilla y Portugal firmaron en Tordesillas la raya de las 370 leguas. Sin saberlo, Castilla cedía la costa de Brasil, que Cabral encontraría en 1500.', 'On 7 June 1494 Castile and Portugal signed the 370-league line at Tordesillas. Unknowingly, Castile gave away the coast of Brazil, which Cabral would find in 1500.'],
+        opts: [
+          { n: ['Aceptar las 370 leguas', 'Accept the 370 leagues'], d: ['Paz con Portugal y manos libres en las Indias.', 'Peace with Portugal and a free hand in the Indies.'], fx: { gold: 30, inf: 8, att: { por: 15 } }, set: { tord: '370' } },
+          { n: ['Exigir la raya del papa (100 leguas)', 'Demand the papal line (100 leagues)'], d: ['La costa de Brasil quedaría de tu lado, pero Portugal no lo olvidará.', 'The Brazilian coast would fall on your side, but Portugal will not forget.'], fx: { att: { por: -30 }, mis: 'brasil_cat' }, set: { tord: '100' }, later: [[10, 'tord_tension']] },
+          { n: ['Llevarlo al arbitraje del papa Borgia', 'Take it to the Borgia pope\'s arbitration'], d: ['Una raya intermedia, comprada en Roma.', 'A line in between, bought in Rome.'], fx: { gold: -30, ing: 1, inf: 5, att: { ita: 15, por: 5 } }, set: { tord: '250' } },
+        ] },
+      { id: 'cat_italia', civ: 'cat', t: Q(1495, 0), w: 3, until: 1497, img: 'gran_capitan', fecha: ['marzo de 1495', 'March 1495'],
+        req: (f) => S().fl.fra_it === 1 && okK(f, 'fra'),
+        title: ['Los franceses en Nápoles', 'The French in Naples'],
+        text: ['Carlos VIII de Francia ha cruzado Italia y ha entrado en Nápoles, un reino que Fernando considera de su casa de Aragón. El papa, Venecia, Milán y el emperador forman una liga para echarle. Gonzalo Fernández de Córdoba, veterano de Granada, espera órdenes en Sicilia.', 'Charles VIII of France has crossed Italy and entered Naples, a kingdom Ferdinand considers part of his house of Aragon. The pope, Venice, Milan and the emperor are forming a league to drive him out. Gonzalo Fernández de Córdoba, a veteran of Granada, awaits orders in Sicily.'],
+        hist: 0, histText: ['España entró en la Liga de Venecia (1495) y envió al Gran Capitán a Calabria. Tras la retirada francesa, Francia y Aragón se repartieron Nápoles (1500) y acabaron luchando por él.', 'Spain joined the League of Venice (1495) and sent the Great Captain to Calabria. After the French withdrawal, France and Aragon partitioned Naples (1500) and ended up fighting over it.'],
+        opts: [
+          { n: ['Entrar en la Liga y enviar al Gran Capitán', 'Join the League and send the Great Captain'], d: ['Tropas a Calabria; Francia se convierte en tu rival en Italia.', 'Troops to Calabria; France becomes your rival in Italy.'], fx: { gold: -50, units: [['land', 2, 15.6, 38.9]], att: { ita: 15, fra: -25 } }, open: ['cat_napoles'] },
+          { n: ['Neutralidad: que se desgasten otros', 'Neutrality: let others wear themselves out'], d: ['Ahorras hombres y oro; los italianos no lo olvidarán.', 'You save men and gold; the Italians will not forget.'], fx: { gold: 30, att: { ita: -10 } }, close: ['cat_napoles'] },
+          { n: ['Pactar con Francia un reparto de Nápoles', 'Agree a partition of Naples with France'], d: ['Calabria y Apulia para ti, el resto para Francia… por ahora.', 'Calabria and Apulia for you, the rest for France… for now.'], fx: { ing: 2, att: { fra: 20, ita: -20 } }, set: { reparto: 1 }, open: ['cat_napoles'] },
+        ] },
+      { id: 'cat_moriscos', civ: 'cat', t: Q(1499, 3), w: 3, img: 'ev2_granada', fecha: ['diciembre de 1499', 'December 1499'],
+        title: ['Cisneros en Granada', 'Cisneros in Granada'],
+        text: ['Las capitulaciones de 1491 prometieron a los granadinos conservar su fe, sus mezquitas y sus leyes. El arzobispo Hernando de Talavera predica en árabe y convierte despacio; el cardenal Cisneros, recién llegado, quiere bautismos en masa y quema de libros.', 'The capitulations of 1491 promised the people of Granada they could keep their faith, mosques and laws. Archbishop Hernando de Talavera preaches in Arabic and converts slowly; Cardinal Cisneros, newly arrived, wants mass baptisms and the burning of books.'],
+        hist: 1, histText: ['En diciembre de 1499 Cisneros impuso bautismos en masa y quemó manuscritos árabes en Bib-Rambla. El Albaicín se sublevó y la rebelión se extendió a las Alpujarras (1499-1501); en 1502 se obligó a los musulmanes de Castilla a bautizarse o marcharse.', 'In December 1499 Cisneros imposed mass baptisms and burned Arabic manuscripts in Bib-Rambla. The Albaicín rose and the revolt spread to the Alpujarras (1499-1501); in 1502 the Muslims of Castile were forced to convert or leave.'],
+        opts: [
+          { n: ['Respetar las capitulaciones', 'Honour the capitulations'], d: ['La seda y las huertas de Granada siguen prosperando; los cristianos viejos murmuran.', 'Granada\'s silk and orchards keep prospering; the Old Christians grumble.'], fx: { ing: 2, mood: [1, 12], attRel: { rel: 'catolicismo', n: -5 } }, set: { moriscos: 'resp' } },
+          { n: ['La conversión forzosa de Cisneros', 'Cisneros\'s forced conversion'], d: ['Unidad de la fe a golpe de decreto.', 'Unity of faith by decree.'], fx: { fe: 10, attRel: { rel: 'catolicismo', n: 5 } }, later: [[2, 'cat_alpujarras']], set: { moriscos: 'forz' } },
+          { n: ['El camino de Talavera: predicar en árabe', 'Talavera\'s way: preach in Arabic'], d: ['Catecismos en árabe y paciencia.', 'Catechisms in Arabic and patience.'], fx: { gold: -20, sci: 25, fe: 4 }, set: { moriscos: 'talav' } },
+        ] },
+      { id: 'cat_napoles', civ: 'cat', t: Q(1503, 1), w: 4, until: 1506, needOpen: true, img: 'gran_capitan', fecha: ['abril de 1503', 'April 1503'], loc: () => CITY.napoles(),
+        req: (f) => !!CITY.napoles() && CITY.napoles().owner !== f,
+        title: ['Ceriñola: el reino de Nápoles', 'Cerignola: the Kingdom of Naples'],
+        text: (f) => S().fl.reparto ? ['El reparto con Francia ha fracasado: franceses y españoles se disputan las aduanas de Apulia. El Gran Capitán, atrincherado en Ceriñola con arcabuceros, puede decidir la guerra en una tarde.', 'The partition with France has failed: French and Spaniards fight over the customs of Apulia. The Great Captain, entrenched at Cerignola with arquebusiers, can decide the war in an afternoon.'] : ['Los franceses han vuelto a Nápoles. El Gran Capitán, atrincherado en Ceriñola con arcabuceros, puede decidir la guerra en una tarde.', 'The French have returned to Naples. The Great Captain, entrenched at Cerignola with arquebusiers, can decide the war in an afternoon.'],
+        hist: 0, histText: ['El 28 de abril de 1503, en Ceriñola, los arcabuceros españoles destrozaron a la caballería francesa: fue una de las primeras grandes batallas ganadas por las armas de fuego. Tras el Garellano, Nápoles quedó para la Corona de Aragón durante dos siglos.', 'On 28 April 1503, at Cerignola, Spanish arquebusiers destroyed the French cavalry: one of the first great battles won by firearms. After the Garigliano, Naples belonged to the Crown of Aragon for two centuries.'],
+        opts: [
+          { n: ['Reclamar todo el reino', 'Claim the whole kingdom'], d: ['Nápoles para la Corona; guerra abierta con Francia.', 'Naples for the Crown; open war with France.'], fx: { city: 'napoles', war: 'fra', att: { ita: -15 }, inf: 12 } },
+          { n: ['Un rey napolitano vasallo, a cambio de tributo', 'A Neapolitan vassal king, for tribute'], d: ['Sin gobernar Nápoles, cobras de ella.', 'Without ruling Naples, you collect from it.'], fx: { ing: 4, inf: 4, att: { ita: 20 } } },
+          { n: ['Pactar la paz con Luis XII', 'Make peace with Louis XII'], d: ['Francia paga por tu retirada.', 'France pays for your withdrawal.'], fx: { gold: 40, att: { fra: 20 } } },
+        ] },
+      { id: 'cat_isabel', civ: 'cat', t: Q(1504, 3), w: 3, img: 'ldr_isabel_fernando', fecha: ['noviembre de 1504', 'November 1504'],
+        title: ['Muere Isabel la Católica', 'Isabella the Catholic dies'],
+        text: ['La reina ha muerto en Medina del Campo. Su heredera es su hija Juana, casada con Felipe el Hermoso, señor de Flandes; el testamento deja a Fernando como gobernador si Juana no puede reinar. Los grandes de Castilla se dividen.', 'The queen has died at Medina del Campo. Her heir is her daughter Joanna, married to Philip the Handsome, lord of Flanders; the will leaves Ferdinand as governor if Joanna cannot reign. The grandees of Castile are divided.'],
+        hist: 0, histText: ['Felipe y Juana fueron proclamados reyes y Fernando se retiró a Aragón (1506). Felipe murió en septiembre de 1506; Juana fue apartada y Fernando gobernó Castilla hasta 1516. Su nieto Carlos, criado en Flandes, heredó ambas coronas.', 'Philip and Joanna were proclaimed monarchs and Ferdinand withdrew to Aragon (1506). Philip died in September 1506; Joanna was set aside and Ferdinand ruled Castile until 1516. His grandson Charles, raised in Flanders, inherited both crowns.'],
+        opts: [
+          { n: ['Juana y Felipe el Hermoso', 'Joanna and Philip the Handsome'], d: ['Entra la casa de Habsburgo: lana de Flandes y aliados en el Imperio; nobles inquietos.', 'The House of Habsburg arrives: Flemish wool and allies in the Empire; restless nobles.'], fx: { ing: 3, att: { pro: 25, fra: -10 }, mood: [-1, 6] }, set: { habsburgo: 1 } },
+          { n: ['La regencia de Fernando', 'Ferdinand\'s regency'], d: ['La política de Aragón: Italia y una boda francesa.', 'Aragon\'s policy: Italy and a French marriage.'], fx: { gold: 30, inf: 6, att: { fra: 15, pro: -15 } } },
+          { n: ['Un consejo de regencia con Cisneros', 'A regency council with Cisneros'], d: ['Reformas, universidad de Alcalá y la Biblia políglota.', 'Reforms, the University of Alcalá and the Polyglot Bible.'], fx: { gold: -20, sci: 40, mood: [1, 6] } },
+        ] },
+      { id: 'cat_burgos', civ: 'cat', t: Q(1511, 3), w: 4, until: 1520, img: 'ev2_concilio_fe', fecha: ['diciembre de 1511', 'December 1511'],
+        req: (f) => S().fl.indias === 'cat' || inAmerica(f),
+        title: ['El sermón de Montesinos', 'Montesinos\'s sermon'],
+        text: ['En Santo Domingo, el dominico Antonio de Montesinos ha preguntado desde el púlpito a los encomenderos: «¿Estos no son hombres?». Los taínos mueren por el trabajo forzado y las epidemias. Los colonos exigen que se le castigue; los frailes piden leyes.', 'In Santo Domingo, the Dominican Antonio de Montesinos has asked the encomenderos from the pulpit: “Are these not men?”. The Taíno are dying from forced labour and epidemics. The colonists demand his punishment; the friars ask for laws.'],
+        hist: 0, histText: ['En 1512 Fernando promulgó las Leyes de Burgos, las primeras dictadas para proteger a los indígenas. Apenas se cumplieron; en 1542 las Leyes Nuevas intentaron suprimir la encomienda y provocaron la rebelión de los encomenderos del Perú.', 'In 1512 Ferdinand issued the Laws of Burgos, the first laws meant to protect Indigenous people. They were barely enforced; in 1542 the New Laws tried to abolish the encomienda and provoked the revolt of the encomenderos of Peru.'],
+        opts: [
+          { n: ['Las Leyes de Burgos', 'The Laws of Burgos'], d: ['Limitar la encomienda sin suprimirla.', 'Limit the encomienda without abolishing it.'], fx: { inf: 10, fe: 5, ing: -1 } },
+          { n: ['Castigar al fraile y seguir igual', 'Punish the friar and carry on'], d: ['Las encomiendas rinden; el coste llegará después.', 'The encomiendas pay; the cost will come later.'], fx: { ing: 3, inf: -8 }, later: [[40, 'cat_encomienda']] },
+          { n: ['Abolir la encomienda', 'Abolish the encomienda'], d: ['Lo que pedirá Las Casas, treinta años antes.', 'What Las Casas will demand, thirty years early.'], fx: { ing: -3, inf: 20, mood: [-1, 6] }, later: [[20, 'cat_colonos']] },
+        ] },
+      { id: 'cat_magallanes', civ: 'cat', t: Q(1518, 0), w: 3, img: 'ev2_elcano', fecha: ['marzo de 1518', 'March 1518'],
+        title: ['Un portugués llamado Magallanes', 'A Portuguese named Magellan'],
+        text: ['Fernão de Magalhães, desairado por el rey Manuel de Portugal, ofrece al joven Carlos I llegar a las islas de las Especias por el oeste, cruzando el continente nuevo por un paso que nadie ha visto. Si las Molucas caen en tu lado de la raya, el clavo será tuyo.', 'Fernão de Magalhães, snubbed by King Manuel of Portugal, offers the young Charles I a way to the Spice Islands by the west, crossing the new continent by a passage no one has seen. If the Moluccas fall on your side of the line, the cloves will be yours.'],
+        hist: 0, histText: ['Carlos I firmó la capitulación en 1518. La flota zarpó en 1519; Magallanes murió en Mactán (Filipinas) en 1521 y Juan Sebastián Elcano regresó en 1522 con 18 hombres y la nao Victoria: la primera vuelta al mundo.', 'Charles I signed the agreement in 1518. The fleet sailed in 1519; Magellan died at Mactan (Philippines) in 1521 and Juan Sebastián Elcano returned in 1522 with 18 men and the Victoria: the first circumnavigation.'],
+        opts: [
+          { n: ['Financiar la armada de la Especiería', 'Fund the Spice Islands fleet'], d: ['Cinco naves hacia el sur del continente nuevo.', 'Five ships toward the south of the new continent.'], fx: { gold: -60, att: { por: -10 }, mis: 'magallanes' } },
+          { n: ['No enfrentarse a Portugal', 'Avoid clashing with Portugal'], d: ['Las Molucas quedan para Lisboa.', 'The Moluccas stay with Lisbon.'], fx: { gold: 10, att: { por: 15 } } },
+        ] },
+      { id: 'cat_cortes', civ: 'cat', t: Q(1519, 0), w: 4, until: 1525, img: 'ev2_veracruz', fecha: ['febrero de 1519', 'February 1519'],
+        req: (f) => { const t = CITY.tenoch(); return !!t && t.owner !== f && !isNeutral(t.owner) && (S().fl.indias === 'cat' || inAmerica(f)); },
+        title: ['Cortés desobedece a Velázquez', 'Cortés defies Velázquez'],
+        text: ['En Cuba, el gobernador Diego Velázquez ha revocado el mando de Hernán Cortés, pero este zarpa igualmente con once naves y unos quinientos hombres hacia la costa donde se habla de un imperio rico en oro, el de los mexicas.', 'In Cuba, Governor Diego Velázquez has revoked Hernán Cortés\'s command, but Cortés sails anyway with eleven ships and some five hundred men toward the coast where people speak of an empire rich in gold, that of the Mexica.'],
+        hist: 0, histText: ['Cortés desembarcó en 1519, fundó la Villa Rica de la Vera Cruz y se alió con los totonacas y con Tlaxcala, enemiga de los mexicas. Con decenas de miles de aliados indígenas y la viruela de su lado, tomó Tenochtitlan en agosto de 1521.', 'Cortés landed in 1519, founded Villa Rica de la Vera Cruz and allied with the Totonacs and with Tlaxcala, enemy of the Mexica. With tens of thousands of Indigenous allies and smallpox on his side, he took Tenochtitlan in August 1521.'],
+        opts: [
+          { n: ['Respaldar a Cortés', 'Back Cortés'], d: ['Desembarco en Veracruz: la caída de Tenochtitlan se acerca.', 'Landing at Veracruz: the fall of Tenochtitlan draws near.'], fx: { units: [['land', 2, -96.1, 19.2], ['cab', 1, -96.1, 19.2]], att: { mes: -30 }, cz: [['tenoch', 'push', 25]], mis: 'tenoch_cortes' }, run: (f) => { const z = cz(); if (z) { z.exp = z.exp || {}; z.exp.tenoch = f; } return ''; } },
+          { n: ['Ordenar una embajada y comercio', 'Order an embassy and trade'], d: ['Cacao, oro y plumas a cambio de hierro y caballos.', 'Cacao, gold and feathers in exchange for iron and horses.'], fx: { ing: 3, att: { mes: 30 }, cz: [['tenoch', 'calm', 40]] } },
+          { n: ['Detener la expedición', 'Stop the expedition'], d: ['Velázquez obedece; Cortés vuelve encadenado.', 'Velázquez obeys; Cortés returns in chains.'], fx: { gold: 20, cz: [['tenoch', 'calm', 20]] } },
+        ] },
+      { id: 'cat_comuneros', civ: 'cat', t: Q(1520, 2), w: 3, img: 'ev2_carlos_llega', fecha: ['verano de 1520', 'summer 1520'],
+        title: ['Las Comunidades de Castilla', 'The Revolt of the Comuneros'],
+        text: ['Carlos I se ha marchado a Alemania a ser coronado emperador, dejando un regente flamenco y nuevos impuestos. Toledo, Segovia y Valladolid se levantan: piden que el rey resida en Castilla, que no salga su dinero y que las Cortes cuenten.', 'Charles I has left for Germany to be crowned emperor, leaving a Flemish regent and new taxes. Toledo, Segovia and Valladolid rise up: they demand that the king live in Castile, that its money stay home and that the Cortes have a say.'],
+        hist: 0, histText: ['Las tropas reales vencieron a los comuneros en Villalar (abril de 1521) y decapitaron a Padilla, Bravo y Maldonado. María Pacheco resistió en Toledo hasta 1522. Las Cortes de Castilla perdieron fuerza frente a la Corona.', 'Royal troops defeated the comuneros at Villalar (April 1521) and beheaded Padilla, Bravo and Maldonado. María Pacheco held out in Toledo until 1522. The Cortes of Castile lost power to the Crown.'],
+        opts: [
+          { n: ['Aplastar la revuelta', 'Crush the revolt'], d: ['Villalar: la Corona sale reforzada y cobra más; las ciudades callan resentidas.', 'Villalar: the Crown emerges stronger and taxes more; the cities fall silent and resentful.'], fx: { gold: -30, ing: 2, mood: [-1, 8] } },
+          { n: ['Aceptar las peticiones de las Cortes', 'Accept the demands of the Cortes'], d: ['Un rey que reside y escucha.', 'A king who stays and listens.'], fx: { ing: -2, inf: 8, mood: [1, 16] } },
+        ] },
+      { id: 'cat_portugal', civ: 'cat', t: Q(1580, 1), w: 4, until: 1585, img: 'ev2_lisboa', fecha: ['1580', '1580'],
+        req: (f) => S().fl.sebastian === 1 && okK(f, 'por') && !atWarK(f, 'por'),
+        title: ['La corona de Portugal', 'The crown of Portugal'],
+        text: ['El rey Sebastián murió en Alcazarquivir sin hijos y el cardenal Enrique, su sucesor, acaba de morir también. Felipe II, nieto de Manuel I, reclama el trono; don Antonio, prior de Crato, se hace proclamar en Santarém.', 'King Sebastian died at Alcácer Quibir without children and Cardinal Henry, his successor, has just died too. Philip II, grandson of Manuel I, claims the throne; Dom António, Prior of Crato, has himself proclaimed at Santarém.'],
+        hist: 0, histText: ['El duque de Alba venció a don Antonio en Alcántara (agosto de 1580). Las Cortes de Tomar juraron a Felipe II en 1581: Portugal y su imperio se unieron a la Monarquía Hispánica hasta 1640.', 'The Duke of Alba defeated Dom António at Alcântara (August 1580). The Cortes of Tomar swore allegiance to Philip II in 1581: Portugal and its empire were joined to the Spanish Monarchy until 1640.'],
+        opts: [
+          { n: ['Reclamar el trono con el duque de Alba', 'Claim the throne with the Duke of Alba'], d: ['Unión dinástica: las rentas de Lisboa y Goa; los portugueses lo soportan mal.', 'Dynastic union: the revenues of Lisbon and Goa; the Portuguese resent it.'], fx: { ing: 6, inf: 10, units: [['land', 2, -7.5, 38.9]], ally: 'por', att: { por: -20 } }, set: { union: 1 }, later: [[240, 'cat_restauracao']], open: ['por_restauracao'] },
+          { n: ['Apoyar a la casa de Braganza', 'Support the House of Braganza'], d: ['Un Portugal independiente y agradecido.', 'An independent, grateful Portugal.'], fx: { inf: 8, att: { por: 35 } } },
+        ] },
+      { id: 'cat_armada', civ: 'cat', t: Q(1587, 3), w: 4, until: 1592, img: 'ev2_armada', fecha: ['1587', '1587'], req: (f) => okK(f, 'ing'),
+        title: ['La Empresa de Inglaterra', 'The Enterprise of England'],
+        text: ['Isabel I ha hecho decapitar a María Estuardo, apoya a los rebeldes de Flandes y sus corsarios asaltan las flotas de Indias. Felipe II puede reunir en Lisboa una gran armada para escoltar a los tercios de Flandes hasta Inglaterra.', 'Elizabeth I has had Mary Stuart beheaded, supports the rebels in Flanders, and her privateers raid the Indies fleets. Philip II can gather a great armada in Lisbon to escort the tercios of Flanders to England.'],
+        hist: 0, histText: ['La Gran Armada zarpó en 1588 con unos 130 barcos. Los brulotes ingleses en Gravelinas y las tormentas del mar del Norte y de Irlanda la deshicieron: volvió menos de la mitad. La guerra siguió hasta 1604.', 'The Great Armada sailed in 1588 with some 130 ships. English fireships at Gravelines and the storms of the North Sea and Ireland broke it: fewer than half returned. The war went on until 1604.'],
+        opts: [
+          { n: ['Enviar la Gran Armada', 'Send the Great Armada'], d: ['Todo a una carta: el Canal y la corona inglesa.', 'All on one card: the Channel and the English crown.'], fx: { gold: -100, war: 'ing', units: [['sea', 3, 'port']] }, later: [[3, 'cat_armada_fin']] },
+          { n: ['Defender las flotas y hacer corso', 'Defend the fleets and wage a privateering war'], d: ['Convoyes y galeones, sin invasión.', 'Convoys and galleons, no invasion.'], fx: { gold: -30, units: [['sea', 1, 'port']], cz: [['corsarios', 'calmK', 40, 'ing']] } },
+          { n: ['Buscar la paz con Isabel', 'Seek peace with Elizabeth'], d: ['Roma y los católicos ingleses se sentirán traicionados.', 'Rome and the English Catholics will feel betrayed.'], fx: { att: { ing: 25 }, peace: 'ing', inf: -5, mood: [-1, 4] } },
+        ] },
+      { id: 'cat_moriscos1609', civ: 'cat', t: Q(1609, 2), w: 4, until: 1614, img: 'ev2_refugiados', fecha: ['1609', '1609'], req: () => S().fl.moriscos !== 'resp',
+        title: ['La expulsión de los moriscos', 'The expulsion of the Moriscos'],
+        text: ['Un siglo después del bautismo forzoso, unos 300 000 moriscos viven en Valencia, Aragón y Castilla. El duque de Lerma teme que ayuden al turco y a los corsarios berberiscos; los señores valencianos temen quedarse sin campesinos.', 'A century after the forced baptisms, some 300,000 Moriscos live in Valencia, Aragon and Castile. The Duke of Lerma fears they will help the Turks and the Barbary corsairs; the Valencian lords fear losing their peasants.'],
+        hist: 0, histText: ['Entre 1609 y 1614 fueron expulsados unos 300 000 moriscos hacia el norte de África. Valencia perdió casi un tercio de su población y sus campos tardaron décadas en recuperarse.', 'Between 1609 and 1614 some 300,000 Moriscos were expelled to North Africa. Valencia lost almost a third of its population and its fields took decades to recover.'],
+        opts: [
+          { n: ['Decretar la expulsión', 'Decree the expulsion'], d: ['Unidad de la fe; campos vacíos en Valencia.', 'Unity of faith; empty fields in Valencia.'], fx: { fe: 10, ing: -4, size: ['valencia', -1], att: { isl: -10 } } },
+          { n: ['Integrarlos con el tiempo', 'Integrate them over time'], d: ['Las huertas siguen trabajando; la Inquisición desconfía.', 'The orchards keep working; the Inquisition is suspicious.'], fx: { ing: 2, sci: 20, mood: [-1, 6] } },
+        ] },
+
+      // ---------------- PORTUGAL ----------------
+      { id: 'por_acoger', civ: 'por', t: Q(1492, 1), w: 3, until: 1494, needOpen: true, img: 'ev2_refugiados', fecha: ['primavera de 1492', 'spring 1492'],
+        title: ['Los expulsados de Castilla en la frontera', 'The exiles from Castile at the border'],
+        text: ['Decenas de miles de judíos castellanos esperan en la raya. Muchos de tus consejeros ven una ocasión: son artesanos, médicos y astrónomos como Abraão Zacuto. Otros temen enfadar a los Reyes Católicos.', 'Tens of thousands of Castilian Jews wait at the border. Many of your counsellors see an opportunity: they are craftsmen, physicians and astronomers like Abraão Zacuto. Others fear angering the Catholic Monarchs.'],
+        hist: 0, histText: ['Juan II dejó entrar a unos 30 000 judíos a cambio de un pago por cabeza y por un plazo de ocho meses; quienes no pudieron salir fueron esclavizados y muchos de sus hijos enviados a Santo Tomé. Zacuto fue astrónomo real hasta 1497.', 'John II let in some 30,000 Jews in exchange for a head tax and for a period of eight months; those unable to leave were enslaved and many of their children sent to São Tomé. Zacuto was royal astronomer until 1497.'],
+        opts: [
+          { n: ['Admitirlos a cambio de un impuesto por cabeza', 'Admit them for a head tax'], d: ['Oro rápido para el Tesoro.', 'Quick gold for the Treasury.'], fx: { gold: 60, sci: 20 } },
+          { n: ['Acogerlos sin condiciones', 'Welcome them unconditionally'], d: ['Sus astrónomos mejoran tus tablas de navegación.', 'Their astronomers improve your navigation tables.'], fx: { sci: 40, ing: 3, att: { cat: -15 }, cz: [['cabo', 'push', 8]] } },
+          { n: ['Cerrar la frontera', 'Close the border'], d: ['Los Reyes Católicos lo agradecen.', 'The Catholic Monarchs are grateful.'], fx: { att: { cat: 15 } } },
+        ] },
+      { id: 'por_colon_lisboa', civ: 'por', t: Q(1493, 0), w: 3, until: 1495, img: 'prj_colon', fecha: ['marzo de 1493', 'March 1493'],
+        req: (f) => S().fl.indias === 'cat' && okK(f, 'cat'),
+        title: ['Colón fondea en Lisboa', 'Columbus anchors at Lisbon'],
+        text: ['A la vuelta de su viaje, una tormenta ha llevado a Colón al Tajo. Ante el rey cuenta que ha llegado a las Indias por poniente. Juan II, que le rechazó hace años, sospecha que esas tierras caen en la zona que el papa reconoció a Portugal en 1481.', 'On his way home, a storm has driven Columbus into the Tagus. Before the king he tells of reaching the Indies by the west. John II, who turned him down years ago, suspects those lands fall in the zone the pope recognised as Portugal\'s in 1481.'],
+        hist: 0, histText: ['Juan II recibió a Colón en marzo de 1493, le dejó partir y reclamó las nuevas tierras ante los Reyes Católicos. De esa disputa salió el Tratado de Tordesillas (1494).', 'John II received Columbus in March 1493, let him go and claimed the new lands before the Catholic Monarchs. The Treaty of Tordesillas (1494) came out of that dispute.'],
+        opts: [
+          { n: ['Dejarle partir y reclamar por vía diplomática', 'Let him go and press a diplomatic claim'], d: ['El camino que lleva a un tratado.', 'The road that leads to a treaty.'], fx: { inf: 5, att: { cat: 5 } } },
+          { n: ['Retenerle y quedarse con sus cartas', 'Detain him and seize his charts'], d: ['Sus derroteros valen una flota; Castilla lo tomará como una ofensa.', 'His routes are worth a fleet; Castile will take it as an insult.'], fx: { sci: 50, att: { cat: -40 } }, later: [[4, 'por_colon_crisis']] },
+          { n: ['Enviar en secreto una flota a poniente', 'Secretly send a fleet west'], d: ['Llegar antes que la segunda flota castellana.', 'Get there before the second Castilian fleet.'], fx: { gold: -40, att: { cat: -10 }, mis: 'colon' } },
+        ] },
+      { id: 'por_tordesillas', civ: 'por', humanOnly: true, t: Q(1494, 1), w: 3, until: 1497, img: 'ev2_tordesillas', fecha: ['junio de 1494', 'June 1494'],
+        req: (f) => S().fl.colon === 'cat' && S().fl.indias === 'cat' && okK(f, 'cat') && !atWarK(f, 'cat'),
+        title: ['El Tratado de Tordesillas', 'The Treaty of Tordesillas'],
+        text: ['Las bulas del papa Alejandro VI, valenciano y amigo de los Reyes Católicos, dan a Castilla casi todo lo que se descubra en el Atlántico. Tus pilotos saben que la ruta de la India exige alejarse mucho hacia el oeste para tomar los vientos del sur.', 'The bulls of Pope Alexander VI, a Valencian and friend of the Catholic Monarchs, give Castile almost everything discovered in the Atlantic. Your pilots know the route to India requires sailing far west to catch the southern winds.'],
+        hist: 0, histText: ['El 7 de junio de 1494 Portugal logró en Tordesillas la raya de las 370 leguas al oeste de Cabo Verde. La costa de Brasil, aún desconocida, quedó de su lado.', 'On 7 June 1494 Portugal secured at Tordesillas the line 370 leagues west of Cape Verde. The coast of Brazil, still unknown, fell on its side.'],
+        opts: [
+          { n: ['Negociar la raya de las 370 leguas', 'Negotiate the 370-league line'], d: ['El Atlántico sur y la ruta de la India, tuyos.', 'The South Atlantic and the route to India, yours.'], fx: { gold: 40, inf: 8, att: { cat: 15 }, cz: [['cabo', 'push', 10]] }, set: { tord: '370' } },
+          { n: ['Aceptar las bulas del papa', 'Accept the papal bulls'], d: ['Paz y favor de Roma; menos mar para ti.', 'Peace and Rome\'s favour; less sea for you.'], fx: { inf: 4, att: { cat: 25, ita: 10 } }, set: { tord: '100' } },
+          { n: ['Rechazar el reparto y armar la flota', 'Reject the division and arm the fleet'], d: ['El mar será de quien lo domine.', 'The sea will belong to whoever controls it.'], fx: { gold: -40, units: [['sea', 2, 'port']], att: { cat: -35 } }, set: { tord: 'none' }, later: [[8, 'por_tord_guerra']] },
+        ] },
+      { id: 'por_judios', civ: 'por', t: Q(1496, 3), w: 3, img: 'ev2_boda', fecha: ['diciembre de 1496', 'December 1496'],
+        title: ['La boda de Manuel I', 'The marriage of Manuel I'],
+        text: ['El nuevo rey, Manuel I, quiere casarse con Isabel, hija de los Reyes Católicos, y quizá heredar algún día todas las coronas de la península. La condición de Castilla: que Portugal expulse a los judíos, entre ellos los refugiados de 1492.', 'The new king, Manuel I, wants to marry Isabella, daughter of the Catholic Monarchs, and perhaps one day inherit every crown of the peninsula. Castile\'s condition: that Portugal expel the Jews, including the refugees of 1492.'],
+        hist: 0, histText: ['Manuel aceptó en diciembre de 1496, pero para no perder a sus súbditos judíos ordenó en 1497 su bautismo forzoso y les impidió marcharse. Zacuto huyó a Túnez. La matanza de Lisboa de 1506 mostró el odio contra los cristianos nuevos.', 'Manuel agreed in December 1496 but, so as not to lose his Jewish subjects, ordered their forced baptism in 1497 and prevented them from leaving. Zacuto fled to Tunis. The Lisbon massacre of 1506 showed the hatred against the New Christians.'],
+        opts: [
+          { n: ['Aceptar: boda y bautismo forzoso', 'Accept: marriage and forced baptism'], d: ['La alianza con Castilla, a cambio de tus sabios.', 'The alliance with Castile, at the cost of your scholars.'], fx: { fe: 10, sci: -20, ing: -2, att: { cat: 25 }, cz: [['sefardies', 'done', 'mine']] }, run: (f) => { for (const c of citiesOf(f)) { c.fth = c.fth || {}; c.fth.judaismo = 0; } return ''; } },
+          { n: ['Rechazar la condición', 'Refuse the condition'], d: ['Sin boda castellana; Zacuto y sus tablas se quedan.', 'No Castilian marriage; Zacuto and his tables stay.'], fx: { sci: 30, ing: 2, att: { cat: -20 }, cz: [['cabo', 'push', 8], ['sefardies', 'calm', 60]] } },
+        ] },
+      { id: 'por_gama', civ: 'por', t: Q(1497, 2), w: 3, until: 1503, img: 'gama', fecha: ['julio de 1497', 'July 1497'], cz: ['cabo'],
+        req: () => { const z = cz(); return !z || !z.done.cabo; },
+        title: ['La armada de Vasco da Gama', 'Vasco da Gama\'s fleet'],
+        text: ['Diez años después de que Bartolomeu Dias doblara el cabo de Buena Esperanza, cuatro naves esperan en Restelo. El plan: bordear África, cruzar el Índico y llegar a Calicut, la ciudad de la pimienta, sin pagar a Venecia ni a los mamelucos.', 'Ten years after Bartolomeu Dias rounded the Cape of Good Hope, four ships wait at Restelo. The plan: sail around Africa, cross the Indian Ocean and reach Calicut, the city of pepper, without paying Venice or the Mamluks.'],
+        hist: 0, histText: ['Vasco da Gama zarpó el 8 de julio de 1497, contrató en Malindi a un piloto del Índico y llegó a Calicut en mayo de 1498. Volvió con la mitad de los hombres, pero con especias que pagaron sesenta veces el viaje.', 'Vasco da Gama sailed on 8 July 1497, hired an Indian Ocean pilot at Malindi and reached Calicut in May 1498. He returned with half his men, but with spices that paid for the voyage sixty times over.'],
+        opts: [
+          { n: ['Armar la flota de Vasco da Gama', 'Fit out Vasco da Gama\'s fleet'], d: ['Si llega, se abre la ruta del Cabo para ti.', 'If it arrives, the Cape route opens for you.'], fx: { gold: -60, cz: [['cabo', 'dly', 30]], mis: 'gama' }, lab: ['si llega: ruta del Cabo, +10 oro por turno', 'if it arrives: Cape route, +10 gold per turn'] },
+          { n: ['Negociar con Venecia y El Cairo el paso de Levante', 'Negotiate the Levant passage with Venice and Cairo'], d: ['Especias más baratas sin arriesgar naves.', 'Cheaper spices without risking ships.'], fx: { ing: 2, att: { ita: 10, isl: 10 }, cz: [['cabo', 'm', 20]] } },
+          { n: ['Esperar más exploraciones de la costa', 'Wait for more coastal exploration'], d: ['Mejores mapas para un viaje posterior.', 'Better maps for a later voyage.'], fx: { sci: 30, cz: [['cabo', 'push', 10]] } },
+        ] },
+      { id: 'por_cabral', civ: 'por', t: Q(1500, 0), w: 3, until: 1504, img: 'ev2_cabral', fecha: ['marzo de 1500', 'March 1500'],
+        text: (f) => [['Pedro Álvares Cabral manda trece naves hacia la India. Para tomar los vientos del Atlántico sur tendrá que abrirse mucho hacia el oeste; tus pilotos sospechan que allí hay tierra.', S().fl.tord === '100' ? ' Pero según el reparto, esa costa caería del lado castellano.' : ''].join(''), ['Pedro Álvares Cabral leads thirteen ships toward India. To catch the South Atlantic winds he must swing far west; your pilots suspect there is land there.', S().fl.tord === '100' ? ' But under the division, that coast would fall on the Castilian side.' : ''].join('')],
+        title: ['La segunda armada de la India', 'The second India fleet'],
+        hist: 0, histText: ['El 22 de abril de 1500 la flota de Cabral avistó el monte Pascual y desembarcó en Porto Seguro. Tras diez días siguió hacia la India. Brasil sería portugués hasta 1822.', 'On 22 April 1500 Cabral\'s fleet sighted Monte Pascoal and landed at Porto Seguro. After ten days it sailed on to India. Brazil would be Portuguese until 1822.'],
+        opts: [
+          { n: ['Desviarse al oeste y reclamar la Tierra de Vera Cruz', 'Bear west and claim the Land of the True Cross'], d: ['Una costa inmensa de palo brasil.', 'A vast coast of brazilwood.'], fx: () => ({ gold: -30, mis: 'brasil_por', att: S().fl.tord === '100' ? { cat: -25 } : {} }) },
+          { n: ['Ir directo a la India', 'Head straight for India'], d: ['Todo para el comercio del Índico.', 'Everything for the Indian Ocean trade.'], fx: { ing: 2, cz: [['indico', 'push', 15]] } },
+        ] },
+      { id: 'por_goa', civ: 'por', t: Q(1510, 3), w: 4, until: 1520, img: 'ev2_goa_calicut', fecha: ['noviembre de 1510', 'November 1510'], loc: () => CITY.goa(),
+        req: (f) => { const c = CITY.goa(); const z = cz(); return !!c && c.owner !== f && c.owner !== G.human && ((z && z.done.cabo && z.done.cabo.f === f) || inIndico(f)); },
+        title: ['Albuquerque ante Goa', 'Albuquerque before Goa'],
+        text: ['Afonso de Albuquerque quiere una capital fija en el Índico y no solo fortalezas de paso. Goa, puerto del sultanato de Bijapur, comercia con los caballos de Ormuz y está mal defendida.', 'Afonso de Albuquerque wants a permanent capital in the Indian Ocean, not just way-station forts. Goa, a port of the Bijapur sultanate, trades in horses from Hormuz and is poorly defended.'],
+        hist: 0, histText: ['Albuquerque tomó Goa en noviembre de 1510, tras perderla y volver. Fue la capital del Estado da Índia portugués hasta 1961.', 'Albuquerque took Goa in November 1510, after losing it and returning. It was the capital of the Portuguese Estado da Índia until 1961.'],
+        opts: [
+          { n: ['Tomar Goa', 'Take Goa'], d: ['Una capital propia en la India.', 'A capital of your own in India.'], fx: { city: 'goa', units: [['land', 1, 73.8, 15.5]], att: { ind: -20 } }, set: { goa: 1 } },
+          { n: ['Comerciar con salvoconductos (cartazes)', 'Trade with safe-conducts (cartazes)'], d: ['Cobrar a los demás por navegar.', 'Charge others for sailing.'], fx: { ing: 3, att: { ind: 15 } } },
+        ] },
+      { id: 'por_malaca', civ: 'por', t: Q(1511, 2), w: 4, until: 1520, img: 'ev2_malaca1511', fecha: ['julio de 1511', 'July 1511'], loc: () => CITY.malaca(),
+        req: (f) => { const c = CITY.malaca(); return !!c && c.owner !== f && c.owner !== G.human && (S().fl.goa === 1 || inIndico(f)); },
+        title: ['El estrecho de Malaca', 'The Strait of Malacca'],
+        text: ['Malaca, en el estrecho, es el gran mercado del clavo, la nuez moscada y la seda china. El sultán Mahmud Shah ha encarcelado a unos mercaderes portugueses. Albuquerque puede vengar la afrenta o negociar.', 'Malacca, on the strait, is the great market for cloves, nutmeg and Chinese silk. Sultan Mahmud Shah has imprisoned some Portuguese merchants. Albuquerque can avenge the insult or negotiate.'],
+        hist: 0, histText: ['En agosto de 1511 Albuquerque tomó Malaca tras semanas de asalto. El sultán huyó a Johor. Desde allí los portugueses llegaron a las Molucas (1512) y a China (1513).', 'In August 1511 Albuquerque took Malacca after weeks of assault. The sultan fled to Johor. From there the Portuguese reached the Moluccas (1512) and China (1513).'],
+        opts: [
+          { n: ['Asaltar Malaca', 'Storm Malacca'], d: ['Guerra con el sultán por el estrecho.', 'War with the sultan for the strait.'], fx: (f) => ({ war: CITY.malaca() ? CITY.malaca().owner : 'sea', units: [['land', 2, 102.2, 2.4], ['sea', 1, 102.0, 2.0]], mis: 'malaca' }) },
+          { n: ['Pactar con el sultán', 'Make a pact with the sultan'], d: ['Una factoría y aduanas compartidas.', 'A trading post and shared customs.'], fx: { ing: 3, att: { sea: 20 } } },
+        ] },
+      { id: 'por_japon', civ: 'por', t: Q(1543, 2), w: 4, until: 1550, img: 'ev2_tanegashima', fecha: ['1543', '1543'], req: (f) => okK(f, 'jap'),
+        title: ['Náufragos en Tanegashima', 'Castaways on Tanegashima'],
+        text: ['Un junco chino con tres mercaderes portugueses a bordo ha llegado a Tanegashima, al sur de Japón. El señor de la isla mira con asombro sus arcabuces. Japón vive en guerra entre daimyō.', 'A Chinese junk with three Portuguese merchants aboard has reached Tanegashima, south of Japan. The lord of the island marvels at their arquebuses. Japan is at war among daimyō.'],
+        hist: 0, histText: ['El señor de Tanegashima compró dos arcabuces y sus herreros los copiaron en un año. En 1549 llegó Francisco Javier. Japón llegó a fabricar más armas de fuego que muchos reinos de Europa.', 'The lord of Tanegashima bought two arquebuses and his smiths copied them within a year. In 1549 Francis Xavier arrived. Japan came to make more firearms than many European kingdoms.'],
+        opts: [
+          { n: ['Vender arcabuces y abrir comercio', 'Sell arquebuses and open trade'], d: ['La plata de Japón a cambio de pólvora y seda china.', 'Japanese silver for gunpowder and Chinese silk.'], fx: { gold: 60, ing: 2, att: { jap: 20 } } },
+          { n: ['Enviar misioneros jesuitas', 'Send Jesuit missionaries'], d: ['Almas y prestigio en Roma.', 'Souls and prestige in Rome.'], fx: { inf: 10, fe: 4, att: { jap: 5 } } },
+        ] },
+      { id: 'por_sebastian', civ: 'por', t: Q(1578, 1), w: 4, until: 1580, img: 'ev2_guerra', fecha: ['1578', '1578'],
+        title: ['La cruzada de don Sebastián', 'King Sebastian\'s crusade'],
+        text: ['El joven rey Sebastián sueña con una cruzada en Marruecos. Un pretendiente al trono saadí, Muhammad al-Mutawakkil, le ofrece su alianza. Los consejeros advierten: el rey no tiene hijos y el reino se queda sin heredero si cae.', 'The young King Sebastian dreams of a crusade in Morocco. A claimant to the Saadian throne, Muhammad al-Mutawakkil, offers his alliance. His counsellors warn that the king has no children and the realm will be left without an heir if he falls.'],
+        hist: 0, histText: ['El 4 de agosto de 1578, en Alcazarquivir (Ksar el-Kebir), el ejército del sultán saadí Abd al-Malik aplastó a los portugueses. Murieron el rey Sebastián y los dos sultanes rivales: la batalla de los Tres Reyes. Dos años después Felipe II se hizo con la corona de Portugal.', 'On 4 August 1578, at Alcácer Quibir (Ksar el-Kebir), the army of the Saadian sultan Abd al-Malik crushed the Portuguese. King Sebastian and both rival sultans died: the Battle of the Three Kings. Two years later Philip II took the crown of Portugal.'],
+        opts: [
+          { n: ['Ir a la cruzada', 'Go on crusade'], d: ['Gloria o desastre en África.', 'Glory or disaster in Africa.'], fx: { gold: -80, lose: 3, inf: -10 }, set: { sebastian: 1 }, w: ['El rey Sebastián de Portugal muere en Alcazarquivir sin dejar heredero.', 'King Sebastian of Portugal dies at Alcácer Quibir without an heir.'] },
+          { n: ['Casar al rey y asegurar la sucesión', 'Marry the king and secure the succession'], d: ['Prudencia y una dinastía a salvo.', 'Prudence and a safe dynasty.'], fx: { inf: 5, mood: [1, 8] }, set: { sebastian: 0 } },
+        ] },
+      { id: 'por_restauracao', civ: 'por', humanOnly: true, needOpen: true, t: Q(1640, 3), w: 4, until: 1645, img: 'ev2_lisboa', fecha: ['diciembre de 1640', 'December 1640'], req: (f) => okK(f, 'cat'),
+        title: ['El 1 de diciembre de 1640', '1 December 1640'],
+        text: ['Sesenta años de unión con Madrid han traído impuestos para guerras ajenas y la pérdida de plazas en Asia frente a los holandeses. Cataluña se ha sublevado y Madrid pide tropas portuguesas. Unos conjurados te ofrecen proclamar rey al duque de Braganza.', 'Sixty years of union with Madrid have brought taxes for others\' wars and the loss of strongholds in Asia to the Dutch. Catalonia has risen and Madrid demands Portuguese troops. A group of conspirators offers to proclaim the Duke of Braganza king.'],
+        hist: 0, histText: ['El 1 de diciembre de 1640 los conjurados proclamaron rey a Juan IV de Braganza. La guerra de Restauración duró hasta 1668, cuando España reconoció la independencia de Portugal.', 'On 1 December 1640 the conspirators proclaimed John IV of Braganza king. The Restoration War lasted until 1668, when Spain recognised Portugal\'s independence.'],
+        opts: [
+          { n: ['Proclamar a Juan IV de Braganza', 'Proclaim John IV of Braganza'], d: ['Independencia, al precio de una larga guerra.', 'Independence, at the price of a long war.'], fx: { unally: 'cat', war: 'cat', mood: [1, 20], ing: 3 } },
+          { n: ['Seguir unidos a Madrid', 'Remain united with Madrid'], d: ['Paz, pero las rentas siguen yendo a Castilla.', 'Peace, but revenues keep flowing to Castile.'], fx: { mood: [-1, 12], att: { cat: 15 } } },
+        ] },
+
+      // ---------------- IMPERIO OTOMANO ----------------
+      { id: 'isl_sefardies', civ: 'isl', t: Q(1492, 2), w: 4, until: 1496, needOpen: true, img: 'ev2_sefardies', fecha: ['verano de 1492', 'summer 1492'], cz: ['sefardies'],
+        title: ['Los sefardíes llegan a Estambul', 'The Sephardim reach Istanbul'],
+        text: ['Barcos con judíos expulsados de los reinos de España llegan a Estambul, Salónica y Edirne. Traen oficios, lenguas, imprentas y contactos en todos los puertos del Mediterráneo. Bayezid II debe decidir cómo recibirlos.', 'Ships carrying Jews expelled from the Spanish kingdoms arrive at Istanbul, Salonica and Edirne. They bring trades, languages, printing presses and contacts in every Mediterranean port. Bayezid II must decide how to receive them.'],
+        hist: 0, histText: ['Bayezid II ordenó acogerlos; la tradición le atribuye la frase de que Fernando empobrecía su reino y enriquecía el suyo. Salónica llegó a ser una ciudad de mayoría judía y en Estambul se imprimió en 1493 el primer libro de la ciudad.', 'Bayezid II ordered that they be welcomed; tradition credits him with saying that Ferdinand impoverished his kingdom and enriched his own. Salonica became a majority-Jewish city and the first book printed in Istanbul appeared in 1493.'],
+        opts: [
+          { n: ['Acogerlos en Estambul y Salónica', 'Welcome them in Istanbul and Salonica'], d: ['Comercio, médicos e imprentas para tu imperio.', 'Trade, physicians and printing presses for your empire.'], fx: { gold: 40, sci: 40, ing: 4 }, run: (f) => { for (const c of citiesOf(f).sort((a, b) => b.size - a.size).slice(0, 3)) { c.fth = c.fth || {}; c.fth.judaismo = Math.max(c.fth.judaismo || 0, 20); } return ''; }, w: ['El sultán otomano acoge a los sefardíes en Estambul y Salónica.', 'The Ottoman sultan welcomes the Sephardim in Istanbul and Salonica.'] },
+          { n: ['Acoger solo a médicos y artesanos', 'Admit only physicians and craftsmen'], d: ['Lo mejor de ellos, sin cambiar las ciudades.', 'The best of them, without changing the cities.'], fx: { sci: 30, ing: 1 } },
+          { n: ['Cerrar los puertos', 'Close the ports'], d: ['Que los acojan Italia o Polonia.', 'Let Italy or Poland take them in.'], fx: { fe: 5 }, run: () => { const z = cz(); for (const k of ['ita', 'pol']) { const g = FK(k); if (alive(g) && z) { z.ing[g] = (z.ing[g] || 0) + 4; break; } } return ''; } },
+        ] },
+      { id: 'isl_cem', civ: 'isl', t: Q(1494, 3), w: 4, img: 'ldr_bayaceto', fecha: ['otoño de 1494', 'autumn 1494'],
+        title: ['El príncipe Cem, rehén de Europa', 'Prince Cem, hostage of Europe'],
+        text: ['Tu hermano Cem, que te disputó el trono, vive desde hace años como rehén de los caballeros de Rodas y del papa. Le pagas a Roma una pensión para que no lo suelten al frente de una cruzada. Ahora Carlos VIII de Francia avanza sobre Roma y quiere llevárselo.', 'Your brother Cem, who once contested the throne, has lived for years as a hostage of the Knights of Rhodes and the pope. You pay Rome a pension so they will not release him at the head of a crusade. Now Charles VIII of France marches on Rome and wants to take him.'],
+        hist: 0, histText: ['Bayezid pagó 40 000 ducados al año por la custodia de Cem. Carlos VIII se lo llevó a Nápoles, donde Cem murió en febrero de 1495, quizá envenenado. La amenaza de una cruzada con un sultán títere desapareció con él.', 'Bayezid paid 40,000 ducats a year for Cem\'s custody. Charles VIII took him to Naples, where Cem died in February 1495, perhaps poisoned. The threat of a crusade led by a puppet sultan died with him.'],
+        opts: [
+          { n: ['Seguir pagando al papa', 'Keep paying the pope'], d: ['Caro, pero sin sobresaltos.', 'Costly, but no surprises.'], fx: { gold: -40, att: { ita: 15 } } },
+          { n: ['Ofrecer más oro por su silencio definitivo', 'Offer more gold for his permanent silence'], d: ['Una amenaza menos, para siempre.', 'One threat fewer, forever.'], fx: { gold: -60, mood: [1, 12], att: { fra: 10 } } },
+          { n: ['Dejar de pagar', 'Stop paying'], d: ['Ahorras, pero el papa tendrá un sultán de repuesto.', 'You save, but the pope will have a spare sultan.'], fx: { gold: 20, att: { ita: -20 } }, later: [[4, 'isl_cruzada']] },
+        ] },
+      { id: 'isl_venecia', civ: 'isl', t: Q(1499, 2), w: 3, img: 'ev2_zonchio', fecha: ['agosto de 1499', 'August 1499'], req: (f) => okK(f, 'ita'),
+        title: ['Kemal Reis y la guerra con Venecia', 'Kemal Reis and the war with Venice'],
+        text: ['Venecia controla Modon, Coron y Lepanto, los puertos que vigilan el Jónico. El almirante Kemal Reis ha armado la mayor flota otomana jamás vista y pide permiso para salir.', 'Venice controls Modon, Coron and Lepanto, the ports that watch over the Ionian Sea. Admiral Kemal Reis has fitted out the largest Ottoman fleet ever seen and asks leave to sail.'],
+        hist: 0, histText: ['En agosto de 1499 la flota de Kemal Reis venció a Venecia en Zonchio, una de las primeras batallas navales con cañones a bordo. La paz de 1503 dio a los otomanos Lepanto, Modon y Coron.', 'In August 1499 Kemal Reis\'s fleet defeated Venice at Zonchio, one of the first naval battles fought with shipboard cannon. The peace of 1503 gave the Ottomans Lepanto, Modon and Coron.'],
+        opts: [
+          { n: ['Guerra en el mar', 'War at sea'], d: ['El Jónico puede ser mar otomano.', 'The Ionian may become an Ottoman sea.'], fx: { war: 'ita', units: [['sea', 2, 21.7, 36.9]] }, later: [[16, 'isl_paz_venecia']] },
+          { n: ['Renovar la paz comercial', 'Renew the trade peace'], d: ['Venecia paga y comercia.', 'Venice pays and trades.'], fx: { ing: 3, att: { ita: 20 } } },
+        ] },
+      { id: 'isl_selim', civ: 'isl', t: Q(1512, 1), w: 3, img: 'ev2_selim', fecha: ['abril de 1512', 'April 1512'],
+        title: ['La rebelión del príncipe Selim', 'Prince Selim\'s rebellion'],
+        text: ['Bayezid II es viejo y quiere dejar el trono a su hijo Ahmed. Pero los jenízaros prefieren a Selim, gobernador de Trebisonda, duro y temido, que promete guerra contra el sah Ismail y sus seguidores kizilbash de Anatolia.', 'Bayezid II is old and wants to leave the throne to his son Ahmed. But the Janissaries prefer Selim, governor of Trebizond, harsh and feared, who promises war against Shah Ismail and his Qizilbash followers in Anatolia.'],
+        hist: 0, histText: ['Con el apoyo de los jenízaros, Selim obligó a abdicar a su padre en abril de 1512, eliminó a sus hermanos y en 1514 venció al sah Ismail en Chaldirán.', 'With the Janissaries\' backing, Selim forced his father to abdicate in April 1512, eliminated his brothers and in 1514 defeated Shah Ismail at Chaldiran.'],
+        opts: [
+          { n: ['Los jenízaros entronizan a Selim', 'The Janissaries enthrone Selim'], d: ['Un sultán de guerra.', 'A war sultan.'], fx: { units: [['land', 2, 'cap']], mood: [-1, 4] }, open: ['isl_chaldiran'] },
+          { n: ['Respetar la voluntad de Bayezid: Ahmed', 'Respect Bayezid\'s will: Ahmed'], d: ['Continuidad y paz con Persia.', 'Continuity and peace with Persia.'], fx: { mood: [1, 8], att: { per: 15 } }, close: ['isl_chaldiran'] },
+        ] },
+      { id: 'isl_chaldiran', civ: 'isl', t: Q(1514, 2), w: 3, until: 1518, needOpen: true, img: 'selim', fecha: ['agosto de 1514', 'August 1514'], req: (f) => okK(f, 'per'),
+        title: ['Chaldirán', 'Chaldiran'],
+        text: ['El sah Ismail, fundador de la dinastía safaví, gana adeptos entre los kizilbash de Anatolia. Selim puede marchar sobre Tabriz con su artillería y sus jenízaros, o buscar una frontera estable.', 'Shah Ismail, founder of the Safavid dynasty, is winning followers among the Qizilbash of Anatolia. Selim can march on Tabriz with his artillery and Janissaries, or seek a stable border.'],
+        hist: 0, histText: ['El 23 de agosto de 1514, en Chaldirán, la artillería otomana derrotó a la caballería safaví. Selim entró en Tabriz, pero no pudo retenerla: el Imperio safaví sobrevivió y la frontera osciló durante un siglo.', 'On 23 August 1514, at Chaldiran, Ottoman artillery defeated the Safavid cavalry. Selim entered Tabriz but could not hold it: the Safavid Empire survived and the border shifted back and forth for a century.'],
+        opts: [
+          { n: ['Marchar sobre Tabriz', 'March on Tabriz'], d: ['Artillería contra caballería.', 'Artillery against cavalry.'], fx: { war: 'per', units: [['land', 2, 43.5, 39.5], ['art', 1, 43.5, 39.5]], inf: 10 } },
+          { n: ['Paz y frontera con los safavíes', 'Peace and a border with the Safavids'], d: ['Los kizilbash de Anatolia seguirán inquietos.', 'The Qizilbash of Anatolia will stay restless.'], fx: { att: { per: 25 }, mood: [-1, 6] } },
+        ] },
+      { id: 'isl_mamelucos', civ: 'isl', t: Q(1516, 2), w: 3, img: 'ev2_soliman_ibrahim', fecha: ['agosto de 1516', 'August 1516'],
+        title: ['Marj Dabiq: el fin de los mamelucos', 'Marj Dabiq: the end of the Mamluks'],
+        text: ['El sultán mameluco Qansuh al-Ghawri, que también lucha contra los portugueses en el Índico, ha llegado a Alepo con su ejército. Selim puede atacarle o aliarse con él contra los portugueses.', 'The Mamluk sultan Qansuh al-Ghawri, who is also fighting the Portuguese in the Indian Ocean, has reached Aleppo with his army. Selim can attack him or ally with him against the Portuguese.'],
+        hist: 0, histText: ['Selim venció a los mamelucos en Marj Dabiq (agosto de 1516) y en Ridaniya (enero de 1517) y entró en El Cairo. El sultán pasó a ser «servidor de las dos ciudades santas»; el último califa abasí, al-Mutawakkil III, fue llevado a Estambul.', 'Selim defeated the Mamluks at Marj Dabiq (August 1516) and Ridaniya (January 1517) and entered Cairo. The sultan became “servant of the two holy cities”; the last Abbasid caliph, al-Mutawakkil III, was taken to Istanbul.'],
+        opts: [
+          { n: ['Guerra contra los mamelucos', 'War on the Mamluks'], d: ['Siria y Egipto, y la custodia de La Meca.', 'Syria and Egypt, and custody of Mecca.'], fx: () => ({ war: CITY.cairo() ? CITY.cairo().owner : 'egy', units: [['land', 2, 37.2, 36.2], ['art', 1, 37.2, 36.2]], mis: 'cairo' }) },
+          { n: ['Alianza contra los portugueses', 'Alliance against the Portuguese'], d: ['Juntos por el comercio del Índico.', 'Together for the Indian Ocean trade.'], fx: () => ({ ing: 2, att: { egy: 30 }, cz: [['indico', 'push', 20]] }) },
+        ],
+        alt: { cond: (f) => { const c = CITY.cairo(); return !c || c.owner === f; },
+          title: ['El último califa abasí', 'The last Abbasid caliph'],
+          text: ['El Cairo, La Meca y Medina ya obedecen al sultán. En El Cairo vive al-Mutawakkil III, último califa de la dinastía abasí, sin poder pero con prestigio. Los ulemas preguntan qué hacer con él y con la custodia de las ciudades santas.', 'Cairo, Mecca and Medina already obey the sultan. In Cairo lives al-Mutawakkil III, last caliph of the Abbasid dynasty, powerless but prestigious. The ulema ask what to do with him and with the custody of the holy cities.'],
+          opts: [
+            { n: ['Asumir la custodia de las ciudades santas', 'Take on the custody of the holy cities'], d: ['El sultán, «servidor de las dos ciudades santas».', 'The sultan, “servant of the two holy cities”.'], fx: { inf: 20, fe: 10, att: { per: -10, ind: 10 } } },
+            { n: ['Dejar al califa su corte en El Cairo', 'Leave the caliph his court in Cairo'], d: ['Prestigio prestado y ulemas contentos.', 'Borrowed prestige and contented ulema.'], fx: { sci: 20, mood: [1, 10] } },
+          ] } },
+      { id: 'isl_mohacs', civ: 'isl', t: Q(1526, 1), w: 3, img: 'ev2_mohacs', fecha: ['1526', '1526'], rep: ['i4'], req: (f) => okK(f, 'pro'),
+        title: ['La campaña de Hungría', 'The Hungarian campaign'],
+        text: ['El joven rey Luis II de Hungría ha rechazado a tus embajadores y espera ayuda del Imperio, que no llega: los príncipes alemanes discuten por Lutero. Solimán puede marchar Danubio arriba.', 'The young King Louis II of Hungary has rebuffed your ambassadors and awaits help from the Empire that never comes: the German princes are quarrelling over Luther. Suleiman can march up the Danube.'],
+        hist: 0, histText: ['El 29 de agosto de 1526, en Mohács, el ejército de Solimán destruyó al húngaro en dos horas; Luis II murió ahogado en la huida. Hungría quedó dividida entre los Habsburgo, los otomanos y Transilvania.', 'On 29 August 1526, at Mohács, Suleiman\'s army destroyed the Hungarian army in two hours; Louis II drowned while fleeing. Hungary was divided between the Habsburgs, the Ottomans and Transylvania.'],
+        opts: [
+          { n: ['Marchar sobre Buda', 'March on Buda'], d: ['Guerra con los Habsburgo por Hungría.', 'War with the Habsburgs over Hungary.'], fx: { war: 'pro', units: [['land', 2, 20.5, 44.8], ['art', 1, 20.5, 44.8]], inf: 12 } },
+          { n: ['Exigir tributo a Hungría', 'Demand tribute from Hungary'], d: ['Oro sin batalla.', 'Gold without battle.'], fx: { ing: 4, att: { pro: 10 } } },
+        ] },
+      { id: 'isl_francia', civ: 'isl', mirror: 'fra', t: Q(1536, 0), w: 4, until: 1540, img: 'ev2_embajada', fecha: ['febrero de 1536', 'February 1536'], req: (f) => okK(f, 'fra') && !atWarK(f, 'fra'),
+        title: ['Las capitulaciones con Francia', 'The capitulations with France'],
+        text: ['Francisco I de Francia, cercado por Carlos V, ha enviado un embajador, Jean de La Forêt: propone una alianza contra los Habsburgo y privilegios para sus mercaderes en tus puertos.', 'Francis I of France, hemmed in by Charles V, has sent an ambassador, Jean de La Forêt: he proposes an alliance against the Habsburgs and privileges for his merchants in your ports.'],
+        hist: 0, histText: ['En 1536 se negociaron las capitulaciones con Francia: los franceses obtuvieron libertad de comercio y jurisdicción propia en el Imperio otomano, y ambas potencias coordinaron flotas contra Carlos V; en 1543 la flota de Barbarroja invernó en Tolón.', 'In 1536 the capitulations with France were negotiated: the French gained freedom of trade and their own jurisdiction in the Ottoman Empire, and the two powers coordinated fleets against Charles V; in 1543 Barbarossa\'s fleet wintered at Toulon.'],
+        opts: [
+          { n: ['Alianza y capitulaciones', 'Alliance and capitulations'], d: ['Un aliado cristiano contra los Habsburgo.', 'A Christian ally against the Habsburgs.'], fx: { ally: 'fra', ing: 3, att: { fra: 30, cat: -20, pro: -15 } } },
+          { n: ['Solo comercio, sin alianza', 'Trade only, no alliance'], d: ['Aduanas llenas y manos libres.', 'Full customs houses and a free hand.'], fx: { ing: 2, att: { fra: 10 } } },
+          { n: ['Rechazar a los francos', 'Turn the Franks away'], d: ['Ningún trato con infieles.', 'No dealings with infidels.'], fx: { fe: 5, att: { fra: -15 } } },
+        ] },
+      { id: 'isl_chipre', civ: 'isl', t: Q(1570, 2), w: 4, until: 1574, img: 'ev2_preveza', fecha: ['1570', '1570'], req: (f) => okK(f, 'ita'),
+        title: ['La conquista de Chipre', 'The conquest of Cyprus'],
+        text: ['Chipre, en manos de Venecia, está a un día de navegación de tus costas y da refugio a corsarios cristianos. Selim II quiere la isla; el gran visir Sokollu teme que Venecia, el papa y España se unan.', 'Cyprus, held by Venice, lies a day\'s sail from your coasts and shelters Christian corsairs. Selim II wants the island; the grand vizier Sokollu fears that Venice, the pope and Spain will unite.'],
+        hist: 0, histText: ['Los otomanos tomaron Nicosia en 1570 y Famagusta en 1571. Como temía Sokollu, la caída de Chipre empujó a la Liga Santa, que destruyó la flota otomana en Lepanto ese mismo año, aunque Chipre quedó en manos otomanas.', 'The Ottomans took Nicosia in 1570 and Famagusta in 1571. As Sokollu feared, the fall of Cyprus spurred the Holy League, which destroyed the Ottoman fleet at Lepanto that same year, though Cyprus stayed Ottoman.'],
+        opts: [
+          { n: ['Conquistar Chipre', 'Conquer Cyprus'], d: ['Una isla rica, y una liga cristiana en contra.', 'A rich island, and a Christian league against you.'], fx: { war: 'ita', units: [['land', 2, 33.4, 35.1]], ing: 3, cz: [['lepanto', 'pushK', 30, 'cat']] } },
+          { n: ['Mantener la paz con Venecia', 'Keep the peace with Venice'], d: ['Sin pretexto para una cruzada.', 'No pretext for a crusade.'], fx: { ing: 2, att: { ita: 15 }, cz: [['lepanto', 'calmK', 60, 'cat']] } },
+        ] },
+      { id: 'isl_lepanto', civ: 'isl', t: Q(1571, 3), w: 3, until: 1590, img: 'ev2_preveza', fecha: ['invierno de 1571', 'winter 1571'],
+        req: (f) => { const z = cz(); return !!(z && z.done.lepanto && !z.done.lepanto.hist && z.done.lepanto.f !== f && G.turn - z.done.lepanto.t < 24); },
+        title: ['Tras Lepanto', 'After Lepanto'],
+        text: ['La flota de Alí Pachá ha sido destruida en el golfo de Lepanto. En Estambul, el gran visir Sokollu dice al embajador veneciano: «Os hemos cortado un brazo, Chipre; vosotros nos habéis afeitado la barba, y la barba vuelve a crecer».', 'Ali Pasha\'s fleet has been destroyed in the Gulf of Lepanto. In Istanbul, the grand vizier Sokollu tells the Venetian envoy: “We have cut off your arm, Cyprus; you have shaved our beard, and a beard grows back.”'],
+        hist: 0, histText: ['En el invierno de 1571-72 los astilleros de Estambul botaron unas 150 galeras nuevas. Venecia firmó en 1573 una paz por separado y renunció a Chipre.', 'In the winter of 1571-72 the Istanbul shipyards launched some 150 new galleys. Venice signed a separate peace in 1573 and gave up Cyprus.'],
+        opts: [
+          { n: ['Reconstruir la flota en un invierno', 'Rebuild the fleet in one winter'], d: ['Que vean que la barba vuelve a crecer.', 'Let them see the beard grows back.'], fx: { gold: -100, units: [['sea', 3, 'port']] } },
+          { n: ['Paz separada con Venecia', 'Separate peace with Venice'], d: ['Romper la liga con oro.', 'Break the league with gold.'], fx: { peace: 'ita', ing: 2, att: { ita: 20 } } },
+        ] },
+
+      // ---------------- INGLATERRA ----------------
+      { id: 'ing_warbeck', civ: 'ing', t: Q(1495, 2), w: 3, img: 'ev2_tudor', fecha: ['julio de 1495', 'July 1495'],
+        title: ['Perkin Warbeck desembarca en Deal', 'Perkin Warbeck lands at Deal'],
+        text: ['Un joven flamenco que dice ser Ricardo, el menor de los príncipes de la Torre, desembarca en Kent con el apoyo de Margarita de Borgoña. Enrique VII, primer Tudor, aún no tiene el trono seguro.', 'A young Fleming claiming to be Richard, the younger of the Princes in the Tower, lands in Kent with the backing of Margaret of Burgundy. Henry VII, the first Tudor, does not yet sit securely on the throne.'],
+        hist: 0, histText: ['Los hombres de Kent rechazaron a Warbeck en Deal (julio de 1495). Enrique VII domó a la nobleza con multas y fianzas y llenó el tesoro; Warbeck fue apresado en 1497 y ejecutado en 1499.', 'The men of Kent repulsed Warbeck at Deal (July 1495). Henry VII tamed the nobility with fines and bonds and filled the treasury; Warbeck was captured in 1497 and executed in 1499.'],
+        opts: [
+          { n: ['Fianzas y multas a la nobleza', 'Bonds and fines for the nobility'], d: ['Un tesoro lleno y barones con miedo.', 'A full treasury and frightened barons.'], fx: { gold: 60, mood: [-1, 6] } },
+          { n: ['Perdón general y fiestas', 'General pardon and festivities'], d: ['Ganar lealtades en vez de comprarlas.', 'Win loyalty instead of buying it.'], fx: { gold: -30, inf: 5, mood: [1, 12] } },
+          { n: ['Exigir a Borgoña que le entregue', 'Demand that Burgundy hand him over'], d: ['Presión diplomática sobre los Habsburgo.', 'Diplomatic pressure on the Habsburgs.'], fx: { inf: 3, att: { pro: -15 } } },
+        ] },
+      { id: 'ing_caboto', civ: 'ing', t: Q(1496, 0), w: 3, img: 'ev2_caboto', fecha: ['marzo de 1496', 'March 1496'],
+        title: ['La patente de Juan Caboto', 'John Cabot\'s letters patent'],
+        text: (f) => [['Giovanni Caboto, veneciano afincado en Bristol, pide licencia para buscar por el Atlántico norte un camino a Catay. Los mercaderes de Bristol ya pescan lejos, quizá hasta tierras que nadie ha nombrado.', S().fl.indias ? ' Las noticias del viaje de Colón corren por los puertos.' : ''].join(''), ['Giovanni Caboto, a Venetian settled in Bristol, asks for a licence to seek a route to Cathay across the North Atlantic. Bristol merchants already fish far out, perhaps as far as lands no one has named.', S().fl.indias ? ' News of Columbus\'s voyage is spreading through the ports.' : ''].join('')],
+        hist: 0, histText: ['Enrique VII firmó la patente en marzo de 1496. Caboto llegó en 1497 a Terranova o al Labrador; desapareció en el mar en su segundo viaje de 1498. Los bancos de bacalao atrajeron a pescadores de media Europa.', 'Henry VII signed the patent in March 1496. Cabot reached Newfoundland or Labrador in 1497; he vanished at sea on his second voyage in 1498. The cod banks drew fishermen from half of Europe.'],
+        opts: [
+          { n: ['Conceder la patente', 'Grant the patent'], d: ['Un barco de Bristol hacia poniente.', 'A Bristol ship sails west.'], fx: { gold: -20, mis: 'caboto' } },
+          { n: ['Negarla', 'Refuse it'], d: ['Inglaterra se queda en casa.', 'England stays at home.'], fx: { gold: 10 } },
+        ] },
+      { id: 'ing_boda', civ: 'ing', t: Q(1501, 3), w: 3, img: 'ev2_boda', fecha: ['noviembre de 1501', 'November 1501'],
+        title: ['Catalina de Aragón llega a Londres', 'Catherine of Aragon arrives in London'],
+        text: ['El príncipe Arturo se casa con Catalina, hija de los Reyes Católicos: la alianza con España protege a Inglaterra de Francia. Algunos consejeros preferirían una princesa francesa y no atarse a Castilla.', 'Prince Arthur is marrying Catherine, daughter of the Catholic Monarchs: the alliance with Spain protects England from France. Some counsellors would rather have a French princess and not be tied to Castile.'],
+        hist: 0, histText: ['La boda se celebró en noviembre de 1501; Arturo murió cinco meses después. Catalina se casó en 1509 con su hermano, Enrique VIII. La anulación de ese matrimonio, negada por Roma, llevó a la ruptura con el papa en 1534.', 'The wedding took place in November 1501; Arthur died five months later. Catherine married his brother, Henry VIII, in 1509. The annulment of that marriage, refused by Rome, led to the break with the pope in 1534.'],
+        opts: [
+          { n: ['Alianza con los Reyes Católicos', 'Alliance with the Catholic Monarchs'], d: ['Una boda española… y un problema futuro.', 'A Spanish marriage… and a future problem.'], fx: { inf: 4, att: { cat: 30, fra: -10 } }, open: ['ing_supremacia'] },
+          { n: ['Una princesa francesa', 'A French princess'], d: ['Paz con el vecino del otro lado del Canal.', 'Peace with the neighbour across the Channel.'], fx: { att: { fra: 30, cat: -10 } }, close: ['ing_supremacia'] },
+        ] },
+      { id: 'ing_supremacia', civ: 'ing', t: Q(1533, 1), w: 4, until: 1540, needOpen: true, img: 'ev2_supremacia', fecha: ['1533', '1533'],
+        title: ['El «gran asunto» del rey', 'The King\'s Great Matter'],
+        text: ['Enrique VIII quiere anular su matrimonio con Catalina de Aragón, que no le ha dado un hijo varón, y casarse con Ana Bolena. El papa, presionado por Carlos V, sobrino de Catalina, se niega. Thomas Cromwell propone que el rey sea jefe de la Iglesia de Inglaterra.', 'Henry VIII wants to annul his marriage to Catherine of Aragon, who has not given him a son, and marry Anne Boleyn. The pope, pressed by Charles V, Catherine\'s nephew, refuses. Thomas Cromwell proposes that the king become head of the Church of England.'],
+        hist: 0, histText: ['En 1534 el Acta de Supremacía hizo al rey cabeza de la Iglesia de Inglaterra. Entre 1536 y 1541 se disolvieron los monasterios y sus tierras se vendieron: la Corona y la gentry se enriquecieron.', 'In 1534 the Act of Supremacy made the king head of the Church of England. Between 1536 and 1541 the monasteries were dissolved and their lands sold: the Crown and the gentry grew rich.'],
+        opts: [
+          { n: ['Romper con Roma', 'Break with Rome'], d: ['Una Iglesia propia y las tierras de los monasterios.', 'A church of your own and the monastery lands.'], fx: { att: { cat: -30, ita: -20 }, cz: [['reforma', 'push', 40]] }, later: [[12, 'ing_monasterios']] },
+          { n: ['Obedecer al papa', 'Obey the pope'], d: ['Sin heredero varón, pero con Roma.', 'No male heir, but with Rome.'], fx: { att: { cat: 20, ita: 15 }, mood: [-1, 6] } },
+        ] },
+      { id: 'ing_isabel', civ: 'ing', t: Q(1559, 0), w: 4, img: 'ev2_londres', fecha: ['1559', '1559'],
+        title: ['El acuerdo religioso de Isabel I', 'Elizabeth I\'s religious settlement'],
+        text: ['Tras el reinado católico de María Tudor, la nueva reina Isabel debe decidir la fe del reino. Los exiliados protestantes vuelven de Ginebra; los obispos de María se resisten; Felipe II de España, viudo de María, observa.', 'After the Catholic reign of Mary Tudor, the new queen Elizabeth must decide the faith of the realm. Protestant exiles return from Geneva; Mary\'s bishops resist; Philip II of Spain, Mary\'s widower, watches.'],
+        hist: 0, histText: ['En 1559 las Actas de Supremacía y de Uniformidad crearon una Iglesia de Inglaterra protestante en doctrina y tradicional en sus formas. Isabel no quiso «abrir ventanas en el alma» de sus súbditos, aunque en los años 1580 persiguió a los sacerdotes católicos.', 'In 1559 the Acts of Supremacy and Uniformity created a Church of England Protestant in doctrine and traditional in form. Elizabeth did not wish to “make windows into men\'s souls”, though in the 1580s she persecuted Catholic priests.'],
+        opts: [
+          { n: ['La vía media anglicana', 'The Anglican middle way'], d: ['Ni Roma ni Ginebra.', 'Neither Rome nor Geneva.'], fx: { mood: [1, 16], att: { cat: -10 } } },
+          { n: ['Restaurar el catolicismo', 'Restore Catholicism'], d: ['Paz con España y con Roma.', 'Peace with Spain and Rome.'], fx: { mood: [-1, 8], att: { cat: 25, ita: 15 } } },
+          { n: ['Una Iglesia calvinista', 'A Calvinist church'], d: ['El fervor de los exiliados de Ginebra.', 'The fervour of the Geneva exiles.'], fx: { sci: 30, mood: [-1, 6], att: { cat: -25 } } },
+        ] },
+      { id: 'ing_hawkins', civ: 'ing', t: Q(1568, 3), w: 4, img: 'ev2_drake', fecha: ['septiembre de 1568', 'September 1568'], req: (f) => okK(f, 'cat'),
+        title: ['San Juan de Ulúa', 'San Juan de Ulúa'],
+        text: ['La flota negrera de John Hawkins, con el joven Francis Drake, ha sido atacada por los españoles en San Juan de Ulúa. Hawkins y Drake vuelven sedientos de venganza y piden patentes de corso contra las flotas de la plata.', 'John Hawkins\'s slaving fleet, with the young Francis Drake aboard, has been attacked by the Spanish at San Juan de Ulúa. Hawkins and Drake return thirsting for revenge and ask for letters of marque against the silver fleets.'],
+        hist: 0, histText: ['Tras Ulúa, Drake asaltó Nombre de Dios (1572) y dio la vuelta al mundo saqueando la costa del Pacífico (1577-1580). Isabel lo armó caballero a bordo del Golden Hind.', 'After Ulúa, Drake raided Nombre de Dios (1572) and sailed around the world plundering the Pacific coast (1577-1580). Elizabeth knighted him aboard the Golden Hind.'],
+        opts: [
+          { n: ['Patentes de corso', 'Letters of marque'], d: ['La plata de España, a cañonazos.', 'Spain\'s silver, by cannon fire.'], fx: { gold: 60, att: { cat: -25 }, cz: [['corsarios', 'push', 30]] } },
+          { n: ['Comercio con licencia española', 'Trade under Spanish licence'], d: ['Menos botín, menos guerra.', 'Less plunder, less war.'], fx: { ing: 2, att: { cat: 15 } } },
+        ] },
+      { id: 'ing_maria', civ: 'ing', t: Q(1587, 0), w: 4, img: 'ev2_armada', fecha: ['febrero de 1587', 'February 1587'],
+        title: ['María Estuardo', 'Mary, Queen of Scots'],
+        text: ['María Estuardo, reina católica de Escocia, lleva diecinueve años presa en Inglaterra. Las cartas del complot de Babington prueban que aprobó un plan para asesinar a Isabel. Ejecutarla es matar a una reina y dar a Felipe II una causa.', 'Mary Stuart, Catholic Queen of Scots, has been a prisoner in England for nineteen years. The letters of the Babington plot prove she approved a plan to assassinate Elizabeth. Executing her means killing a queen and giving Philip II a cause.'],
+        hist: 0, histText: ['María fue decapitada en Fotheringhay el 8 de febrero de 1587. Al año siguiente Felipe II lanzó la Gran Armada contra Inglaterra.', 'Mary was beheaded at Fotheringhay on 8 February 1587. The following year Philip II launched the Great Armada against England.'],
+        opts: [
+          { n: ['Firmar la sentencia', 'Sign the death warrant'], d: ['Fin de los complots; España vendrá.', 'An end to the plots; Spain will come.'], fx: { mood: [1, 8], att: { cat: -35, fra: -10 } }, later: [[6, 'ing_armada']] },
+          { n: ['Mantenerla presa', 'Keep her imprisoned'], d: ['Más complots, menos guerra.', 'More plots, less war.'], fx: { mood: [-1, 6], att: { cat: -5 } } },
+        ] },
+      { id: 'ing_compania', civ: 'ing', t: Q(1600, 3), w: 4, img: 'ev2_especias_india', fecha: ['diciembre de 1600', 'December 1600'],
+        title: ['La Compañía de las Indias Orientales', 'The East India Company'],
+        text: ['Doscientos dieciocho mercaderes de Londres piden a Isabel I el monopolio del comercio con Oriente. Portugueses y holandeses ya están allí, con fortalezas y flotas armadas.', 'Two hundred and eighteen London merchants ask Elizabeth I for a monopoly on trade with the East. The Portuguese and Dutch are already there, with forts and armed fleets.'],
+        hist: 0, histText: ['La reina firmó la carta el 31 de diciembre de 1600. La compañía abrió factorías en Surat (1613) y Madrás (1639) y acabó gobernando buena parte de la India en el siglo XVIII.', 'The queen signed the charter on 31 December 1600. The company opened trading posts at Surat (1613) and Madras (1639) and ended up ruling much of India in the 18th century.'],
+        opts: [
+          { n: ['Conceder el monopolio', 'Grant the monopoly'], d: ['Una compañía armada hacia Oriente.', 'An armed company bound for the East.'], fx: { gold: -50, att: { por: -10 }, cz: [['indico', 'push', 20]] }, later: [[24, 'ing_surat']] },
+          { n: ['Comercio libre para todos', 'Free trade for all'], d: ['Menos riesgo, menos imperio.', 'Less risk, less empire.'], fx: { ing: 2 } },
+        ] },
+      { id: 'ing_virginia', civ: 'ing', t: Q(1606, 3), w: 4, img: 'ev2_primera_colonia', fecha: ['diciembre de 1606', 'December 1606'],
+        title: ['La Compañía de Virginia', 'The Virginia Company'],
+        text: ['Unos mercaderes de Londres han obtenido del rey Jacobo I una carta para colonizar Virginia. Prometen oro y un paso al Pacífico. En la bahía de Chesapeake viven los pueblos de la confederación de Powhatan.', 'Some London merchants have obtained a charter from King James I to colonise Virginia. They promise gold and a passage to the Pacific. The peoples of the Powhatan confederacy live on Chesapeake Bay.'],
+        hist: 0, histText: ['Jamestown se fundó en mayo de 1607. Casi muere de hambre: sobrevivió gracias al maíz de los powhatan y luego al tabaco, cultivado con trabajo forzado. Las guerras de 1622 y 1644 acabaron con la confederación de Powhatan.', 'Jamestown was founded in May 1607. It nearly starved: it survived thanks to Powhatan maize and later tobacco, grown with forced labour. The wars of 1622 and 1644 destroyed the Powhatan confederacy.'],
+        opts: [
+          { n: ['Fundar Jamestown', 'Found Jamestown'], d: ['Tres barcos hacia Chesapeake.', 'Three ships to the Chesapeake.'], fx: { gold: -40, mis: 'virginia' } },
+          { n: ['Comerciar con los powhatan sin asentarse', 'Trade with the Powhatan without settling'], d: ['Pieles y maíz, sin colonos.', 'Furs and maize, without settlers.'], fx: { ing: 2, inf: 5 } },
+        ] },
+
+      // ---------------- FRANCIA ----------------
+      { id: 'fra_etaples', civ: 'fra', t: Q(1492, 3), w: 3, img: 'ldr_carlos8', fecha: ['noviembre de 1492', 'November 1492'],
+        title: ['Comprar la paz para ir a Italia', 'Buying peace to go to Italy'],
+        text: ['Carlos VIII sueña con Nápoles, que reclama como heredero de la casa de Anjou, y después con una cruzada. Para tener las manos libres necesita paz: Enrique VII de Inglaterra ha desembarcado en Calais y Fernando de Aragón reclama el Rosellón.', 'Charles VIII dreams of Naples, which he claims as heir of the House of Anjou, and then of a crusade. To have a free hand he needs peace: Henry VII of England has landed at Calais and Ferdinand of Aragon claims Roussillon.'],
+        hist: 0, histText: ['Por el tratado de Étaples (noviembre de 1492) Francia pagó a Inglaterra para que se retirara, y por el de Barcelona (enero de 1493) devolvió el Rosellón y la Cerdaña a Aragón. En 1494 Carlos VIII bajó a Italia.', 'By the Treaty of Étaples (November 1492) France paid England to withdraw, and by the Treaty of Barcelona (January 1493) it returned Roussillon and Cerdagne to Aragon. In 1494 Charles VIII marched into Italy.'],
+        opts: [
+          { n: ['Pagar a Inglaterra y devolver el Rosellón', 'Pay England and return Roussillon'], d: ['Paz en las fronteras, a buen precio.', 'Peace on the borders, at a price.'], fx: { gold: -60, att: { ing: 20, cat: 25 } }, set: { fra_paz: 1 } },
+          { n: ['Conservar el Rosellón', 'Keep Roussillon'], d: ['Tierra y orgullo; vecinos hostiles.', 'Land and pride; hostile neighbours.'], fx: { ing: 2, att: { cat: -20 } } },
+        ] },
+      { id: 'fra_italia', civ: 'fra', t: Q(1494, 2), w: 3, img: 'ev2_alpes1494', fecha: ['septiembre de 1494', 'September 1494'],
+        title: ['Carlos VIII ante los Alpes', 'Charles VIII before the Alps'],
+        text: (f) => [['Ludovico Sforza, regente de Milán, te invita a bajar a Italia y reclamar Nápoles. Tu ejército lleva la artillería de bronce más moderna de Europa. Si cruzas los Alpes, Fernando, el papa, Venecia y el emperador podrían unirse contra ti.', S().fl.fra_paz ? '' : ' Sin paz con Aragón e Inglaterra, dejarías la frontera expuesta.'].join(''), ['Ludovico Sforza, regent of Milan, invites you to march into Italy and claim Naples. Your army has the most modern bronze artillery in Europe. If you cross the Alps, Ferdinand, the pope, Venice and the emperor could unite against you.', S().fl.fra_paz ? '' : ' Without peace with Aragon and England, you would leave the border exposed.'].join('')],
+        hist: 0, histText: ['Carlos VIII cruzó los Alpes en septiembre de 1494 y entró en Nápoles en febrero de 1495 casi sin combatir. La Liga de Venecia le obligó a retirarse y en Fornovo se abrió paso de vuelta. Empezaban sesenta y cinco años de guerras de Italia.', 'Charles VIII crossed the Alps in September 1494 and entered Naples in February 1495 almost without a fight. The League of Venice forced him to withdraw and at Fornovo he fought his way home. Sixty-five years of Italian Wars had begun.'],
+        opts: [
+          { n: ['Bajar a Italia', 'March into Italy'], d: ['Nápoles y su botín; una liga en contra.', 'Naples and its plunder; a league against you.'], fx: { gold: -30, war: 'ita', units: [['land', 2, 7.7, 45.0], ['art', 1, 7.7, 45.0]], mis: 'napoles_fra' }, set: { fra_it: 1 }, later: [[4, 'fra_liga']], w: ['Carlos VIII de Francia cruza los Alpes con su artillería y baja hacia Nápoles.', 'Charles VIII of France crosses the Alps with his artillery and heads for Naples.'] },
+          { n: ['Gobernar el reino y no moverse', 'Rule the kingdom and stay home'], d: ['Impuestos que se quedan en Francia.', 'Taxes that stay in France.'], fx: { ing: 3, mood: [1, 8] }, set: { fra_it: 0 } },
+        ] },
+      { id: 'fra_milan', civ: 'fra', t: Q(1499, 2), w: 3, until: 1503, img: 'ev2_milan1499', fecha: ['agosto de 1499', 'August 1499'], loc: () => CITY.milan(),
+        req: (f) => { const c = CITY.milan(); return !!c && c.owner !== f && c.owner !== G.human; },
+        title: ['Luis XII reclama Milán', 'Louis XII claims Milan'],
+        text: ['El nuevo rey, Luis XII, es nieto de Valentina Visconti y reclama el ducado de Milán contra Ludovico Sforza. Venecia ofrece ayuda a cambio de Cremona; el papa Borgia, a cambio de un ducado para su hijo César.', 'The new king, Louis XII, is a grandson of Valentina Visconti and claims the Duchy of Milan against Ludovico Sforza. Venice offers help in exchange for Cremona; the Borgia pope, in exchange for a duchy for his son Cesare.'],
+        hist: 0, histText: ['Las tropas francesas entraron en Milán en septiembre de 1499. Ludovico Sforza la recuperó por poco tiempo y fue capturado en Novara (1500); murió preso en Francia. Milán fue francés hasta 1512 y de nuevo entre 1515 y 1521.', 'French troops entered Milan in September 1499. Ludovico Sforza briefly recovered it and was captured at Novara (1500); he died a prisoner in France. Milan was French until 1512 and again from 1515 to 1521.'],
+        opts: [
+          { n: ['Conquistar Milán con Venecia', 'Conquer Milan with Venice'], d: ['El ducado más rico de Lombardía.', 'The richest duchy in Lombardy.'], fx: { units: [['land', 2, 8.2, 45.6]], att: { ita: -15 }, mis: 'milan' } },
+          { n: ['Renunciar a Milán', 'Renounce Milan'], d: ['Paz con los italianos.', 'Peace with the Italians.'], fx: { inf: 6, att: { ita: 20 } } },
+        ] },
+      { id: 'fra_pavia', civ: 'fra', t: Q(1525, 0), w: 3, img: 'ev2_pavia', fecha: ['febrero de 1525', 'February 1525'], rep: ['f3'], req: (f) => okK(f, 'cat'),
+        title: ['El sitio de Pavía', 'The siege of Pavia'],
+        text: ['Francisco I ha vuelto a Italia y asedia Pavía en pleno invierno. Llega un ejército imperial de socorro, con arcabuceros españoles y lansquenetes. Tus capitanes discuten: presentar batalla o levantar el sitio.', 'Francis I has returned to Italy and besieges Pavia in the depths of winter. An imperial relief army arrives, with Spanish arquebusiers and Landsknechts. Your captains argue: give battle or lift the siege.'],
+        hist: 0, histText: ['El 24 de febrero de 1525 los arcabuceros imperiales destrozaron a la caballería francesa y Francisco I fue capturado. Para salir de su prisión en Madrid firmó un tratado que luego no cumplió; sus dos hijos quedaron cuatro años como rehenes.', 'On 24 February 1525 the imperial arquebusiers destroyed the French cavalry and Francis I was captured. To leave his prison in Madrid he signed a treaty he later ignored; his two sons spent four years as hostages.'],
+        opts: [
+          { n: ['Presentar batalla con la caballería', 'Give battle with the cavalry'], d: ['Todo o nada ante Pavía.', 'All or nothing before Pavia.'], fx: { gamble: { p: 0.35, win: { gold: 100, inf: 15 }, lose: { gold: -150, inf: -10, lose: 2 } } } },
+          { n: ['Levantar el sitio y retirarse', 'Lift the siege and withdraw'], d: ['Una retirada sin gloria.', 'A retreat without glory.'], fx: { gold: -20, inf: -5 } },
+          { n: ['Negociar con Carlos V', 'Negotiate with Charles V'], d: ['Ceder en Italia para salvar el ejército.', 'Yield in Italy to save the army.'], fx: { inf: -3, att: { cat: 20 } } },
+        ] },
+      { id: 'fra_cartier', civ: 'fra', t: Q(1534, 1), w: 4, img: 'ev2_cartier', fecha: ['abril de 1534', 'April 1534'],
+        title: ['Jacques Cartier y el paso del noroeste', 'Jacques Cartier and the Northwest Passage'],
+        text: ['Francisco I no acepta que el papa haya repartido el mundo entre Castilla y Portugal: «Quisiera ver la cláusula del testamento de Adán que me excluye». El marino de Saint-Malo Jacques Cartier propone buscar un paso a Asia por el norte.', 'Francis I does not accept that the pope has divided the world between Castile and Portugal: “I should like to see the clause in Adam\'s will that excludes me.” The Saint-Malo mariner Jacques Cartier proposes seeking a passage to Asia by the north.'],
+        hist: 0, histText: ['Cartier exploró el golfo y el río San Lorenzo (1534-1536) y llegó a Stadacona y Hochelaga, pueblos iroqueses del San Lorenzo. No halló el paso ni el oro; Francia no volvió en serio hasta Champlain, que fundó Quebec en 1608.', 'Cartier explored the gulf and the St Lawrence River (1534-1536) and reached Stadacona and Hochelaga, St Lawrence Iroquoian towns. He found neither the passage nor gold; France did not return in earnest until Champlain founded Quebec in 1608.'],
+        opts: [
+          { n: ['Enviar a Cartier', 'Send Cartier'], d: ['Un camino al norte del mundo de Castilla.', 'A route north of Castile\'s world.'], fx: { gold: -30, mis: 'cartier' } },
+          { n: ['No desafiar al papa', 'Do not defy the pope'], d: ['Roma y Madrid lo agradecen.', 'Rome and Madrid are grateful.'], fx: { att: { ita: 10, cat: 10 } } },
+        ] },
+      { id: 'fra_otomanos', civ: 'fra', humanOnly: true, t: Q(1536, 0), w: 4, until: 1540, img: 'ev2_embajada', fecha: ['febrero de 1536', 'February 1536'], req: (f) => okK(f, 'isl') && !atWarK(f, 'isl'),
+        title: ['La alianza con el sultán', 'The alliance with the sultan'],
+        text: ['Cercado por Carlos V, que reina en España, Flandes, Italia y el Imperio, Francisco I busca un aliado al otro lado de la cristiandad. Tu embajador Jean de La Forêt puede proponer a Solimán una alianza y privilegios para tus mercaderes. Media Europa lo llamará la alianza impía.', 'Hemmed in by Charles V, who reigns in Spain, Flanders, Italy and the Empire, Francis I seeks an ally on the far side of Christendom. Your ambassador Jean de La Forêt can propose to Suleiman an alliance and privileges for your merchants. Half of Europe will call it the impious alliance.'],
+        hist: 0, histText: ['En 1536 se negociaron las capitulaciones: los mercaderes franceses obtuvieron privilegios en el Imperio otomano y las dos flotas actuaron juntas contra Carlos V; en 1543 la flota de Barbarroja invernó en Tolón.', 'In 1536 the capitulations were negotiated: French merchants obtained privileges in the Ottoman Empire and the two fleets acted together against Charles V; in 1543 Barbarossa\'s fleet wintered at Toulon.'],
+        opts: [
+          { n: ['Alianza con Solimán', 'Alliance with Suleiman'], d: ['Un aliado temible contra los Habsburgo.', 'A formidable ally against the Habsburgs.'], fx: { ally: 'isl', ing: 3, att: { isl: 30, cat: -20, ita: -10 } } },
+          { n: ['Solo comercio', 'Trade only'], d: ['Seda y especias por Marsella.', 'Silk and spices through Marseille.'], fx: { ing: 2, att: { isl: 10 } } },
+          { n: ['Ningún trato con el turco', 'No dealings with the Turk'], d: ['Roma lo aplaude.', 'Rome applauds.'], fx: { att: { isl: -15, ita: 10 } } },
+        ] },
+      { id: 'fra_bartolome', civ: 'fra', t: Q(1572, 2), w: 4, img: 'ev2_relig_fr', fecha: ['agosto de 1572', 'August 1572'],
+        title: ['La boda de agosto de 1572', 'The wedding of August 1572'],
+        text: ['Para sellar la paz de Saint-Germain, Margarita de Valois se casa en París con el protestante Enrique de Navarra. La ciudad está llena de nobles hugonotes. Catalina de Médici teme que el almirante Coligny arrastre al rey a una guerra contra España; los Guisa quieren acabar con los jefes protestantes.', 'To seal the Peace of Saint-Germain, Margaret of Valois is marrying the Protestant Henry of Navarre in Paris. The city is full of Huguenot nobles. Catherine de\' Medici fears Admiral Coligny will drag the king into a war with Spain; the Guises want to do away with the Protestant leaders.'],
+        hist: 0, histText: ['El 24 de agosto de 1572, día de San Bartolomé, los hombres de los Guisa y la milicia de París asesinaron a Coligny y a miles de hugonotes; la matanza se extendió a otras ciudades. Las guerras de religión duraron hasta 1598.', 'On 24 August 1572, St Bartholomew\'s Day, the Guises\' men and the Paris militia murdered Coligny and thousands of Huguenots; the massacre spread to other cities. The Wars of Religion lasted until 1598.'],
+        opts: [
+          { n: ['Dejar actuar a los Guisa', 'Let the Guises act'], d: ['La fe del rey, con sangre.', 'The king\'s faith, in blood.'], fx: { fe: 10, mood: [-1, 16], att: { ing: -20, pro: -10, cat: 10 } } },
+          { n: ['Proteger a los hugonotes', 'Protect the Huguenots'], d: ['Guardia en las puertas de Coligny.', 'Guards at Coligny\'s door.'], fx: { sci: 20, inf: 6, mood: [1, 8], att: { cat: -15 } } },
+        ] },
+      { id: 'fra_nantes', civ: 'fra', t: Q(1598, 1), w: 4, img: 'ev2_nantes', fecha: ['abril de 1598', 'April 1598'], rep: ['f7'],
+        title: ['El Edicto de Nantes', 'The Edict of Nantes'],
+        text: ['Enrique IV, que fue hugonote y se hizo católico para reinar, quiere cerrar treinta y seis años de guerras de religión. Los protestantes piden libertad de culto y plazas fuertes; el clero católico se opone.', 'Henry IV, once a Huguenot who became Catholic in order to reign, wants to end thirty-six years of religious wars. The Protestants ask for freedom of worship and strongholds; the Catholic clergy objects.'],
+        hist: 0, histText: ['El 13 de abril de 1598 el Edicto de Nantes dio a los hugonotes libertad de conciencia, culto en lugares fijados y un centenar de plazas fuertes. Luis XIV lo revocó en 1685 y unos 200 000 protestantes huyeron de Francia.', 'On 13 April 1598 the Edict of Nantes granted the Huguenots freedom of conscience, worship in designated places and about a hundred strongholds. Louis XIV revoked it in 1685 and some 200,000 Protestants fled France.'],
+        opts: [
+          { n: ['Firmar el edicto', 'Sign the edict'], d: ['Paz civil y artesanos que se quedan.', 'Civil peace and craftsmen who stay.'], fx: { ing: 3, sci: 20, mood: [1, 20] } },
+          { n: ['Un rey, una fe', 'One king, one faith'], d: ['Unidad a la fuerza.', 'Unity by force.'], fx: { fe: 12, mood: [-1, 12], att: { cat: 15 }, cz: [['treinta', 'push', 15]] } },
+        ] },
+      { id: 'fra_quebec', civ: 'fra', t: Q(1608, 1), w: 4, img: 'ev2_cartier', fecha: ['1608', '1608'],
+        title: ['Champlain en el San Lorenzo', 'Champlain on the St Lawrence'],
+        text: ['Samuel de Champlain quiere fundar un puesto permanente donde el río se estrecha, para comerciar pieles con los wendat (hurones) y los algonquinos. Aliarse con ellos significa entrar en sus guerras contra los iroqueses.', 'Samuel de Champlain wants to found a permanent post where the river narrows, to trade furs with the Wendat (Huron) and the Algonquin. Allying with them means joining their wars against the Iroquois.'],
+        hist: 0, histText: ['Champlain fundó Quebec el 3 de julio de 1608. En 1609 combatió junto a wendat y algonquinos contra los mohawk: la alianza dio a Francia el comercio de pieles y la enemistad duradera de la Liga iroquesa.', 'Champlain founded Quebec on 3 July 1608. In 1609 he fought alongside the Wendat and Algonquin against the Mohawk: the alliance gave France the fur trade and the lasting enmity of the Iroquois League.'],
+        opts: [
+          { n: ['Fundar Quebec y aliarse con los wendat', 'Found Quebec and ally with the Wendat'], d: ['Una colonia en el corazón del continente.', 'A colony in the heart of the continent.'], fx: { gold: -40, mis: 'quebec' } },
+          { n: ['Factorías de temporada, sin colonia', 'Seasonal trading posts, no colony'], d: ['Pieles sin colonos.', 'Furs without settlers.'], fx: { ing: 2 } },
+        ] },
+      { id: 'fra_richelieu', civ: 'fra', t: Q(1635, 1), w: 4, img: 'ev2_guerra', fecha: ['mayo de 1635', 'May 1635'], req: (f) => okK(f, 'cat'),
+        title: ['Richelieu declara la guerra a España', 'Richelieu declares war on Spain'],
+        text: ['Francia, católica, ha financiado en secreto a los suecos protestantes contra los Habsburgo. Tras la derrota sueca en Nördlingen, el cardenal Richelieu cree que ha llegado la hora de entrar abiertamente en la guerra.', 'Catholic France has secretly funded the Protestant Swedes against the Habsburgs. After the Swedish defeat at Nördlingen, Cardinal Richelieu believes the time has come to enter the war openly.'],
+        hist: 0, histText: ['Francia declaró la guerra a España en mayo de 1635. Tras años difíciles, Rocroi (1643), la paz de Westfalia (1648) y la de los Pirineos (1659) hicieron de Francia la gran potencia de Europa.', 'France declared war on Spain in May 1635. After difficult years, Rocroi (1643), the Peace of Westphalia (1648) and the Peace of the Pyrenees (1659) made France the great power of Europe.'],
+        opts: [
+          { n: ['Declarar la guerra a España', 'Declare war on Spain'], d: ['Romper el cerco de los Habsburgo.', 'Break the Habsburg encirclement.'], fx: { war: 'cat', units: [['land', 2, 'cap']], cz: [['treinta', 'push', 20]] } },
+          { n: ['Seguir pagando a los suecos', 'Keep paying the Swedes'], d: ['La guerra, con dinero y sin soldados.', 'War with money and no soldiers.'], fx: { gold: -60, inf: 5 } },
+        ] },
+
+      // ---------------- MEXICAS ----------------
+      { id: 'mes_soconusco', civ: 'mes', t: Q(1495, 3), w: 3, img: 'tenoch', fecha: ['1495', '1495'],
+        title: ['Ahuízotl hacia el Soconusco', 'Ahuitzotl toward Soconusco'],
+        text: ['El huey tlatoani Ahuízotl ha llevado las conquistas de la Triple Alianza hasta la costa del Pacífico. Más allá, el Soconusco produce el mejor cacao y plumas de quetzal. Los pochteca, mercaderes que también hacen de espías, piden protección para llegar.', 'The huey tlatoani Ahuitzotl has carried the conquests of the Triple Alliance to the Pacific coast. Beyond lies Soconusco, with the finest cacao and quetzal feathers. The pochteca, merchants who also serve as spies, ask for protection to get there.'],
+        hist: 0, histText: ['Las campañas de Ahuízotl (1486-1502) llevaron el dominio mexica hasta el Soconusco, en la frontera de la actual Guatemala, hacia 1500. El cacao del tributo servía también de moneda en los mercados.', 'Ahuitzotl\'s campaigns (1486-1502) extended Mexica rule to Soconusco, on the border of present-day Guatemala, around 1500. Tribute cacao also served as currency in the markets.'],
+        opts: [
+          { n: ['Campaña al Soconusco', 'Campaign to Soconusco'], d: ['Cacao y plumas como tributo; más pueblos resentidos.', 'Cacao and feathers as tribute; more resentful peoples.'], fx: { units: [['land', 2, 'cap']], ing: 4, mood: [-1, 6] } },
+          { n: ['Alianzas comerciales a través de los pochteca', 'Trade alliances through the pochteca'], d: ['Cacao por comercio, no por guerra.', 'Cacao through trade, not war.'], fx: { ing: 2, sci: 20, cz: [['tenoch', 'calmG', 40, 'tributo']] } },
+        ] },
+      { id: 'mes_acueducto', civ: 'mes', t: Q(1499, 0), w: 3, img: 'ev2_chinampas', fecha: ['1499', '1499'],
+        title: ['El acueducto de Acuecuexco', 'The Acuecuexco aqueduct'],
+        text: ['Tenochtitlan crece y necesita agua dulce. Ahuízotl quiere traer la del manantial de Acuecuexco, en Coyoacán. El señor de Coyoacán, Tzotzomatzin, advierte que el manantial es traicionero y puede inundar la ciudad.', 'Tenochtitlan is growing and needs fresh water. Ahuitzotl wants to bring it from the Acuecuexco spring in Coyoacán. The lord of Coyoacán, Tzotzomatzin, warns that the spring is treacherous and could flood the city.'],
+        hist: 0, histText: ['Ahuízotl hizo ejecutar a Tzotzomatzin y construyó el acueducto. En 1500 el agua desbordó e inundó Tenochtitlan; se dice que Ahuízotl se golpeó la cabeza al huir de su palacio y murió en 1502 a causa del golpe.', 'Ahuitzotl had Tzotzomatzin executed and built the aqueduct. In 1500 the water overflowed and flooded Tenochtitlan; it is said that Ahuitzotl struck his head while fleeing his palace and died of the blow in 1502.'],
+        opts: [
+          { n: ['Construir el acueducto', 'Build the aqueduct'], d: ['Agua para la ciudad… si el manantial obedece.', 'Water for the city… if the spring obeys.'], fx: { gold: -30 }, later: [[4, 'mes_inundacion']], lab: ['riesgo de inundación', 'risk of flooding'] },
+          { n: ['Escuchar al señor de Coyoacán', 'Listen to the lord of Coyoacán'], d: ['Prudencia y aliados agradecidos.', 'Prudence and grateful allies.'], fx: { gold: -10, sci: 15, mood: [1, 8] } },
+          { n: ['Ampliar las chinampas y el albarradón', 'Expand the chinampas and the dyke'], d: ['Más tierra cultivable sobre el lago.', 'More farmland on the lake.'], fx: { gold: -50, size: ['cap', 1] } },
+        ] },
+      { id: 'mes_moctezuma', civ: 'mes', t: Q(1502, 3), w: 3, img: 'tenoch', fecha: ['1502', '1502'],
+        title: ['Moctezuma Xocoyotzin, nuevo tlatoani', 'Moctezuma Xocoyotzin, the new tlatoani'],
+        text: ['El consejo ha elegido a Moctezuma, sobrino de Ahuízotl, sacerdote y guerrero. Quiere una corte solo de nobles de linaje, más tributo y más cautivos en las guerras floridas. Otros piden aliviar a los pueblos sometidos, cansados de tantas cargas.', 'The council has chosen Moctezuma, Ahuitzotl\'s nephew, a priest and warrior. He wants a court of high-born nobles only, more tribute and more captives from the flower wars. Others ask for relief for the subject peoples, weary of so many burdens.'],
+        hist: 0, histText: ['Moctezuma II (1502-1520) apartó de la corte a los plebeyos encumbrados por Ahuízotl, centralizó el poder y aumentó el tributo. El imperio llegó a su mayor extensión, pero el resentimiento de totonacas, tlaxcaltecas y otros pueblos sería decisivo en 1519.', 'Moctezuma II (1502-1520) removed from court the commoners raised up by Ahuitzotl, centralised power and increased tribute. The empire reached its greatest extent, but the resentment of the Totonacs, Tlaxcalans and others would be decisive in 1519.'],
+        opts: [
+          { n: ['Corte noble y más tributo', 'A noble court and more tribute'], d: ['Un imperio más rico y más odiado.', 'A richer, more hated empire.'], fx: { ing: 4, fe: 8, mood: [-1, 8] } },
+          { n: ['Aliviar el tributo de los pueblos sometidos', 'Ease the tribute of subject peoples'], d: ['Menos oro, menos enemigos internos.', 'Less gold, fewer enemies within.'], fx: { ing: -2, mood: [1, 12], cz: [['tenoch', 'calmG', 200, 'tributo']] } },
+        ] },
+      { id: 'mes_tlaxcala', civ: 'mes', t: Q(1505, 2), w: 3, img: 'ev2_tributo', fecha: ['1505', '1505'],
+        title: ['Tlaxcala, la república cercada', 'Tlaxcala, the besieged republic'],
+        text: ['Tlaxcala, gobernada por un consejo de señores, resiste rodeada por la Triple Alianza, sin sal ni algodón. Las guerras floridas con ella dan cautivos para los dioses, pero sus guerreros odian a los mexicas. Unos proponen acabar con ella; otros, ofrecerle la paz.', 'Tlaxcala, governed by a council of lords, holds out surrounded by the Triple Alliance, without salt or cotton. The flower wars against it yield captives for the gods, but its warriors hate the Mexica. Some propose destroying it; others, offering peace.'],
+        hist: 0, histText: ['Tlaxcala nunca fue conquistada por los mexicas. En 1519, tras combatir a Cortés, se alió con él y aportó decenas de miles de guerreros: sin Tlaxcala, Tenochtitlan no habría caído en 1521.', 'Tlaxcala was never conquered by the Mexica. In 1519, after fighting Cortés, it allied with him and supplied tens of thousands of warriors: without Tlaxcala, Tenochtitlan would not have fallen in 1521.'],
+        opts: [
+          { n: ['Mantener el cerco y las guerras floridas', 'Keep the blockade and the flower wars'], d: ['Cautivos para los dioses; un enemigo que espera.', 'Captives for the gods; an enemy that waits.'], fx: { fe: 10 }, set: { tlax: 'cerco' } },
+          { n: ['Ofrecer la paz y el comercio de la sal', 'Offer peace and the salt trade'], d: ['Si llegan extranjeros, Tlaxcala no se unirá a ellos.', 'If strangers come, Tlaxcala will not join them.'], fx: { gold: -40, ing: 1, cz: [['tenoch', 'calmG', 400, 'tributo']] }, set: { tlax: 'paz' } },
+          { n: ['Conquistar Tlaxcala', 'Conquer Tlaxcala'], d: ['Una guerra larga y cara contra los mejores guerreros del valle.', 'A long, costly war against the best warriors of the valley.'], fx: { gold: -60, lose: 2, ing: 3, mood: [-1, 8], city: 'tlaxcala' }, set: { tlax: 'conq' } },
+        ] },
+      { id: 'mes_grijalva', civ: 'mes', t: Q(1518, 1), w: 6, until: 1530, img: 'ev2_forasteros_mexica', fecha: ['1518', '1518'],
+        req: (f) => foreignNear(f, -94, 19, 14) >= 0 || !!S().fl.indias,
+        title: ['Casas flotantes en la costa', 'Floating houses off the coast'],
+        text: ['Los recaudadores de la costa del Golfo han enviado pinturas a Moctezuma: hombres barbados en grandes canoas con alas han desembarcado en Potonchán y en una isla frente a Chalchiuhcuecan. Preguntan por el oro.', 'The tribute collectors of the Gulf coast have sent paintings to Moctezuma: bearded men in great winged canoes have landed at Potonchán and on an island off Chalchiuhcuecan. They ask about gold.'],
+        hist: 0, histText: ['La expedición de Juan de Grijalva (1518) recorrió la costa del Golfo. Moctezuma envió regalos de oro y mantas para que se fueran; eso solo alentó la expedición de Cortés del año siguiente.', 'Juan de Grijalva\'s expedition (1518) sailed along the Gulf coast. Moctezuma sent gifts of gold and cloth so they would leave; that only encouraged Cortés\'s expedition the following year.'],
+        opts: [
+          { n: ['Enviar regalos y observar', 'Send gifts and watch'], d: ['Que se vayan contentos… y que vuelvan.', 'Let them leave content… and come back.'], fx: { gold: -30, inf: 4 } },
+          { n: ['Atacar a los extranjeros en la costa', 'Attack the strangers on the coast'], d: ['Guerreros a la costa del Golfo.', 'Warriors to the Gulf coast.'], fx: { units: [['land', 2, -96.1, 19.2]], cz: [['tenoch', 'calmAll', 16, 'acero']] } },
+          { n: ['Avisar a los pueblos y aislar a los forasteros', 'Warn the towns and isolate the strangers'], d: ['Nadie trata con ellos sin permiso.', 'No one deals with them without permission.'], fx: { sci: 20, cz: [['tenoch', 'calmG', 30, 'viruela']] } },
+        ] },
+      { id: 'mes_cortes', civ: 'mes', t: Q(1519, 3), w: 6, until: 1530, img: 'ev2_encuentro', fecha: ['noviembre de 1519', 'November 1519'],
+        req: (f) => { const t = CITY.tenoch(); if (!t || t.owner !== f) return false; const z = cz(); return foreignNear(f, lonOf(t), latOf(t), 8) >= 0 || !!(z && z.exp && z.exp.tenoch >= 0); },
+        title: ['Los extranjeros en la calzada de Iztapalapa', 'The strangers on the Iztapalapa causeway'],
+        text: (f) => S().fl.tlax === 'paz' ? ['El capitán de los extranjeros avanza hacia Tenochtitlan con sus caballos y sus cañones, pero Tlaxcala, en paz contigo, le ha cerrado sus puertas. Cacama de Texcoco aconseja recibirle como embajador; Cuitláhuac, tu hermano, advierte: «No metas en tu casa a quien te echará de ella».', 'The strangers\' captain advances on Tenochtitlan with his horses and cannon, but Tlaxcala, at peace with you, has shut its gates to him. Cacama of Texcoco advises receiving him as an ambassador; Cuitláhuac, your brother, warns: “Do not let into your house the one who will throw you out of it.”'] : ['El capitán de los extranjeros avanza hacia Tenochtitlan con sus caballos, sus cañones y miles de guerreros totonacas y tlaxcaltecas. Cacama de Texcoco aconseja recibirle como embajador; Cuitláhuac, tu hermano, advierte: «No metas en tu casa a quien te echará de ella».', 'The strangers\' captain advances on Tenochtitlan with his horses, his cannon and thousands of Totonac and Tlaxcalan warriors. Cacama of Texcoco advises receiving him as an ambassador; Cuitláhuac, your brother, warns: “Do not let into your house the one who will throw you out of it.”'],
+        hist: 0, histText: ['El 8 de noviembre de 1519 Moctezuma recibió a Cortés en la calzada y lo alojó en el palacio de Axayácatl. Días después los españoles lo tomaron preso. Murió en junio de 1520, en circunstancias aún discutidas.', 'On 8 November 1519 Moctezuma received Cortés on the causeway and lodged him in the palace of Axayacatl. Days later the Spaniards took him prisoner. He died in June 1520, in circumstances still disputed.'],
+        opts: [
+          { n: ['Recibirle como huésped', 'Receive him as a guest'], d: ['La hospitalidad del tlatoani.', 'The tlatoani\'s hospitality.'], fx: (f) => ({ inf: 5, att: { [invader(f)]: 15 } }), later: [[3, 'mes_preso']] },
+          { n: ['Cerrarle la calzada y combatir', 'Close the causeway and fight'], d: ['Guerra antes de que entre en la ciudad.', 'War before he enters the city.'], fx: (f) => ({ war: invader(f), units: [['land', 3, 'cap']], cz: [['tenoch', 'calmAll', 12, 'acero']] }) },
+          { n: ['Ganarse a los aliados del extranjero', 'Win over the stranger\'s allies'], d: ['Que totonacas y tlaxcaltecas le abandonen.', 'Make the Totonacs and Tlaxcalans abandon him.'], fx: { gold: -60, cz: [['tenoch', 'calmG', 400, 'tributo']] } },
+        ] },
+      { id: 'mes_sitio', civ: 'mes', t: Q(1521, 1), w: 6, until: 1535, img: 'ev2_tenochtitlan_cae', fecha: ['1521', '1521'],
+        req: (f) => { const t = CITY.tenoch(); if (!t || t.owner !== f) return false; const o = foreignNear(f, lonOf(t), latOf(t), 6); return o >= 0 && atWar(f, o); },
+        title: ['Cuauhtémoc defiende Tenochtitlan', 'Cuauhtémoc defends Tenochtitlan'],
+        text: ['La viruela ha matado a Cuitláhuac y a miles de personas. El joven Cuauhtémoc dirige la defensa de la ciudad, cercada por bergantines en el lago y por los aliados indígenas del enemigo.', 'Smallpox has killed Cuitláhuac and thousands more. The young Cuauhtémoc leads the defence of the city, besieged by brigantines on the lake and by the enemy\'s Indigenous allies.'],
+        hist: 0, histText: ['Tras 75 días de asedio, Tenochtitlan cayó el 13 de agosto de 1521. Cuauhtémoc fue capturado en una canoa y ejecutado en 1525. Sobre las ruinas se fundó la Ciudad de México.', 'After a 75-day siege, Tenochtitlan fell on 13 August 1521. Cuauhtémoc was captured in a canoe and executed in 1525. Mexico City was founded on the ruins.'],
+        opts: [
+          { n: ['Resistir hasta el final', 'Resist to the end'], d: ['Cada calle, una batalla.', 'Every street a battle.'], fx: { units: [['land', 3, 'cap']], mood: [1, 8] } },
+          { n: ['Negociar una rendición con condiciones', 'Negotiate a conditional surrender'], d: ['Salvar la ciudad y a su gente.', 'Save the city and its people.'], fx: (f) => { const t = CITY.tenoch(); const o = t ? foreignNear(f, lonOf(t), latOf(t), 6) : -1; return { peace: o, ing: -3, att: o >= 0 ? { [o]: 20 } : {} }; } },
+          { n: ['Evacuar y resistir desde el campo', 'Evacuate and fight from the countryside'], d: ['La ciudad se vacía; la guerra sigue en los cerros.', 'The city empties; the war goes on in the hills.'], fx: { units: [['land', 2, 'cap']], size: ['cap', -1], cz: [['tenoch', 'calmG', 12, 'viruela']] } },
+        ] },
+      { id: 'mes_tarascos', civ: 'mes', t: Q(1530, 0), w: 8, until: 1545, img: 'ev2_alianza', fecha: ['1530', '1530'], req: (f) => holds(f, 'tenoch'),
+        title: ['El cazonci purépecha', 'The Purépecha cazonci'],
+        text: ['El reino purépecha de Tzintzuntzan, que nunca se dejó conquistar por la Triple Alianza, ve llegar a los extranjeros por la costa. Su cazonci propone una alianza que nunca existió en la historia.', 'The Purépecha kingdom of Tzintzuntzan, which never let itself be conquered by the Triple Alliance, sees the strangers arriving along the coast. Its cazonci proposes an alliance that never existed in history.'],
+        hist: null, histText: ['En la historia, el cazonci Tangaxuan II se sometió a Cortés en 1522 y fue ejecutado en 1530 por Nuño de Guzmán.', 'In history, the cazonci Tangaxuan II submitted to Cortés in 1522 and was executed in 1530 by Nuño de Guzmán.'],
+        opts: [
+          { n: ['Alianza con los purépecha', 'Alliance with the Purépecha'], d: ['Arqueros de Michoacán y el cobre de sus minas.', 'Archers of Michoacán and the copper of its mines.'], fx: { units: [['land', 2, 'cap']], inf: 8 } },
+          { n: ['Exigirles tributo', 'Demand tribute'], d: ['Cobre y plumas para Tenochtitlan.', 'Copper and feathers for Tenochtitlan.'], fx: { ing: 3, mood: [-1, 4] } },
+        ] },
+      { id: 'mes_caballos', civ: 'mes', t: Q(1535, 0), w: 8, until: 1560, img: 'ev2_primer_contacto', fecha: ['1535', '1535'],
+        req: (f) => holds(f, 'tenoch') && ['cat', 'por', 'ing', 'fra'].some((k) => { const o = FK(k); return alive(o) && G.contact[f] && G.contact[f][o]; }),
+        title: ['Caballos, hierro y libros', 'Horses, iron and books'],
+        text: ['Los forasteros siguen en la costa. Algunos sabios proponen aprender de ellos: criar caballos, forjar hierro, entender su escritura. Los sacerdotes temen que sus dioses entren con sus herramientas.', 'The strangers remain on the coast. Some scholars propose learning from them: breeding horses, forging iron, understanding their writing. The priests fear their gods will come in with their tools.'],
+        hist: null, histText: ['En la historia, tras 1521, los pueblos de Mesoamérica adoptaron caballos, hierro y escritura latina bajo dominio español, y los sabios nahuas, como los informantes de Sahagún, escribieron su propia historia en náhuatl.', 'In history, after 1521 the peoples of Mesoamerica adopted horses, iron and the Latin script under Spanish rule, and Nahua scholars, such as Sahagún\'s informants, wrote their own history in Nahuatl.'],
+        opts: [
+          { n: ['Aprender sus artes', 'Learn their arts'], d: ['Caballería propia en una generación.', 'Your own cavalry within a generation.'], fx: { sci: 80, fe: -10, tech: 'equitacion' } },
+          { n: ['Cerrar la tierra', 'Close the land'], d: ['Los dioses y las costumbres de siempre.', 'The gods and customs of old.'], fx: { fe: 10, mood: [1, 8] } },
+        ] },
+    ];
+    for (const D of DEFS) if (!D.t) D.t = Q(1492);
+    DEFS.sort((a, b) => a.t - b.t);
+    const REPL = new Set(['x_colon', 'x_tordesillas', 'x_tordes', 'x_gama', 'x_cabral', 'x_cabot', 'x_tudor', 'x_italia', 'x_luis', 'x_judios', 'x_lepanto', 'x_moct']);
+    // fuera los acontecimientos fijos que ahora son decisiones
+    try { for (const k in PRE_EV) PRE_EV[k] = PRE_EV[k].filter((e) => !REPL.has(e.id)); } catch (e) { }
+    window.__DEC = { DEFS, MIS, CONS, doFx, optHTML, resolve, tick, S, Q };
+
+    // ---------- enganches ----------
+    _evPush = evPush;
+    evPush = function (ev) { try { if (defer(ev)) return; } catch (e) { } mark(ev); return _evPush.apply(this, arguments); };
+    const _ct = campTurn;
+    campTurn = function () { const r = _ct.apply(this, arguments); try { tick(); } catch (e) { console.error('[decisiones]', e); } return r; };
+    const _ch = cityHappiness;
+    cityHappiness = function (c) {
+      const r = _ch.apply(this, arguments);
+      try { const n = r && c ? moodOf(c.owner) : 0; if (n > 0) { const k = Math.min(n, r.u); r.u -= k; r.c += k; } else if (n < 0) { let k = -n; const a = Math.min(k, r.c); r.c -= a; r.u += a; k -= a; const b = Math.min(k, r.h); r.h -= b; r.u += b; } if (n) r.riot = r.u > r.h && r.u > 0; } catch (e) { }
+      return r;
+    };
+    // misiones activas: aviso en el mapa y lista breve
+    const _dpm = drawProjectMarks;
+    drawProjectMarks = function (ctx, sx, sy, ts) {
+      _dpm.apply(this, arguments);
+      try {
+        if (!G || !G.dec || !G.dec.mis.length) return;
+        for (const m of G.dec.mis) { const M = MIS[m.id]; if (!M || !M.at || m.f !== G.human) continue; const x = sx(lonToX(M.at.lon)) + ts / 2, y = sy(latToY(M.at.lat)); const r = Math.max(8, ts * 0.45);
+          ctx.save(); ctx.strokeStyle = '#f4d27a'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(28,20,10,.8)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+          ctx.fillStyle = '#f4d27a'; ctx.font = `bold ${Math.round(r * 1.1)}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⚑', x, y + 1);
+          if (ts >= 18) { ctx.font = `600 ${Math.max(9, Math.round(ts * 0.3))}px Georgia, serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; const lb = `${L(M.n).split('(')[0].trim()} · ${Math.max(0, m.until - G.turn)}`; ctx.strokeText(lb, x, y - r - 8); ctx.fillStyle = '#f6e6b8'; ctx.fillText(lb, x, y - r - 8); }
+          ctx.restore(); }
+      } catch (e) { }
+    };
+    function hud() {
+      try {
+        let el = document.getElementById('dec-mis');
+        const ms = G && G.human >= 0 && G.dec ? G.dec.mis.filter((m) => m.f === G.human && MIS[m.id]) : [];
+        if (!ms.length) { if (el) el.style.display = 'none'; return; }
+        if (!el) { el = document.createElement('div'); el.id = 'dec-mis'; document.body.appendChild(el); }
+        el.style.display = '';
+        el.innerHTML = `<b>${tz('Misiones', 'Missions')}</b>` + ms.map((m) => { const M = MIS[m.id]; const left = Math.max(0, m.until - G.turn); return `<div>${M.voy ? '⛵ ' + tz('Viaje a ', 'Voyage to ') : '⚑ '}${L(M.n)} <span>${M.voy ? (left > 0 ? tz(`· llegada en ${left} t.`, `· arriving in ${left} t.`) : tz('· llega este turno', '· arriving this turn')) : tz(`${left} turnos`, `${left} turns`)}</span></div>`; }).join('');
+      } catch (e) { }
+    }
+    const _ut = updateTopbar;
+    updateTopbar = function () { const r = _ut.apply(this, arguments); hud(); return r; };
+    const css = document.createElement('style');
+    css.textContent = `.dec-fx{color:#f4d27a;font-size:12.5px;line-height:1.35}.dec-h{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border:1px solid #e2b65088;border-radius:8px;color:#e9c46a;margin-right:4px;vertical-align:1px}
+#dec-mis{position:fixed;left:10px;top:74px;z-index:30;max-width:300px;background:rgba(24,17,8,.86);border:1px solid rgba(226,182,80,.45);border-radius:8px;padding:6px 10px;font:13px/1.4 Georgia,serif;color:#f3e6c4;pointer-events:none}
+#dec-mis b{color:#e9c46a;font-weight:600}#dec-mis span{color:#cdb98a;font-size:12px}`;
+    document.head.appendChild(css);
+  } catch (e) { console.error('[decisiones]', e); }
+})();
+
+/* [pulido] «Obviedades» vistas jugando 1492 con España (24L): ventana de decisión legible, nombres de colonias,
+   personajes ilustres de tu propia tierra, la diáspora sefardí que no vuelve a «madurar» tras decidir,
+   textos con concordancia («La moda de la seda», «Queda 1 ciudad», «Listo: Murallas»), Hacienda con cifras que cuadran.
+   Se añade antes de lang.js con aplicar_pulido.js (después de [decisiones]). ES/EN. */
+(function () {
+  try {
+    const EN = true;
+    const L = (es, en) => EN ? en : es;
+    const fk = (k) => { for (let i = 0; i < FACTIONS.length; i++) if (FACTIONS[i].key === k) return i; return -1; };
+    const fam = (f) => { try { return famKey(FACTIONS[f].key); } catch (e) { return FACTIONS[f] && FACTIONS[f].key; } };
+
+    // ---------- 1. Ventana de decisión (y de todo acontecimiento con opciones): minúsculas, título en negrita, efecto aparte
+    const css = document.createElement('style');
+    css.textContent = `
+#modal-box .evt-opts{gap:10px}
+#modal-box .evt-opts .btn{position:relative;display:block;width:100%;text-align:left;text-transform:none;letter-spacing:0;padding:10px 14px 11px;border:1px solid #8f7b4577;border-left:3px solid #c9a54e;border-radius:6px;background:linear-gradient(180deg,rgba(52,42,27,.92),rgba(31,25,17,.92));color:#efe2c0;font:400 14px/1.4 var(--sans,system-ui,sans-serif);box-shadow:0 2px 8px #0006;cursor:pointer;transition:border-color .15s,background .15s,transform .1s}
+#modal-box .evt-opts .btn:hover{border-color:#e2b650;background:linear-gradient(180deg,rgba(74,59,34,.95),rgba(41,33,21,.95));transform:translateX(2px)}
+#modal-box .evt-opts .btn.disabled,#modal-box .evt-opts .btn[disabled]{opacity:.55;cursor:not-allowed;transform:none}
+#modal-box .evt-opts .btn>b:first-child{display:block;font:700 16.5px/1.3 Georgia,var(--serif,serif);color:#f6e7c1;letter-spacing:.01em;margin:0 0 3px}
+#modal-box .evt-opts .btn>br{display:none}
+#modal-box .evt-opts .btn .dim,#modal-box .evt-opts .btn.primary .dim{display:block;color:#d6cbb0;font-size:14px;line-height:1.4}
+#modal-box .evt-opts .btn .dim br{display:none}
+#modal-box .evt-opts .btn .dec-fx{display:block;margin-top:5px;padding-top:5px;border-top:1px dashed #8f7b4566;color:#f0c75e;font-size:13px;line-height:1.45}
+#modal-box .evt-opts .btn:has(.dec-h){padding-right:150px}
+#modal-box .evt-opts .btn .dec-h{position:absolute;top:9px;right:10px;margin:0;padding:3px 9px 2px;border:1.5px solid #e9c46a;border-radius:3px;background:#5b1c14;color:#fbe9c6;font:700 11px/1.2 Georgia,serif;letter-spacing:.06em;text-transform:none;transform:rotate(-2deg);box-shadow:0 0 0 2px #5b1c1455,0 2px 4px #0008;white-space:nowrap}
+#modal-box .evt-opts .btn .dec-h::first-letter{text-transform:uppercase}
+body:has(#bt-ov) #guia,body:has(#bt-ov) #guia-pill{display:none!important}
+body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
+`;
+    document.head.appendChild(css);
+
+    // ---------- 2. Nombres de las ciudades nuevas lejos de casa: Santo Domingo y La Habana, no «Madrid» ni «Bilbao» en el Caribe
+    const COL = {
+      cat: [['Santo Domingo', -69.9, 18.5], ['La Isabela', -71.08, 19.88], ['San Juan', -66.1, 18.47], ['La Habana', -82.4, 23.1, 'Havana'], ['Santiago de Cuba', -75.8, 20.0], ['Baracoa', -74.5, 20.35],
+        ['Trinidad', -79.98, 21.8], ['Panamá', -79.5, 9.0, 'Panama'], ['Nombre de Dios', -79.47, 9.58], ['Santa María del Darién', -77.1, 8.2], ['Cartagena de Indias', -75.5, 10.4, 'Cartagena'], ['Santa Marta', -74.2, 11.24],
+        ['Veracruz', -96.13, 19.2], ['Nueva Cádiz', -64.2, 10.83], ['Cumaná', -64.18, 10.45], ['Coro', -69.67, 11.4], ['Caracas', -66.9, 10.5], ['Lima', -77.03, -12.05], ['Guayaquil', -79.9, -2.2],
+        ['Trujillo', -79.03, -8.1], ['Asunción', -57.6, -25.3], ['Buenos Aires', -58.4, -34.6], ['Santiago de Chile', -70.65, -33.45], ['Valparaíso', -71.6, -33.05], ['Concepción', -73.05, -36.8],
+        ['Santa Fe de Bogotá', -74.07, 4.6, 'Bogotá'], ['Popayán', -76.6, 2.44], ['Cali', -76.5, 3.45], ['Puebla', -98.2, 19.04], ['Guadalajara de Indias', -103.35, 20.67, 'Guadalajara'], ['Mérida de Yucatán', -89.62, 20.97, 'Mérida'],
+        ['Campeche', -90.53, 19.85], ['Santiago de Guatemala', -90.73, 14.56], ['León', -86.88, 12.43], ['San Salvador', -89.2, 13.7], ['Comayagua', -87.64, 14.45], ['Acapulco', -99.9, 16.85], ['Zacatecas', -102.57, 22.77],
+        ['San Agustín', -81.3, 29.9, 'St. Augustine'], ['Potosí', -65.75, -19.58], ['La Plata', -65.26, -19.04], ['San Miguel de Tucumán', -65.2, -26.8], ['Mendoza', -68.83, -32.89], ['Montevideo', -56.2, -34.9],
+        ['Manila', 120.98, 14.6], ['Cebú', 123.9, 10.3, 'Cebu'], ['Melilla', -2.94, 35.29], ['Orán', -0.64, 35.7, 'Oran'], ['Bugía', 5.08, 36.75, 'Bougie'], ['Santa Cruz de Tenerife', -16.25, 28.47]],
+      por: [['Salvador da Bahia', -38.5, -12.97], ['Porto Seguro', -39.06, -16.45], ['São Vicente', -46.39, -23.96], ['Olinda', -34.85, -8.0], ['Recife', -34.9, -8.05], ['Rio de Janeiro', -43.2, -22.9], ['São Paulo', -46.63, -23.55],
+        ['Belém', -48.5, -1.45], ['São Luís', -44.3, -2.53], ['Natal', -35.2, -5.8], ['Vitória', -40.3, -20.3], ['Goa', 73.83, 15.5], ['Cochim', 76.27, 9.93, 'Cochin'], ['Calecute', 75.78, 11.25, 'Calicut'], ['Diu', 70.98, 20.71],
+        ['Ormuz', 56.46, 27.1, 'Hormuz'], ['Macau', 113.54, 22.2, 'Macao'], ['Moçambique', 40.73, -15.03, 'Mozambique'], ['Sofala', 34.8, -20.2], ['Luanda', 13.23, -8.84], ['São Tomé', 6.73, 0.34], ['Mombaça', 39.67, -4.05, 'Mombasa'],
+        ['Ceuta', -5.32, 35.89], ['Arguim', -16.5, 20.6], ['Ribeira Grande', -23.6, 14.9], ['Funchal', -16.9, 32.65]]
+    };
+    let FXY = null;   // posición del colono mientras el jugador elige el nombre
+    function colName(f, x, y) {
+      const T = COL[fam(f)]; if (!T || x == null) return null;
+      const used = new Set(G.cities.map((c) => c.name)), lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180);
+      let best = null, bd = 1e9;
+      for (const r of T) { const n = EN && r[3] ? r[3] : r[0]; if (used.has(n)) continue; let dl = Math.abs(r[1] - lon); if (dl > 180) dl = 360 - dl; const d = Math.hypot(dl * cl, r[2] - lat); if (d < bd) { bd = d; best = n; } }
+      return bd <= 14 ? best : null;
+    }
+    const _cn = cityName;
+    cityName = function (f, x, y) {
+      try {
+        if (x == null && FXY) { x = FXY.x; y = FXY.y; }
+        if (x != null && G && (G.startEra | 0) >= 3) {
+          const near = typeof nearestCityName === 'function' ? nearestCityName(f, x, y) : null;
+          if (!near) {
+            const c = colName(f, x, y); if (c) return c;
+            // lejos de casa y sin nombre colonial cerca: «Nueva Cádiz», como se hizo en Indias, no otra «Cádiz» en el fin del mundo
+            const n = _cn.call(this, f, x, y), k = fam(f);
+            if (k === 'cat' || k === 'por') {
+              const used = new Set(G.cities.map((cc) => cc.name));
+              const pre = (b) => EN ? 'New ' : k === 'por' ? 'Nova ' : /^(Madrid|Bilbao|Santiago|Burgos)$/.test(b) ? 'Nuevo ' : 'Nueva ';
+              for (const b of [n].concat(FACTIONS[f].names || [])) { if (!b || /\d|^(Nueva|Nuevo|Nova|New) /.test(b)) continue; const nm = pre(b) + b; if (!used.has(nm)) return nm; }
+            }
+            return n;
+          }
+          return _cn.call(this, f, x, y);
+        }
+      } catch (e) { console.error('[pulido]', e); }
+      return _cn.apply(this, arguments);
+    };
+    const _cf = cmdFound;
+    cmdFound = function (u) { FXY = u ? { x: u.x, y: u.y } : null; try { return _cf.apply(this, arguments); } finally { FXY = null; } };
+
+    // ---------- 3. Personajes ilustres: Erasmo no «surge» en Barcelona; cada figura histórica sale en su tierra
+    const HOME = { polo: 'ita', zhenghe: 'bud', medici: 'ita', caboto: 'ita ing', fugger: 'pro', gama: 'por', gresham: 'ing', aristoteles: 'gre', ptolomeo: 'gre egy', jwarizmi: 'per isl egy', avicena: 'per isl',
+      leonardo: 'ita fra', copernico: 'pol pro', durero: 'pro', biringuccio: 'ita', taqi: 'isl egy', bacon: 'ing', erasmo: 'pro', lutero: 'pro', loyola: 'cat', melanchthon: 'pro', ebussuud: 'isl' };
+    const MORE = {   // [clave, nombre, años, oficio, desde, hasta, tierra]
+      merchant: [['santangel', 'Luis de Santángel', '1448–1498', L('banquero de la Corona de Aragón', 'banker of the Crown of Aragon'), 1486, 1498, 'cat'], ['haro', 'Cristóbal de Haro', 'c. 1470–1541', L('mercader y armador de Burgos', 'merchant and shipowner of Burgos'), 1500, 1541, 'cat'],
+        ['sruiz', 'Simón Ruiz', '1525–1597', L('mercader y banquero de Medina del Campo', 'merchant and banker of Medina del Campo'), 1550, 1597, 'cat']],
+      scientist: [['nebrija', 'Antonio de Nebrija', '1444–1522', L('gramático y humanista de Salamanca', 'grammarian and humanist of Salamanca'), 1481, 1522, 'cat'], ['jcosa', 'Juan de la Cosa', 'c. 1460–1510', L('cartógrafo y piloto', 'cartographer and pilot'), 1492, 1510, 'cat'],
+        ['vitoria', 'Francisco de Vitoria', 'c. 1483–1546', L('teólogo y jurista de Salamanca', 'theologian and jurist of Salamanca'), 1526, 1546, 'cat'], ['servet', 'Miguel Servet', '1511–1553', L('médico y teólogo', 'physician and theologian'), 1540, 1553, 'cat'],
+        ['urdaneta', 'Andrés de Urdaneta', '1508–1568', L('cosmógrafo y navegante', 'cosmographer and navigator'), 1550, 1568, 'cat'], ['pnunes', 'Pedro Nunes', '1502–1578', L('cosmógrafo del reino', 'royal cosmographer'), 1530, 1578, 'por']],
+      prophet: [['cisneros', 'Francisco Jiménez de Cisneros', '1436–1517', L('cardenal reformador', 'reforming cardinal'), 1492, 1517, 'cat'], ['lascasas', 'Bartolomé de las Casas', '1484–1566', L('fraile defensor de los indios', 'friar and defender of the Indians'), 1514, 1566, 'cat'],
+        ['teresa', 'Teresa de Ávila', '1515–1582', L('mística y reformadora', 'mystic and reformer'), 1560, 1582, 'cat'], ['jcruz', 'Juan de la Cruz', '1542–1591', L('místico y poeta', 'mystic and poet'), 1570, 1591, 'cat'], ['xavier', 'Francisco Javier', '1506–1552', L('misionero en Asia', 'missionary in Asia'), 1540, 1552, 'cat por']]
+    };
+    const _gpp = greatPerson;
+    greatPerson = function (t, f) {
+      try {
+        if (f !== G.human) return _gpp.apply(this, arguments);
+        const yr = turnYear(), k = fam(f), ok = (home) => !home || home.split(' ').includes(k) || home.split(' ').includes(FACTIONS[f].key);
+        const base = (GREAT_PEOPLE[t] || []).filter((q) => yr >= q[4] - 15 && yr <= q[5] + 25 && ok(HOME[q[0]])).map((q) => ({ img: q[0], name: q[1], years: q[2], role: q[3] }));
+        const extra = (MORE[t] || []).filter((q) => yr >= q[4] - 8 && yr <= q[5] + 10 && ok(q[6])).map((q) => ({ img: null, name: q[1], years: q[2], role: q[3] }));
+        const all = base.concat(extra), seen = (G.pul = G.pul || {}).gp || (G.pul.gp = []);
+        const fresh = all.filter((g) => !seen.includes(g.name)), L2 = fresh.length ? fresh : [];
+        if (L2.length) { const g = L2[Math.floor(G.rng() * L2.length)]; seen.push(g.name); return g; }
+        // nadie histórico de tu tierra en estos años: un nombre propio de tu cultura (el genérico del juego, sin figura extranjera)
+        const saveGP = GREAT_PEOPLE[t]; GREAT_PEOPLE[t] = [];
+        try { return _gpp.apply(this, arguments); } finally { GREAT_PEOPLE[t] = saveGP; }
+      } catch (e) { console.error('[pulido]', e); return _gpp.apply(this, arguments); }
+    };
+
+    // ---------- 4. La diáspora sefardí: si proteges a las aljamas, la ficha queda decidida (no vuelve a madurar en 1522)
+    //            y lo que una decisión ha frenado no sale como «Lo que madura en tu reino»
+    function sefTick() {
+      // Colón: si su viaje llega a las Antillas, Castilla es la primera en el Nuevo Mundo y no sale después
+      // «Otros navegantes llegaron antes» (el hito de exploración no sabía nada del viaje de la crónica)
+      try {
+        const d = G && G.dec, P = G.pul = G.pul || {};
+        if (d && d.fl && d.fl.indias && !P.ind) {
+          const f = fk(d.fl.indias); P.ind = 1;
+          if (f >= 0) { G.firsts = G.firsts || {}; G.firsts.america = f; G.firsts.w_old_am = f; const e = G.ev32 = G.ev32 || {}; e.reach = e.reach || {}; e.reach[f] = e.reach[f] || {}; if (!e.reach[f].am) e.reach[f].am = G.turn; }
+        }
+      } catch (e) { console.error('[pulido]', e); }
+      try {
+        const d = G && G.dec, z = G && G.cz; if (!d || !z || !z.done) return;
+        const tol = d.fl && d.fl.tolerancia; if (tol) { const f = fk(tol); if (f >= 0) { const k = 'sefardies:' + f; if (!z.done[k]) { z.done[k] = { f, t: G.turn, no: 1 }; z.m[k] = 0; } } }
+      } catch (e) { console.error('[pulido]', e); }
+    }
+    function heldFor(f) {
+      const out = new Set();
+      try {
+        const d = G.dec, z = G.cz;
+        if (d && d.hold) for (const x of d.hold) if (x.f === f && x.u > G.turn) out.add(x.id);
+        if (z && z.done) for (const k in z.done) { const [id, g] = k.split(':'); if (+g === f) out.add(id); }
+        if (d && d.st && d.st.cat_expulsion && d.st.cat_expulsion.k != null && FACTIONS[f].key === 'cat') out.add('sefardies');
+      } catch (e) { }
+      return out;
+    }
+    const _et = endTurn;
+    endTurn = function () { const r = _et.apply(this, arguments); sefTick(); try { if (typeof apply1492 === 'function') apply1492(); } catch (e) { } return r; };
+    const _sa = showAdvisors;
+    showAdvisors = function () {
+      sefTick();
+      const r = _sa.apply(this, arguments);
+      try {
+        const box = document.querySelector('#modal-box .cz-adv'); if (box && window.CZ && CZ.FICHAS && G.human >= 0) {
+          const held = heldFor(G.human), names = new Set(CZ.FICHAS.filter((F) => held.has(F.id)).map((F) => F.n));
+          box.querySelectorAll('.cz-ag').forEach((g) => { const b = g.querySelector('.cz-an b'); if (b && names.has(b.textContent)) g.remove(); });
+          if (!box.querySelector('.cz-ag')) box.remove();
+          else { const h3 = box.querySelector('h3'); if (h3 && !box.querySelector('.pul-nota')) h3.insertAdjacentHTML('afterend', `<div class="dim pul-nota" style="margin:-2px 0 6px;font-size:12.5px">${L('El % es lo que ya ha madurado; cada barra, la fuerza de una causa (de 0 a 100). Con causas fuertes madura antes.', 'The % is how far it has ripened; each bar is the strength of one cause (0 to 100). Strong causes ripen it sooner.')}</div>`); }
+        }
+      } catch (e) { console.error('[pulido]', e); }
+      return r;
+    };
+
+    // ---------- 5. Un hecho no se anuncia dos veces: si tus naves (o las de otro) ya dieron la vuelta al mundo,
+    //            la armada de Magallanes no es «la primera vuelta al mundo»
+    const VT_ES = 'La primera vuelta al mundo', VT_EN = 'The first voyage around the world';
+    function vtMark() { try { const p = G.pul = G.pul || {}; if (G.firsts && G.firsts.vuelta != null && p.vt == null) p.vt = G.turn; } catch (e) { } }
+    const vtFix = (o) => { try { if (o && (o.title === VT_ES || o.title === VT_EN) && G.pul && G.pul.vt != null && G.pul.vt < G.turn) o.title = L('Elcano completa la vuelta al mundo', 'Elcano completes the voyage around the world'); } catch (e) { } return o; };
+    const _et2 = endTurn;
+    endTurn = function () { vtMark(); const r = _et2.apply(this, arguments); vtMark(); return r; };
+    try { if (window.CRONICA && CRONICA.addPage) { const _ap = CRONICA.addPage; CRONICA.addPage = function (pg) { vtFix(pg); return _ap.apply(this, arguments); }; } } catch (e) { }
+
+    // ---------- 6. Rótulos de las ciudades por encima de las ciudades vecinas: la de Zaragoza tapaba «Pamplona 2»
+    //            (cada rótulo se pintaba justo después de su ciudad y la siguiente se le ponía encima). En la vista de campo
+    //            ya iban en su propia capa; aquí se pintan al final de cada pasada del mapa.
+    try {
+      let LQ = null;
+      const _bl = window.__bbLabel;
+      window.__bbLabel = function (c0, ax, ay, f) {
+        const g = (c) => { if (LQ && c === ctx2d) { LQ.push(() => f(c)); return; } return f(c); };
+        return _bl ? _bl.call(this, c0, ax, ay, g) : g(c0);
+      };
+      const _dp = drawPass;
+      drawPass = function () {
+        const outer = LQ === null; if (outer) LQ = [];
+        try { return _dp.apply(this, arguments); }
+        finally { if (outer) { const q = LQ; LQ = null; for (const fn of q) { try { fn(); } catch (e) { } } } }
+      };
+    } catch (e) { console.error('[pulido]', e); }
+
+    // ---------- 7. Sin Granada ya no hay nazaríes: la civilización pasa a llamarse «Sultanato de Fez» (los wattasíes)
+    try {
+      const o = typeof P1492 !== 'undefined' && P1492.car;
+      if (o && /Nazar|Nasrid/.test(String(o.name))) {
+        const n0 = o.name, a0 = o.adj;
+        const held = () => { try { const f = fk('car'), c = G && G.cities && G.cities.find((q) => q.name === 'Granada' && !q.dead); return !G || !c || c.owner === f; } catch (e) { return true; } };
+        Object.defineProperty(o, 'name', { configurable: true, enumerable: true, get: () => held() ? n0 : L('Sultanato de Fez', 'Sultanate of Fez') });
+        Object.defineProperty(o, 'adj', { configurable: true, enumerable: true, get: () => held() ? a0 : L('wattasí', 'Wattasid') });
+      }
+    } catch (e) { console.error('[pulido]', e); }
+
+    // Mesoamérica en 1492: «Imperio Azteca» es un nombre moderno; era la Triple Alianza, y su tlatoani, Ahuízotl (Moctezuma reina desde 1502)
+    try {
+      if (typeof P1492 !== 'undefined') {
+        const m = P1492.mes = P1492.mes || {};
+        if (!m.name) { m.name = L('Triple Alianza mexica', 'Mexica Triple Alliance'); m.adj = m.adj || 'mexica'; }
+        if (!m.L || (Array.isArray(m.L) && m.L[0] === 'Ahuízotl')) { const t0 = Array.isArray(m.L) ? m.L[1] : L('huey tlatoani de Tenochtitlán', 'huey tlatoani of Tenochtitlan'); m.L = () => (typeof turnYear === 'function' && turnYear() >= 1502) ? ['Moctezuma Xocoyotzin', t0] : ['Ahuízotl', t0]; }
+      }
+    } catch (e) { }
+
+    // retrato de Boabdil: «Boabdil (Muhammad XII)» no es un título de Wikipedia (salía la placa con iniciales)
+    try { if (typeof ADV_WIKI !== 'undefined' && !ADV_WIKI['Boabdil (Muhammad XII)']) ADV_WIKI['Boabdil (Muhammad XII)'] = 'Boabdil'; } catch (e) { }
+
+    // ---------- 8. Textos con concordancia
+    // noticias del mundo que llegan tarde: llevan la fecha en que ocurrieron; con más de dos años, solo al registro
+    const WT = {};
+    function wtSnap() { try { if (G && G.dec && G.dec.wq) for (const w of G.dec.wq) if (WT[w.title] == null || WT[w.title] > w.t) WT[w.title] = w.t; } catch (e) { } }
+    const _et3 = endTurn;
+    endTurn = function () { wtSnap(); const r = _et3.apply(this, arguments); wtSnap(); return r; };
+    const art = (n) => { const s = String(n).toLowerCase(); if (/(as|es)$/.test(s) && !/(és|ás)$/.test(s)) return { de: 'de las', lo: 'las', el: 'ellas' }; if (/a$/.test(s) && !/(día|mapa)$/.test(s)) return { de: 'de la', lo: 'la', el: 'ella' }; return { de: 'del', lo: 'lo', el: 'él' }; };
+    window.__pulLo = (k, up) => { try { const a = art(RES[k].n).lo; return up ? a[0].toUpperCase() + a.slice(1) : a; } catch (e) { return up ? 'Lo' : 'lo'; } };
+    const _ep = evPush;
+    evPush = function (ev) {
+      try {
+        vtFix(ev);
+        // «Año 1517: la cristiandad se resquebraja» no puede decir «si se rompe o no, dependerá de sus causas»
+        // ni «los reinos católicos, con España a la cabeza» si la Reforma ya prendió (en esta partida, a veces en 1505)
+        if (ev && G && G.cz && G.cz.done && typeof STORY !== 'undefined') {
+          const st = STORY.find((e) => e.id === 'st_1517');
+          const hc = G.cities.find((c) => c.owner === G.human && !c.dead);
+          if (st && ev.title === st.title && !(hc && xToLon(hc.x) < -30)) {
+            const rf = Object.keys(G.cz.done).filter((k) => /^reforma:/.test(k) && !G.cz.done[k].no).map((k) => G.cz.done[k]).filter((x) => x && FACTIONS[x.f]).sort((a, b) => a.t - b.t);
+            if (rf.length) {
+              const ls = rf.map((x) => FACTIONS[x.f].name + ' (' + turnYear(x.t) + ')'), j = (y) => ls.length > 1 ? ls.slice(0, -1).join(', ') + y + ls[ls.length - 1] : ls[0];
+              ev.title = L('Año 1517: la cristiandad ya está rota', '1517: Christendom is already broken');
+              ev.text = L(`En la historia, este año un monje agustino clava sus tesis en Wittenberg. Aquí la ruptura llegó antes. ${ls.length > 1 ? 'Ya han roto con Roma' : 'Ya ha roto con Roma'}: ${j(' y ')}. La imprenta reparte panfletos de los dos bandos y cada corte cuenta sus fieles. Lo que venga ahora lo decidirán sus causas: míralas en el Libro de la Crónica (📖).`,
+                `In history, this year an Augustinian monk posts his theses in Wittenberg. Here the break came earlier. Already broken with Rome: ${j(' and ')}. The press spreads pamphlets from both sides and every court counts its faithful. What comes next will be decided by its causes: see them in the Book of the Chronicle (📖).`);
+            }
+          }
+        }
+        if (ev && ev.__dec === 'world' && WT[ev.title] != null && G.human >= 0) {
+          const t0 = WT[ev.title], age = G.turn - t0; delete WT[ev.title];
+          if (age > 8) { try { note(G.human, ev.title + ': ' + String(ev.text || '').replace(/<[^>]+>/g, '').replace(/\n+/g, ' ').slice(0, 160)); } catch (e) { } return; }
+          if (age >= 3 && !(typeof PRE_T !== 'undefined' && t0 <= PRE_T)) ev.kicker = L('Crónica del mundo · noticias de ', 'World chronicle · news from ') + dateLabel(t0).replace(/^./, (c) => c.toLowerCase());
+        }
+        // «Neutrales ocupa Madrid tras vencer a su guarnición»: los neutrales no son una nación; son rebeldes o gentes de la tierra
+        if (ev && G && ev.city != null && /^(Ciudad perdida|City lost)$/.test(String(ev.kicker || ''))) {
+          const c = G.cities.find((x) => x.id === ev.city);
+          if (c && FACTIONS[c.owner] && FACTIONS[c.owner].neutral) ev.text = L(`Hombres armados sin bandera, rebeldes o gentes de la tierra, ocupan ${c.name} tras vencer a su guarnición. Recupérala antes de que se hagan fuertes.`, `Armed men under no banner, rebels or local people, take ${c.name} after defeating its garrison. Retake it before they dig in.`);
+        }
+        // modas anacrónicas: «en todas las cortes del mundo se pide café» en 1499 (llega a Europa hacia 1600; el té, hacia 1610)
+        if (ev && ev.kind === 'ev_moda' && G.moda && G.startEra >= 3) { const FROM = { cafe: 1600, te: 1610, tabaco: 1570, cacao: 1590 }; if (FROM[G.moda.k] && turnYear() < FROM[G.moda.k]) { G.moda = null; return; } }
+        if (!EN && ev && ev.kind === 'ev_moda' && G.moda && RES[G.moda.k]) {
+          const n = RES[G.moda.k].n.toLowerCase(), a = art(n);
+          ev.title = `La moda ${a.de} ${n}`;
+          if (a.lo !== 'lo') ev.text = String(ev.text).replace('quien lo tenga', `quien ${a.lo} tenga`).replace('por él.', `por ${a.el}.`).replace('Lo tienes:', `${a.lo[0].toUpperCase() + a.lo.slice(1)} tienes:`).replace('No lo tienes', `No ${a.lo} tienes`).replace('conozcas lo vende', `conozcas ${a.lo} vende`);
+        }
+      } catch (e) { console.error('[pulido]', e); }
+      return _ep.apply(this, arguments);
+    };
+    // ---- 9. Acontecimientos de la línea argumental que salen con años de retraso
+    // («Carlos llega a España · otoño de 1517» aparecía en 1523, después de las Comunidades de 1520)
+    const _oe = openEvent;
+    openEvent = function (a) {
+      try {
+        const e = a && a.event;
+        if (e && G && G.human >= 0 && e.cid && !e.opts && a.turn != null) {
+          const age = G.turn - a.turn;
+          if (age > 8) { try { note(G.human, e.title + ': ' + String(e.text || '').replace(/<[^>]+>/g, '').replace(/\n+/g, ' ').slice(0, 160)); } catch (er) { } setTimeout(() => { try { if (!UI.modal) showAdvice(); } catch (er) { } }, 0); return; }
+          if (age >= 3 && !e.__pulK) { e.__pulK = 1; e.kicker = String(e.kicker || '').replace(/ · [^·]*$/, '') + L(' · noticias de ', ' · news from ') + dateLabel(a.turn).replace(/^./, (c) => c.toLowerCase()); }
+        }
+      } catch (er) { console.error('[pulido]', er); }
+      return _oe.apply(this, arguments);
+    };
+  } catch (e) { console.error('[pulido]', e); }
+})();
+
+/* [pulido2] 24L · «Obviedades» de las otras civilizaciones en 1492 y de la versión inglesa (ES/EN).
+   Partidas largas con los nazaríes y el Magreb ('car'), Portugal, los otomanos, los mexicas y España en inglés.
+   - Nota de inicio: decía «año 3000 a. C..» y la civilización con el adjetivo antiguo («saadí»).
+   - Ventana «Comienza una época»: el soberano real de 1492 (Boabdil, no Ahmad al-Mansur) y un texto que no diga
+     a los mexicas, Songhai o Ming que «se lanzan al mar con la brújula y la pólvora».
+   - Apertura «Año 1492»: un párrafo propio para cada civilización.
+   - Nazaríes y el Magreb en 1492: asesores de su época (no Amílcar Barca ni Magón), campaña y Libro coherentes
+     («De Granada a Tombuctú»; capítulo II hasta 1580, porque Alcazarquivir es de 1578), obras ★ propias.
+   - Obras ★ de 1492: fuera las que no son de esa civilización ni de esa época (Machu Picchu y el canal de Panamá
+     para los mexicas, la Casa de la Sabiduría para los otomanos, Cartago para el Magreb).
+   - Portugal: asesores propios (antes todos eran Francisco de Vitoria) y un texto distinto por capítulo.
+   - Ciudades de 1492 que empezaban con hambre (37 de 212; Tenochtitlán −36 de comida): abasto del campo inicial,
+     para que no haya «¡Hambruna en Fez!» en el turno 2.
+   - Páginas del Libro: las de 1492 ya estaban cumplidas al empezar (Portugal tenía los tres capítulos hechos y el
+     del Magreb se cerraba solo en 1494); ahora piden lo de cada capítulo (Mozambique, Goa y Ormuz, Malaca, Brasil;
+     universidades y arcabuz, murallas y puertos, Tombuctú; acueductos de Tenochtitlan) y, para las demás
+     civilizaciones, un capítulo cumplido de antemano sube su página de ciudades (G.p2bump).
+   - Inglés: nombres de líderes y personajes traducidos; «Tesoro», «Recomienda», «Knight y 11 more».
+   - Recuadro de Misiones: no tapa las ventanas y dice «Viaje a … · llegada en N t.» (no «the Antilles arrives in 0 t.»).
+   - Avisos caducados al registro; rótulos del mapa que se solapaban; guerras lejanas de 1492 (Inglaterra contra Fez).
+   - Secesiones absurdas (Songhai que «resucita» la Mesopotamia otomana).
+   - Ciudades nuevas: ni otro nombre del mismo sitio (Adrianópolis junto a Edirne), ni nombres que aún no existen
+     (Cincinnati en 1495), ni «Nueva Nueva …».
+   - Consecuencias de otra civilización contadas en segunda persona («se alían contra ti») a quien no es su protagonista.
+   - Descubrimientos en América sin inventor europeo; ciudades independientes americanas con estilo castellano.
+   - Soberanos de las demás civilizaciones que se suceden con los años (Luis XII desde 1498, Manuel I desde 1495…) y
+     Persia safávida desde 1501.
+   - Concordancias y textos: «Aserradero construida», «(1 decisiones más)», «La civilización alemana te propone…»,
+     «¿Hasta dónde llegará Imperio Otomano?», «Gobiernas Nazaríes…», «En la historia: En la historia…».
+   - Partículas de batalla: radio negativo en arc() (IndexSizeError) cuando corrían dos bucles de animación.
+   (Los personajes ilustres «de su tierra» y la línea de Hacienda los arregla [pulido], del otro agente.)
+   Se añade con aplicar_pulido2.js (último de la cadena, después de [pulido]). Reaplicable. */
+(function () {
+  try {
+    const EN = true;
+    const L = (es, en) => (EN ? en : es);
+    const on92 = () => typeof G !== 'undefined' && G && G.startEra === 3 && !G.rand;
+    const keyOf = (f) => (FACTIONS[f] ? FACTIONS[f].key : null);
+    const hk = () => (G && G.human >= 0 ? keyOf(G.human) : null);
+    const lk = (k, sk, hair, beard, hat, robe, acc) => ({ skin: sk, hair, beard, hat, robe, accent: acc });
+
+    // ---------- 1. Asesores de 1492 ----------
+    const ADV92 = {
+      car: {
+        mil: { name: L('Aruj Barbarroja', 'Oruç Barbarossa'), title: L('corsario, señor de Argel y Tremecén', 'corsair, lord of Algiers and Tlemcen'), years: 'c. 1474–1518', bio: L('Con sus galeras rescató a miles de andalusíes y en 1516 se hizo señor de Argel, frente a los españoles del Peñón.', 'With his galleys he rescued thousands of Andalusis and in 1516 made himself lord of Algiers, facing the Spaniards on the Peñón.'), look: lk('car', '#c99a6e', '#8a3a1a', 'full', 'turban', '#7a1f1f', '#d4af37') },
+        eco: { name: L('Ibn Jaldún', 'Ibn Khaldun'), title: L('historiador de Túnez', 'historian of Tunis'), years: '1332–1406', bio: L('En la Muqaddima explicó que los impuestos bajos enriquecen al Estado y los altos lo arruinan.', 'In the Muqaddimah he explained that low taxes enrich the state and high ones ruin it.'), look: lk('car', '#d4a77c', '#cfcfcf', 'full', 'turban', '#f1ece0', '#0f6b5c') },
+        nav: { name: L('León el Africano', 'Leo Africanus'), title: L('viajero y geógrafo de Fez', 'traveller and geographer of Fez'), years: 'c. 1494–1554', bio: L('Nacido en Granada, recorrió el Magreb, el Sáhara y Tombuctú y describió África para el mundo.', 'Born in Granada, he travelled the Maghreb, the Sahara and Timbuktu and described Africa to the world.'), look: lk('car', '#c99a6e', '#2a1e14', 'full', 'turban', '#1a3a5a', '#caa66a') },
+        obr: { name: L('Abu Inán Faris', 'Abu Inan Faris'), title: L('sultán meriní constructor', 'Marinid builder sultan'), years: '1329–1358', bio: L('Levantó en Fez la madrasa Bu Inaniya, con su reloj de agua de trece campanas.', 'He raised the Bou Inania madrasa in Fez, with its thirteen-bell water clock.'), look: lk('car', '#d4a77c', '#2a1e14', 'full', 'turban', '#f1ece0', '#c9a227') },
+        fe: { name: L('Al-Wansharisi', 'Al-Wansharisi'), title: L('alfaquí de Fez', 'jurist of Fez'), years: '1430–1508', bio: L('Reunió en el Mi\'yar los dictámenes del Magreb y al-Ándalus, también sobre los musulmanes que quedaban bajo Castilla.', 'In the Mi\'yar he gathered the rulings of the Maghreb and al-Andalus, including on Muslims left under Castile.'), look: lk('car', '#d4a77c', '#cfcfcf', 'full', 'turban', '#f1ece0', '#2a5a8a') },
+        cie: { name: L('Al-Qalasadi', 'Al-Qalasadi'), title: L('matemático de Baza', 'mathematician of Baza'), years: '1412–1486', bio: L('Huyó de la guerra de Granada a Túnez y usó signos para escribir el álgebra.', 'He fled the war in Granada to Tunis and used symbols to write algebra.'), look: lk('car', '#d4a77c', '#2a1e14', 'full', 'scholar', '#2a2a30', '#bdbdbd') },
+        dip: { name: L('Abu l-Qasim al-Mulih', 'Abu al-Qasim al-Mulih'), title: L('visir de Boabdil', 'vizier of Boabdil'), years: L('s. XV', '15th c.'), bio: L('Negoció con Castilla las capitulaciones de Granada de noviembre de 1491.', 'He negotiated the capitulation of Granada with Castile in November 1491.'), look: lk('car', '#d4a77c', '#2a1e14', 'full', 'turban', '#2a5a8a', '#d4af37') },
+      },
+      isl: {
+        dip: { name: L('Hersekzade Ahmed Pachá', 'Hersekzade Ahmed Pasha'), title: L('gran visir', 'grand vizier'), years: 'c. 1459–1517', bio: L('Hijo del último duque de Herzegovina, fue cinco veces gran visir de Bayezid II y de Selim I.', 'Son of the last duke of Herzegovina, he was grand vizier five times under Bayezid II and Selim I.'), look: lk('isl', '#dcb391', '#2a1e14', 'full', 'turban', '#2e7d32', '#d4af37') },
+      },
+      mes: {
+        eco: { name: 'Tlilpotonqui', title: L('cihuacóatl de Tenochtitlan', 'cihuacoatl of Tenochtitlan'), years: L('†1503', 'd. 1503'), bio: L('Segundo del huey tlatoani, administró el tributo de la Triple Alianza bajo Ahuízotl.', 'Second to the huey tlatoani, he ran the tribute of the Triple Alliance under Ahuitzotl.'), look: lk('mes', '#b97a4e', '#1a1410', 'none', 'none', '#1f6b5c', '#d4af37') },
+      },
+    };
+    // Portugal no tenía asesores propios: todos eran Francisco de Vitoria (el de España)
+    const ADV_POR = {
+      mil: { name: L('Afonso de Albuquerque', 'Afonso de Albuquerque'), title: L('capitán y gobernador de la India', 'captain and governor of India'), years: '1453–1515', bio: L('Tomó Goa, Malaca y Ormuz y fundó el Estado da Índia.', 'He took Goa, Malacca and Hormuz and founded the Estado da Índia.'), look: lk('por', '#dcb391', '#cfcfcf', 'full', 'morion', '#1a3a5a', '#d4af37') },
+      eco: { name: 'Fernão Gomes', title: L('mercader de Lisboa', 'merchant of Lisbon'), years: L('s. XV', '15th c.'), bio: L('Arrendó a la Corona el comercio de Guinea y a cambio exploró la Costa del Oro.', 'He leased the Guinea trade from the Crown and in exchange explored the Gold Coast.'), look: lk('por', '#dcb391', '#3a2a20', 'full', 'none', '#7a4a1a', '#d4af37') },
+      obr: { name: L('Diogo de Boitaca', 'Diogo de Boitaca'), title: L('arquitecto del manuelino', 'Manueline architect'), years: 'c. 1460–1528', bio: L('Trazó el monasterio de los Jerónimos de Belém.', 'He designed the Jerónimos Monastery in Belém.'), look: lk('por', '#dcb391', '#3a2a20', 'thin', 'none', '#e8e0c8', '#8e2470') },
+      fe: { name: L('Fray Henrique de Coimbra', 'Friar Henrique de Coimbra'), title: L('franciscano', 'Franciscan friar'), years: 'c. 1465–1532', bio: L('Dijo la primera misa en Brasil, en abril de 1500.', 'He said the first Mass in Brazil, in April 1500.'), look: lk('por', '#dcb391', '#3a2a20', 'none', 'none', '#5a4030', '#c9a227') },
+      cie: { name: L('Abraão Zacuto', 'Abraham Zacuto'), title: L('astrónomo', 'astronomer'), years: '1452–c. 1515', bio: L('Expulsado de Castilla en 1492, sus tablas y su astrolabio de cobre guiaron a Vasco da Gama.', 'Expelled from Castile in 1492, his tables and copper astrolabe guided Vasco da Gama.'), look: lk('por', '#dcb391', '#cfcfcf', 'full', 'scholar', '#2a2a30', '#bdbdbd') },
+      dip: { name: L('Pêro da Covilhã', 'Pêro da Covilhã'), title: L('espía y embajador', 'spy and envoy'), years: 'c. 1460–c. 1526', bio: L('Llegó por tierra a Calicut y acabó como consejero del emperador de Etiopía.', 'He reached Calicut overland and ended his days as adviser to the emperor of Ethiopia.'), look: lk('por', '#dcb391', '#3a2a20', 'full', 'turban', '#2a5a8a', '#d4af37') },
+    };
+    if (typeof advisorOf === 'function') {
+      const _ao = advisorOf;
+      advisorOf = function (f, field) {
+        try {
+          const k = keyOf(f);
+          if (on92() && ADV92[k] && ADV92[k][field]) return ADV92[k][field];
+          if (k === 'por' && !(typeof ADVISORS !== 'undefined' && ADVISORS.por && ADVISORS.por[field]) && ADV_POR[field] && field !== 'nav') return ADV_POR[field];
+        } catch (e) { }
+        return _ao.apply(this, arguments);
+      };
+    }
+
+    // ---------- 2. Nazaríes y el Magreb (1492): campaña y Libro ----------
+    try {
+      // páginas de cada capítulo: las originales (Cartografía, templos, Imprenta, Pólvora...) ya estaban cumplidas en 1492:
+      // el capítulo I del Magreb se cerraba solo en 1494 y Portugal tenía los tres cumplidos al empezar; ahora piden lo que cuenta cada capítulo
+      const TN = (id, es, en) => { try { const T = TECHS[id]; return (T && T.n) || L(es, en); } catch (e) { return L(es, en); } };
+      const tot = (S, k, n) => { const it = (S[k] && S[k].items || []).find((i) => /^Ciudades en total|^Cities in total|^Total cities/.test(i.t)); if (it) it.need = Math.max(it.need, n); return it; };
+      const own = (f) => G.cities.filter((c) => c.owner === f);
+      const nB = (b) => (f) => own(f).filter((c) => c.bld && c.bld[b]).length;
+      const hT = (id) => (f) => (G.fac[f].tech && G.fac[f].tech[id] ? 1 : 0);
+      const near = (lon, lat, r) => (f) => (own(f).some((c) => cheb(c.x, c.y, lonToX(lon), latToY(lat)) <= r) ? 1 : 0);
+      const inBox = (lo0, lo1, la0, la1) => (f) => own(f).filter((c) => { const lo = xToLon(c.x), la = yToLat(c.y); return lo >= lo0 && lo <= lo1 && la >= la0 && la <= la1; }).length;
+      const set = (S, k, n, extra) => { if (!S[k]) return; const it = tot(S, k, n); S[k].items = (it ? [it] : []).concat(extra); };
+      const C = typeof CAMP !== 'undefined' && CAMP.car;
+      if (C) {
+        C.title = L('De Granada a Tombuctú', 'From Granada to Timbuktu');
+        C.sit = L('En 1492 Castilla asedia Granada, el último reino nazarí, y en el Magreb reinan los wattasíes de Fez, los ziyaníes de Tremecén y los hafsíes de Túnez.', 'In 1492 Castile besieges Granada, the last Nasrid kingdom, while the Wattasids of Fez, the Zayyanids of Tlemcen and the Hafsids of Tunis rule the Maghreb.');
+        C.goalName = L('De Granada a Tombuctú', 'From Granada to Timbuktu');
+        C.goal = L('Resiste en Granada o acoge a sus exiliados, defiende la costa del Magreb frente a Portugal y Castilla y abre la ruta del oro del Níger.', 'Hold Granada or take in its exiles, defend the Maghreb coast against Portugal and Castile and open the gold road to the Niger.');
+        const S = C.stages || [];
+        if (S[0]) { S[0].name = L('Granada y los andalusíes', 'Granada and the Andalusis'); S[0].text = L('Granada resiste o cae; miles de andalusíes cruzan el Estrecho y enriquecen Fez, Tetuán y Tremecén.', 'Granada holds or falls; thousands of Andalusis cross the Strait and enrich Fez, Tétouan and Tlemcen.'); const it = (S[0].items || []).find((i) => /^Ciudades en total|^Cities in total|^Total cities/.test(i.t)); if (it && it.need < 8) it.need = 8; }
+        if (S[1]) { S[1].name = L('La batalla de los Tres Reyes', 'The Battle of the Three Kings'); S[1].year = 1580; S[1].text = L('Alcazarquivir, 1578: vence al rey de Portugal.', 'Alcácer Quibir, 1578: defeat the king of Portugal.'); }
+        if (S[2]) { S[2].name = L('El oro de Tombuctú', 'The gold of Timbuktu'); S[2].text = L('1591: Al-Mansur cruza el Sáhara y trae el oro del Níger.', '1591: al-Mansur crosses the Sahara and brings back the gold of the Niger.'); }
+        set(S, 0, 10, [{ t: L('Ciudades con universidad', 'Cities with university'), need: 2, have: nB('universidad') }, { t: TN('arcabuz', 'Arcabuz', 'Arquebus'), need: 1, have: hT('arcabuz') }]);
+        set(S, 1, 12, [{ t: L('Ciudades con murallas', 'Cities with walls'), need: 6, have: nB('murallas') }, { t: L('Ciudades con puerto', 'Cities with harbor'), need: 6, have: nB('puerto') }, { t: TN('artilleria', 'Artillería', 'Artillery'), need: 1, have: hT('artilleria') }]);
+        set(S, 2, 14, [{ t: L('Tombuctú en tu poder', 'Timbuktu in your hands'), need: 1, have: near(-3.0, 16.77, 4) }, { t: TN('mosquete', 'Mosquete', 'Musket'), need: 1, have: hT('mosquete') }]);
+      }
+      const P = typeof CAMP !== 'undefined' && CAMP.por;
+      if (P && P.stages) {
+        const T = [L('Las carabelas bajan por la costa de África: Elmina, el cabo de Buena Esperanza y el camino de la India.', 'The caravels sail down the coast of Africa: Elmina, the Cape of Good Hope and the road to India.'),
+          L('Goa, Ormuz y Malaca: una red de fortalezas y factorías vigila el Índico.', 'Goa, Hormuz and Malacca: a web of fortresses and trading posts watches over the Indian Ocean.'),
+          L('Pimienta, clavo y canela llenan la Casa da Índia de Lisboa, y Brasil empieza a dar azúcar.', 'Pepper, cloves and cinnamon fill the Casa da Índia in Lisbon, and Brazil begins to yield sugar.')];
+        P.stages.forEach((s, i) => { if (T[i] && (!s.text || s.text === P.goal)) s.text = T[i]; });
+        const S = P.stages;
+        set(S, 0, 10, [{ t: L('Ciudades en África', 'Cities in Africa'), need: 4, have: (f) => inBox(-20, 52, -36, 36.2)(f) }, { t: L('Mozambique en tu poder', 'Mozambique in your hands'), need: 1, have: near(40.7, -15.0, 6) }]);
+        set(S, 1, 12, [{ t: L('Goa y Ormuz en tu poder', 'Goa and Hormuz in your hands'), need: 2, have: (f) => near(73.8, 15.5, 4)(f) + near(56.3, 27.1, 4)(f) }, { t: L('Ciudades con puerto', 'Cities with harbor'), need: 10, have: nB('puerto') }]);
+        set(S, 2, 14, [{ t: L('Malaca en tu poder', 'Malacca in your hands'), need: 1, have: near(102.25, 2.2, 4) }, { t: L('Ciudades en Brasil', 'Cities in Brazil'), need: 3, have: inBox(-75, -34, -34, 6) }]);
+      }
+      const M = typeof CAMP !== 'undefined' && CAMP.mes;
+      if (M && M.stages) {
+        const S = M.stages, keep = (k, re) => (S[k] && S[k].items || []).filter((i) => re.test(i.t));
+        set(S, 0, 8, [{ t: L('Ciudades con acueducto', 'Cities with aqueduct'), need: 2, have: nB('acueducto') }]);
+        if (S[1]) { const it = keep(1, /Pirámide|Pyramid|Astronom/); set(S, 1, 10, [{ t: L('Ciudades con mercado', 'Cities with market'), need: 8, have: nB('mercado') }].concat(it)); }
+      }
+    } catch (e) { console.error('pulido2/camp', e); }
+
+    // ---------- 3. Obras ★ de 1492 ----------
+    const GOALS92 = { car: ['alhambra'], isl: ['santa_sofia', 'solimaniye'], mes: [], por: ['ruta_cabo', 'vuelta_mundo'] };
+    if (typeof civGoals === 'function') {
+      const _cg = civGoals;
+      civGoals = function (f) {
+        try { const k = keyOf(f); if (on92() && GOALS92[k]) return GOALS92[k].filter((id) => typeof PRJ_BY !== 'undefined' && PRJ_BY[id]); } catch (e) { }
+        return _cg.apply(this, arguments);
+      };
+    }
+
+    // ---------- 5. Apertura de 1492 y ventana de época ----------
+    const OPEN92 = {
+      car: ['Gobiernas a los nazaríes de Granada y los sultanatos del Magreb: Fez de los wattasíes, Tremecén de los ziyaníes y Túnez de los hafsíes. Si Granada resiste, al-Ándalus sigue vivo; si cae, miles de andalusíes cruzarán el Estrecho.', 'You rule the Nasrids of Granada and the sultanates of the Maghreb: Wattasid Fez, Zayyanid Tlemcen and Hafsid Tunis. If Granada holds, al-Andalus lives on; if it falls, thousands of Andalusis will cross the Strait.'],
+      por: ['Desde Lisboa, Juan II el Príncipe Perfecto dirige la carrera hacia la India: Bartolomeu Dias dobló el cabo de Buena Esperanza en 1488 y São Jorge da Mina envía el oro de Guinea. En 1485 rechazó el proyecto de un tal Colón.', 'From Lisbon, John II the Perfect Prince leads the race to India: Bartolomeu Dias rounded the Cape of Good Hope in 1488 and São Jorge da Mina sends the gold of Guinea. In 1485 he turned down the plan of a certain Columbus.'],
+      isl: ['Bayezid II reina en Estambul, la Constantinopla que tomó su padre en 1453. Su hermano Cem vive como rehén del papa, los akıncı saquean las tierras de los Habsburgo y al sur los mamelucos de El Cairo guardan La Meca y Medina.', 'Bayezid II reigns in Istanbul, the Constantinople his father took in 1453. His brother Cem lives as the pope\'s hostage, the akıncı raid Habsburg lands, and to the south the Mamluks of Cairo guard Mecca and Medina.'],
+      mes: ['En Tenochtitlan, una ciudad de unos doscientos mil habitantes sobre el lago de Texcoco, gobierna el huey tlatoani Ahuízotl. La Triple Alianza con Texcoco y Tlacopan cobra tributo del Golfo al Pacífico; Tlaxcala resiste y los purépechas cierran el oeste. Nadie en el Anáhuac sabe aún que existe Europa.', 'In Tenochtitlan, a city of some two hundred thousand people on Lake Texcoco, the huey tlatoani Ahuitzotl rules. The Triple Alliance with Texcoco and Tlacopan collects tribute from the Gulf to the Pacific; Tlaxcala resists and the Purépecha bar the west. No one in Anahuac yet knows that Europe exists.'],
+      egy: ['Qaitbay gobierna desde la Ciudadela de El Cairo un sultanato que custodia La Meca, Medina y Jerusalén y cobra peaje a las especias del mar Rojo. Los otomanos son el gran rival del norte.', 'From the Citadel of Cairo, Qaitbay rules a sultanate that guards Mecca, Medina and Jerusalem and levies tolls on the spices of the Red Sea. The Ottomans are the great rival to the north.'],
+      ita: ['Italia es un mosaico: el papado, Venecia, el Milán de Ludovico el Moro, la Florencia que acaba de perder a Lorenzo el Magnífico (abril de 1492) y el reino de Nápoles. En dos años, Carlos VIII de Francia cruzará los Alpes.', 'Italy is a mosaic: the papacy, Venice, the Milan of Ludovico il Moro, the Florence that has just lost Lorenzo the Magnificent (April 1492) and the kingdom of Naples. In two years Charles VIII of France will cross the Alps.'],
+      fra: ['Carlos VIII acaba de casarse con Ana de Bretaña (1491) y sueña con Nápoles. Francia es el reino más poblado de Europa.', 'Charles VIII has just married Anne of Brittany (1491) and dreams of Naples. France is the most populous kingdom in Europe.'],
+      ing: ['Enrique VII Tudor ganó la corona en Bosworth (1485). Inglaterra sale de la guerra de las Dos Rosas y aún conserva Calais en el continente.', 'Henry VII Tudor won the crown at Bosworth (1485). England is emerging from the Wars of the Roses and still holds Calais on the Continent.'],
+      pro: ['Federico III de Habsburgo, emperador anciano, deja el gobierno a su hijo Maximiliano. El Imperio es un mosaico de príncipes, ciudades libres y obispados, y los otomanos saquean su frontera del sur.', 'Frederick III of Habsburg, an aged emperor, leaves government to his son Maximilian. The Empire is a mosaic of princes, free cities and bishoprics, and the Ottomans raid its southern border.'],
+      pol: ['Casimiro IV Jagellón reina en Polonia y Lituania, el Estado más extenso de Europa; morirá en junio de 1492.', 'Casimir IV Jagiellon reigns over Poland and Lithuania, the largest state in Europe; he will die in June 1492.'],
+      rus: ['Iván III dejó de pagar tributo a la Horda en 1480 y reúne las tierras rusas: Nóvgorod ya es suya. Moscú se presenta como heredera de Bizancio.', 'Ivan III stopped paying tribute to the Horde in 1480 and is gathering the Russian lands: Novgorod is already his. Moscow presents itself as heir to Byzantium.'],
+      bud: ['El emperador Hongzhi gobierna la China Ming, el Estado más poblado del mundo. Los viajes de Zheng He terminaron hace sesenta años: la corte mira a la frontera del norte.', 'The Hongzhi Emperor rules Ming China, the most populous state in the world. Zheng He\'s voyages ended sixty years ago: the court looks to the northern frontier.'],
+      jap: ['Japón vive el Sengoku, la época de los reinos combatientes: el shōgun Ashikaga apenas manda fuera de Kioto y los daimios luchan entre sí.', 'Japan is living through the Sengoku, the age of warring states: the Ashikaga shōgun barely rules outside Kyoto and the daimyō fight one another.'],
+      kor: ['Seongjong reina en Joseon. Medio siglo después de que Sejong creara el alfabeto hangul, Corea es un reino confuciano en paz.', 'Seongjong reigns in Joseon. Half a century after Sejong created the hangul alphabet, Korea is a Confucian kingdom at peace.'],
+      vie: ['Đại Việt vive su edad de oro con Lê Thánh Tông, que en 1471 tomó Vijaya, la capital de Champa.', 'Đại Việt is living its golden age under Lê Thánh Tông, who took Vijaya, the capital of Champa, in 1471.'],
+      sea: ['Ayutthaya domina el valle del Chao Phraya y Malaca controla el estrecho por el que pasan las especias entre la India y China.', 'Ayutthaya dominates the Chao Phraya valley and Malacca controls the strait through which spices pass between India and China.'],
+      ind: ['Sikandar Lodi reina en Delhi; al sur, Vijayanagara es el imperio más rico de la India.', 'Sikandar Lodi reigns in Delhi; to the south, Vijayanagara is the richest empire in India.'],
+      afr: ['El emperador Eskender gobierna la Etiopía cristiana de las tierras altas, rodeada de sultanatos musulmanes como Adal.', 'Emperor Eskender rules highland Christian Ethiopia, surrounded by Muslim sultanates such as Adal.'],
+      mal: ['Sonni Alí ha hecho de Songhai el mayor imperio de África occidental: Gao, Tombuctú y Djenné controlan el Níger y el oro del Sahel.', 'Sonni Ali has made Songhai the largest empire in West Africa: Gao, Timbuktu and Djenné control the Niger and the gold of the Sahel.'],
+      per: ['Los Aq Qoyunlu, turcomanos de la Oveja Blanca, gobiernan Persia desde Tabriz, divididos desde la muerte de Uzun Hasan. En Ardabil, la orden safaví espera su hora con un heredero niño llamado Ismail.', 'The Aq Qoyunlu, the White Sheep Turkomans, rule Persia from Tabriz, divided since the death of Uzun Hasan. In Ardabil the Safavid order awaits its hour with a child heir named Ismail.'],
+    };
+    const SEA = ['cat', 'por', 'ing', 'fra', 'ned', 'ita'];
+    const ERA3_NEUTRO = L('Rutas oceánicas, imprenta y pólvora van a cambiar el equilibrio entre los continentes. Se abre el gran árbol de los descubrimientos.', 'Ocean routes, printing and gunpowder are about to change the balance between continents. The great tree of discoveries opens.');
+    if (typeof evPush === 'function') {
+      const _ep = evPush;
+      evPush = function (ev) {
+        try {
+          if (ev && G && G.human >= 0 && on92() && G.turn <= PRE_T + 2) {
+            const k = hk(), F = FACTIONS[G.human];
+            const st = typeof STORY !== 'undefined' ? STORY.find((e) => e.id === 'st_1492') : null;
+            if (st && ev.title === st.title && OPEN92[k] && typeof ev.text === 'string' && ev.text.indexOf(L(OPEN92[k][0], OPEN92[k][1]).slice(0, 40)) < 0)
+              ev.text = L(OPEN92[k][0], OPEN92[k][1]) + '\n\n' + ev.text;
+            if (typeof ERA_TXT !== 'undefined' && typeof ev.text === 'string' && ev.text.indexOf(ERA_TXT[3]) === 0) {
+              if (!SEA.includes(k)) ev.text = ERA3_NEUTRO + ev.text.slice(ERA_TXT[3].length);
+              const ld = typeof leaderOf === 'function' ? leaderOf(k) : null;
+              if (ld && ld.n && F.leader && ld.n !== F.leader) ev.text = ev.text.split(F.leader).join(ld.n);
+              // «Gobiernas Nazaríes y el Magreb, bajo el liderazgo de…» (sin artículo) → «Tu civilización: …; te guía …»
+              ev.text = ev.text.replace(/\n\nGobiernas (.+?), bajo el liderazgo de (.+?)\.$/, '\n\nTu civilización: $1. Te guía $2.').replace(/\n\nGobiernas ([^,\n]+)\.$/, '\n\nTu civilización: $1.').replace(/\n\nYou rule (.+?), under the leadership of (.+?)\.$/, '\n\nYour civilization: $1. Led by $2.').replace(/\n\nYou rule ([^,\n]+)\.$/, '\n\nYour civilization: $1.');
+            }
+          }
+        } catch (e) { console.error('pulido2/evPush', e); }
+        return _ep.apply(this, arguments);
+      };
+    }
+
+    // ---------- 6. Nota de inicio y abasto de 1492 ----------
+    if (typeof startGame === 'function') {
+      const _sg = startGame;
+      startGame = function () {
+        const r = _sg.apply(this, arguments);
+        try {
+          if (G && G.human >= 0 && G.log) {
+            const F = FACTIONS[G.human], d = String(dateLabel(G.turn)).replace(/\.+$/, '');
+            for (const e of G.log) if (/¡Que comience la partida!|Let the game begin!/.test(e.text || '')) {
+              e.text = L(`${d}. ¡Que comience la partida! Tu civilización: ${F.name}.`, `${d}. Let the game begin! Your civilization: ${F.name}.`); e.turn = G.turn; e.p2 = 1; }
+            // lo que se anotó en el turno 1 al montar la partida (guerras que luego deshace el mapa de 1492, como
+            // «Imperio Otomano declara la guerra a Monarquía Hispánica» o al «Sacro Imperio protestante») no es de esta partida
+            if (G.t0 > 1) G.log = G.log.filter((e) => e.p2 || !(e.turn < G.t0));
+            // en 1492 las cortes ya se conocían: «¡Primer contacto con la civilización moscovita!» en Estambul sobra
+            if (on92()) G.log = G.log.filter((e) => e.p2 || !(e.turn === G.turn && /Primer contacto|First contact/.test(e.text || '')));
+          }
+          if (on92()) {
+            // ciudades independientes de Mesoamérica y los Andes (Tlaxcala, Utatlán, Maní, Cuzco, Quito…) dibujadas como villas
+            // castellanas (estilo 'cat') en 1492: se pintan con el estilo mesoamericano, el único americano que hay
+            for (const c of G.cities) { try { if (FACTIONS[c.owner] && FACTIONS[c.owner].neutral && (c.style === 'cat' || c.style === 'por') && xToLon(c.x) < -30 && yToLat(c.y) < 40) c.style = 'mes'; } catch (e) { } }
+            for (const c of G.cities) {
+              if (c.owner < 0 || !FACTIONS[c.owner] || FACTIONS[c.owner].neutral) continue;
+              try { delete c.f92; computeCity(c); if (c.surplus < 0) { c.f92 = -c.surplus; computeCity(c); } } catch (e) { }
+            }
+          }
+        } catch (e) { console.error('pulido2/startGame', e); }
+        return r;
+      };
+    }
+    // red de seguridad para las demás civilizaciones de 1492: un capítulo con todas sus páginas cumplidas el primer turno
+    // se cerraría solo; se le sube la página «Ciudades en total» (se guarda en G.p2bump para que valga al cargar)
+    if (typeof initAfterLoad === 'function') {
+      const _ia2 = initAfterLoad;
+      initAfterLoad = function (fresh) {
+        const r = _ia2.apply(this, arguments);
+        try {
+          if (G && G.human >= 0 && on92() && typeof CAMP !== 'undefined') {
+            const S = (CAMP[hk()] || {}).stages || [];
+            const isTot = (i) => /^Ciudades en total|^Cities in total|^Total cities/.test(i.t);
+            const hv = (i) => { try { return typeof i.have === 'function' ? i.have(G.human) : (i.have | 0); } catch (e) { return 0; } };
+            if (fresh && !G.p2bump) {
+              G.p2bump = {};
+              S.forEach((st, k) => { const its = st.items || [], t = its.find(isTot); if (t && its.length && its.every((i) => hv(i) >= i.need)) G.p2bump[k] = hv(t) + 2 + 2 * k; });
+            }
+            for (const k in G.p2bump || {}) { const t = S[k] && (S[k].items || []).find(isTot); if (t) t.need = Math.max(t.need, G.p2bump[k]); }
+          }
+        } catch (e) { console.error('pulido2/p2bump', e); }
+        return r;
+      };
+    }
+    if (typeof computeCity === 'function') {
+      const _cc = computeCity;
+      computeCity = function (c) {
+        const r = _cc.apply(this, arguments);
+        try { if (c && c.f92 > 0 && c.surplus != null) c.surplus += c.f92; } catch (e) { }
+        return r;
+      };
+    }
+
+    // ---------- 7. Versión inglesa: nombres de personajes que se quedaron en español ----------
+    if (EN) {
+      const NM = { 'Carlos VIII': 'Charles VIII', 'Enrique VII Tudor': 'Henry VII Tudor', 'Inocencio VIII': 'Innocent VIII', 'Sonni Alí': 'Sonni Ali', 'Askia Mohamed': 'Askia Muhammad',
+        'Casimiro IV Jagellón': 'Casimir IV Jagiellon', 'Juan I Alberto': 'John I Albert', 'Ahuízotl': 'Ahuitzotl',
+        'Miguel Ángel Buonarroti': 'Michelangelo Buonarroti', 'Ignacio de Loyola': 'Ignatius of Loyola', 'Nicolás Copérnico': 'Nicolaus Copernicus', 'Alberto Durero': 'Albrecht Dürer',
+        'Martín Lutero': 'Martin Luther', 'Felipe Melanchthon': 'Philip Melanchthon', 'Bernardo de Claraval': 'Bernard of Clairvaux', 'Enrique V': 'Henry V', 'Juan Caboto': 'John Cabot',
+        'Aristóteles': 'Aristotle', 'Claudio Ptolomeo': 'Claudius Ptolemy', 'Avicena': 'Avicenna', 'Erasmo de Róterdam': 'Erasmus of Rotterdam', 'Lorenzo de Médici': 'Lorenzo de\' Medici',
+        'Al-Jwarizmi': 'Al-Khwarizmi', 'Miguel Servet': 'Michael Servetus' };
+      const fix = (o) => { if (o && typeof o.name === 'string' && NM[o.name]) { const nw = NM[o.name]; try { if (typeof ADV_IMG !== 'undefined' && ADV_IMG[o.name] && !ADV_IMG[nw]) ADV_IMG[nw] = ADV_IMG[o.name]; } catch (e) { } o.name = nw; } };
+      try { for (const k in ADVISORS) for (const f in ADVISORS[k]) fix(ADVISORS[k][f]); } catch (e) { }
+      try { for (const k in DIP_ADV) fix(DIP_ADV[k]); } catch (e) { }
+      try { for (const k in LEADERS) { const o = LEADERS[k]; if (o && NM[o.n]) o.n = NM[o.n]; } } catch (e) { }
+      try { for (const t in GREAT_PEOPLE) for (const q of GREAT_PEOPLE[t]) if (NM[q[1]]) { try { if (typeof ADV_IMG !== 'undefined' && ADV_IMG[q[1]] && !ADV_IMG[NM[q[1]]]) ADV_IMG[NM[q[1]]] = ADV_IMG[q[1]]; } catch (e) { } q[1] = NM[q[1]]; } } catch (e) { }
+      if (typeof leaderOf === 'function') {
+        const _lo = leaderOf;
+        leaderOf = function () { const r = _lo.apply(this, arguments); try { if (r && NM[r.n]) return Object.assign({}, r, { n: NM[r.n] }); } catch (e) { } return r; };
+      }
+    }
+
+    // ---------- 8. El recuadro «Misiones» no tapa las ventanas (salía encima del título de la ciudad y del Libro)
+    try { const css = document.createElement('style'); css.textContent = 'body.modal-on #dec-mis{display:none!important}'; document.head.appendChild(css); } catch (e) { }
+
+    // ---------- 9. Avisos caducados: una ventana informativa que llega con más de un año de retraso
+    //      («Crónica del mundo · Otoño de 1495» leída en la primavera de 1497) pasa al registro en vez de abrirse
+    if (typeof openEvent === 'function') {
+      const urgent = (e) => !!(e.opts || e.festival || e.fns || e.gp || e.dip || e.cid || e.war || e.urgent || /guerra|war|paz|peace|perdida|lost|conquista|conquest|rebeli|revolt/i.test(String(e.kicker || '') + ' ' + String(e.title || '')));
+      const _oe = openEvent;
+      openEvent = function (a, more) {
+        try {
+          const e = a && a.event;
+          // soberanos muertos en las noticias: «Carlos VIII de Francia cruza los Alpes» en el otoño de 1498 (murió en abril)
+          if (e && on92() && typeof turnYear === 'function' && (e.__dec === 'world' || /^(Crónica del mundo|World chronicle)/.test(String(e.kicker || '')))) {
+            const y = turnYear(), R = [];
+            if (y >= 1515) R.push(['Carlos VIII de Francia', 'Francisco I de Francia'], ['Charles VIII of France', 'Francis I of France']);
+            else if (y >= 1498) R.push(['Carlos VIII de Francia', 'Luis XII de Francia'], ['Charles VIII of France', 'Louis XII of France']);
+            if (y >= 1495) R.push(['Juan II de Portugal', 'Manuel I de Portugal'], ['John II of Portugal', 'Manuel I of Portugal']);
+            // solo la noticia, no el «En la historia…» que la acompaña
+            const fix = (t) => { const m = /\n\n(En la historia|In history)/.exec(t), i = m ? m.index : t.length; let h = t.slice(0, i); for (const [x, z] of R) h = h.split(x).join(z); return h + t.slice(i); };
+            for (const fld of ['title', 'text']) if (typeof e[fld] === 'string') e[fld] = fix(e[fld]);
+          }
+          if (e && G && G.human >= 0 && !urgent(e)) {
+            let old = a.turn != null && G.turn - a.turn > 4;
+            if (!old && typeof e.kicker === 'string' && typeof dateLabel === 'function') {
+              for (let t = G.turn - 5; t >= Math.max(1, G.turn - 120); t--) { const d = String(dateLabel(t)); if (d && e.kicker.endsWith(d)) { old = true; break; } }
+            }
+            if (old) {
+              note(G.human, (e.title || '') + (e.text ? ': ' + String(e.text).replace(/<[^>]+>/g, '').replace(/\n+/g, ' ').slice(0, 160) : ''));
+              setTimeout(() => { try { if (!UI.modal && G && G.advice.length) showAdvice(); } catch (er) { } }, 0);
+              return;
+            }
+          }
+        } catch (er) { console.error('pulido2/openEvent', er); }
+        return _oe.apply(this, arguments);
+      };
+    }
+
+    // ---------- 10. Secesiones: una ciudad rebelde solo resucita a una civilización muerta cuyas ciudades históricas
+    //      estén cerca (a 20 casillas o menos); si no, se proclama ciudad independiente
+    window.__p2near = function (q, rebels) {
+      try {
+        const k = keyOf(q), R = (typeof REAL_CITIES !== 'undefined' && REAL_CITIES[k]) || [];
+        if (!R.length || !rebels || !rebels.length) return true;
+        for (const rc of R) { const x = lonToX(rc[1]), y = latToY(rc[2]); for (const c of rebels) if (cheb(c.x, c.y, x, y) <= 20) return true; }
+        return false;
+      } catch (e) { return true; }
+    };
+
+    // ---------- 13. Descubrimientos en América (1492): los mexicas no «descubren» la Metalurgia de la mano de Vannoccio
+    //      Biringuccio ni la Navegación con Enrique el Navegante; sin contacto con el Viejo Mundo se omite el inventor europeo
+    //      y se pasa directamente al consejo del asesor propio
+    if (typeof openDiscovery === 'function' && typeof openTechAdvice === 'function') {
+      const _od = openDiscovery;
+      openDiscovery = function (a, more) {
+        try {
+          if (on92() && G.human >= 0) {
+            const c = typeof capitalOf === 'function' ? capitalOf(G.human) : G.cities.find((q) => q.owner === G.human);
+            if (c && xToLon(c.x) < -30) { openTechAdvice(a, more); return; }
+          }
+        } catch (e) { console.error('pulido2/openDiscovery', e); }
+        return _od.apply(this, arguments);
+      };
+    }
+
+    // ---------- 14. Soberanos que mueren: en 1504 la Diplomacia seguía mostrando a Carlos VIII (†1498), Juan II de Portugal
+    //      (†1495), Federico III (†1493), Qaitbay (†1496) o Juan I Alberto (†1501). Sucesión por años (la campaña de 1492
+    //      llega a 1517); los mexicas y el Magreb los lleva [pulido]
+    const SUCC = {
+      fra: [[1498, 'Luis XII', 'rey de Francia', 'Louis XII', 'king of France', 'Luis XII de Francia'], [1515, 'Francisco I', 'rey de Francia', 'Francis I', 'king of France', 'Francisco I de Francia']],
+      por: [[1495, 'Manuel I el Afortunado', 'rey de Portugal', 'Manuel I the Fortunate', 'king of Portugal', 'Manuel I de Portugal']],
+      pro: [[1493, 'Maximiliano I de Habsburgo', 'emperador del Sacro Imperio', 'Maximilian I of Habsburg', 'Holy Roman Emperor', 'Maximiliano I de Habsburgo']],
+      egy: [[1496, 'An-Nasir Muhammad', 'sultán mameluco', 'al-Nasir Muhammad', 'Mamluk sultan', 'An-Nasir Muhammad ibn Qaitbay'], [1501, 'Qansuh al-Ghawri', 'sultán mameluco', 'Qansuh al-Ghawri', 'Mamluk sultan', 'Qansuh al-Ghawri'], [1516, 'Tuman Bay II', 'último sultán mameluco', 'Tuman bay II', 'last Mamluk sultan', 'Tuman bay II']],
+      pol: [[1501, 'Alejandro Jagellón', 'rey de Polonia', 'Alexander Jagiellon', 'king of Poland', 'Alejandro I Jagellón'], [1506, 'Segismundo I el Viejo', 'rey de Polonia', 'Sigismund I the Old', 'king of Poland', 'Segismundo I Jagellón el Viejo']],
+      rus: [[1505, 'Basilio III', 'gran príncipe de Moscú', 'Vasily III', 'grand prince of Moscow', 'Basilio III de Rusia']],
+      ing: [[1509, 'Enrique VIII', 'rey de Inglaterra', 'Henry VIII', 'king of England', 'Enrique VIII de Inglaterra']],
+      ita: [[1503, 'Julio II', 'papa', 'Julius II', 'pope', 'Julio II'], [1513, 'León X (Médici)', 'papa', 'Leo X (Medici)', 'pope', 'León X']],
+      isl: [[1512, 'Selim I', 'sultán otomano', 'Selim I', 'Ottoman sultan', 'Selim I']],
+      cat: [[1505, 'Fernando II y Juana I', 'rey de Aragón y regente de Castilla; reina de Castilla', 'Ferdinand II and Joanna I', 'king of Aragon and regent of Castile; queen of Castile', 'Fernando II de Aragón'], [1516, 'Carlos I', 'rey de Castilla y de Aragón', 'Charles I', 'king of Castile and Aragon', 'Carlos I de España']],
+      per: [[1501, 'Ismail I', 'sah safávida', 'Ismail I', 'Safavid shah', 'Ismail I']],
+      bud: [[1505, 'Emperador Zhengde', 'Hijo del Cielo', 'Zhengde Emperor', 'Son of Heaven', 'Emperador Zhengde']],
+      jap: [[1494, 'Ashikaga Yoshizumi', 'shōgun', 'Ashikaga Yoshizumi', 'shōgun', 'Ashikaga Yoshizumi'], [1508, 'Ashikaga Yoshitane', 'shōgun', 'Ashikaga Yoshitane', 'shōgun', 'Ashikaga Yoshitane']],
+      kor: [[1494, 'Yeonsangun', 'rey de Joseon', 'Yeonsangun', 'king of Joseon', 'Yeonsangun de Joseon'], [1506, 'Jungjong', 'rey de Joseon', 'Jungjong', 'king of Joseon', 'Jungjong de Joseon']],
+      vie: [[1497, 'Lê Hiến Tông', 'emperador de Đại Việt', 'Lê Hiến Tông', 'emperor of Đại Việt', 'Lê Hiến Tông'], [1505, 'Lê Uy Mục', 'emperador de Đại Việt', 'Lê Uy Mục', 'emperor of Đại Việt', 'Lê Uy Mục'], [1509, 'Lê Tương Dực', 'emperador de Đại Việt', 'Lê Tương Dực', 'emperor of Đại Việt', 'Lê Tương Dực'], [1516, 'Lê Chiêu Tông', 'emperador de Đại Việt', 'Lê Chiêu Tông', 'emperor of Đại Việt', 'Lê Chiêu Tông']],
+      afr: [[1494, 'Na\'od', 'emperador de Etiopía', 'Na\'od', 'emperor of Ethiopia', 'Na\'od'], [1508, 'Dawit II (Lebna Dengel)', 'emperador de Etiopía', 'Dawit II (Lebna Dengel)', 'emperor of Ethiopia', 'Dawit II']],
+      ind: [[1517, 'Ibrahim Lodi', 'sultán de Delhi', 'Ibrahim Lodi', 'sultan of Delhi', 'Ibrahim Lodi']]
+    };
+    if (typeof P1492 !== 'undefined' && typeof turnYear === 'function') {
+      for (const k in SUCC) {
+        const o = P1492[k]; if (!o || !o.L) continue;
+        const L0 = o.L, list = SUCC[k];
+        o.L = function () {
+          try { const y = turnYear(); let e = null; for (const x of list) if (y >= x[0]) e = x; if (e) return [L(e[1], e[3]), L(e[2], e[4])]; } catch (er) { }
+          return typeof L0 === 'function' ? L0() : L0;
+        };
+        try { if (typeof ADV_WIKI !== 'undefined') for (const x of list) { if (!ADV_WIKI[x[1]]) ADV_WIKI[x[1]] = x[5]; if (!ADV_WIKI[x[3]]) ADV_WIKI[x[3]] = x[5]; } } catch (er) { }
+      }
+      // Persia: desde 1501 ya no es de los Aq Qoyunlu, sino safávida (el nombre se vuelve a poner al pasar el turno)
+      try {
+        const pr = P1492.per;
+        if (pr && /Aq Qoyunlu/.test(String(pr.name))) { const n0 = pr.name; Object.defineProperty(pr, 'name', { configurable: true, enumerable: true, get: () => (G && turnYear() >= 1501 ? L('Persia safávida', 'Safavid Persia') : n0) }); }
+      } catch (er) { }
+      if (typeof endTurn === 'function' && typeof apply1492 === 'function') {
+        const _et92 = endTurn;
+        endTurn = function () { const r = _et92.apply(this, arguments); try { if (on92()) apply1492(); } catch (er) { } return r; };
+      }
+    }
+
+    // ---------- 12. Consecuencias de otra civilización contadas al resto del mundo: el texto original está escrito
+    //      para su protagonista («se alían contra ti», «tu hermano Cem»); a los demás se les cuenta en tercera persona
+    const W3 = {
+      fra_liga: ['El papa, Venecia, Milán, Fernando de Aragón y Maximiliano forman la Liga de Venecia contra Francia. Su ejército tendrá que abrirse paso hacia el norte.', 'The pope, Venice, Milan, Ferdinand of Aragon and Maximilian form the League of Venice against France. Its army will have to fight its way north.'],
+      isl_cruzada: ['Sin la pensión otomana, el papa exhibe al príncipe Cem como futuro sultán y llama a los reyes cristianos a la cruzada. Nadie se mueve todavía.', 'Without the Ottoman pension, the pope parades Prince Cem as a future sultan and calls Christian kings to crusade. No one moves yet.'],
+      isl_paz_venecia: ['Venecia pide la paz y cede Lepanto, Modon y Coron: los ojos de la Serenísima en el Jónico son ahora otomanos.', 'Venice sues for peace and cedes Lepanto, Modon and Coron: the eyes of the Serenissima in the Ionian are now Ottoman.'],
+      ing_armada: ['Felipe II ha respondido a la muerte de María Estuardo: una gran armada sube por el Canal para escoltar a los tercios de Flandes. Los barcos ingleses, más ligeros y artillados, la esperan.', 'Philip II has answered the death of Mary Stuart: a great armada sails up the Channel to escort the tercios of Flanders. The English ships, lighter and better gunned, await it.'],
+      cat_encomienda: ['Los taínos de La Española mueren por el trabajo forzado, el hambre y las epidemias. Los encomenderos piden esclavos africanos para sustituirlos; en Roma y en Salamanca se habla de ello con vergüenza.', 'The Taíno of Hispaniola are dying from forced labour, hunger and epidemics. The encomenderos ask for enslaved Africans to replace them; in Rome and Salamanca it is spoken of with shame.']
+    };
+    const SECOND = /(^|[^\wáéíóúñü])(tu|tus|ti|te|contigo|tuyo|tuya|tuyos|tuyas|vuestro|vuestra|vuestros|vuestras|you|your|yours)(?=[^\wáéíóúñü]|$)/i;
+    window.__p2w3 = function (id, text) {
+      try { if (W3[id]) return L(W3[id][0], W3[id][1]); return SECOND.test(String(text || '')) ? '' : text; } catch (e) { return text; }
+    };
+
+    // ---------- 11. Nombres de ciudades nuevas: ni «Meca» en la estepa del Caspio (había ya una «La Meca») ni el nombre de
+    //      una ciudad real a cientos de kilómetros; se usa el lugar histórico libre más cercano o «Nueva <ciudad cercana>»
+    if (typeof cityName === 'function' && typeof geoTable === 'function') {
+      const _cn2 = cityName;
+      const norm = (s) => String(s || '').toLowerCase().replace(/^(la|el|los|las|the)\s+/, '').trim();
+      cityName = function (f, x, y) {
+        const r = _cn2.apply(this, arguments);
+        try {
+          if (x == null || !G || !((G.startEra | 0) >= 3)) return r;
+          const lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180);
+          const dist = (p) => { let dl = Math.abs(p[0] - lon); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * cl, p[1] - lat); };
+          const usedN = new Set(G.cities.map((c) => norm(c.name))), here = geoTable()[r];
+          // otro nombre del mismo sitio (Adrianópolis cuando ya existe Edirne): una ciudad que ya existe a menos de 0,8°
+          const cp = G.cities.map((c) => [xToLon(c.x), yToLat(c.y)]);
+          const taken = (lo, la) => cp.some((p) => { let dl = Math.abs(p[0] - lo); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * Math.cos(la * Math.PI / 180), p[1] - la) < 0.8; });
+          // ni nombres que aún no existen (Cincinnati, 1788, fundada por los mexicas en 1495)
+          const Y = turnYear(G.turn), FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {}, GY = typeof H24_GONE !== 'undefined' ? H24_GONE : {};
+          // ciudades de la Antigüedad abandonadas hace siglos (Meroe, fundada por el Magreb en 1504, y luego «Nueva Meroe»)
+          const GONE = { 'Meroe': 350, 'Napata': 350, 'Kerma': -1500, 'Cartago': 698, 'Nínive': -612, 'Babilonia': 200, 'Persépolis': 400, 'Ur': -400, 'Uruk': 400, 'Menfis': 1000, 'Troya': 500, 'Micenas': -1100, 'Cnosos': 400, 'Hattusa': -1180, 'Nimrud': -600, 'Petra': 700, 'Palmira': 1400, 'Leptis Magna': 700, 'Cirene': 700, 'Mohenjo-Daro': -1700, 'Harappa': -1700, 'Tikal': 950, 'Palenque': 800, 'Copán': 900, 'Calakmul': 900, 'Nabta Playa': -3000, 'Çatalhöyük': -5000, 'Gran Zimbabue': 1450, 'Ctesifonte': 900, 'Pasargada': 400, 'Tartessos': -500, 'Numancia': -133, 'Sardes': 1400, 'Éfeso': 1450, 'Pérgamo': 1400 };
+          const late = (n) => (FY[n] != null && FY[n] > Y) || (GY[n] != null && GY[n] <= Y) || (GONE[n] != null && GONE[n] <= Y);
+          if (!usedN.has(norm(r)) && !late(r) && !(here && dist(here) > 6) && !(here && taken(here[0], here[1]))) return r;
+          let best = null, bd = 1e9;
+          for (const k in REAL_CITIES) for (const c of REAL_CITIES[k]) { if (usedN.has(norm(c[0])) || late(c[0]) || taken(c[1], c[2])) continue; const d = dist([c[1], c[2]]); if (d < bd) { bd = d; best = c[0]; } }
+          if (best && bd <= 5) return best;
+          const owns = G.cities.filter((c) => c.owner === f && !/^(Nueva|New) /.test(c.name)).sort((a, b) => cheb(a.x, a.y, x, y) - cheb(b.x, b.y, x, y));
+          for (const own of owns) { const n = L('Nueva ', 'New ') + own.name; if (!usedN.has(norm(n))) return n; }
+          for (let i = 2; i <= 10 && owns[0]; i++) { const n = L('Nueva ', 'New ') + owns[0].name + ' ' + ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][i]; if (!usedN.has(norm(n))) return n; }
+        } catch (e) { console.error('pulido2/cityName', e); }
+        return r;
+      };
+    }
+  } catch (e) { console.error('pulido2', e); }
+})();
+
+/* [pulido3] 24L · regresiones y obviedades fuera de 1492 (Antigüedad, época Clásica, Edad Media, Luces e Industrial). ES/EN.
+   - Libro de la Crónica, Antigüedad: el Capítulo I («Aldeas y cosechas») tenía de fecha final 3000 a. C., el mismo año en
+     que empieza la partida; se cerraba solo «por fecha» en el turno 9 sin dar tiempo a nada. Ahora acaba en 2200 a. C.
+   - «3000 a. C..», «442 a. C..»: doble punto cuando una frase termina en un año antes de Cristo.
+   - Versión inglesa: los años antes de Cristo salían como «3000 a. C.» (barra superior, Libro, capítulos): ahora «3000 BC».
+   - Cronista: «Vas 1.º de 17» seguido de «Por delante en su objetivo: …» (si vas primero, nadie va por delante) y
+     «un pueblo lejano 22 % · un pueblo lejano 22 % · un pueblo lejano 22 %»: [cronista] llama a __p3front.
+   - Ejércitos de ciudades libres con mosqueteros y caballeros en el 3000 a. C. («Jerusalén se arma»): tropas de la época.
+   - Al empezar en una época que no es la Antigüedad: fuera los «¡Primer contacto…!» de todas las cortes (20 notas seguidas)
+     y las noticias atrasadas que se ponen al día al montar la partida («funda Santafé de Bogotá… (1538)» en 1780).
+   - Hambruna en el primer turno de la Edad Media, las Luces o la era Industrial (Chengdu, Londres, Bristol): el mismo
+     abasto inicial que [pulido2] da en 1492.
+   - Nombres de ciudad anacrónicos en las primeras épocas (Harbin, fundada en 1898, en el año 506).
+   - «Peste negra» en 1781: la peste se llama así solo hacia 1346-1400.
+   Se añade antes de lang.js con aplicar_pulido3.js (después de pulido2). */
+(function () {
+  try {
+    const EN = true;
+    const L = (es, en) => EN ? en : es;
+
+    // ---------- 1. Años antes de Cristo en inglés ----------
+    if (EN && typeof yearStr === 'function') {
+      yearStr = function (y) { return y <= 0 ? `${-y} BC` : `${y}`; };
+    }
+    const fixBC = (s) => EN ? String(s).replace(/(\d)\s*a\.\s*C\./g, '$1 BC') : String(s);
+
+    // ---------- 2. Capítulos de las épocas antiguas: fechas ----------
+    try {
+      if (typeof ERA_CAMP !== 'undefined') {
+        for (const k in ERA_CAMP) {
+          const byE = ERA_CAMP[k]; if (!byE) continue;
+          for (const e in byE) {
+            const d = byE[e]; if (!d || !d.stages) continue;
+            d.stages.forEach((st, i) => {
+              if (!st || st.year == null) return;
+              // Antigüedad, Capítulo I: acababa el mismo año en que empieza la partida
+              if (+e === 0 && i === 0 && /^3000\s*(a\.\s*C\.|BC)$/.test(String(st.year).trim())) st.year = L('2200 a. C.', '2200 BC');
+              st.year = fixBC(st.year);
+            });
+          }
+        }
+      }
+    } catch (e) { console.error('pulido3/eracamp', e); }
+
+    // ---------- 3. Doble punto y años en inglés en ventanas y registro ----------
+    const tidy = (s) => {
+      if (typeof s !== 'string') return s;
+      s = s.replace(/a\. C\.\.(?!\.)/g, 'a. C.');
+      if (EN) s = s.replace(/(\d)\s*a\.\s*C\.\.?/g, '$1 BC').replace(/BC\.\./g, 'BC.');
+      // «a 1 casillas de la ciudad», «1 tiles from the city»
+      s = s.replace(/\ba 1 casillas\b/g, 'a 1 casilla').replace(/\b1 tiles\b/g, '1 tile');
+      return s;
+    };
+    window.__p3tidy = tidy;
+    if (typeof showModal === 'function') {
+      const _sm = showModal;
+      showModal = function (html) { const a = Array.prototype.slice.call(arguments); try { a[0] = tidy(a[0]); } catch (e) { } return _sm.apply(this, a); };
+    }
+
+    // ---------- 4. Cronista: quién va delante ----------
+    window.__p3front = function (gs, h, nm, unknown) {
+      try {
+        const my = gs.find((x) => x[0] === h), others = gs.filter((x) => x[0] !== h);
+        const mv = my ? my[1].v : -1, pct = (x) => Math.round(x[1].v * 100);
+        const ahead = others.filter((x) => pct(x) > (my ? Math.round(mv * 100) : -1)).slice(0, 3);
+        let list = ahead, lab = L('Por delante en su objetivo', 'Ahead in their goal');
+        if (!ahead.length) {
+          const level = others.filter((x) => pct(x) === Math.round(mv * 100));
+          if (level.length) { list = level.slice(0, 3); lab = L('A la par contigo', 'Level with you'); }
+          else { list = others.slice(0, 3); lab = L('Te siguen', 'Behind you'); }
+        }
+        if (!list.length) return '';
+        // «un pueblo lejano 22 % · un pueblo lejano 22 %» → «2 pueblos lejanos, 22 %»
+        const parts = [], unk = {};
+        for (const x of list) { const n = nm(x[0]); if (n === unknown) unk[pct(x)] = (unk[pct(x)] || 0) + 1; else parts.push(n + ' ' + pct(x) + ' %'); }
+        for (const p in unk) parts.push(unk[p] > 1 ? L(`${unk[p]} pueblos lejanos, ${p} %`, `${unk[p]} distant peoples, ${p}%`) : unknown + ' ' + p + ' %');
+        if (!ahead.length && !my) return '';
+        return '<div class="dim" style="font-size:14px">' + lab + ': ' + parts.join(' · ') + '</div>';
+      } catch (e) { return ''; }
+    };
+
+    // ---------- 5. Ejércitos de ciudades libres con tropas de su época ----------
+    if (typeof neutralArmy === 'function') {
+      const _na = neutralArmy;
+      neutralArmy = function () {
+        const out = _na.apply(this, arguments);
+        try {
+          const y = turnYear();
+          const swap = (u, t) => { if (!UNITS[t]) return; u.type = t; try { u.mp = unitMaxMp(u.owner, t); } catch (e) { u.mp = UNITS[t].mp; } };
+          for (const u of out || []) {
+            if (!u) continue;
+            if (u.type === 'mosquetero' && y < 1450) swap(u, y < 1000 ? (y < -1500 ? 'lancero' : 'arquero') : 'ballestero');
+            else if (u.type === 'caballero' && y < -1500) swap(u, 'lancero');
+          }
+        } catch (e) { console.error('pulido3/neutralArmy', e); }
+        return out;
+      };
+    }
+
+    // ---------- 6. Notas atrasadas («… (1538).» en 1780) ----------
+    if (typeof note === 'function') {
+      const _no = note;
+      note = function (f, text) {
+        try {
+          if (typeof text === 'string') {
+            const m = text.match(/\((\d{3,4})\)\.?\s*$/);
+            // solo al montar una partida que empieza después de 1492 (la de 1492 tiene sus propias notas de contexto)
+            if (m && G && G.turn > 360 && (G.startEra | 0) >= 4 && G.turn - (G.t0 == null ? G.turn : G.t0) <= 1 && +m[1] < turnYear() - 15) return;
+            // las ciudades libres no son una civilización: «¡Primer contacto con la civilización neutral!», «Neutrales captura tu obrero»
+            const NN = (typeof NEUTRAL !== 'undefined' && FACTIONS[NEUTRAL]) ? FACTIONS[NEUTRAL] : null;
+            if (NN && (text === `¡Primer contacto con la civilización ${NN.adj}!` || text === `First contact with ${NN.name}!` || text === `First contact with the ${NN.adj} civilization!`)) return;
+            if (NN && text.indexOf(NN.name + ' captura tu ') === 0) text = 'Hombres sin bandera capturan tu ' + text.slice((NN.name + ' captura tu ').length);
+            if (NN && text.indexOf(NN.name + ' captures your ') === 0) text = 'Men under no flag capture your ' + text.slice((NN.name + ' captures your ').length);
+            const a = Array.prototype.slice.call(arguments); a[1] = tidy(text); return _no.apply(this, a);
+          }
+        } catch (e) { }
+        return _no.apply(this, arguments);
+      };
+    }
+
+    // ---------- 7. Inicio de partida en épocas que no son 1492 ----------
+    if (typeof startGame === 'function') {
+      const _sg = startGame;
+      startGame = function () {
+        const r = _sg.apply(this, arguments);
+        try {
+          if (G && G.human >= 0 && !(G.startEra === 3 && !G.rand)) {
+            // «¡Primer contacto…!» de todas las cortes del mundo en el primer turno de una época avanzada
+            if ((G.startEra | 0) >= 1 && G.log) G.log = G.log.filter((e) => e.p2 || !(e.turn === G.turn && /Primer contacto|First contact/.test(e.text || '')));
+            if (G.log) for (const e of G.log) if (e && typeof e.text === 'string') e.text = tidy(e.text);
+            // abasto inicial: ninguna ciudad empieza la partida pasando hambre
+            if ((G.startEra | 0) >= 1) for (const c of G.cities) {
+              if (c.owner < 0 || !FACTIONS[c.owner] || FACTIONS[c.owner].neutral) continue;
+              try { delete c.f92; computeCity(c); if (c.surplus < 0) { c.f92 = -c.surplus; computeCity(c); } } catch (e) { }
+            }
+          }
+        } catch (e) { console.error('pulido3/startGame', e); }
+        return r;
+      };
+    }
+
+    // ---------- 8. Nombres de ciudad que aún no existen (épocas antiguas) ----------
+    if (typeof cityName === 'function') {
+      const _cn = cityName;
+      const LATE = { 'Harbin': 1898, 'Tianjin': 1404, 'Xiamen': 1387, 'Shenyang': 1634, 'Wuhan': 1927, 'Chongqing': 1189, 'Katmandú': 1100, 'Kathmandu': 1100,
+        'Johannesburgo': 1886, 'Johannesburg': 1886, 'Nairobi': 1899, 'Addis Abeba': 1886, 'Addis Ababa': 1886, 'Jartum': 1821, 'Khartoum': 1821, 'Kinsasa': 1881, 'Kinshasa': 1881,
+        'Durban': 1835, 'Abiyán': 1898, 'Abidjan': 1898, 'Dar es Salaam': 1862, 'Tel Aviv': 1909, 'Ammán': 1878, 'Teherán': 1200, 'Tehran': 1200, 'Estambul': 1453, 'Istanbul': 1453,
+        'Madrid': 865, 'Berlín': 1237, 'Berlin': 1237, 'Moscú': 1147, 'Moscow': 1147, 'Varsovia': 1300, 'Warsaw': 1300, 'Ámsterdam': 1275, 'Amsterdam': 1275, 'Estocolmo': 1252, 'Stockholm': 1252,
+        'Bilbao': 1300, 'Valladolid': 1072, 'Edo': 1457, 'Tokio': 1868, 'Tokyo': 1868, 'Osaka': 1496, 'Seúl': 1394, 'Seoul': 1394, 'Hanói': 1831, 'Hanoi': 1831, 'Bangkok': 1782,
+        'Calcuta': 1690, 'Kolkata': 1690, 'Nueva Delhi': 1911, 'New Delhi': 1911, 'Karachi': 1729, 'Yakarta': 1527, 'Jakarta': 1527, 'Manila': 1571, 'Shanghái': 1291, 'Shanghai': 1291 };
+      const norm = (s) => String(s || '').toLowerCase().trim();
+      cityName = function (f, x, y) {
+        const r = _cn.apply(this, arguments);
+        try {
+          if (!G || (G.startEra | 0) >= 3) return r;
+          const Y = turnYear(G.turn), FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {};
+          const late = (n) => (LATE[n] != null && LATE[n] > Y) || (FY[n] != null && FY[n] > Y);
+          if (!late(r)) return r;
+          const used = new Set(G.cities.map((c) => norm(c.name))), Fc = FACTIONS[f];
+          const pool = [].concat(Fc.namesE || [], Fc.names || []);
+          for (const n of pool) if (!used.has(norm(n)) && !late(n) && n !== r) return n;
+          const own = G.cities.filter((c) => c.owner === f && !/^(Nueva|New) /.test(c.name))[0];
+          if (own) { const n = L('Nueva ', 'New ') + own.name; if (!used.has(norm(n))) return n; }
+        } catch (e) { console.error('pulido3/cityName', e); }
+        return r;
+      };
+    }
+
+    // ---------- 9. «Peste negra» solo hacia 1346-1400 ----------
+    try {
+      if (typeof DISEASES !== 'undefined' && DISEASES.peste) {
+        Object.defineProperty(DISEASES.peste, 'n', { configurable: true, get() {
+          let y = 1350; try { y = turnYear(); } catch (e) { }
+          if (y >= 541 && y < 600) return L('Peste de Justiniano', 'Plague of Justinian');
+          if (y >= 1346 && y < 1400) return L('Peste negra', 'Black Death');
+          return L('Peste', 'Plague');
+        } });
+      }
+    } catch (e) { console.error('pulido3/peste', e); }
+
+    // ---------- 10. Decisiones de 1492 en partidas que no empezaron en 1492 ----------
+    // Una partida empezada en la Edad Media llega a 1492 con los reinos aún en su piel medieval: salían «Visigodos y reinos
+    // cristianos · Las Capitulaciones de Santa Fe» o «los sefardíes buscan refugio en Califato». Las decisiones de una
+    // civilización que sigue en una época anterior a la de los Descubrimientos se dan por pasadas.
+    if (typeof campTurn === 'function') {
+      const _ct = campTurn;
+      campTurn = function () {
+        try {
+          if (G && !(G.startEra === 3 && !G.rand) && window.__DEC && __DEC.DEFS && typeof PRE_T !== 'undefined' && G.turn > PRE_T) {
+            const d = __DEC.S(), st = d && d.st;
+            if (st) for (const D of __DEC.DEFS) {
+              if (!D || st[D.id] || D.civ === '*' || G.turn < (D.t || 0) - 1) continue;
+              const f = FACTIONS.findIndex((F) => F.key === D.civ);
+              if (f >= 0 && G.fac[f] && G.fac[f].alive && campEra(f) < 3) st[D.id] = { skip: 'era' };
+            }
+          }
+        } catch (e) { console.error('pulido3/dec', e); }
+        return _ct.apply(this, arguments);
+      };
+    }
+  } catch (e) { console.error('pulido3', e); }
 })();
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
@@ -25721,7 +28730,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const Lh = useArt ? W * (SHIP_LEN[f.type] || 1) : W * .72, hh = useArt ? Lh * art.naturalHeight / art.naturalWidth : H, yw = f.y + bob + f.drop - (useArt ? H * .05 : H * .11);
     const wave = x => 2.2 * Math.sin(x * .09 + now / 260) + 1.2 * Math.sin(x * .23 - now / 410);
     // sombra del casco en el agua
-    g.save(); g.globalAlpha = .3 * f.alpha; const sg = g.createRadialGradient(f.x, yw + 6, 2, f.x, yw + 6, Lh * .55); sg.addColorStop(0, 'rgba(4,18,30,.9)'); sg.addColorStop(1, 'rgba(4,18,30,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(f.x, yw + 7, Lh * .55, 10, 0, 0, 7); g.fill(); g.restore();
+    g.save(); g.globalAlpha = .3 * f.alpha; const sg = g.createRadialGradient(f.x, yw + 6, 2, f.x, yw + 6, Math.max(2.1, Math.abs(Lh) * .55)); sg.addColorStop(0, 'rgba(4,18,30,.9)'); sg.addColorStop(1, 'rgba(4,18,30,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(f.x, yw + 7, Math.max(0.1, Math.abs(Lh) * .55), 10, 0, 0, 7); g.fill(); g.restore();
     // casco por encima del agua (el agua tapa la quilla con una línea ondulada)
     g.save(); g.beginPath(); g.moveTo(f.x - W * 2, yw - H * 4); g.lineTo(f.x + W * 2, yw - H * 4); for (let x = W * 2; x >= -W * 2; x -= 6) g.lineTo(f.x + x, yw + wave(x)); g.closePath(); g.clip();
     let ok = true;
@@ -25858,3 +28867,625 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     .bta-sum .vet{margin-top:9px;color:#9fe0a0;font-size:13px} .bta-sum .cont{margin-top:9px;font:italic 11px Georgia,serif;color:#8a8574}`;
   document.head.appendChild(css);
 })();
+/* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
+   Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
+   - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
+     Se ve dónde forma el enemigo y qué ventaja tiene cada choque (▲ / ▼). Pulsa una tropa y luego un frente para moverla.
+   - Barra de turno (como Final Fantasy VII, modo espera): cada tropa llena su barra según su velocidad; cuando se llena,
+     el tiempo se para y eliges qué hace. Las tropas enemigas actúan solas cuando se llena la suya.
+   - Acciones: Atacar (cuerpo a cuerpo al primero de su frente; tiradores y asedio a cualquier frente), Cubrirse,
+     Cambiar de frente, Flanquear (si en su frente no queda enemigo: entra por el costado de otro frente, +35 %) y un golpe propio:
+     piqueros «Erizo de picas» (los jinetes se estrellan), espada «Asalto», tiradores «Lluvia de flechas» / «Descarga cerrada»
+     (a todos los frentes), jinetes «Carga» (doble contra tiradores y asedio), asedio «Andanada» (dos tropas del frente).
+   - Mando: el general no pelea; una vez por batalla lanza su golpe (todas sus tropas listas y +20 % en su siguiente acción).
+     Monjes y médicos tampoco pelean: arengan, convierten (una vez) o curan cuando se llena su barra.
+   - Lámina por tropa: piqueros siempre en cuadro de picas; espadas y hombres de armas con su propia lámina (arte/f_espada_*.webp).
+   El resultado se aplica con stkApply como antes (vida real de cada unidad, retiradas, experiencia, cautivos). */
+(function () {
+  if (typeof stkPlay !== 'function' || typeof stkApply !== 'function') return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const TX = {
+    deploy: L('Despliega tu ejército: pulsa una tropa y luego el frente donde la quieres.', 'Deploy your army: click a troop, then the front where you want it.'),
+    go: L('¡A la batalla!', 'To battle!'), auto: L('Que luchen solas', 'Let them fight'), fast: L('Rápido', 'Fast'), retreat: L('Retirada', 'Retreat'),
+    lanes: L(['Flanco izquierdo', 'Centro', 'Flanco derecho'], ['Left flank', 'Centre', 'Right flank']),
+    attack: L('Atacar', 'Attack'), cover: L('Cubrirse', 'Brace'), move: L('Cambiar de frente', 'Change front'), flank: L('Flanquear', 'Flank'),
+    pick: L('Elige objetivo: pulsa una tropa enemiga que brille (Esc: volver)', 'Choose a target: click a glowing enemy troop (Esc: back)'),
+    miss: L('¡Fallo!', 'Miss!'), wins: L('¡Victoria!', 'Victory!'), loses: L('Derrota', 'Defeat'), retired: L('Retirada', 'Retreat'), cont: L('Continuar', 'Continue'),
+    ready: L('¡Lista!', 'Ready!'), adv: L('Ventaja', 'Advantage'), dis: L('Desventaja', 'Disadvantage'), even: L('Igualado', 'Even'),
+    empty: L('sin enemigo: puede flanquear', 'no enemy: can flank'), wait: L('esperando…', 'waiting…'),
+    lostMine: L('Tus bajas', 'Your losses'), lostFoe: L('Bajas enemigas', 'Enemy losses'), none: L('ninguna', 'none'),
+    gen: L('Golpe del general', 'General\'s stroke'), genD: L('Todas tus tropas quedan listas y golpean un 20 % más fuerte.', 'All your troops are ready and strike 20% harder.'),
+    arenga: L('Arengar', 'Rally'), arengaD: L('Tus tropas golpean un 15 % más en su siguiente acción.', 'Your troops strike 15% harder on their next action.'),
+    convert: L('Convertir', 'Convert'), convertD: L('Intenta pasar a tu bando a la vanguardia enemiga de un frente (una vez).', 'Tries to win over an enemy front troop (once).'),
+    heal: L('Curar', 'Heal'), healD: L('Cura a la tropa más herida.', 'Heals the most wounded troop.'),
+    converted: L('¡Se pasa a tu bando!', 'Joins your side!'), deserts: L('¡Deserta al enemigo!', 'Deserts to the enemy!'), noConv: L('No se deja convencer', 'Not convinced'),
+    keys: L('Teclas: 1-6 acción · A que luchen solas · Espacio desplegar', 'Keys: 1-6 action · A auto · Space deploy'),
+    cd: L('recargando', 'recharging'), shield: L('Cubierta', 'Braced'), hedge: L('Erizo', 'Hedge'),
+  };
+  const SPEC = {
+    pica: e => e >= 4 ? [L('Formar en cuadro', 'Form square'), L('Hasta su próximo turno, los jinetes que la ataquen se estrellan y la defensa sube un 50 %.', 'Until its next turn, riders that attack it crash and its defence rises 50%.')]
+      : [L('Erizo de picas', 'Pike hedge'), L('Hasta su próximo turno, los jinetes que la ataquen se estrellan y la defensa sube un 50 %.', 'Until its next turn, riders that attack it crash and its defence rises 50%.')],
+    melee: e => [L('Asalto', 'Assault'), L('+30 % de ataque; si falla, encaja el doble.', '+30% attack; if it fails it takes double.')],
+    tiro: e => e >= 6 ? [L('Fuego de barrido', 'Sweeping fire'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
+      : e >= 3 ? [L('Descarga cerrada', 'Volley'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
+        : [L('Lluvia de flechas', 'Arrow storm'), L('Dispara a la vanguardia de los tres frentes.', 'Shoots at the front troop of all three fronts.')],
+    jinete: e => e >= 6 ? [L('Avance blindado', 'Armoured thrust'), L('+50 % de ataque, el doble contra tiradores y asedio.', '+50% attack, double against shooters and siege.')]
+      : [L('Carga', 'Charge'), L('+50 % de ataque, el doble contra tiradores y asedio. Contra un erizo de picas, se estrella.', '+50% attack, double against shooters and siege. Against a pike hedge it crashes.')],
+    asedio: e => e >= 3 ? [L('Andanada', 'Barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')]
+      : [L('Lluvia de piedras', 'Stone barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')],
+  };
+  // iconos dibujados (SVG, trazo dorado): el menú de órdenes va con iconos y una sola línea de ayuda
+  const SV = d => `<svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#f1d58a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICON = {
+    attack: SV('<path d="M6 26 L22 10 L26 6 L25 11 L9 27 Z"/><path d="M5 21 L11 27"/><path d="M26 26 L10 10 L6 6 L7 11 L23 27 Z" opacity=".55"/>'),
+    cover: SV('<path d="M16 4 L26 8 V15 C26 22 21 26 16 28 C11 26 6 22 6 15 V8 Z"/><path d="M16 9 V23 M11 14 H21"/>'),
+    up: SV('<path d="M16 26 V7 M8 14 L16 6 L24 14"/>'), down: SV('<path d="M16 6 V25 M8 18 L16 26 L24 18"/>'),
+    up2: SV('<path d="M16 27 V6 M9 12 L16 5 L23 12 M9 19 L16 12 L23 19"/>'), down2: SV('<path d="M16 5 V26 M9 20 L16 27 L23 20 M9 13 L16 20 L23 13"/>'),
+    flank: SV('<path d="M6 26 C6 12 14 8 24 8"/><path d="M19 3 L25 8 L19 13"/>'),
+    pica: SV('<path d="M5 27 L22 6 M10 28 L26 9 M15 28 L28 14"/><path d="M22 6 L24 3 M26 9 L29 7 M28 14 L31 13"/>'),
+    melee: SV('<path d="M7 25 L23 9 L26 6 L25 10 L9 26 Z"/><path d="M5 20 L12 27"/><path d="M20 22 L27 22 M24 19 L27 22 L24 25"/>'),
+    tiro: SV('<path d="M8 4 L14 16 M16 3 L22 15 M24 4 L28 12"/><path d="M11 15 L14 16 L15 13 M19 14 L22 15 L23 12"/><path d="M4 26 H28" opacity=".6"/>'),
+    jinete: SV('<path d="M5 9 L13 16 L5 23 M13 9 L21 16 L13 23 M21 9 L29 16 L21 23"/>'),
+    asedio: SV('<circle cx="15" cy="17" r="6"/><path d="M15 4 V7 M24 8 L22 10 M28 17 H25 M6 8 L8 10 M2 17 H5"/>'),
+    gen: SV('<path d="M5 13 H11 L23 6 V26 L11 19 H5 Z"/><path d="M27 11 C29 14 29 18 27 21"/>'),
+    arenga: SV('<circle cx="16" cy="16" r="5"/><path d="M16 3 V7 M16 25 V29 M3 16 H7 M25 16 H29 M7 7 L10 10 M22 22 L25 25 M25 7 L22 10 M10 22 L7 25"/>'),
+    convert: SV('<path d="M8 12 C8 7 13 5 17 6 C22 7 24 12 22 16"/><path d="M24 20 C24 25 19 27 15 26 C10 25 8 20 10 16"/><path d="M19 13 L22 16 L25 12 M13 19 L10 16 L7 20"/>'),
+    heal: SV('<path d="M13 5 H19 V13 H27 V19 H19 V27 H13 V19 H5 V13 H13 Z"/>'),
+    later: SV('<path d="M11 8 V24 M21 8 V24"/>')
+  };
+
+  // ---------------- tipo de tropa y lámina propia ----------------
+  const eraU = u => { try { return eraOf(u.owner); } catch (e) { return 0; } };
+  function cls(u) {
+    const U = UNITS[u.type] || {}; if (U.leader) return 'lider'; if (U.siege) return 'asedio'; if (U.mounted) return 'jinete'; if (U.antiMounted) return 'pica';
+    const fc = typeof formClass === 'function' ? formClass(u.type) : 0; if (fc === 1) return 'tiro'; if (eraU(u) >= 4) return 'tiro'; return 'melee';
+  }
+  window.__frCls = cls;
+  const EXC = t => EN ? t + '!' : '¡' + t + '!';
+  // láminas: el piquero siempre en cuadro de picas; espadas y hombres de armas de la Edad Media al Renacimiento con lámina propia
+  // cada pueblo con su propia compañía (nada de ejércitos mezclados): reinos cristianos de Europa / mundo islámico del Mediterráneo y Oriente Próximo
+  const SW_P = { '0_ib': 270, '1_eu': 275, '1_is': 275, '2_eu': 265, '2_is': 265 }, SWORD = {};
+  for (const k in SW_P) { const im = new Image(); im.onload = () => { im.__P = SW_P[k]; SWORD[k] = im; }; im.src = 'arte/f_espada_' + k + '.webp'; }
+  const PIKE_EU = new Image(); PIKE_EU.onload = () => { PIKE_EU.__P = 270; PIKE_EU.__ok = 1; }; PIKE_EU.src = 'arte/f_pica_2_eu.webp';   // compañía de picas suelta, para que no se vea apelotonada
+  const SW_IS = { isl: 1, per: 1, mso: 1, egy: 1, car: 1 };
+  const swGroup = owner => { const f = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k = f.key || f.civ; if (SW_IS[k]) return 'is'; return (typeof CIV_REGION !== 'undefined' && CIV_REGION[k] === 'Europa') || k === 'cat' ? 'eu' : null; };
+  if (typeof formImg === 'function') {
+    const _fi = formImg;
+    formImg = function (owner, type) {
+      try {
+        const U = UNITS[type] || {}, fc = typeof formClass === 'function' ? formClass(type) : -1, ei = typeof formEraIdx === 'function' ? formEraIdx(typeof eraOf === 'function' ? eraOf(owner) : 0) : 0;
+        if (fc === 0 && U.antiMounted && ei === 2 && PIKE_EU.__ok && swGroup(owner) === 'eu') return PIKE_EU;
+        if (fc === 0 && U.antiMounted && ei <= 3) { const im = (FORM_IMG[2] || [])[0]; if (/piquer|pike/i.test(type) || ei === 2) { if (im && im.complete && im.naturalWidth) return im; } else { const im2 = (FORM_IMG[ei] || [])[0]; if (im2 && im2.complete && im2.naturalWidth) return im2; } }
+        if (fc === 1 && ei >= 2 && /^(arquero|ballestero|arquero_largo)/.test(type)) { const im = (FORM_IMG[1] || [])[1]; if (im && im.complete && im.naturalWidth) return im; }   // arcos y ballestas, no mosquetes
+        if (fc === 0 && ei === 0) { const f0 = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k0 = f0.key || f0.civ; if ((k0 === 'cat' || k0 === 'por') && SWORD['0_ib']) return SWORD['0_ib']; }   // íberos y celtíberos, no hoplitas griegos
+        if (fc === 0 && !U.antiMounted && (ei === 1 || ei === 2)) { const gk = swGroup(owner), im = gk && SWORD[ei + '_' + gk]; if (im) return im; if (ei === 2) { const im2 = (FORM_IMG[1] || [])[0]; if (im2 && im2.complete && im2.naturalWidth) return im2; } }
+      } catch (e) { }
+      return _fi.apply(this, arguments);
+    };
+  }
+
+  // ---------------- sonido (síntesis corta) ----------------
+  function ac() { const M = window.Music; if (!M || (window.UI && UI.muted) || !M.on) return null; if (!M.ctx && !(M.init && M.init())) return null; const c = M.ctx; if (c.state === 'suspended') c.resume(); return c; }
+  function tone(f0, f1, d, v, type, dl) { const c = ac(); if (!c) return; const t = c.currentTime + (dl || 0), o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(Music.master || c.destination); o.start(t); o.stop(t + d + .05); }
+  function hiss(d, fq, v, dl) { const c = ac(); if (!c || !Music.noise) return; const t = c.currentTime + (dl || 0), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = Music.noise; f.type = 'bandpass'; f.frequency.value = fq; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(f); f.connect(g); g.connect(Music.master || c.destination); s.start(t); s.stop(t + d + .05); }
+  // sonidos grabados del juego (sonidos/*.ogg) con la síntesis de antes como reserva
+  const OGG_T = {}; function ogg(name, vol) { try { const now = performance.now(), key = name.replace(/_\d+\.ogg$/, ''), gap = name === 'caballeria.ogg' ? 3500 : 250; if (OGG_T[key] && now - OGG_T[key] < gap) return true; OGG_T[key] = now; if (typeof sndTry !== 'function' || (window.UI && UI.muted) || (window.Music && Music.on === false)) return false; const a = sndTry(name); if (!a || a.readyState < 2) return false; const c = a.cloneNode(); c.volume = Math.min(1, vol); c.playbackRate = .92 + Math.random() * .16; c.play().catch(() => { }); return true; } catch (e) { return false; } }
+  const pick = (p, n) => p + (1 + (Math.random() * n | 0)) + '.ogg';
+  const SFX0 = {
+    ready() { tone(660, 660, .12, .05, 'triangle'); tone(880, 880, .18, .05, 'triangle', .08); },
+    clash() { hiss(.22, 2400, .14); tone(180, 60, .25, .2); },
+    shot(e) { if (e >= 3) { hiss(.35, 700, .25); tone(90, 40, .3, .25); } else for (let k = 0; k < 4; k++) hiss(.12, 3000, .06, k * .05); },
+    boom() { tone(70, 30, .7, .4); hiss(.6, 300, .3); },
+    hurt() { tone(140, 70, .2, .12, 'sawtooth'); },
+    horn() { tone(147, 147, .8, .08, 'sawtooth'); tone(220, 220, .9, .08, 'sawtooth', .5); },
+    holy() { [523, 659, 784].forEach((f, i) => tone(f, f, .6, .04, 'sine', i * .08)); },
+    win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .7, .06, 'triangle', i * .1)); },
+    lose() { [220, 207, 175].forEach((f, i) => tone(f, f * .99, .8, .06, 'sawtooth', i * .4)); },
+  };
+  const SFX = Object.assign({}, SFX0, {
+    clash() { if (!ogg(Math.random() < .5 ? pick('espada_', 10) : pick('choque_', 10), .55)) SFX0.clash(); },
+    shot(e) { if (e >= 3) { if (!ogg('mosquetes.ogg', .6)) SFX0.shot(e); } else if (!ogg(Math.random() < .3 ? 'bow.ogg' : pick('flecha_', 8), .5)) SFX0.shot(e); },
+    boom() { if (!ogg('canon.ogg', .7)) SFX0.boom(); },
+    horn() { if (!ogg('cuerno.ogg', .55)) SFX0.horn(); },
+    charge() { ogg('caballeria.ogg', .5); },
+    hurt() { if (!ogg(pick('tajo_', 6), .4)) SFX0.hurt(); }
+  });
+  // tambores de guerra y rumor de las tropas mientras dura la batalla
+  function startAmb(ov) {
+    const c = ac(); if (!c || !Music.noise) return null; const out = c.createGain(); out.gain.value = .0001; out.connect(Music.master || c.destination); out.gain.setTargetAtTime(.6, c.currentTime, 1.2);
+    const s = c.createBufferSource(); s.buffer = Music.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 340; const rg = c.createGain(); rg.gain.value = .05; s.connect(f); f.connect(rg); rg.connect(out); s.start();
+    let next = c.currentTime + .4, beat = 0;
+    const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); try { out.gain.setTargetAtTime(.0001, c.currentTime, .4); s.stop(c.currentTime + 2); } catch (e) { } return; }
+      while (next < c.currentTime + .3) { const low = beat % 4 === 0, v = low ? .32 : beat % 2 ? .1 : .18, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(low ? 64 : 96, next); o.frequency.exponentialRampToValueAtTime(low ? 38 : 58, next + .3); g.gain.setValueAtTime(.0001, next); g.gain.exponentialRampToValueAtTime(v, next + .01); g.gain.exponentialRampToValueAtTime(.0001, next + (low ? .45 : .22)); o.connect(g); g.connect(out); o.start(next); o.stop(next + .5); beat++; next += 60 / 92 / 2; } }, 100);
+    return iv;
+  }
+
+  // ---------------- reglas ----------------
+  const FIGHT = new Set(['melee', 'pica', 'jinete', 'tiro', 'asedio']);
+  const RANGED = c => c === 'tiro' || c === 'asedio';
+  function speed(f) { const U = UNITS[f.u.type] || {}, mp = U.mp || 36; let s = .16 * Math.pow(clamp(mp / 36, .5, 2.2), .5); if (f.c === 'asedio') s *= .72; if (f.c === 'tiro') s *= .92; return s * (.94 + ((f.u.id || 0) % 7) * .02); }
+  function match(a, b) {   // ventaja de la tropa a contra b (para despliegue y avisos)
+    let s = 0; if (a === 'pica' && b === 'jinete') s += 1; if (a === 'jinete' && (b === 'tiro' || b === 'asedio')) s += 1; if (a === 'jinete' && b === 'pica') s -= 1;
+    if (a === 'melee' && (b === 'tiro' || b === 'asedio')) s += .5; if (a === 'tiro' && (b === 'melee' || b === 'pica')) s += .5; if ((a === 'tiro' || a === 'asedio') && b === 'jinete') s -= .5; return s;
+  }
+
+  function frBattle(B, done) {
+    const h = G.human, hs = B.a.owner === h ? 'a' : 'd', fs = hs === 'a' ? 'd' : 'a';
+    const ter = G.terrain[gi(B.x, B.y)];
+    const F = [];   // tropas que pelean
+    const SUP = [];   // mando y apoyo: general, monjes, médicos (no pelean)
+    for (const side of ['a', 'd']) {
+      for (const e of B[side].units) { const c = cls(e.u); if (c === 'lider') { SUP.push({ side, e, u: e.u, k: 'gen', bar: 0, used: false }); continue; } F.push({ side, e, u: e.u, c, lane: 1, bar: Math.random() * .35, cd: 0, st: {}, buff: 0, seed: (e.u.id || 0) % 97, act: 0, flash: 0, alpha: 1, lx: 0, dead: false }); }
+      const tile = side === 'a' ? [B.a.units[0] ? B.a.units[0].u.x : B.x, B.a.units[0] ? B.a.units[0].u.y : B.y] : [B.x, B.y];
+      try { for (const v of unitsAt(gi(tile[0], tile[1]))) if (v.owner === B[side].owner && !v.dead && v.hp > 0 && UNITS[v.type] && (UNITS[v.type].monk || UNITS[v.type].healer)) SUP.push({ side, u: v, k: UNITS[v.type].monk ? 'monk' : 'medic', bar: Math.random() * .3, used: false, conv: false }); } catch (e) { }
+    }
+    for (const f of F) f.spd = speed(f);
+    for (const s of SUP) s.spd = s.k === 'gen' ? .085 : .13;
+    const alive = side => F.filter(f => f.side === side && !f.dead);
+    const inLane = (side, lane) => alive(side).filter(f => f.lane === lane).sort((p, q) => (RANGED(p.c) - RANGED(q.c)) || (p.order - q.order));
+    const frontOf = (side, lane) => inLane(side, lane)[0] || null;
+    const foeOf = side => side === 'a' ? 'd' : 'a';
+    // despliegue automático (el enemigo y la propuesta inicial del jugador)
+    function autoDeploy(side, vs) {
+      const mine = alive(side).slice().sort((p, q) => (RANGED(p.c) - RANGED(q.c)) || (q.u.hp - p.u.hp));
+      const melee = mine.filter(f => !RANGED(f.c)), back = mine.filter(f => RANGED(f.c)), used = new Set();
+      const theirFront = [0, 1, 2].map(l => vs ? frontOf(foeOf(side), l) : null);
+      const order = [1, 0, 2];
+      for (const l of order) {
+        if (!melee.length) break; let best = null, bs = -9;
+        for (const f of melee) { if (used.has(f)) continue; const t = theirFront[l]; const sc = t ? match(f.c, t.c) - match(t.c, f.c) : 0; if (sc > bs) { bs = sc; best = f; } }
+        if (best) { best.lane = l; used.add(best); }
+        if (used.size >= melee.length) break;
+      }
+      let k = 0; for (const f of melee) if (!used.has(f)) { f.lane = order[k++ % 3]; }
+      const cnt = [0, 1, 2].map(l => mine.filter(f => f.lane === l && !RANGED(f.c)).length);
+      for (const f of back) { let bl = 1, bc = 99; for (const l of order) { const n = mine.filter(q => q.lane === l && RANGED(q.c)).length * 2 - cnt[l]; if (n < bc) { bc = n; bl = l; } } f.lane = bl; }
+      mine.forEach((f, i) => f.order = i);
+      if (melee.length + back.length === 1) mine[0].lane = 1;
+    }
+    autoDeploy(hs, false); autoDeploy(fs, true); autoDeploy(hs, true);
+
+    // ---------------- pantalla ----------------
+    if (BT.el) { BT.el.remove(); BT.el = null; }
+    const cssW = window.innerWidth - 16, cssH = window.innerHeight - 64, LH = 600, LW = Math.round(LH * cssW / cssH), dpr = Math.min(2, window.devicePixelRatio || 1), K = cssW / LW;
+    const ov = document.createElement('div'); ov.id = 'bt-ov'; ov.className = 'frx';
+    ov.style.cssText = `position:fixed;left:8px;top:56px;width:${cssW}px;height:${cssH}px;z-index:60;box-shadow:0 0 0 3px #121418,0 0 0 4px #d9a93f,0 14px 50px rgba(0,0,0,.75);border:1px solid #8f7b45;background:#06080c;overflow:hidden`;
+    const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; ov.appendChild(cv);
+    const hud = document.createElement('div'); hud.className = 'frx-hud'; ov.appendChild(hud);
+    document.body.appendChild(ov); BT.el = ov; COMBAT.cur = { ctrl: { fr: true }, stack: true };
+    try { Music.combatStart && Music.combatStart(B.ev); } catch (e) { }
+    const g = cv.getContext('2d');
+    const fa = FACTIONS[B.a.owner], fd = FACTIONS[B.d.owner], col = s => (s === 'a' ? fa : fd).color || '#999';
+    // fondo pintado
+    const FKEY = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' };
+    let bgIm = null; const bk = FKEY[ter] || 'llanura';
+    try { const FI = window.__btxFondos || {}; bgIm = FI[bk]; if (!bgIm) { bgIm = new Image(); bgIm.src = 'batalla-' + bk + '.jpg'; FI[bk] = bgIm; } } catch (e) { }
+    let bgFallback = null; try { if (window.__btxField) bgFallback = __btxField(LW, LH, ter, false, typeof seasonOf === 'function' ? seasonOf() : '', B.x * 31 + B.y * 17); } catch (e) { }
+    const LY = [LH * .44, LH * .64, LH * .86], LK = [.76, .86, .96];   // frentes: lejano, centro, cercano
+    const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
+    const laneName = l => TX.lanes[l];
+    const yOfLane = l => LY[laneScreen(l)], kOfLane = l => LK[laneScreen(l)];
+    const dirOf = side => side === hs ? 1 : -1;   // el jugador siempre a la izquierda, mirando a la derecha
+    const cx = LW / 2;
+    let phase = 'deploy', paused = false, auto = false, fast = false, selDeploy = null, menuFor = null, pickMode = null, overInfo = null, t0 = performance.now(), last = t0;
+    const FX = [];   // textos flotantes, proyectiles, polvo
+    const queue = [];
+    function pos(f, now) {   // en fila desde el centro, cada tropa según su ancho; si no caben, se aprietan sin salirse de la pantalla
+      const l = f.lane, list = inLane(f.side, l), k = kOfLane(l), d = dirOf(f.side), room = LW / 2 - LW * .15;
+      let off = 0, mine = 0, prevR = false; const xs = [];
+      list.forEach((q, j) => { const w = (q.ww || 150 * k) * .86; if (j === 0) off = (RANGED(q.c) ? 175 : 110) * k + w / 2; else { off += xs[j - 1].w / 2 + w / 2 + 14 * k; if (RANGED(q.c) && !prevR) off = Math.max(off, 175 * k + w / 2); } prevR = RANGED(q.c); xs.push({ q, off, w }); });
+      const last = xs[xs.length - 1], ext = last ? last.off + last.w / 2 : 0, sq = ext > room ? room / ext : 1;
+      const me = xs.find(o => o.q === f); mine = me ? me.off * (me === xs[0] ? Math.max(sq, .85) : sq) : 150 * k;
+      let x = cx - d * mine;
+      if (f.lx) x += d * f.lx;
+      return [x, yOfLane(l), k];
+    }
+    // reparto suave: las tropas se deslizan a su sitio
+    for (const f of F) { const [x, y] = pos(f, t0); f.x = x - dirOf(f.side) * 380; f.y = y; }
+
+    // ---------------- interfaz HTML ----------------
+    const css = document.getElementById('frx-css') || document.createElement('style'); css.id = 'frx-css';
+    css.textContent = `.frx-hud{position:absolute;inset:0;pointer-events:none;font-family:Georgia,serif;color:#efe6cf}
+    .frx-top{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:12px}
+    .frx-side{background:rgba(12,13,16,.8);border:1px solid #8f7b45;padding:6px 12px;min-width:230px}
+    .frx-side b{font-size:17px} .frx-side .bar{height:7px;background:rgba(0,0,0,.6);margin-top:5px} .frx-side .bar div{height:100%;background:linear-gradient(90deg,#4f9a4a,#9fd77e)}
+    .frx-msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(12,12,10,.82);border:1px solid rgba(217,169,63,.7);padding:7px 16px;font:italic 14px Georgia,serif;max-width:46%;text-align:center}
+    .frx-cmd{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:flex-end;pointer-events:auto}
+    .frx-card{width:150px;background:linear-gradient(#1f232c,#12141a);border:1px solid #6b5a33;padding:5px 7px;cursor:pointer;position:relative;transition:transform .12s}
+    .frx-card:hover{transform:translateY(-2px)} .frx-card.sel{border-color:#ffd36a;box-shadow:0 0 12px rgba(255,211,106,.6)} .frx-card.ready{border-color:#9fe0a0;box-shadow:0 0 14px rgba(120,230,140,.55);animation:frxp 1s ease-in-out infinite alternate}
+    .frx-card.dead{opacity:.35;filter:grayscale(1)} .frx-card.sup{width:120px;background:linear-gradient(#2a2416,#16130c)}
+    @keyframes frxp{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+    .frx-card .n{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .frx-card .l{font-size:10.5px;color:#c9b993}
+    .frx-card .hp,.frx-card .atb{height:5px;background:rgba(0,0,0,.6);margin-top:3px} .frx-card .hp div{height:100%;background:#6fbf5a} .frx-card .atb div{height:100%;background:linear-gradient(90deg,#3f7fd0,#9fd0ff)}
+    .frx-card.ready .atb div{background:linear-gradient(90deg,#ffd36a,#fff2b0)}
+    .frx-btns{margin-left:auto;display:flex;flex-direction:column;gap:5px}
+    .frx-btns button,.frx-menu button,.frx-go{font:600 13px Georgia,serif;color:#f3e7c6;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:6px 12px;cursor:pointer;text-align:left}
+    .frx-btns button.on{border-color:#9fe0a0;color:#c9f5c9} .frx-btns button:hover,.frx-menu button:hover{border-color:#ffd36a}
+    .frx-menu{position:absolute;bottom:82px;pointer-events:auto;background:rgba(14,16,22,.9);border:2px solid #d9a93f;padding:6px 7px;max-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.7)} .frx-menu .row{display:flex;gap:5px;flex-wrap:wrap}
+    .frx-menu h4{margin:0 0 5px;font-size:13px;color:#ffe9a8} .frx-menu button{position:relative;width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center} .frx-menu button svg{display:block}
+    .frx-menu button i{font-style:normal;width:16px;text-align:center} .frx-menu button small{display:none} .frx-menu .dsc{font:11.5px Georgia,serif;color:#cdbf98;margin-top:5px;line-height:1.3;max-width:286px} .frx-menu .dsc b{color:#ffe9a8;font-weight:600}
+    .frx-menu button[disabled]{opacity:.4;cursor:default} .frx-menu kbd{position:absolute;right:2px;bottom:1px;font:9px monospace;color:#9a8f72}
+    .frx-go{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);pointer-events:auto;font-size:18px;padding:9px 28px;border-color:#ffd36a;box-shadow:0 0 16px rgba(255,211,106,.4)}
+    .frx-end{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:auto;background:rgba(14,14,12,.94);border:2px solid #d9a93f;padding:16px 26px;text-align:center;min-width:320px}
+    .frx-end h2{margin:0 0 8px;font-size:30px;color:#ffe9a8} .frx-end p{margin:5px 0;font-size:14px} .frx-end button{margin-top:10px}
+    .frx-keys{position:absolute;right:14px;bottom:122px;font:italic 11px Georgia,serif;color:#cfc4a5;text-shadow:0 1px 2px #000}`;
+    document.head.appendChild(css);
+    const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; };
+    const top = el('div', 'frx-top'); hud.appendChild(top);
+    const sideBox = s => { const b = el('div', 'frx-side'); b.style.borderLeft = s === hs ? `5px solid ${col(s)}` : ''; b.style.borderRight = s !== hs ? `5px solid ${col(s)}` : ''; b.style.textAlign = s !== hs ? 'right' : 'left'; top.appendChild(b); return b; };
+    const boxA = sideBox(hs); top.appendChild(el('div', '', '')); const boxD = sideBox(fs);
+    const msg = el('div', 'frx-msg', TX.deploy); hud.appendChild(msg);
+    const keys = el('div', 'frx-keys', TX.keys); hud.appendChild(keys);
+    const cmd = el('div', 'frx-cmd'); hud.appendChild(cmd);
+    const goBtn = el('button', 'frx-go', TX.go); hud.appendChild(goBtn); goBtn.onclick = () => startFight();
+    const menu = el('div', 'frx-menu'); menu.style.display = 'none'; hud.appendChild(menu);
+    const btns = el('div', 'frx-btns');
+    const bAuto = el('button', '', '⏩ ' + TX.auto), bFast = el('button', '', '» ' + TX.fast), bRet = el('button', '', '🏳 ' + TX.retreat);
+    bAuto.onclick = () => { auto = !auto; bAuto.classList.toggle('on', auto); if (auto) { closeMenu(); paused = false; if (phase === 'fight') msg.style.display = 'none'; for (const f of F) if (f.side === hs && f.ready && !f.dead && !queue.includes(f)) queue.push(f); if (phase === 'deploy') startFight(); } };
+    bFast.onclick = () => { fast = !fast; bFast.classList.toggle('on', fast); };
+    bRet.onclick = () => { if (phase === 'end') return; B.retreated = true; finishBattle(); };
+    btns.appendChild(bAuto); btns.appendChild(bFast); if (hs === 'a') btns.appendChild(bRet);
+    const myF = F.filter(f => f.side === hs), mySup = SUP.filter(s => s.side === hs);
+    const cards = new Map();
+    for (const f of myF) { const c = el('div', 'frx-card'); c.onclick = () => onCard(f); cards.set(f, c); cmd.appendChild(c); }
+    for (const s of mySup) { const c = el('div', 'frx-card sup'); c.onclick = () => onSup(s); cards.set(s, c); cmd.appendChild(c); }
+    cmd.appendChild(btns);
+    const totHp = s => B[s].units.filter(e => !stkLead(e.u)).reduce((t, e) => t + Math.max(0, e.u.hp), 0), hp0 = { a: Math.max(1, totHp('a')), d: Math.max(1, totHp('d')) };
+    function refreshHud() {
+      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s).length, lead = B[s].lead; b.innerHTML = `<b>${(s === hs ? '' : '')}${n} / ${N} ${L('tropas', 'troops')}</b><div style="font-size:12px;color:#cfc4a5">${(s === 'a' ? fa : fd).name}${lead ? ' · ★ ' + UNITS[lead.type].n : ''}</div><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`; }
+      for (const [o, c] of cards) {
+        if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); c.className = 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : '');
+          c.innerHTML = `<div class="n">${o.k === 'gen' ? '★ ' : ''}${nm}</div><div class="l">${o.k === 'gen' ? TX.gen : o.k === 'monk' ? TX.arenga + ' · ' + TX.convert : TX.heal}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`; continue; }
+        const f = o; c.className = 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : '');
+        const st = f.st.hedge ? ' · ' + TX.hedge : f.st.cover ? ' · ' + TX.shield : '';
+        c.innerHTML = `<div class="n">${UNITS[f.u.type].n}${f.u.lvl ? ' ' + '★'.repeat(f.u.lvl) : ''}</div><div class="l">${laneName(f.lane)}${st}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div>`;
+      }
+    }
+    // ---------------- despliegue ----------------
+    function onCard(f) {
+      if (phase === 'deploy') { selDeploy = selDeploy === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
+      if (phase === 'fight' && f.ready && !f.dead && !auto) openMenu(f);
+    }
+    function laneAt(y) { let best = 0, bd = 1e9; for (let l = 0; l < 3; l++) { const d = Math.abs(yOfLane(l) - 40 * kOfLane(l) - y); if (d < bd) { bd = d; best = l; } } return best; }
+    function toLogical(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * LW, (ev.clientY - r.top) / r.height * LH]; }
+    function figAt(x, y) { let best = null, bd = 1e9; for (const f of F) { if (f.dead) continue; const hh = f.hh || 120; if (x > f.x - f.ww / 2 - 10 && x < f.x + f.ww / 2 + 10 && y > f.y - hh && y < f.y + 12) { const d = Math.abs(f.y - y) + Math.abs(f.x - x) * .2; if (d < bd) { bd = d; best = f; } } } return best; }
+    cv.addEventListener('click', ev => {
+      const [x, y] = toLogical(ev);
+      if (phase === 'deploy') {
+        const f = figAt(x, y); if (f && f.side === hs) { selDeploy = selDeploy === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
+        if (selDeploy && x < cx) { selDeploy.lane = laneAt(y); selDeploy.order = -1 + Math.random() * .1; selDeploy = null; try { sfx('move'); } catch (e) { } refreshHud(); }
+        return;
+      }
+      if (phase === 'fight' && pickMode) { const f = figAt(x, y); if (f && pickMode.ok.includes(f)) { const pm = pickMode; pickMode = null; pm.go(f); } return; }
+      if (phase === 'fight' && !auto) { const f = figAt(x, y); if (f && f.side === hs && f.ready) openMenu(f); }
+    });
+    cv.addEventListener('mousemove', ev => { const [x, y] = toLogical(ev); const f = figAt(x, y); cv.style.cursor = (phase === 'deploy' && (f && f.side === hs || selDeploy)) || (pickMode && f && pickMode.ok.includes(f)) || (phase === 'fight' && f && f.side === hs && f.ready) ? 'pointer' : 'default'; hoverF = f; hoverY = y; hoverX = x; });
+    let hoverF = null, hoverY = 0, hoverX = 0;
+    function startFight() {
+      try { if (!ov.__amb) ov.__amb = startAmb(ov) || 1; } catch (e) { }
+      if (phase !== 'deploy') return; phase = 'fight'; goBtn.remove(); selDeploy = null; keys.textContent = L('Teclas: 1-6 acción · A que luchen solas · R rápido', 'Keys: 1-6 action · A auto · R fast');
+      msg.textContent = L('La barra de cada tropa se llena; cuando brilla, elige qué hace.', 'Each troop\'s bar fills; when it glows, choose its action.');
+      setTimeout(() => { if (phase === 'fight' && msg.textContent.length > 20 && !menuFor) msg.style.display = 'none'; }, 6000);
+      try { SFX.horn(); } catch (e) { }
+      refreshHud();
+    }
+    // ---------------- acciones ----------------
+    const role = f => f.side;   // atacante usa ataque, defensor usa defensa
+    function pw(f, vs) { try { return Math.max(.1, f.side === 'a' ? attackStrength(f.u, vs.u, B.x, B.y) * (1 + .15 * (f.u.lvl || 0)) : defenseStrength(f.u, vs.u, B.x, B.y) * (1 + .15 * (f.u.lvl || 0))); } catch (e) { return 1; } }
+    function reach(f) {   // objetivos posibles para atacar
+      if (RANGED(f.c)) return [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
+      const t = frontOf(foeOf(f.side), f.lane); return t ? [t] : [];
+    }
+    function flankTargets(f) {
+      if (RANGED(f.c) || frontOf(foeOf(f.side), f.lane)) return [];
+      const ls = f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1]; return ls.filter(l => l >= 0 && l <= 2 && l !== f.lane).map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
+    }
+    function dmg(f, n, now) {
+      f.u.hp -= n; f.flash = now; f.e.fought = true;
+      FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120) * .8, s: '−' + n, c: '#ff8a6a', t: now });
+      if (f.u.hp <= 0) { f.u.hp = 0; f.dead = true; f.deadT = now; try { SFX.hurt(); } catch (e) { } }
+    }
+    function roll(f, t, mult, now, counterK) {
+      let P = pw(f, t) * mult * (1 + f.buff), Q = pw(t, f);
+      if (t.st.cover) Q *= 1.5;
+      if (t.st.hedge) { Q *= 1.5; if (f.c === 'jinete') Q *= 1.6; }
+      P *= 1 + Math.max(0, match(f.c, t.c)) * .25; Q *= 1 + Math.max(0, match(t.c, f.c)) * .25;
+      const p = clamp(P / (P + Q), .08, .92), hit = G.rng() < p; f.buff = 0; f.e.fought = true; t.e.fought = true;
+      B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1));
+      if (hit) dmg(t, HIT_DMG, now);
+      else { FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: TX.miss, c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const n = HIT_DMG * (counterK || 1) * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); } }
+      return hit;
+    }
+    function lunge(f, t, now) { f.act = now; f.lungeTo = t ? Math.min(260, Math.abs(t.x - f.x) - 60) : 80; emitDust(f, f.c === 'jinete' ? 800 : 550); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { } if (t) setTimeout(() => { if (!t.dead) emitClash((f.x + t.x) / 2, t.y - (t.hh || 110) * rnd(.35, .6)); }, 330); }
+    // ---------------- efectos pintados (humo, polvo, chispas, luz): partículas con manchas suaves, mismo tono de óleo ----------------
+    const PS = [], EM = [], PUFF = {};
+    function puffImg(rgb) {
+      const key = rgb + ((Math.random() * 4) | 0); if (PUFF[key]) return PUFF[key]; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      for (let i = 0; i < 22; i++) { const r = 5 + Math.random() * 11, px = 32 + (Math.random() - .5) * 30, py = 32 + (Math.random() - .5) * 26, gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${rgb},.5)`); gr.addColorStop(.6, `rgba(${rgb},.22)`); gr.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = gr; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
+      return (PUFF[key] = c);
+    }
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    function addP(o) { o.t0 = performance.now(); o.rot = rnd(0, 6.28); o.vr = rnd(-.4, .4); PS.push(o); if (PS.length > 420) PS.splice(0, PS.length - 420); }
+    function emitMusket(f) {   // descarga: fogonazos y humo blanco que avanza, sube y se queda flotando
+      const d = dirOf(f.side), ww = f.ww || 150, hh = f.hh || 110;
+      for (let n = 0; n < 8; n++) { const x0 = f.x + d * rnd(ww * .05, ww * .42), y0 = f.y - hh * rnd(.38, .6);
+        addP({ k: 'flash', x: x0 + d * 8, y: y0, r: rnd(7, 11), life: .12 + rnd(0, .08) });
+        for (let m = 0; m < 6; m++) addP({ k: 'puff', rgb: m % 3 ? '216,212,204' : '178,172,164', x: x0 + d * rnd(2, 34), y: y0 + rnd(-6, 6), vx: d * rnd(20, 90), vy: rnd(-16, -2), drag: 1.7, r: rnd(5, 9), gr: rnd(10, 20), a0: rnd(.45, .65), sx: rnd(1.3, 1.8), life: rnd(2.4, 3.8) }); }
+    }
+    function emitCannon(f) {
+      const d = dirOf(f.side), ww = f.ww || 150, hh = f.hh || 110, x0 = f.x + d * ww * .38, y0 = f.y - hh * .32;
+      addP({ k: 'flash', x: x0 + d * 16, y: y0, r: 26, life: .18 });
+      for (let m = 0; m < 30; m++) { const sp = rnd(0, 1); addP({ k: 'puff', rgb: m % 3 ? '204,198,190' : '146,140,132', x: x0 + d * rnd(0, 26), y: y0 + rnd(-8, 8), vx: d * (30 + sp * 170), vy: rnd(-30, 4) * (1 - sp * .5), drag: 1.5, r: rnd(7, 13) * (1.2 - sp * .5), gr: rnd(14, 30), a0: rnd(.5, .75), sx: rnd(1.2, 1.7), life: rnd(2.8, 4.4) }); }
+    }
+    function emitImpact(x, y, big) {   // tierra levantada donde cae la bala o la piedra
+      for (let m = 0; m < (big ? 9 : 4); m++) addP({ k: 'puff', rgb: '128,104,72', x: x + rnd(-20, 20), y: y + rnd(-6, 6), vx: rnd(-30, 30), vy: rnd(-40, -10), drag: 2, r: rnd(8, 12), gr: rnd(14, 26), a0: rnd(.5, .7), life: rnd(1, 1.8) });
+      if (big) for (let m = 0; m < 12; m++) addP({ k: 'clod', x, y, vx: rnd(-110, 110), vy: rnd(-260, -120), g: 620, r: rnd(1.5, 3.2), life: rnd(.6, .9), floor: y + rnd(0, 14) });
+    }
+    function emitClash(x, y) { for (let m = 0; m < 14; m++) { const a = rnd(-3.1, 0), v = rnd(90, 240); addP({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 380, life: rnd(.18, .38) }); } }
+    function emitDust(f, dur) { EM.push({ f, t0: performance.now(), dur: dur || 650 }); }   // polvo bajo los pies o los cascos mientras cargan
+    function emitMotes(x, y, w, rgb, n) { for (let m = 0; m < n; m++) addP({ k: 'mote', rgb, x: x + rnd(-w, w), y: y + rnd(-10, 20), vx: rnd(-8, 8), vy: rnd(-55, -25), r: rnd(1.6, 3.2), life: rnd(1.1, 1.9) }); }
+    function emitGlow(x, y, r, rgb) { addP({ k: 'glow', rgb, x, y, r, life: 1.1 }); }
+    function stepFx(now, dt) {
+      for (let i = EM.length - 1; i >= 0; i--) { const e = EM[i], a = now - e.t0; if (a > e.dur || e.f.dead) { EM.splice(i, 1); continue; } const f = e.f, d = dirOf(f.side), cav = f.c === 'jinete', ww = f.ww || 150;
+        if (Math.random() < (cav ? .9 : .55)) addP({ k: 'puff', rgb: ter === T.SNOW || ter === T.TUNDRA ? '238,240,244' : ter === T.GRASS ? '150,140,105' : '150,124,88', x: f.x - d * rnd(0, ww * .5), y: f.y + rnd(-6, 4), vx: -d * rnd(10, 40), vy: rnd(-22, -6), drag: 1.8, r: rnd(7, 11), gr: rnd(12, cav ? 26 : 16), a0: rnd(.35, cav ? .6 : .4), life: rnd(.9, 1.6) }); }
+      for (let i = PS.length - 1; i >= 0; i--) { const o = PS[i], a = (now - o.t0) / 1000; if (a > o.life) { PS.splice(i, 1); continue; }
+        if (o.drag) { const k = Math.exp(-o.drag * dt); o.vx *= k; o.vy = o.vy * k - 3 * dt; } if (o.g) o.vy += o.g * dt;
+        o.x += (o.vx || 0) * dt; o.y += (o.vy || 0) * dt; o.rot += o.vr * dt; if (o.k === 'clod' && o.y > o.floor) { o.y = o.floor; o.vx *= .5; o.vy = 0; o.g = 0; } }
+    }
+    function drawFx(now) {
+      for (const o of PS) { const a = (now - o.t0) / 1000, q = a / o.life;
+        if (o.k === 'puff') { const r = o.r + o.gr * Math.sqrt(q) * 1.6, al = o.a0 * (q < .08 ? q / .08 : 1) * (1 - q) * (1 - q * .2); g.save(); g.globalAlpha = al; g.translate(o.x, o.y); if (o.sx) g.scale(o.sx, 1); g.rotate(o.rot); g.drawImage(o.img || (o.img = puffImg(o.rgb)), -r, -r, r * 2, r * 2); g.restore(); }
+        else if (o.k === 'flash') { const al = 1 - q, r = o.r * (1 + q * .6); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r); gr.addColorStop(0, `rgba(255,246,210,${al})`); gr.addColorStop(.35, `rgba(255,190,90,${al * .8})`); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fill(); g.restore(); }
+        else if (o.k === 'spark') { g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(255,${200 + 40 * (1 - q) | 0},120,${1 - q})`; g.lineWidth = 1.6; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * .025, o.y - o.vy * .025); g.stroke(); g.restore(); }
+        else if (o.k === 'clod') { g.fillStyle = `rgba(62,46,28,${1 - q * .6})`; g.beginPath(); g.arc(o.x, o.y, o.r, 0, 7); g.fill(); }
+        else if (o.k === 'mote') { const al = Math.sin(Math.min(1, q) * Math.PI); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * 3); gr.addColorStop(0, `rgba(${o.rgb},${al})`); gr.addColorStop(1, `rgba(${o.rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, o.r * 3, 0, 7); g.fill(); g.restore(); }
+        else if (o.k === 'glow') { const al = Math.sin(Math.min(1, q) * Math.PI) * .55, r = o.r * (.7 + q * .5); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r); gr.addColorStop(0, `rgba(${o.rgb},${al})`); gr.addColorStop(1, `rgba(${o.rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fill(); g.restore(); }
+      }
+    }
+    function shoot(f, t, now) { const e = eraU(f.u); FX.push({ k: f.c === 'asedio' ? 'ball' : e >= 3 ? 'tracer' : 'arrow', x0: f.x + dirOf(f.side) * 40, y0: f.y - (f.hh || 100) * .55, x1: t.x, y1: t.y - (t.hh || 100) * .45, ty: t.y, t: now, d: f.c === 'asedio' ? 700 : 420 }); if (f.c === 'asedio' && e >= 3) emitCannon(f); else if (e >= 3) emitMusket(f); try { f.c === 'asedio' ? SFX.boom() : SFX.shot(e); } catch (e2) { } }
+    function doAct(f, id, tgt, now) {
+      f.ready = false; f.bar = 0; f.st = {}; if (f.cd > 0) f.cd--;
+      const e = eraU(f.u);
+      if (id === 'cover') { f.st.cover = 1; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '🛡', c: '#cfe3ff', t: now }); return after(now); }
+      if (id === 'move') { f.lane = tgt; f.order = -1; return after(now); }
+      if (id === 'spec' && f.c === 'pica') { f.st.hedge = 1; f.cd = 2; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: SPEC.pica(e)[0], c: '#ffe9a8', t: now }); try { SFX.clash(); } catch (e2) { } return after(now); }
+      if (id === 'spec') f.cd = 2;
+      if (id === 'flank') { f.lane = tgt.lane; f.order = -1; lunge(f, tgt, now); setTimeout(() => { roll(f, tgt, 1.35, performance.now()); try { SFX.clash(); } catch (e2) { } after(performance.now()); }, 380); FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: TX.flank + '!', c: '#ffe9a8', t: now }); return; }
+      if (id === 'spec' && f.c === 'tiro') { const ts = [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean); ts.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .62, performance.now()); if (i === ts.length - 1) after(performance.now()); }, 380); }, i * 140)); if (!ts.length) after(now); return; }
+      if (id === 'spec' && f.c === 'asedio') { const t0 = tgt || reach(f)[0]; if (!t0) return after(now); const two = inLane(t0.side, t0.lane).slice(0, 2); two.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .9, performance.now()); if (i === two.length - 1) after(performance.now()); }, 650); }, i * 200)); return; }
+      const t = tgt || reach(f)[0]; if (!t) return after(now);
+      let mult = 1, ck = 1;
+      if (id === 'spec' && f.c === 'melee') { mult = 1.3; ck = 2; }
+      if (id === 'spec' && f.c === 'jinete') { mult = (t.c === 'tiro' || t.c === 'asedio') ? 2 : t.st.hedge ? .6 : 1.5; }
+      if (RANGED(f.c)) { shoot(f, t, now); setTimeout(() => { if (!t.dead) roll(f, t, mult, performance.now(), ck); after(performance.now()); }, f.c === 'asedio' ? 650 : 380); return; }
+      lunge(f, t, now); setTimeout(() => { if (!t.dead && !f.dead) { roll(f, t, mult, performance.now(), ck); try { SFX.clash(); } catch (e2) { } } after(performance.now()); }, 380);
+      if (id === 'spec') FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: EXC(SPEC[f.c](e)[0]), c: '#ffe9a8', t: now });
+    }
+    function supAct(s, id, now) {
+      s.bar = 0; const mine = alive(s.side);
+      if (s.k === 'gen') { s.used = true; for (const f of mine) { f.bar = 1; f.buff = Math.max(f.buff, .2); emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150) * .7, '255,210,120'); } FX.push({ k: 'banner', s: EXC(TX.gen), side: s.side, t: now }); try { SFX.horn(); } catch (e) { } }
+      else if (id === 'arenga') { for (const f of mine) { f.buff = Math.max(f.buff, .15); emitMotes(f.x, f.y - (f.hh || 110) * .4, (f.ww || 150) * .4, '255,226,150', 10); } FX.push({ k: 'banner', s: EXC(TX.arenga), side: s.side, t: now }); try { SFX.holy(); } catch (e) { } }
+      else if (id === 'convert') {
+        s.conv = true; const opts = [0, 1, 2].map(l => frontOf(foeOf(s.side), l)).filter(t => t && !RANGED(t.c) || t); const t = opts.sort((p, q) => p.u.hp - q.u.hp)[0];
+        if (t && !G.cmap.has(gi(B.x, B.y)) && G.rng() < .22 + .35 * (1 - t.u.hp / HP_MAX)) {
+          // pasa al otro bando: deja la batalla y se une al ejército del monje al terminar
+          emitGlow(t.x, t.y - (t.hh || 110) * .5, (t.ww || 150) * .8, '255,250,225'); emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '255,246,210', 16); t.dead = true; t.conv = true; t.deadT = now; t.e.gone = 'conv'; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: s.side === hs ? TX.converted : TX.deserts, c: '#fff3b0', t: now }); B.__conv = B.__conv || []; B.__conv.push({ u: t.u, to: B[s.side].owner });
+        } else if (t) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: TX.noConv, c: '#e8e2cf', t: now });
+        try { SFX.holy(); } catch (e) { }
+      } else if (id === 'heal') { const t = mine.filter(f => f.u.hp < HP_MAX).sort((p, q) => p.u.hp - q.u.hp)[0]; if (t) { const n = Math.min(HP_MAX - t.u.hp, 3); t.u.hp += n; emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '170,240,170', 14); FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .8, s: '+' + n, c: '#9fe0a0', t: now }); } try { SFX.holy(); } catch (e) { } }
+      after(now);
+    }
+    function after(now) { if (phase !== 'fight') return; checkEnd(now); refreshHud(); }
+    function checkEnd(now) {
+      const A = alive('a').length, D = alive('d').length; if (A && D) return;
+      phase = 'ending'; closeMenu(); setTimeout(() => showEnd(), 1100);
+    }
+    // IA: decide por una tropa
+    function aiPick(f) {
+      const R = reach(f), FL = flankTargets(f), e = eraU(f.u);
+      if (!R.length && FL.length) return ['flank', FL.sort((p, q) => match(f.c, q.c) - match(f.c, p.c) || p.u.hp - q.u.hp)[0]];
+      if (!R.length) { const ls = [f.lane - 1, f.lane + 1].filter(l => l >= 0 && l <= 2 && frontOf(foeOf(f.side), l)); return ls.length ? ['move', ls[0]] : ['cover']; }
+      const best = R.slice().sort((p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp))[0];
+      if (f.cd === 0) {
+        if (f.c === 'pica' && alive(foeOf(f.side)).some(q => q.c === 'jinete' && (q.lane === f.lane || q.c === 'jinete'))) return ['spec'];
+        if (f.c === 'tiro' && R.length >= 2) return ['spec'];
+        if (f.c === 'jinete' && (best.c === 'tiro' || best.c === 'asedio' || (best.c !== 'pica' && !best.st.hedge))) return ['spec', best];
+        if (f.c === 'asedio' && inLane(best.side, best.lane).length >= 2) return ['spec', best];
+        if (f.c === 'melee' && f.u.hp >= 6 && G.rng() < .5) return ['spec', best];
+      }
+      if (f.u.hp <= 3 && G.rng() < .3) return ['cover'];
+      return ['attack', best];
+    }
+    function aiSup(s) { if (s.k === 'gen') return alive(s.side).length >= 1 ? 'gen' : null; if (s.k === 'monk') return !s.conv && G.rng() < .4 ? 'convert' : 'arenga'; return alive(s.side).some(f => f.u.hp < HP_MAX - 2) ? 'heal' : null; }
+    // menú de una tropa propia
+    function openMenu(f) {
+      if (menuFor && menuFor !== f) closeMenu(); menuFor = f; paused = true; msg.style.display = 'none';
+      const e = eraU(f.u), R = reach(f), FL = flankTargets(f), sp = SPEC[f.c] ? SPEC[f.c](e) : null;
+      const it = [];
+      it.push({ id: 'attack', ic: ICON.attack, n: TX.attack, d: R.length ? (RANGED(f.c) ? L('Pulsa un objetivo de cualquier frente.', 'Pick a target on any front.') : L('Contra la vanguardia de su frente: ', 'Against the front troop of its front: ') + UNITS[R[0].u.type].n) : TX.empty, off: !R.length });
+      if (sp) it.push({ id: 'spec', ic: ICON[f.c] || ICON.melee, n: sp[0], d: f.cd > 0 ? TX.cd + ' (' + f.cd + ')' : sp[1], off: f.cd > 0 || (f.c !== 'pica' && f.c !== 'tiro' && !R.length) });
+      if (FL.length) it.push({ id: 'flank', ic: ICON.flank, n: TX.flank, d: L('Entra por el costado de otro frente: +35 %.', 'Hit another front from the side: +35%.') });
+      it.push({ id: 'cover', ic: ICON.cover, n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.') });
+      for (const l of (f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1])) if (l >= 0 && l <= 2 && l !== f.lane) it.push({ id: 'move', arg: l, ic: l < f.lane ? (f.lane - l > 1 ? ICON.up2 : ICON.up) : (l - f.lane > 1 ? ICON.down2 : ICON.down), n: TX.move + ': ' + laneName(l), d: L('Pasa a ese frente.', 'Moves to that front.') });
+      menu.innerHTML = `<h4>${UNITS[f.u.type].n} · ${laneName(f.lane)}</h4>`;
+      const row = el('div', 'row'); menu.appendChild(row); it.forEach((o, i) => { const b = el('button', '', `${o.ic}<kbd>${i + 1}</kbd>`); b.setAttribute('aria-label', o.n); if (o.off) b.disabled = true; b.onclick = () => choose(f, o); row.appendChild(b); });
+      addDsc(it);
+      menu.__items = it; menu.style.display = 'block';
+      const c = cards.get(f); if (c) { const r = c.getBoundingClientRect(), R2 = ov.getBoundingClientRect(); menu.style.left = clamp(r.left - R2.left, 140, R2.width - 310) + 'px'; }
+      refreshHud();
+    }
+    function addDsc(it) { const d = el('div', 'dsc', ''); menu.appendChild(d); const show = i => { const o = it[i]; if (o) d.innerHTML = `<b>${o.n}</b> · ${o.d}`; }; show(it.findIndex(o => !o.off)); menu.querySelectorAll('button').forEach((b, i) => { b.onmouseenter = () => show(i); b.onfocus = () => show(i); }); }
+    function closeMenu() { menu.style.display = 'none'; menuFor = null; pickMode = null; }
+    function choose(f, o) {
+      if (o.off) return; try { sfx('click'); } catch (e) { }
+      const now = performance.now();
+      const needPick = (o.id === 'attack' && RANGED(f.c) && reach(f).length > 1) || (o.id === 'spec' && f.c === 'asedio' && reach(f).length > 1) || (o.id === 'flank' && flankTargets(f).length > 1) || ((o.id === 'attack' || o.id === 'spec') && f.c === 'jinete' && false);
+      if (needPick) { const ok = o.id === 'flank' ? flankTargets(f) : reach(f); menu.style.display = 'none'; msg.style.display = ''; msg.textContent = TX.pick; pickMode = { ok, go: t => { msg.style.display = 'none'; finishChoice(f, o, t); } }; return; }
+      finishChoice(f, o, o.id === 'move' ? o.arg : o.id === 'flank' ? flankTargets(f)[0] : null);
+    }
+    function finishChoice(f, o, t) { closeMenu(); const qi = queue.indexOf(f); if (qi >= 0) queue.splice(qi, 1); doAct(f, o.id, t, performance.now()); paused = false; refreshHud(); }
+    function onSup(s) {
+      if (phase !== 'fight' || auto || s.bar < 1 || (s.k === 'gen' && s.used)) return;
+      closeMenu(); menuFor = s; paused = true;
+      const it = s.k === 'gen' ? [{ id: 'gen', ic: ICON.gen, n: TX.gen, d: TX.genD }] : s.k === 'monk' ? [{ id: 'arenga', ic: ICON.arenga, n: TX.arenga, d: TX.arengaD }, { id: 'convert', ic: ICON.convert, n: TX.convert, d: TX.convertD, off: s.conv }] : [{ id: 'heal', ic: ICON.heal, n: TX.heal, d: TX.healD }];
+      it.push({ id: 'later', ic: ICON.later, n: L('Más tarde', 'Later'), d: L('Guarda la acción para otro momento.', 'Keep it for later.') });
+      menu.innerHTML = `<h4>${UNITS[s.u.type].n}</h4>`;
+      const row = el('div', 'row'); menu.appendChild(row); it.forEach((o, i) => { const b = el('button', '', `${o.ic}<kbd>${i + 1}</kbd>`); b.setAttribute('aria-label', o.n); row.appendChild(b); if (o.off) b.disabled = true; b.onclick = () => { if (o.off) return; closeMenu(); paused = false; if (o.id !== 'later') supAct(s, o.id, performance.now()); refreshHud(); }; });
+      addDsc(it);
+      menu.__items = it; menu.style.display = 'block'; const c = cards.get(s); if (c) { const r = c.getBoundingClientRect(), R2 = ov.getBoundingClientRect(); menu.style.left = clamp(r.left - R2.left, 140, R2.width - 310) + 'px'; }
+    }
+    const onKey = ev => {
+      if (BT.el !== ov) { window.removeEventListener('keydown', onKey, true); return; }
+      const k = ev.key.toLowerCase();
+      if (phase === 'deploy' && (k === ' ' || k === 'enter')) { ev.preventDefault(); ev.stopPropagation(); startFight(); return; }
+      if (k === 'escape' && pickMode && menuFor) { ev.preventDefault(); ev.stopPropagation(); const f = menuFor; pickMode = null; msg.style.display = 'none'; openMenu(f); return; }
+      if (k === 'a') { ev.preventDefault(); ev.stopPropagation(); bAuto.click(); return; }
+      if (k === 'r') { ev.preventDefault(); ev.stopPropagation(); bFast.click(); return; }
+      if (/^[1-9]$/.test(k) && menu.style.display !== 'none' && menu.__items) { ev.preventDefault(); ev.stopPropagation(); const b = menu.querySelectorAll('button')[+k - 1]; if (b) b.click(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+
+    // ---------------- final ----------------
+    function showEnd() {
+      phase = 'end'; closeMenu();
+      const win = alive(hs).length > 0 && !alive(fs).length;
+      try { win ? SFX.win() : SFX.lose(); } catch (e) { }
+      const lostN = side => F.filter(f => f.side === side && f.dead && !f.conv).map(f => UNITS[f.u.type].n);
+      const ls = a => a.length ? a.join(', ') : TX.none;
+      overInfo = el('div', 'frx-end', `<h2>${win ? TX.wins : TX.loses}</h2><p>${TX.lostFoe}: ${ls(lostN(fs))}</p><p>${TX.lostMine}: ${ls(lostN(hs))}</p>`);
+      const b = el('button', 'frx-go', TX.cont); b.style.cssText = 'position:static;transform:none;margin-top:12px'; b.onclick = finishBattle; overInfo.appendChild(b); hud.appendChild(overInfo);
+      cmd.style.opacity = '.5';
+    }
+    let finished = false;
+    function finishBattle() {
+      if (finished) return; finished = true; phase = 'end'; window.removeEventListener('keydown', onKey, true);
+      const acted = B.seq.length > 0;
+      // convertidos: se quitan de la batalla y cambian de bando
+      const conv = B.__conv || [];
+      B.over = true;
+      if (B.retreated && !acted) { close(); if (done) done(B); return; }
+      // general sin tropas: se retira
+      for (const side of ['a', 'd']) { const S = B[side]; if (S.lead && !alive(side).length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (side === 'd') S.lead.hp = 0; /* el general atacante se queda en su casilla */ } } }
+      // apoyo de un ejército barrido: cae con él
+      for (const s of SUP) if (s.k !== 'gen' && !alive(s.side).length && s.side === 'd' && !B.retreated) { try { if (!s.u.dead) killUnit(s.u); } catch (e) { } }
+      for (const c of conv) { const e = B.a.units.concat(B.d.units).find(q => q.u === c.u); if (e) e.gone = 'conv'; }
+      try { B.snaps.push(stkSnap(B, null)); } catch (e) { }
+      try { stkApply(B); } catch (e) { console.error('frentes stkApply', e); }
+      for (const c of conv) { const u = c.u; if (u && !u.dead && u.hp > 0) { u.owner = c.to; u.hp = Math.max(2, u.hp); u.mp = 0; u.order = null; u.fort = false; try { note(u.owner, EN ? `Your monk converts an enemy ${UNITS[u.type].n}: it joins your ranks.` : `El monje convierte a ${UNITS[u.type].n} enemigo: se une a tus filas.`, u.x, u.y); } catch (e) { } } }
+      try { if (conv.length) { updateVisibility(); UI.dirty = true; } } catch (e) { }
+      try { Music.combatEnd(B.ev); } catch (e) { }
+      close(); if (done) done(B);
+    }
+    function close() { if (BT.el === ov) { ov.remove(); BT.el = null; } COMBAT.cur = null; try { if (typeof updateSideArt === 'function') updateSideArt(); } catch (e) { } }
+
+    // ---------------- bucle ----------------
+    function frame(now) {
+      if (BT.el !== ov || !ov.isConnected) return;
+      const dt = Math.min(.05, (now - last) / 1000) * (fast ? 2.2 : 1) * (auto ? 1.15 : 1); last = now;
+      if (phase === 'fight' && !paused) {
+        for (const f of F) {
+          if (f.dead || f.ready) continue; f.bar += dt * f.spd;
+          if (f.bar >= 1) { f.bar = 1; f.ready = true; if (f.side === hs && !auto) { queue.push(f); try { SFX.ready(); } catch (e) { } } else { const [id, t] = aiPick(f); doAct(f, id, t, now); } }
+        }
+        for (const s of SUP) { if ((s.k === 'gen' && s.used) || s.u.dead) continue; if (s.bar < 1) { s.bar = Math.min(1, s.bar + dt * s.spd); if (s.bar >= 1 && s.side === hs && !auto) try { SFX.ready(); } catch (e) { } } if (s.bar >= 1 && (s.side !== hs || auto)) { const id = aiSup(s); if (id) supAct(s, id, now); } }
+        if (!auto && queue.length && !menuFor && !pickMode) { const f = queue.find(q => !q.dead && q.ready); if (f) openMenu(f); else queue.length = 0; }
+        if (auto) for (const f of queue.splice(0)) if (!f.dead && f.ready) { const [id, t] = aiPick(f); doAct(f, id, t, now); }
+        if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) refreshHud();
+      }
+      if (phase === 'fight' && menuFor && menuFor.dead) { closeMenu(); paused = false; }
+      try { stepFx(now, Math.min(.05, dt)); } catch (e) { }
+      draw(now);
+      requestAnimationFrame(frame);
+    }
+    function draw(now) {
+      g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
+      // fondo
+      const im = bgIm && bgIm.complete && bgIm.naturalWidth ? bgIm : null;
+      if (im) { const sc = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * sc, hh = im.naturalHeight * sc; g.drawImage(im, (LW - w) / 2, (LH - hh) * .35, w, hh); }
+      else if (bgFallback) g.drawImage(bgFallback, 0, 0, LW, LH); else { g.fillStyle = '#6b7a4a'; g.fillRect(0, 0, LW, LH); }
+      // frentes: franjas en el suelo
+      for (let l = 0; l < 3; l++) {
+        const y = yOfLane(l), k = kOfLane(l), hl = phase === 'deploy' && selDeploy && laneAt(hoverY) === l;
+        g.save(); g.globalAlpha = phase === 'deploy' ? (hl ? .32 : .14) : .07; g.fillStyle = hl ? '#ffd36a' : '#000'; g.beginPath(); g.ellipse(cx, y - 6 * k, LW * .46, 30 * k, 0, 0, 7); g.fill(); g.restore();
+        {
+          const m = frontOf(hs, l), t = frontOf(fs, l); let lab2 = '', c2 = '#e8e2cf';
+          if (phase === 'deploy') { if (m && t) { const sc = match(m.c, t.c) - match(t.c, m.c); lab2 = sc > 0 ? '▲ ' + TX.adv : sc < 0 ? '▼ ' + TX.dis : '= ' + TX.even; c2 = sc > 0 ? '#9fe0a0' : sc < 0 ? '#ff9a7a' : '#e8e2cf'; } else if (m && !t) { lab2 = '↪ ' + TX.empty; c2 = '#ffe9a8'; } }
+          g.save(); g.globalAlpha = phase === 'deploy' ? 1 : .55; g.textAlign = 'center'; g.textBaseline = 'middle';
+          const fz = Math.round(12 * k + 3), yy = y - 8 * k; g.font = `600 ${fz}px Georgia,serif`;
+          const w1 = g.measureText(laneName(l)).width, w2 = lab2 ? g.measureText(lab2).width + 14 : 0, W0 = w1 + w2 + 22;
+          g.fillStyle = 'rgba(12,12,10,.72)'; g.fillRect(cx - W0 / 2, yy - fz * .8, W0, fz * 1.6); g.strokeStyle = 'rgba(217,169,63,.55)'; g.lineWidth = 1; g.strokeRect(cx - W0 / 2 + .5, yy - fz * .8 + .5, W0 - 1, fz * 1.6 - 1);
+          g.fillStyle = '#f3e7c6'; g.fillText(laneName(l), cx - W0 / 2 + 11 + w1 / 2, yy); if (lab2) { g.fillStyle = c2; g.fillText(lab2, cx - W0 / 2 + 11 + w1 + 14 + (w2 - 14) / 2, yy); }
+          g.restore();
+        }
+      }
+      // tropas
+      const items = [];
+      for (const f of F) {
+        const [tx, ty, k] = pos(f, now);
+        if (f.dead && f.deadT && now - f.deadT > 1400) continue;
+        f.x += (tx - f.x) * .08; f.y += (ty - f.y) * .12; f.dk = k;
+        let lx = 0; if (f.act && now - f.act < 700) { const q = (now - f.act) / 700; lx = Math.sin(Math.min(1, q / .55) * Math.PI) * (f.lungeTo || 80) * (q < .55 ? 1 : 0); }
+        items.push({ f, x: f.x + dirOf(f.side) * lx, y: f.y, k });
+      }
+      for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8, d = dirOf(side); const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
+      items.sort((p, q) => p.y - q.y);
+      for (const it of items) {
+        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { } g.save(); g.font = '600 11px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(12,12,10,.7)'; const nm = (s.k === 'gen' ? '★ ' : '') + U.n, tw = g.measureText(nm).width + 10; g.fillRect(it.x - tw / 2, it.y + 8, tw, 15); g.fillStyle = '#f3e7c6'; g.fillText(nm, it.x, it.y + 19); g.restore(); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
+        const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
+        const hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; f.hh = hh; f.ww = ww; /* sin estrechar la lámina: la formación respira */
+        const sel = (selDeploy === f) || (menuFor === f), tg = pickMode && pickMode.ok.includes(f), hov = hoverF === f;
+        // sombra y anillo
+        g.save(); g.globalAlpha = .28 * (f.dead ? .5 : 1); g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .42, 14 * it.k, 0, 0, 7); g.fill(); g.restore();
+        if (sel || tg || (f.ready && f.side === hs && phase === 'fight' && !auto)) { g.save(); g.strokeStyle = tg ? (hov ? '#ff7a5a' : 'rgba(255,122,90,.75)') : sel ? '#ffd36a' : 'rgba(159,224,160,.9)'; g.lineWidth = 3; g.setLineDash(tg && !hov ? [8, 6] : []); g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .46, 17 * it.k, 0, 0, 7); g.stroke(); g.restore(); }
+        const fobj = { type: f.u.type, side: f.side, seed: f.seed, act: f.act && now - f.act < 700 ? 1 - Math.abs((now - f.act) / 350 - 1) : 0, alpha: f.dead ? clamp(1 - (now - f.deadT) / 1400, 0, 1) : 1, rot: 0, flash: f.flash && now - f.flash < 260 };
+        g.save(); g.translate(it.x, it.y); if (f.dead) g.globalAlpha = fobj.alpha;
+        if (fim) { if (dirOf(f.side) < 0) g.scale(-1, 1); if (fobj.flash) g.filter = 'brightness(1.3) sepia(.35) saturate(1.5)'; if (window.__btForm) __btForm(g, fim, ww, hh, fobj, now); else g.drawImage(fim, -ww / 2, -hh, ww, hh); g.filter = 'none'; }
+        else { g.translate(-it.x, -it.y); try { drawRot(g, f.u.type, dirOf(f.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 2.2 * it.k, fobj.alpha, fobj.flash ? 'rgba(255,60,40,.55)' : null, 0); } catch (e) { } }
+        g.restore();
+        // estado y barra encima
+        if (!f.dead) {
+          const by = it.y - hh - 6, bw = Math.max(46, ww * .32);
+          g.save(); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 9, bw, 4); g.fillStyle = f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(it.x - bw / 2, by - 9, bw * f.u.hp / HP_MAX, 4);
+          if (phase === 'fight') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 3, bw, 3); g.fillStyle = f.ready ? '#ffd36a' : '#7fb8ff'; g.fillRect(it.x - bw / 2, by - 3, bw * clamp(f.bar, 0, 1), 3); }
+          g.fillStyle = col(f.side); g.fillRect(it.x - bw / 2 - 7, by - 9, 4, 9);
+          if (f.st.hedge || f.st.cover) { g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.fillText(f.st.hedge ? '⟰' : '🛡', it.x + bw / 2 + 10, by - 2); }
+          if (hov || sel) { g.font = '600 12px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(UNITS[f.u.type].n, it.x, by - 14); }
+          g.restore();
+        }
+      }
+      // efectos
+      try { drawFx(now); } catch (e) { }
+      for (let i = FX.length - 1; i >= 0; i--) {
+        const x = FX[i], a = now - x.t;
+        if (x.k === 'txt') { if (a > 1200) { FX.splice(i, 1); continue; } if (a < 0) continue; g.save(); g.globalAlpha = 1 - a / 1200; g.font = '700 22px Georgia,serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.8)'; const yy = x.y - a * .04; g.strokeText(x.s, x.x, yy); g.fillStyle = x.c; g.fillText(x.s, x.x, yy); g.restore(); }
+        else if (x.k === 'arrow' || x.k === 'tracer' || x.k === 'ball') {
+          if (a > x.d) { FX.splice(i, 1); if (x.k === 'ball') emitImpact(x.x1 + rnd(-30, 30), x.ty || x.y1 + 40, true); continue; } const q = a / x.d, X = x.x0 + (x.x1 - x.x0) * q, arc = x.k === 'tracer' ? 0 : Math.sin(q * Math.PI) * (x.k === 'ball' ? 120 : 70), Y = x.y0 + (x.y1 - x.y0) * q - arc;
+          g.save(); if (x.k === 'arrow') { g.strokeStyle = '#2a1c0c'; g.lineWidth = 1.5; for (let n = 0; n < 6; n++) { const ox = (n % 3 - 1) * 14, oy = (n - 2.5) * 6; const ang = Math.atan2((x.y1 - x.y0) - Math.cos(q * Math.PI) * Math.PI * 70 * 0, x.x1 - x.x0) + (q - .5) * (x.x1 > x.x0 ? 1 : -1) * 1.1; g.beginPath(); g.moveTo(X + ox, Y + oy); g.lineTo(X + ox - Math.cos(ang) * 16, Y + oy - Math.sin(ang) * 16); g.stroke(); } }
+          else if (x.k === 'tracer') { g.strokeStyle = 'rgba(255,240,190,.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - (x.x1 - x.x0) * .08, Y - (x.y1 - x.y0) * .08); g.stroke(); }
+          else { g.fillStyle = '#1b1b1b'; g.beginPath(); g.arc(X, Y, 5, 0, 7); g.fill(); }
+          g.restore();
+        } else if (x.k === 'smoke' || x.k === 'dust') { const D = x.k === 'dust' ? 900 : 1100; if (a > D) { FX.splice(i, 1); continue; } const q = a / D; g.save(); g.globalAlpha = (1 - q) * (x.k === 'dust' ? .6 : .5); g.fillStyle = x.k === 'dust' ? '#8a7350' : '#eae6dc'; for (let n = 0; n < 6; n++) { g.beginPath(); g.arc(x.x + Math.cos(n * 1.7) * 18 * (1 + q), x.y - q * 30 + Math.sin(n * 2.3) * 10, 10 + q * 22, 0, 7); g.fill(); } g.restore(); }
+        else if (x.k === 'banner') { if (a > 1800) { FX.splice(i, 1); continue; } const q = a / 1800, y = LH * .17; g.save(); g.globalAlpha = q < .12 ? q / .12 : q > .8 ? (1 - q) / .2 : 1; g.font = '700 26px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(x.s).width + 70, sc = .9 + .1 * Math.min(1, q / .12); g.translate(LW / 2, y); g.scale(sc, sc); g.fillStyle = 'rgba(40,18,6,.82)'; g.beginPath(); g.moveTo(-w / 2 - 14, 0); g.lineTo(-w / 2, -22); g.lineTo(w / 2, -22); g.lineTo(w / 2 + 14, 0); g.lineTo(w / 2, 22); g.lineTo(-w / 2, 22); g.closePath(); g.fill(); g.strokeStyle = '#d9a93f'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#ffe9a8'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(x.s, 0, 1); g.restore(); }
+      }
+      // fichas de despliegue de tropas enemigas: nombre encima al pasar
+    }
+    refreshHud();
+    requestAnimationFrame(frame);
+    // prueba: acceso desde la consola
+    window.__fr = { B, F, SUP, start: startFight, act: (f, id, t) => doAct(f, id, t, performance.now()), set auto(v) { auto = v; }, get phase() { return phase; }, finish: finishBattle, open: openMenu };
+  }
+
+  // la batalla dirigida de tierra pasa a ser por frentes
+  const _sp = stkPlay;
+  stkPlay = function (B, human, mode, done) {
+    try {
+      if (human && mode !== 'auto' && !window.__frOff && B && B.a && B.d) {
+        const ter = G.terrain[gi(B.x, B.y)], sea = isWaterT(ter) || B.a.units.concat(B.d.units).some(e => UNITS[e.u.type].kind === 'sea');
+        if (!sea) return frBattle(B, done);
+      }
+    } catch (e) { console.error('batalla por frentes', e); }
+    return _sp.apply(this, arguments);
+  };
+})();
+/* [/frentes] */
