@@ -19398,7 +19398,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l11";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l12";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -27474,7 +27474,8 @@ function vcResFormas(g, cut, k, B, W, H) {
         const M = MIS[m.id]; if (!M || !alive(m.f)) continue; let res = null;
         if (M.voy) { if (G.turn >= m.until) res = G.rng() < misP(M, m.f); }
         else if (m.f === h) { if (misOk(M, m.f)) res = true; else if (G.turn >= m.until) res = false; }
-        else if (G.turn >= m.until) res = G.rng() < (M.aiP || 0.5);
+        else if ((M.at || M.chk) && misOk(M, m.f)) res = true; /*cronica_mapa*/
+        else if (G.turn >= m.until) res = (M.at || M.chk) ? false : G.rng() < (M.aiP || 0.5);
         if (res == null) { keep.push(m); continue; }
         const lab = []; let extra = '';
         if (res) {
@@ -34406,13 +34407,32 @@ try { (function () {
   const banTxt = (z) => z === 'cat'
     ? tz('Esta tierra cae del lado de Castilla según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
     : tz('Esta tierra cae del lado de Portugal según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
+  // Castilla y Portugal firmaron: no pueden. Los demás católicos pueden desobedecer, pero lo pagan (Sofía: «debe sufrir consecuencias»)
+  const hard = (f) => fk(f) === 'cat' || fk(f) === 'por';
   const _cfc = canFoundCity;
-  canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && tordBan(f, x, y)) return false; } catch (e) { } return true; };
+  canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && hard(f) && tordBan(f, x, y)) return false; } catch (e) { } return true; };
   const _ss = siteScore;
-  siteScore = function (f, x, y) { try { if (G.started && f >= 0 && tordBan(f, x, y)) return -999; } catch (e) { } return _ss.apply(this, arguments); };
+  siteScore = function (f, x, y) { try { if (G.started && f >= 0 && tordBan(f, x, y)) { if (hard(f)) return -999; const v = _ss.apply(this, arguments); return v * 0.5 - 6; } } catch (e) { } return _ss.apply(this, arguments); };
+  const _fc = foundCity;
+  foundCity = function (f, x, y) {
+    let z = null; try { if (G.started && f >= 0 && !hard(f)) z = tordBan(f, x, y); } catch (e) { }
+    const r = _fc.apply(this, arguments);
+    try { if (z && G.cities.some((c) => c.x === x && c.y === y && c.owner === f)) defy(f, z, x, y); } catch (e) { console.error('[raya]', e); }
+    return r;
+  };
+  function defy(f, z, x, y) {
+    const zo = FACTIONS.findIndex((F) => F.key === z), fs0 = G.fac[f]; fs0.defy = (fs0.defy || 0) + 1;
+    for (let o = 0; o < G.fac.length; o++) { if (o === f || !G.fac[o] || !G.fac[o].alive || !G.rel || G.rel.state[o] !== 'catolicismo') continue; G.attitude[o][f] = Math.max(-100, G.attitude[o][f] - (o === zo ? 40 : 20)); }
+    try { influence(f, -20); } catch (e) { }
+    for (const c of G.cities) if (c.owner === f) { c.fth = c.fth || {}; c.fth.catolicismo = Math.max(0, (c.fth.catolicismo || 0) - 10); }
+    const F = FACTIONS[f].name, Z = zo >= 0 ? FACTIONS[zo].name : z;
+    let war = false; if (zo >= 0 && zo !== G.human && G.fac[zo] && G.fac[zo].alive && G.attitude[zo][f] <= -60 && !atWar(zo, f)) war = declareWar(zo, f);
+    if (f === G.human) note(f, tz(`Has fundado al otro lado de la raya del papa: Roma te reprende, los reinos católicos te miran peor, ${Z} se siente agraviada${war ? ' y te declara la guerra' : ''}, pierdes influencia y la fe de tus ciudades se resiente.`, `You founded beyond the papal line: Rome rebukes you, Catholic realms frown on you, ${Z} feels wronged${war ? ' and declares war' : ''}, you lose influence and your cities' faith suffers.`), x, y);
+    else if (G.human >= 0 && (G.human === zo || (G.contact[G.human] && G.contact[G.human][f]))) note(G.human, tz(`${F} desafía la raya del papa y funda en tierras de ${Z}. Roma la reprende.`, `${F} defies the papal line and founds in ${Z}'s lands. Rome rebukes it.`), x, y);
+  }
   const _cmf = cmdFound;
   cmdFound = function (u) {
-    try { if (u && u.owner === G.human) { const z = tordBan(u.owner, u.x, u.y); if (z) { note(u.owner, banTxt(z), u.x, u.y); try { if (typeof toast === 'function') toast(banTxt(z)); } catch (e) { } return; } } } catch (e) { }
+    try { if (u && u.owner === G.human && hard(u.owner)) { const z = tordBan(u.owner, u.x, u.y); if (z) { note(u.owner, banTxt(z), u.x, u.y); try { if (typeof toast === 'function') toast(banTxt(z)); } catch (e) { } return; } } } catch (e) { }
     return _cmf.apply(this, arguments);
   };
 
