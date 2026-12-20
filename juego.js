@@ -19398,7 +19398,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l12";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l13";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -34493,3 +34493,133 @@ try { (function () {
   }
 })();
 /* [/expediciones_logica] */
+
+/* [unidades_sanas] */
+(function () {
+  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
+  const isSeaU = (u) => UNITS[u.type] && UNITS[u.type].kind === 'sea';
+  const isAirU = (u) => UNITS[u.type] && UNITS[u.type].kind === 'air';
+  function nearTile(u, wantWater) {
+    let best = null, bd = 1e9;
+    for (let r = 1; r <= 12 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = nrmX(u.x + dx), y = u.y + dy; if (!inB(x, y)) continue;
+      const j = gi(x, y), w = isWaterT(G.terrain[j]); if (w !== wantWater) continue;
+      if ((G.umap.get(j) || []).some((v) => v.owner !== u.owner && !v.dead)) continue;
+      const c = G.cmap.get(j); if (c && c.owner !== u.owner) continue;
+      const d = r + (G.tileOwner[j] === u.owner ? 0 : 3); if (d < bd) { bd = d; best = [x, y]; }
+    }
+    return best;
+  }
+  window.impSanear = function (why) {
+    if (!G || !G.units || !G.umap) return 0;
+    let fixed = 0; const log = [];
+    // a) tipos desconocidos o coordenadas imposibles
+    const ok = [];
+    for (const u of G.units) {
+      if (u.dead) { ok.push(u); continue; }
+      if (!UNITS[u.type] || !Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isInteger(u.x) || !Number.isInteger(u.y) || !inB(nrmX(u.x), u.y)) { log.push('fuera ' + u.type + ' ' + u.x + ',' + u.y); fixed++; continue; }
+      ok.push(u);
+    }
+    if (ok.length !== G.units.length) G.units = ok;
+    // b) índice de casillas coherente con la lista
+    let bad = false; const seen = new Set();
+    const live = G.units.filter((u) => !u.dead);
+    for (const u of live) { const a = G.umap.get(gi(u.x, u.y)); if (!a || !a.includes(u)) { bad = true; break; } }
+    if (!bad) { for (const [k, a] of G.umap) for (const v of a) if (!v.dead) seen.add(v); if (seen.size !== live.length) bad = true; }
+    if (bad) { G.umap = new Map(); for (const u of live) { const i = gi(u.x, u.y); let a = G.umap.get(i); if (!a) { a = []; G.umap.set(i, a); } a.push(u); } log.push('umap rehecho'); fixed++; }
+    // c) tierra en el agua sin barco propio / barco en tierra fuera de ciudad
+    for (const u of G.units.slice()) {
+      if (u.dead || isAirU(u)) continue; const i = gi(u.x, u.y), w = isWaterT(G.terrain[i]);
+      if (!isSeaU(u) && w) { const ship = (G.umap.get(i) || []).some((v) => v !== u && v.owner === u.owner && isSeaU(v) && !v.dead); if (ship) continue; const t = nearTile(u, false); if (t) { relocate(u, t[0], t[1]); u.order = null; log.push('a tierra ' + u.type); fixed++; } }
+      else if (isSeaU(u) && !w && !G.cmap.has(i)) { const t = nearTile(u, true); if (t) { relocate(u, t[0], t[1]); u.order = null; log.push('al agua ' + u.type); fixed++; } }
+    }
+    if (UI && UI.sel && (UI.sel.dead || !G.units.includes(UI.sel))) UI.sel = null;
+    if (fixed) { console.warn('[saneado ' + (why || '') + ']', log.join(' · ')); try { UI.dirty = true; G._rc = null; } catch (e) { } }
+    return fixed;
+  };
+  // al cargar: fuera unidades de tipo desconocido antes de reconstruir (si no, la carga falla entera)
+  const _ds = deserializeGame; deserializeGame = function (str) {
+    try { if (typeof str === 'string' && str.indexOf('"units"') >= 0) { const o = JSON.parse(str); if (o && Array.isArray(o.units)) { const n = o.units.length; o.units = o.units.filter((u) => u && UNITS[u.type] && Number.isFinite(u.x) && Number.isFinite(u.y)); if (o.units.length !== n) { console.warn('[saneado] fuera', n - o.units.length, 'unidades imposibles'); str = JSON.stringify(o); } } } } catch (e) { }
+    return _ds.call(this, str);
+  };
+  // al cargar
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { try { impSanear('carga'); } catch (e) { console.error('[saneado]', e); } const r = _ia.apply(this, arguments); try { impSanear('carga2'); } catch (e) { } return r; }; }
+  // al empezar cada turno
+  const _et = endTurn; endTurn = function () { let r; try { r = _et.apply(this, arguments); } catch (e) { console.error('[turno]', e); setTimeout(() => showErr(e), 0); } try { impSanear('turno'); } catch (e) { console.error('[saneado]', e); } return r; };
+  // una unidad que no se puede dibujar no pide órdenes
+  const _no = needsOrders; needsOrders = function (u) { if (!u || !UNITS[u.type]) return false; return _no.apply(this, arguments); };
+  // siguiente unidad: nunca se queda colgado
+  const _gi = goIdle; goIdle = function () { try { return _gi.apply(this, arguments); } catch (e) { console.error('[siguiente]', e); try { impSanear('siguiente'); return _gi.apply(this, arguments); } catch (e2) { showErr(e2); } } };
+  // pasar turno: si algo falla, el botón vuelve y se ve el error
+  function showErr(e) {
+    try { const b = document.getElementById('btn-end'); if (b) b.disabled = false; setStatus(''); } catch (x) { }
+    const st = String((e && e.stack) || e || '').split('\n').slice(0, 4).join('\n').replace(/[<>&]/g, '');
+    try { showModal(`<h2>${tz('Algo ha fallado', 'Something went wrong')}</h2><p>${tz('El turno no ha podido terminar. Prueba otra vez; si se repite, haz una captura de esta ventana y mándala.', 'The turn could not finish. Try again; if it keeps happening, take a screenshot of this window and send it.')}</p><pre style="white-space:pre-wrap;font-size:12px;opacity:.75;max-height:160px;overflow:auto">${(e && e.message || '').replace(/[<>&]/g, '')}\n${st}</pre><div class="mrow"><button class="btn primary" id="m-close">${tz('Cerrar', 'Close')}</button></div>`, () => { const c = document.getElementById('m-close'); if (c) c.onclick = () => closeModal(); }); } catch (x) { alert((e && e.message) || e); }
+  }
+  window.impShowErr = showErr;
+  // vigía: el botón de turno nunca se queda apagado si no hay turno en marcha; una ventana cerrada a medias no bloquea
+  let etRun = 0; { const _e2 = endTurn; endTurn = function () { etRun = Date.now(); try { return _e2.apply(this, arguments); } finally { etRun = 0; } }; }
+  let offSince = 0;
+  setInterval(() => { try {
+    if (!G || !G.started) return; const b = document.getElementById('btn-end'), m = document.getElementById('modal');
+    if (UI.modal && m && m.classList.contains('hidden')) { UI.modal = false; document.body.classList.remove('modal-on'); console.warn('[vigía] ventana fantasma cerrada'); }
+    if (b && b.disabled && !etRun) { offSince = offSince || Date.now(); if (Date.now() - offSince > 6000) { b.disabled = false; try { setStatus(''); refreshPanel(); } catch (e) { } offSince = 0; console.warn('[vigía] botón de turno reactivado'); } } else offSince = 0;
+  } catch (e) { } }, 2000);
+  if (typeof doEndTurn === 'function') {
+    const _de = doEndTurn;
+    doEndTurn = function () {
+      try { impSanear('pasar'); } catch (e) { }
+      try { return _de.apply(this, arguments); } catch (e) { console.error('[turno]', e); showErr(e); }
+    };
+    try { const b = document.getElementById('btn-end'); if (b && b.onclick) b.onclick = doEndTurn; } catch (e) { }
+  }
+})();
+/* [/unidades_sanas] */
+
+/* [avisos_guerra] */
+(function () {
+  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
+  function snap() { if (!G || G.human < 0 || !G.warSince) return; const h = G.human; G.__wSeen = G.__wSeen || {}; for (let o = 0; o < G.fac.length; o++) if (o !== h && G.warSince[o] && G.warSince[o][h] > 0) G.__wSeen[o] = G.warSince[o][h]; }
+  function check() {
+    if (!G || G.human < 0 || !G.warSince || !G.__wSeen) return; const h = G.human;
+    for (let o = 0; o < G.fac.length; o++) {
+      if (o === h || !G.fac[o] || !G.fac[o].alive || isNeutral(o)) continue; const w = G.warSince[o] && G.warSince[o][h];
+      if (w > 0 && G.__wSeen[o] !== w) { G.__wSeen[o] = w; const F = FACTIONS[o].name;
+        evPush({ kind: 'ev_concilio', img: 'ev2_guerra', kicker: tz('Guerra', 'War'), title: tz(F + ' está en guerra contigo', F + ' is at war with you'), text: tz(`${F} ha roto la paz: sus ejércitos se ponen en marcha contra tus tierras. Refuerza tus ciudades fronterizas o busca aliados en Diplomacia.`, `${F} has broken the peace: its armies are marching against your lands. Reinforce your border cities or seek allies in Diplomacy.`) }); }
+      else if (!(w > 0)) delete G.__wSeen[o];
+    }
+  }
+  const _dw = declareWar; declareWar = function (a, b) { const r = _dw.apply(this, arguments); try { if (r && G.__wSeen && b === G.human) G.__wSeen[a] = G.warSince[a][b]; } catch (e) { } return r; };
+  const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { G.__wSeen = {}; snap(); } catch (e) { } return r; };
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (!G.__wSeen) { G.__wSeen = {}; snap(); } } catch (e) { } return r; }; }
+  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { check(); } catch (e) { console.error('[avisos_guerra]', e); } return r; };
+})();
+/* [/avisos_guerra] */
+
+/* [laminas_enteras] */
+(function () {
+  if (typeof histCanvas !== 'function' || typeof HIST_IMG === 'undefined') return;
+  const IM = {};
+  function whole(c, img) {
+    const w = c.width, h = c.height, ra = img.width / img.height, rc = w / h; if (Math.abs(ra - rc) / rc <= 0.12) return;
+    const g = c.getContext('2d'); g.save();
+    const r1 = Math.max(w / img.width, h / img.height); try { g.filter = 'blur(' + Math.round(w / 30) + 'px) brightness(.42) saturate(.8)'; } catch (e) { }
+    g.drawImage(img, (w - img.width * r1) / 2, (h - img.height * r1) / 2, img.width * r1, img.height * r1); try { g.filter = 'none'; } catch (e) { }
+    const r2 = Math.min(w / img.width, h / img.height), iw = img.width * r2, ih = img.height * r2; g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+    const vg = g.createRadialGradient(w / 2, h / 2, h * .45, w / 2, h / 2, h * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
+    g.restore();
+  }
+  const _hc = histCanvas;
+  histCanvas = function (key, w, h, fb) {
+    const c = _hc.apply(this, arguments);
+    try {
+      let k = key; if (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && !HIST_IMG[k]) k = HIST_ALIAS[k];
+      const src = HIST_IMG[k]; if (!src || !c || !c.getContext) return c;
+      const go = (im) => setTimeout(() => whole(c, im), 0);
+      if (IM[k] && IM[k].complete && IM[k].naturalWidth) go(IM[k]);
+      else { const im = IM[k] || (IM[k] = new Image()); if (!im.src) im.src = src; im.addEventListener('load', () => go(im), { once: true }); }
+    } catch (e) { console.error('[laminas_enteras]', e); }
+    return c;
+  };
+})();
+/* [/laminas_enteras] */
