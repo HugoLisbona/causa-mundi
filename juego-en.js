@@ -19444,7 +19444,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l6";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l7";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -21109,7 +21109,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const RD = {
     trono: L('El corazón del palacio. Crece con las etapas de tu camino histórico, con tus ciudades y con tu saber.', 'The heart of the palace. It grows with the stages of your historical path, your cities and your knowledge.'),
     galeria: L('Retratos y escenas que tu pueblo encarga por tus etapas cumplidas, tus victorias y tus maravillas. También puedes encargarlos tú.', 'Portraits and scenes your people commission for completed stages, victories and wonders. You can also commission them yourself.'),
-    jardines: L('Reflejan el contento sostenido de tu pueblo y solo crecen con las plantas de los lujos que posees (vino, té, especias…). Florecen con años de buen gobierno.', 'They reflect the sustained contentment of your people and only grow with the plants of the luxuries you own (wine, tea, spices…). They bloom over years of good rule.'),
+    jardines: L('Cada recurso vivo de tu reino (cultivos, ganado, peces, piedra) se planta, se cría o se labra aquí. Crecen con cada recurso nuevo que consigues.', 'Every living resource of your realm (crops, livestock, fish, stone) is planted, bred or carved here. They grow with each new resource you get.'),
     trofeos: L('Estandartes y armas ganados en batalla. Tus veteranos sirven sin pedir paga.', 'Banners and weapons won in battle. Your veterans serve without asking for pay.'),
     tesoros: L('Hallazgos de ruinas antiguas, campos de batalla y ciudades caídas, y piezas compradas a anticuarios. Atraen visitantes y oro.', 'Finds from ancient ruins, battlefields and fallen cities, and pieces bought from antique dealers. They draw visitors and gold.'),
     saber: L('Libros, mapas e instrumentos. Crece con las técnicas que descubres y con tus bibliotecas y universidades.', 'Books, maps and instruments. It grows with the techs you discover and your libraries and universities.'),
@@ -21117,8 +21117,8 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   };
   const TIER = EN ? ['Not built', 'Modest', 'Notable', 'Sumptuous', 'Magnificent'] : ['Sin construir', 'Modesto', 'Notable', 'Suntuoso', 'Magnífico'];
   const RANKS = [[0, L('Casa del gobernante', "Ruler's house")], [4, L('Residencia señorial', 'Manor house')], [10, L('Palacio', 'Palace')], [18, L('Gran palacio', 'Grand palace')], [26, L('Palacio imperial', 'Imperial palace')]];
-  const TH = { trono: [1, 3, 6, 10], galeria: [2, 5, 10, 16], jardines: [35, 55, 70, 85], trofeos: [1, 6, 16, 40], tesoros: [1, 4, 8, 14], saber: [8, 20, 40, 65], capilla: [2, 6, 12, 20] };
-  const UNIT = { trono: L('etapas', 'stages'), galeria: L('cuadros', 'paintings'), jardines: L('% de contento sostenido', '% sustained contentment'), trofeos: L('victorias', 'victories'), tesoros: L('piezas', 'pieces'), saber: L('técnicas', 'techs'), capilla: L('puntos de obra', 'work points') };
+  const TH = { trono: [1, 3, 6, 10], galeria: [2, 5, 10, 16], jardines: [1, 3, 6, 10], trofeos: [1, 6, 16, 40], tesoros: [1, 4, 8, 14], saber: [8, 20, 40, 65], capilla: [2, 6, 12, 20] };
+  const UNIT = { trono: L('etapas', 'stages'), galeria: L('cuadros', 'paintings'), jardines: L('especies', 'species'), trofeos: L('victorias', 'victories'), tesoros: L('piezas', 'pieces'), saber: L('técnicas', 'techs'), capilla: L('puntos de obra', 'work points') };
   const econ = () => (typeof TURN_ECON === 'number' ? TURN_ECON : 3);
 
   // ---------- efectos por nivel ----------
@@ -21263,6 +21263,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const W = _pw.apply(this, arguments);
     try {
       const P = G.palace, ex = P && f === G.human ? Math.max(P.extra ? P.extra.galeria | 0 : 0, (P.comm || []).length) : 0, g = W.find(w => w.id === 'galeria');
+      const jw = W.find(w => w.id === 'jardines'); if (jw) { const n = gardenN(f); jw.lv = TH.jardines.filter(x => n >= x).length; jw.next = TH.jardines.find(x => n < x); jw.n = n; }
       if (g) { const n = g.items.length + ex; g.lv = TH.galeria.filter(x => n >= x).length; g.next = TH.galeria.find(x => n < x); g.n = n; }
     } catch (e) { /* ok */ }
     return W;
@@ -21273,12 +21274,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const m = palaceMetrics(f), P = G.palace || { items: [], wins: 0 };
     const gm = Math.round(m.mood * 100 * Math.min(1, Math.max(0, (G.turn - (G.t0 == null ? G.turn : G.t0))) / 90) * (m.cities >= 3 ? 1 : .6));
     const plants = GARDEN.filter(g => RES[g[0].slice(2)] && hasRes(f, g[0].slice(2))).length;
-    return { m, gm, plants, v: { trono: m.stages, galeria: null, jardines: gm, trofeos: m.wins, tesoros: P.items.length, saber: m.techs, capilla: m.wonders * 2 + m.temples } };
+    return { m, gm, plants, v: { trono: m.stages, galeria: null, jardines: gardenN(f), trofeos: m.wins, tesoros: P.items.length, saber: m.techs, capilla: m.wonders * 2 + m.temples } };
   }
   function prog(w, V) {
     const th = TH[w.id], val = w.id === 'galeria' ? (w.n != null ? w.n : w.items.length) : V.v[w.id];
     const nx = th[w.lv], pv = w.lv ? th[w.lv - 1] : 0;
-    if (w.id === 'jardines' && w.lv < 4 && w.lv >= V.plants && val >= (nx || 0)) return { val, nx, pct: 100, plants: true };
     return { val, nx, pct: nx == null ? 100 : Math.max(0, Math.min(100, Math.round((val - pv) / Math.max(1, nx - pv) * 100))) };
   }
 
@@ -21333,8 +21333,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     switch (w.id) {
       case 'trono': return [L('Cumple las etapas de tu camino histórico (Libro de la Crónica, 📖). También cuenta 1 punto por cada 4 ciudades y cada 15 técnicas.', 'Complete the stages of your historical path (Book of the Chronicle, 📖). Every 4 cities and every 15 techs also add 1 point.'), ['goal']];
       case 'galeria': return [L('Cada 2 etapas cumplidas, cada 5 victorias y cada maravilla traen un cuadro. Aquí cuelgan tu soberano, los grandes personajes que surgen en tu reino, los retratos que regalan las embajadas de los pueblos que conoces y los que encargas con oro.', 'Every 2 completed stages, every 5 victories and every wonder bring a painting. Here hang your sovereign, the great figures who rise in your realm, portraits gifted by the embassies of peoples you know, and those you commission with gold.'), ['goal']];
-      case 'jardines': return [V.plants ? L(`Tienes ${V.plants} ${V.plants === 1 ? 'cultivo' : 'cultivos'} de lujo: cada nivel pide otro más y un pueblo contento durante años (impuestos bajos, templos, lujos).`, `You have ${V.plants} luxury ${V.plants === 1 ? 'crop' : 'crops'}: each level needs one more and a people content for years (low taxes, temples, luxuries).`)
-        : L('Consigue un cultivo de lujo (vino, té, especias, café, cacao, azúcar…) con un obrero, una colonia o comerciando, y mantén contento a tu pueblo.', 'Get a luxury crop (wine, tea, spices, coffee, cocoa, sugar…) with a worker, a colony or by trade, and keep your people content.'), ['res', 'eco']];
+      case 'jardines': return [L(`Tienes ${V.v.jardines} ${V.v.jardines === 1 ? 'especie' : 'especies'} en el jardín: cada recurso nuevo (cultivo, ganado, pesca o piedra) que trabajes con un obrero, una colonia o comerciando añade una.`, `You have ${V.v.jardines} ${V.v.jardines === 1 ? 'species' : 'species'} in the garden: each new resource (crop, livestock, fish or stone) you work with a worker, a colony or by trade adds one.`), ['res', 'eco']];
       case 'trofeos': return [L('Gana batallas: cada ataque que elimina a los defensores o cada ataque enemigo rechazado suma una victoria.', 'Win battles: every attack that wipes out the defenders, or every enemy attack you repel, adds a victory.'), ['mil']];
       case 'tesoros': return [(known ? L(`Lleva una unidad de tierra a una ruina y pulsa «Saquear ruinas». Conoces ${known} ${known === 1 ? 'ruina' : 'ruinas'} sin explorar.`, `Move a land unit onto a ruin and press "Loot ruins". You know ${known} unexplored ${known === 1 ? 'ruin' : 'ruins'}.`)
         : L('Explora: en las ruinas antiguas y en los campos de batalla aparecen objetos. Aún no conoces ninguna ruina sin explorar.', 'Explore: objects turn up in ancient ruins and on battlefields. You know no unexplored ruins yet.')), nr ? ['ruin'] : []];
@@ -21443,6 +21442,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // ---------- v3: arte nuevo ----------
   const ART = 'arte/';
   // recurso → [tipo, lámina j_<x>, nombre en el jardín, texto]
+  function gardenN(f) { const seen = new Set(); for (const k of RES_KEYS) { const g = JG[k]; if (g && hasRes(f, k)) seen.add(g[1]); } return seen.size; }
   const JG = {
     vino: ['planta', 'vino', L('Parra', 'Grapevine')], te: ['planta', 'te', L('Arbustos de té', 'Tea bushes')], azucar: ['planta', 'azucar', L('Cañaveral', 'Sugar cane')], cacao: ['planta', 'cacao', L('Cacao', 'Cacao tree')],
     cafe: ['planta', 'cafe', L('Cafeto', 'Coffee shrub')], tabaco: ['planta', 'tabaco', L('Tabaco', 'Tobacco')], algodon: ['planta', 'algodon', L('Algodonal', 'Cotton')], trigo: ['planta', 'trigo', L('Trigal', 'Wheat')],
@@ -21535,6 +21535,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const ANIM4 = [[13, 91, 15], [87, 91, 15], [25, 86, 12], [75, 86, 12]];
   const AGUA4 = [[50, 99, 17], [50, 70, 12]], ESTATUA4 = [[36, 99, 7]];
   let curLv = 0;
+  const BEAST = { caballos: 1.45, reses: 1.3, cerdos: .95, ovejas: .8, marfil: 1.6, pieles: .8 };
   const TREE = { madera: 1.9, cafe: 1.25, cacao: 1.25, clavo: 1.3, nuez: 1.3, pimienta: 1.15, te: 1.1, azucar: 1.2 };
   const slotsFor = (id, on) => (id === 'jardines' && curLv >= 4 && ({ planta: PLANT4, animal: ANIM4, agua: AGUA4, estatua: ESTATUA4 })[on]) || ({ bed: BED, planta: PLANT, animal: ANIM, agua: AGUA, estatua: ESTATUA, banner: TRONO_BN, regalia: [[50, 79, 11]] })[on] || (on === 'floor' ? (FLOOR[id] || FLOOR.def) : (WALL[id] || WALL.def));
 
@@ -21681,7 +21682,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     return `<div class="p3-card" id="p3-card"><div class="ci">${img}</div><h4>${pc.t}</h4>${pc.s ? `<div class="s">${pc.s}</div>` : ''}${pc.txt ? `<p>${pc.txt}</p>` : ''}</div>`;
   }
   function pieceHTML(pc, slot, i, sel) {
-    const [x, y, wd0, bt] = slot; const wd = pc.on === 'planta' && curRoom === 'jardines' && curLv >= 4 ? wd0 * (TREE[pc.res] || 1) : wd0;
+    const [x, y, wd0, bt] = slot; const wd = pc.on === 'planta' && curRoom === 'jardines' && curLv >= 4 ? wd0 * (TREE[pc.res] || 1) : pc.on === 'animal' ? wd0 * (BEAST[pc.res] || 1) : wd0;
     if (/^(planta|animal|agua|estatua|banner|regalia)$/.test(pc.on)) {
       // de pie sobre el suelo pintado: se apoya por abajo y se escala con la profundidad (más lejos, más pequeño)
       return `<button class="p3-pc cut on-${pc.on} ${sel ? 'sel' : ''}" data-pc="${i}" style="left:${x}%;top:${y}%;width:${wd}%;z-index:${Math.round(y)}"><img src="${pc.url}" alt="" loading="lazy">${pc.on === 'banner' ? `<i class="bnc" style="--c:${pc.col || '#a33'}"></i>` : ''}<span class="cap">${pc.t}</span></button>`;
@@ -32422,7 +32423,7 @@ try { (function () {
 
 ;(function () { /* fluidez: minimapa a ritmo */ if (typeof drawMinimap !== 'function') return; const _dm = drawMinimap; let t = 0; drawMinimap = function (force) { const n = performance.now(); if (!force && n - t < 400) return; t = n; return _dm.apply(this, arguments); };
   const ver = () => { if (document.getElementById('imp-ver') || !document.body) return; const d = document.createElement('div'); d.id = 'imp-ver'; d.textContent = 'v' + (window.IMP_VERSION || ''); d.style.cssText = 'position:fixed;left:4px;bottom:2px;font:10px/1 sans-serif;color:rgba(255,255,255,.5);text-shadow:0 0 2px #000;z-index:2147483647;pointer-events:none'; document.documentElement.appendChild(d);/*version_visible*/ };
-  if (document.body) ver(); else addEventListener('DOMContentLoaded', ver); setTimeout(ver, 3000);
+  /* etiqueta de esquina quitada (24l7): la versión va en el menú */
 })();
 /* [rios_navegables] solo los ríos principales: sistemas de río de al menos MINR casillas conectadas */
 (function () {
