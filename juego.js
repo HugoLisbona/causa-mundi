@@ -21478,7 +21478,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const ANIM = [[12, 76, 15], [88, 77, 15], [36, 94, 14], [64, 94, 14], [7, 63, 11], [93, 63, 11]];
   const AGUA = [[50, 99, 17], [22, 97, 15]], ESTATUA = [[78, 99, 8]];
   const TRONO_BN = [[12, 71, 7], [88, 71, 7], [20.5, 68, 6.3], [79.5, 68, 6.3], [28.5, 65.5, 5.6], [71.5, 65.5, 5.6], [35.5, 63.5, 5], [64.5, 63.5, 5], [4.5, 74, 7.6], [95.5, 74, 7.6]];
-  const slotsFor = (id, on) => ({ bed: BED, planta: PLANT, animal: ANIM, agua: AGUA, estatua: ESTATUA, banner: TRONO_BN, regalia: [[50, 79, 11]] })[on] || (on === 'floor' ? (FLOOR[id] || FLOOR.def) : (WALL[id] || WALL.def));
+  // jardín suntuoso (fondo pal_jardines_4): todo sobre tierra y césped, nunca sobre el mármol; árboles a escala real
+  const PLANT4 = [[12, 58.5, 13], [88, 58.5, 13], [20.5, 58, 11.5], [79.5, 58, 11.5], [27.5, 57, 10], [72.5, 57, 10], [6, 74, 15], [94, 74, 15], [22, 74, 13], [78, 74, 13], [4, 62, 12], [96, 62, 12]];
+  const ANIM4 = [[13, 91, 15], [87, 91, 15], [25, 86, 12], [75, 86, 12]];
+  const AGUA4 = [[50, 99, 17], [50, 70, 12]], ESTATUA4 = [[36, 99, 7]];
+  let curLv = 0;
+  const TREE = { madera: 1.9, cafe: 1.25, cacao: 1.25, clavo: 1.3, nuez: 1.3, pimienta: 1.15, te: 1.1, azucar: 1.2 };
+  const slotsFor = (id, on) => (id === 'jardines' && curLv >= 4 && ({ planta: PLANT4, animal: ANIM4, agua: AGUA4, estatua: ESTATUA4 })[on]) || ({ bed: BED, planta: PLANT, animal: ANIM, agua: AGUA, estatua: ESTATUA, banner: TRONO_BN, regalia: [[50, 79, 11]] })[on] || (on === 'floor' ? (FLOOR[id] || FLOOR.def) : (WALL[id] || WALL.def));
 
   // ---------- estilos ----------
   const css = document.createElement('style');
@@ -21623,7 +21629,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     return `<div class="p3-card" id="p3-card"><div class="ci">${img}</div><h4>${pc.t}</h4>${pc.s ? `<div class="s">${pc.s}</div>` : ''}${pc.txt ? `<p>${pc.txt}</p>` : ''}</div>`;
   }
   function pieceHTML(pc, slot, i, sel) {
-    const [x, y, wd, bt] = slot;
+    const [x, y, wd0, bt] = slot; const wd = pc.on === 'planta' && curRoom === 'jardines' && curLv >= 4 ? wd0 * (TREE[pc.res] || 1) : wd0;
     if (/^(planta|animal|agua|estatua|banner|regalia)$/.test(pc.on)) {
       // de pie sobre el suelo pintado: se apoya por abajo y se escala con la profundidad (más lejos, más pequeño)
       return `<button class="p3-pc cut on-${pc.on} ${sel ? 'sel' : ''}" data-pc="${i}" style="left:${x}%;top:${y}%;width:${wd}%;z-index:${Math.round(y)}"><img src="${pc.url}" alt="" loading="lazy">${pc.on === 'banner' ? `<i class="bnc" style="--c:${pc.col || '#a33'}"></i>` : ''}<span class="cap">${pc.t}</span></button>`;
@@ -21658,6 +21664,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         <aside class="p3-side"><div class="p2-in"><div class="p2-box"><h4>${L('Lo que te da tu palacio', 'What your palace gives you')}</h4>${act.length ? act.map(t => `<div class="v on" style="font-size:13px">· ${t}</div>`).join('') : `<div class="s">${L('Todavía nada: sube cualquier sala a nivel 1.', 'Nothing yet: raise any room to level 1.')}</div>`}</div>${list}</div></aside>`;
     } else {
       const w = byId[curRoom], pcs = piecesOf(w, f);
+      curLv = w.lv || 0;
       const groups = {}; pcs.forEach((p, i) => { (groups[p.on] = groups[p.on] || []).push(i); });
       let per = 0; for (const on in groups) per = Math.max(per, Math.ceil(groups[on].length / slotsFor(curRoom, on).length));
       const pages = Math.max(1, per); page = Math.min(page, pages - 1);
