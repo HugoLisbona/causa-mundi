@@ -11086,11 +11086,12 @@ function showSlots(fromStart) {
   const inGame = !fromStart && G && G.started;
   const rows = () => SLOTS.map(n => { const m = slotMeta(n), nm = n === 'A' ? "Autosave" : "Slot " + n;
     return `<div class="sl-row${m ? '' : ' empty'}"><div class="sl-n">${nm}</div><div class="sl-i">${m ? `<i style="background:${m.col}"></i><b>${m.civ}</b><span>${m.date} · turn ${m.t} · ${m.cities} cities</span>` : "<span>Empty</span>"}</div>
-      <div class="sl-b">${inGame && n !== 'A' ? `<button class="btn primary" data-sv="${n}">Save</button>` : ''}${m ? `<button class="btn" data-ld="${n}">Load</button>` : ''}${m && n !== 'A' ? `<button class="btn danger" data-dl="${n}">Borrar</button>` : ''}</div></div>`; }).join('');
+      <div class="sl-b">${inGame && n !== 'A' ? `<button class="btn primary" data-sv="${n}">Save</button>` : ''}${m ? `<button class="btn" data-ld="${n}">Load</button>` : ''}${m && n !== 'A' ? `<button class="btn danger" data-dl="${n}">Delete</button>` : ''}</div></div>`; }).join('');
   showModal(`<h2>Saved games</h2><div class="sl-list" id="sl-list">${rows()}</div><div id="sl-msg" class="msg"></div><div class="mrow"><button class="btn" id="sl-back">${fromStart ? "Back" : "Close"}</button></div>`, () => {
     const bind = () => {
-      document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const n = +b.dataset.sv; const ok = doSave(n); $('sl-msg').textContent = ok ? "Game saved in slot " + n + '.' : "Could not save (storage full or blocked)."; $('sl-list').innerHTML = rows(); bind(); fitModal(); });
-      document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const n = +b.dataset.dl; try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(slotKey(n) + '.meta'); } catch (e) { /* ok */ } $('sl-list').innerHTML = rows(); bind(); fitModal(); });
+      /*confirmar_borrado*/ const ask = (b, q, y, go) => { const box = b.closest('.sl-b'), inf = b.closest('.sl-row').querySelector('.sl-i'); if (inf) inf.innerHTML = '<b style="color:#f0c9a0">' + q + '</b>'; box.innerHTML = '<button class="btn danger" style="white-space:nowrap" data-ok>' + y + '</button><button class="btn" style="white-space:nowrap" data-no>Cancel</button>'; box.querySelector('[data-ok]').onclick = go; box.querySelector('[data-no]').onclick = () => { $('sl-list').innerHTML = rows(); bind(); fitModal(); }; fitModal(); };
+      document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const n = +b.dataset.sv; if (slotMeta(n) && !b.__ok) return ask(b, 'Overwrite this saved game?', 'Yes, overwrite', () => { b.__ok = 1; b.onclick(); }); const ok = doSave(n); $('sl-msg').textContent = ok ? "Game saved in slot " + n + '.' : "Could not save (storage full or blocked)."; $('sl-list').innerHTML = rows(); bind(); fitModal(); });
+      document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const n = +b.dataset.dl; if (!b.__ok) return ask(b, 'Delete this saved game?', 'Yes, delete', () => { b.__ok = 1; b.onclick(); }); try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(slotKey(n) + '.meta'); } catch (e) { /* ok */ } $('sl-list').innerHTML = rows(); bind(); fitModal(); });
       document.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => { const n = b.dataset.ld === 'A' ? 'A' : +b.dataset.ld, str = (() => { try { return localStorage.getItem(slotKey(n)); } catch (e) { return null; } })();
         closeModal(); try { deserializeGame(str); initAfterLoad(); } catch (e) { console.error(e); showModal("<h2>Error</h2><p>That game could not be loaded.</p><div class=\"mrow\"><button class=\"btn primary\" id=\"m-close\">Close</button></div>", () => { $('m-close').onclick = closeModal; }); } });
     };
@@ -19446,7 +19447,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l15";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l16";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {

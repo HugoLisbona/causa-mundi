@@ -11071,8 +11071,9 @@ function showSlots(fromStart) {
       <div class="sl-b">${inGame && n !== 'A' ? `<button class="btn primary" data-sv="${n}">Guardar</button>` : ''}${m ? `<button class="btn" data-ld="${n}">Cargar</button>` : ''}${m && n !== 'A' ? `<button class="btn danger" data-dl="${n}">Borrar</button>` : ''}</div></div>`; }).join('');
   showModal(`<h2>Partidas guardadas</h2><div class="sl-list" id="sl-list">${rows()}</div><div id="sl-msg" class="msg"></div><div class="mrow"><button class="btn" id="sl-back">${fromStart ? 'Volver' : 'Cerrar'}</button></div>`, () => {
     const bind = () => {
-      document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const n = +b.dataset.sv; const ok = doSave(n); $('sl-msg').textContent = ok ? 'Partida guardada en la ranura ' + n + '.' : 'No se pudo guardar (almacenamiento lleno o bloqueado).'; $('sl-list').innerHTML = rows(); bind(); fitModal(); });
-      document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const n = +b.dataset.dl; try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(slotKey(n) + '.meta'); } catch (e) { /* ok */ } $('sl-list').innerHTML = rows(); bind(); fitModal(); });
+      /*confirmar_borrado*/ const ask = (b, q, y, go) => { const box = b.closest('.sl-b'), inf = b.closest('.sl-row').querySelector('.sl-i'); if (inf) inf.innerHTML = '<b style="color:#f0c9a0">' + q + '</b>'; box.innerHTML = '<button class="btn danger" style="white-space:nowrap" data-ok>' + y + '</button><button class="btn" style="white-space:nowrap" data-no>Cancelar</button>'; box.querySelector('[data-ok]').onclick = go; box.querySelector('[data-no]').onclick = () => { $('sl-list').innerHTML = rows(); bind(); fitModal(); }; fitModal(); };
+      document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const n = +b.dataset.sv; if (slotMeta(n) && !b.__ok) return ask(b, '¿Sobrescribir esta partida?', 'Sí, sobrescribir', () => { b.__ok = 1; b.onclick(); }); const ok = doSave(n); $('sl-msg').textContent = ok ? 'Partida guardada en la ranura ' + n + '.' : 'No se pudo guardar (almacenamiento lleno o bloqueado).'; $('sl-list').innerHTML = rows(); bind(); fitModal(); });
+      document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const n = +b.dataset.dl; if (!b.__ok) return ask(b, '¿Borrar esta partida?', 'Sí, borrar', () => { b.__ok = 1; b.onclick(); }); try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(slotKey(n) + '.meta'); } catch (e) { /* ok */ } $('sl-list').innerHTML = rows(); bind(); fitModal(); });
       document.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => { const n = b.dataset.ld === 'A' ? 'A' : +b.dataset.ld, str = (() => { try { return localStorage.getItem(slotKey(n)); } catch (e) { return null; } })();
         closeModal(); try { deserializeGame(str); initAfterLoad(); } catch (e) { console.error(e); showModal('<h2>Error</h2><p>No se pudo cargar esa partida.</p><div class="mrow"><button class="btn primary" id="m-close">Cerrar</button></div>', () => { $('m-close').onclick = closeModal; }); } });
     };
@@ -19398,7 +19399,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l15";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l16";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
