@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l42";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l43";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -38588,3 +38588,275 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
   } catch (e) { console.error('[consejo]', e); }
 })();
 /* [/consejo] */
+
+/* [unidades_unicas] Unidades únicas de cada civilización (24L, 21-dic-2026). ES/EN.
+   Lo aplica aplicar_unidades_unicas.js al final de la cadena (después de unidades_historicas, civs_nuevas y de todos los
+   envoltorios de canBuildBase/setBuild). Reaplicable: el aplicador sustituye el bloque entero.
+   1. Veinte unidades propias de pueblos de todo el mundo (Grecia, Persia, Kush, Egipto, China, Japón, Mesoamérica, incas,
+      India, Malí, España, otomanos, Polonia, Corea, Rusia, Inglaterra, Francia, Etiopía, Alemania). Cada una sustituye
+      a la genérica de su época en SU civilización (España hace tercios, no mosqueteros) y solo dentro de sus épocas
+      históricas (window.UNIT_CIVS de unidades_historicas: [época mínima, época máxima] por el año de la partida).
+   2. Fuera de su pueblo o de su época no se pueden producir; si un acontecimiento las regala a otro pueblo, recibe la
+      equivalente (la genérica o, si ese pueblo tiene su propia única para ella, la suya).
+   3. Obsoletas como su genérica: UNIT_SUCC lleva cada única a la genérica siguiente (tercio → fusilero, panzer → mech).
+      Nunca hay una única como sucesora de una genérica.
+   4. La IA las produce: pide la genérica y recibe la propia; además, Francia busca la Guardia y China la ballesta de repetición.
+   5. Arte: mientras no exista arte/<id>.webp se ven con la figura de su genérica (LOOK). Si la lámina carga (naturalWidth),
+      se usa en el mapa, la vista de ciudad, la batalla (figura suelta) y la ficha (u_<id>); mirando a la derecha, se
+      espeja para la izquierda. Formaciones de batalla propias opcionales: arte/f_<id>.webp (lista FORM_ARTE). */
+(function () {
+  'use strict';
+  const EN = true;
+  const tz = (es, en) => EN ? en : es;
+  if (typeof UNITS === 'undefined' || typeof TECHS === 'undefined' || !window.UNIT_CIVS || typeof window.unitAllowed !== 'function') { console.warn('[unidades_unicas] falta unidades_historicas'); return; }
+  const unitAllowed = window.unitAllowed, CIVU = window.UNIT_CIVS;
+
+  // ---------- 1. las unidades ----------
+  // id: [civ, [época mín, máx], sustituye a [...], se ve como, sucesora, estadísticas, nombre ES, nombre EN, contexto ES, contexto EN]
+  // (las estadísticas que no se dan se copian de la primera genérica: tipo, recursos, edificio, costa, técnica, símbolo…)
+  const UU = {
+    hoplita: ['gre', [0, 1], ['lancero'], 'lancero', 'piquero', { a: 2, d: 4, cost: 18, antiMounted: true, sym: 'H' }, 'Hoplita', 'Hoplite',
+      'Ciudadanos con escudo redondo y lanza que forman la falange de las polis griegas (s. VIII-IV a. C.).', 'Citizens with round shield and spear who formed the phalanx of the Greek poleis (8th-4th c. BC).'],
+    inmortal: ['per', [0, 1], ['lancero'], 'lancero', 'piquero', { a: 3, d: 3, cost: 20, antiMounted: true, sym: 'I' }, 'Inmortal', 'Immortal',
+      'Los Diez Mil de la guardia aqueménida, con lanza y arco: cada baja se cubría al momento (s. VI-IV a. C.).', 'The Ten Thousand of the Achaemenid guard, with spear and bow: every loss was replaced at once (6th-4th c. BC).'],
+    arquero_kush: ['afr', [0, 1], ['arquero'], 'arquero', 'ballestero', { a: 4, d: 1, cost: 21, sym: 'K' }, 'Arquero de Kush', 'Kushite archer',
+      'Los egipcios llamaban a Kush «Ta-Seti», la tierra del arco: sus arqueros eran temidos en todo el Nilo.', 'The Egyptians called Kush "Ta-Seti", the land of the bow: its archers were feared all along the Nile.'],
+    carro_guerra: ['egy', [0, 1], ['caballero'], 'caballero', 'caballero_pesado', { a: 5, d: 3, cost: 28, mp: 72, tech: 'rueda', sym: 'C' }, 'Carro de guerra', 'War chariot',
+      'Carros ligeros de dos ruedas con auriga y arquero, como los de Ramsés II en Qadesh (1274 a. C.).', 'Light two-wheeled chariots with driver and archer, like those of Ramesses II at Kadesh (1274 BC).'],
+    chu_ko_nu: ['bud', [1, 2], ['ballestero'], 'ballestero', 'mosquetero', { a: 4, d: 3, cost: 30, tech: 'matematicas', sym: 'R' }, 'Ballestero de repetición', 'Repeating crossbowman',
+      'La ballesta de repetición china (zhuge nu) disparaba una saeta tras otra desde su cargador; de los Reinos Combatientes a los Ming.', 'The Chinese repeating crossbow (zhuge nu) shot bolt after bolt from its magazine, from the Warring States to the Ming.'],
+    samurai: ['jap', [2, 4], ['hombre_armas', 'espadachin'], 'hombre_armas', 'fusilero', { a: 6, d: 4, cost: 32, tech: 'feudalismo', sym: 'S' }, 'Samurái', 'Samurai',
+      'La aristocracia guerrera de Japón, con arco, katana y armadura lacada, de Kamakura a la reforma Meiji.', 'The warrior aristocracy of Japan, with bow, katana and lacquered armour, from Kamakura to the Meiji reform.'],
+    guerrero_jaguar: ['mes', [1, 3], ['espadachin', 'hombre_armas'], 'espadachin', 'mosquetero', { a: 5, d: 4, cost: 26, sym: 'J' }, 'Guerrero jaguar', 'Jaguar warrior',
+      'Orden de élite mexica (ocelotl), con macuahuitl de filos de obsidiana y piel de jaguar.', 'Elite Mexica order (ocelotl), with an obsidian-edged macuahuitl and a jaguar skin.'],
+    hondero_inca: ['inc', [1, 3], ['hondero', 'arquero'], 'hondero', 'ballestero', { a: 3, d: 2, cost: 21, sym: 'W' }, 'Hondero inca', 'Inca slinger',
+      'Con la huaraca de lana, los honderos andinos lanzaban piedras a cien pasos: la vanguardia del Tawantinsuyu.', 'With the woollen huaraca, Andean slingers hurled stones a hundred paces: the vanguard of Tawantinsuyu.'],
+    rajput: ['ind', [2, 3], ['hombre_armas'], 'hombre_armas', 'mosquetero', { a: 6, d: 3, cost: 30, sym: 'R' }, 'Guerrero rajput', 'Rajput warrior',
+      'Los clanes guerreros del Rajputana, con espada y lanza, resistieron a sultanes y mogoles durante siglos.', 'The warrior clans of Rajputana, with sword and lance, held out against sultans and Mughals for centuries.'],
+    jinete_mandinga: ['mal', [2, 3], ['caballero', 'caballero_pesado'], 'caballero', null, { a: 7, d: 4, cost: 41, mp: 72, sym: 'M' }, 'Jinete mandinga', 'Mandinka cavalry',
+      'La caballería del Imperio de Malí, desde Sundiata Keita (s. XIII), con lanza y cota, dominó el Sahel.', 'The cavalry of the Mali Empire, from Sundiata Keita (13th c.), with lance and mail, ruled the Sahel.'],
+    tercio: ['cat', [3, 4], ['mosquetero', 'piquero'], 'mosquetero', 'fusilero', { a: 6, d: 6, cost: 40, antiMounted: true, sym: 'T' }, 'Tercio', 'Tercio',
+      'Picas y arcabuces en un mismo cuadro: la infantería española que dominó Europa de Pavía a Rocroi (1525-1643).', 'Pikes and arquebuses in one square: the Spanish infantry that ruled the battlefields of Europe from Pavia to Rocroi (1525-1643).'],
+    conquistador: ['cat', [3, 3], ['caballero_pesado', 'caballero'], 'caballero_pesado', null, { a: 8, d: 4, cost: 44, mp: 72, tech: 'equitacion', sym: 'Q' }, 'Conquistador', 'Conquistador',
+      'Jinetes con acero y caballos, siempre con aliados indígenas, que llegaron a América desde 1492.', 'Riders with steel and horses, always with indigenous allies, who reached the Americas from 1492.'],
+    jenizaro: ['isl', [3, 4], ['mosquetero'], 'mosquetero', 'fusilero', { a: 6, d: 4, cost: 36, sym: 'Y' }, 'Jenízaro', 'Janissary',
+      'Infantería de élite del sultán otomano, de las primeras de Europa y Asia en usar armas de fuego en masa.', 'Elite infantry of the Ottoman sultan, among the first in Europe and Asia to use firearms en masse.'],
+    husar_alado: ['pol', [3, 4], ['caballero_pesado', 'caballero'], 'caballero_pesado', null, { a: 9, d: 4, cost: 46, mp: 72, tech: 'equitacion', sym: 'U' }, 'Húsar alado', 'Winged hussar',
+      'Caballería pesada polaca con alas a la espalda; decidió Kircholm (1605) y Viena (1683).', 'Polish heavy cavalry with wings on their backs; they decided Kircholm (1605) and Vienna (1683).'],
+    barco_tortuga: ['kor', [3, 3], ['galeon'], 'galeon', 'fragata', { a: 7, d: 7, cost: 74, cargo: 0, sym: 'B' }, 'Barco tortuga', 'Turtle ship',
+      'El geobukseon del almirante Yi Sun-sin: nave coreana acorazada, con púas y cañones, invicta en la guerra de Imjin (1592).', 'The geobukseon of Admiral Yi Sun-sin: an armoured Korean ship with spikes and cannon, unbeaten in the Imjin War (1592).'],
+    cosaco: ['rus', [3, 5], ['caballero', 'caballero_pesado'], 'caballero', null, { a: 7, d: 4, cost: 42, mp: 90, tech: 'equitacion', sym: 'Z' }, 'Cosaco', 'Cossack',
+      'Jinetes libres de las estepas del Don y el Dniéper, exploradores de Siberia y vanguardia de los zares.', 'Free riders of the Don and Dnieper steppes, explorers of Siberia and vanguard of the tsars.'],
+    casaca_roja: ['ing', [4, 5], ['mosquetero'], 'mosquetero', 'fusilero', { a: 7, d: 5, cost: 40, sym: 'R' }, 'Casaca roja', 'Redcoat',
+      'La infantería de línea británica, con mosquete Brown Bess y fuego por descargas, de Blenheim a Waterloo.', 'British line infantry, with the Brown Bess musket and volley fire, from Blenheim to Waterloo.'],
+    granadero_guardia: ['fra', [5, 5], ['granadero'], 'granadero', null, { a: 9, d: 5, cost: 50, sym: 'G' }, 'Granadero de la Guardia', 'Guard grenadier',
+      'Los veteranos de gorro de piel de la Vieja Guardia de Napoleón, la reserva que decidía las batallas.', 'The bearskinned veterans of Napoleon\'s Old Guard, the reserve that decided battles.'],
+    fusilero_adua: ['afr', [5, 6], ['fusilero'], 'fusilero', null, { a: 9, d: 5, cost: 48, sym: 'F' }, 'Fusilero etíope', 'Ethiopian rifleman',
+      'Los fusileros de Menelik II vencieron a Italia en Adua (1896) y salvaron la independencia de Etiopía.', 'The riflemen of Menelik II defeated Italy at Adwa (1896) and saved the independence of Ethiopia.'],
+    panzer: ['pro', [7, 7], ['tanque'], 'tanque', 'mech', { a: 18, d: 9, cost: 96, mp: 90, sym: 'P' }, 'Panzer', 'Panzer',
+      'Los carros de combate alemanes de la guerra relámpago de 1939-1941, con radio en cada carro.', 'The German tanks of the 1939-1941 lightning war, with a radio in every tank.'],
+  };
+  // láminas propias que se intentan cargar (arte/<id>.webp; una figura mirando a la derecha, fondo transparente). Ampliable.
+  const ARTE = Object.keys(UU);
+  // formaciones de batalla propias (arte/f_<id>.webp, como las f_espada_*): opcional; [id, alto en píxeles de una persona]
+  const FORM_ARTE = [];
+  const WHO = {
+    gre: tz('Grecia', 'Greece'), per: tz('Persia', 'Persia'), afr: tz('Kush y Etiopía', 'Kush and Ethiopia'), egy: tz('Egipto', 'Egypt'), bud: tz('China', 'China'),
+    jap: tz('Japón', 'Japan'), mes: tz('Mesoamérica', 'Mesoamerica'), inc: tz('los incas', 'the Inca'), ind: tz('India', 'India'), mal: tz('Malí', 'Mali'),
+    cat: tz('España', 'Spain'), isl: tz('el Imperio otomano', 'the Ottoman Empire'), pol: tz('Polonia', 'Poland'), kor: tz('Corea', 'Korea'), rus: tz('Rusia', 'Russia'),
+    ing: tz('Inglaterra', 'England'), fra: tz('Francia', 'France'), pro: tz('Alemania', 'Germany'),
+  };
+
+  const LOOK = {}, REPL = {}, GEN = {};   // LOOK: única → figura; REPL: única → genéricas; GEN[civ][genérica] = [únicas]
+  const put = (id, after) => { if (typeof UNIT_ORDER === 'undefined' || UNIT_ORDER.includes(id)) return; const i = UNIT_ORDER.indexOf(after); UNIT_ORDER.splice(i < 0 ? UNIT_ORDER.length : i + 1, 0, id); };
+  try {
+    for (const id in UU) {
+      const [civ, ep, repl, look, succ, st, nEs, nEn, dEs, dEn] = UU[id], base = UNITS[repl[0]];
+      if (!base) { console.warn('[unidades_unicas] sin genérica', id, repl[0]); delete UU[id]; continue; }
+      const U = Object.assign({}, base, st, { n: tz(nEs, nEn), desc: tz(dEs, dEn), uniq: civ, base: repl[0] });
+      delete U.hidden;
+      if (U.tech && !TECHS[U.tech]) delete U.tech;
+      UNITS[id] = U; LOOK[id] = look; REPL[id] = repl;
+      for (const g of repl) { ((GEN[civ] = GEN[civ] || {})[g] = GEN[civ][g] || []).push(id); }
+      put(id, repl[0]);
+      if (typeof UNIT_ISO_ALIAS !== 'undefined') UNIT_ISO_ALIAS[id] = UNIT_ISO_ALIAS[look] || look;
+      if (typeof SPR3_IMG !== 'undefined' && SPR3_IMG[look]) SPR3_IMG[id] = SPR3_IMG[look];
+      if (typeof UNEW_IMG !== 'undefined' && UNEW_IMG[look]) UNEW_IMG[id] = UNEW_IMG[look];
+      if (window.UNIT_SIZE && window.UNIT_SIZE[look]) window.UNIT_SIZE[id] = window.UNIT_SIZE[look];
+      if (U.tech && TECHS[U.tech]) { const T0 = TECHS[U.tech]; T0.unl = T0.unl || []; if (!T0.unl.includes('u:' + id)) T0.unl.push('u:' + id); }
+      if (window.UNIT_SUCC) { if (succ && UNITS[succ]) window.UNIT_SUCC[id] = succ; else delete window.UNIT_SUCC[id]; }
+      CIVU[id] = { civs: { [civ]: ep }, alt: repl.concat(['lancero']), who: WHO[civ] || civ };
+    }
+  } catch (e) { console.error('[unidades_unicas] datos', e); }
+  window.UNIT_UNIQ = { UU, LOOK, REPL, GEN, ARTE, FORM_ARTE };
+
+  // ---------- 2. producir: la única sustituye a la genérica en su pueblo ----------
+  const fkey = (f) => { const F = typeof FACTIONS !== 'undefined' && FACTIONS[f]; return F ? F.key : null; };
+  try {
+    const _cbb = canBuildBase;
+    canBuildBase = function (c, kind, key) {
+      if (kind === 'unit' && c) {
+        const M = GEN[fkey(c.owner)], L = M && M[key];
+        if (L) for (const u of L) if (unitAllowed(c.owner, u) && _cbb.call(this, c, kind, u)) return false;
+      }
+      return _cbb.apply(this, arguments);
+    };
+  } catch (e) { console.error('[unidades_unicas] canBuildBase', e); }
+
+  // equivalente de una unidad para un pueblo (regalos): su propia única si la tiene; si no, la genérica
+  function equiv(f, type) {
+    const k = fkey(f), M = GEN[k] || {};
+    for (const g of (REPL[type] || [])) {
+      for (const u of (M[g] || [])) if (unitAllowed(f, u)) return u;
+      if (UNITS[g] && unitAllowed(f, g)) return g;
+    }
+    return null;
+  }
+  window.uniqEquiv = equiv;
+  try {
+    const _au = addUnit;
+    addUnit = function (f, type, x, y) {
+      try { if (REPL[type] && typeof G !== 'undefined' && G && G.fac && !unitAllowed(f, type)) { const t2 = equiv(f, type); if (t2) type = t2; } } catch (e) { /* sigue con la original */ }
+      return _au.call(this, f, type, x, y);
+    };
+  } catch (e) { console.error('[unidades_unicas] addUnit', e); }
+
+  // la IA (y la cola) piden la genérica: se les da la propia; algunas además las busca (la Guardia no está en sus listas)
+  const PREF = { fra: [['fusilero', 'mosquetero'], 'granadero_guardia', .5], bud: [['arquero', 'ballestero'], 'chu_ko_nu', .6] };
+  try {
+    const _sb = setBuild;
+    setBuild = function (c, kind, key) {
+      try {
+        if (kind === 'unit' && c) {
+          const k = fkey(c.owner), M = GEN[k], L = M && M[key];
+          if (L) { const u = L.find(q => unitAllowed(c.owner, q) && canBuild(c, 'unit', q)); if (u) key = u; }
+          const P = PREF[k];
+          if (P && c.owner !== G.human && P[0].includes(key) && unitAllowed(c.owner, P[1]) && canBuild(c, 'unit', P[1]) && G.rng() < P[2]) key = P[1];
+        }
+      } catch (e) { /* sigue */ }
+      return _sb.call(this, c, kind, key);
+    };
+  } catch (e) { console.error('[unidades_unicas] setBuild', e); }
+
+  // Tawantinsuyu: el descuento de los honderos vale para sus honderos
+  try {
+    const _uc = unitCost;
+    unitCost = function (f, type) {
+      const v = _uc.apply(this, arguments);
+      try { if (type === 'hondero_inca' && typeof civSpecial === 'function') { const sp = civSpecial(f); const m = sp && sp.unit && sp.unit.hondero; if (m) return Math.max(1, Math.round(v * m)); } } catch (e) { }
+      return v;
+    };
+  } catch (e) { console.error('[unidades_unicas] unitCost', e); }
+
+  // ---------- 3. aspecto: figura de su genérica hasta que llegue su lámina ----------
+  try { if (typeof lamPick === 'function') { const _lp = lamPick; lamPick = function (type, seed) { return _lp.call(this, LOOK[type] || type, seed); }; } } catch (e) { }
+  // batalla: la formación de su genérica (tiradores, picas, jinetes…), o la propia si existe arte/f_<id>.webp
+  const FORM = {};
+  try {
+    for (const [id, P] of FORM_ARTE) { const im = new Image(); im.onload = () => { if (im.naturalWidth) { im.__P = P || 270; FORM[id] = im; } }; im.onerror = () => { }; im.src = 'arte/f_' + id + '.webp'; }
+    const FB = { tercio: 'piquero' };   // el tercio forma en cuadro de picas
+    if (typeof formClass === 'function') { const _fc = formClass; formClass = function (type) { return _fc.call(this, LOOK[type] ? (FB[type] || LOOK[type]) : type); }; }
+    if (typeof formImg === 'function') { const _fi = formImg; formImg = function (owner, type) { if (FORM[type]) return FORM[type]; return _fi.call(this, owner, LOOK[type] ? (FB[type] || LOOK[type]) : type); }; }
+  } catch (e) { console.error('[unidades_unicas] formaciones', e); }
+
+  // láminas propias: se cargan aparte (no pasan por los limpiadores de fondo blanco de UNEW_IMG) y se dibujan aquí
+  const OWN = {}, ODIR = { se: 0, e: 0, s: 0, sw: 1, w: 1, ne: 0, n: 0, nw: 1 };
+  function lamFicha(id) {   // ficha u_<id> pintada con la lámina propia
+    try {
+      if (typeof window.lam13 !== 'function' || typeof HIST_IMG === 'undefined' || typeof UNEW_IMG === 'undefined') return;
+      const keep = UNEW_IMG[id], o = OWN[id]; UNEW_IMG[id] = [o[0], o[1], o[0], o[1]];
+      let d = null; try { d = window.lam13(id); } finally { if (keep) UNEW_IMG[id] = keep; else delete UNEW_IMG[id]; }
+      if (d) { HIST_IMG['u_' + id] = d; try { _icoCache = {}; } catch (e) { } }
+    } catch (e) { console.error('[unidades_unicas] ficha', id, e); }
+  }
+  try {
+    for (const id of ARTE) {
+      if (!UNITS[id]) continue;
+      const im = new Image();
+      im.onload = () => {
+        if (!im.naturalWidth) return;
+        try {
+          const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0);
+          c.complete = true; c.naturalWidth = c.width; c.naturalHeight = c.height;
+          OWN[id] = [im, c]; lamFicha(id);
+          if (typeof UI !== 'undefined') UI.dirty = true;
+        } catch (e) { console.error('[unidades_unicas] lámina', id, e); }
+      };
+      im.onerror = () => { };   // sin lámina: se queda con la figura de su genérica
+      im.src = 'arte/' + id + '.webp';
+    }
+    const _d = drawUnitIso;
+    drawUnitIso = function (g, type, dir, cx, by, sc, alpha, tint) {
+      const o = OWN[type];
+      if (!o) return _d.apply(this, arguments);
+      window.__skinOwner = null;   // la lámina ya pinta a su pueblo: sin cambio de tono de piel
+      const k = ODIR[dir] == null ? 0 : ODIR[dir], im = o[k], big = UNITS[type].kind === 'sea';
+      // figuras: su alto en píxeles manda (196 px = un soldado, como UNEW); barcos: el alto de la figura de su genérica, sea cual sea la resolución
+      let ref = im.naturalHeight;
+      if (big) { const B = typeof UNEW_IMG !== 'undefined' && UNEW_IMG[LOOK[type]], b0 = B && B[0]; ref = (b0 && (b0.naturalHeight || b0.height)) || 198; }
+      const hgt = Math.min(36 * sc * ref / 196, 62 * sc), wid = hgt * im.naturalWidth / im.naturalHeight, act = window.__btAct || 0;
+      if (window.__btCol && sc >= 2.4) window.__btT = performance.now();
+      g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(cx, by + hgt * .02);
+      if (!big && act) g.translate(act * 4 * (k === 1 ? -1 : 1), 0);
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      if (window.__mapUnit) { g.shadowColor = 'rgba(12,9,5,.9)'; g.shadowBlur = Math.max(2, sc * 1.4); g.drawImage(im, -wid / 2, -hgt, wid, hgt); g.shadowBlur = 0; g.shadowColor = 'transparent'; }
+      g.drawImage(im, -wid / 2, -hgt, wid, hgt);
+      g.restore();
+      return true;
+    };
+    // la batalla naval busca arte/b_<tipo>.webp: el barco tortuga usa el perfil del galeón hasta tener lámina propia
+    if (typeof window.__btDrawUnit === 'function') {
+      const _bd = window.__btDrawUnit;
+      window.__btDrawUnit = function (g, f, SC, now) {
+        if (f && LOOK[f.type] && UNITS[f.type].kind === 'sea' && !OWN[f.type]) { const t = f.type; f.type = LOOK[t]; try { return _bd.apply(this, arguments); } finally { f.type = t; } }
+        return _bd.apply(this, arguments);
+      };
+    }
+  } catch (e) { console.error('[unidades_unicas] arte', e); }
+
+  // ---------- 4. fichas: contexto histórico y estrella ----------
+  try {
+    if (typeof cvUnitCtx === 'function') { const _cx = cvUnitCtx; cvUnitCtx = function (U) { const r = _cx.apply(this, arguments); return U && U.uniq && U.desc ? '★ ' + U.desc + ' ' + r : r; }; }
+    if (typeof renderUnitPanel === 'function') {
+      const _rp = renderUnitPanel;
+      renderUnitPanel = function (p, u) {
+        const r = _rp.apply(this, arguments);
+        try { const U = u && UNITS[u.type]; if (U && U.uniq && U.desc && p) { const card = p.querySelector('.card.unit'); if (card && !card.querySelector('.uu-desc')) { const d = document.createElement('div'); d.className = 'dim uu-desc'; d.style.cssText = 'font-size:13px;margin-top:4px;font-style:italic'; d.textContent = '★ ' + U.desc; card.appendChild(d); } } } catch (e) { }
+        return r;
+      };
+    }
+    if (typeof renderCityPanel === 'function') {
+      const _rc = renderCityPanel;
+      renderCityPanel = function (p, c) {
+        const r = _rc.apply(this, arguments);
+        try {
+          const names = {}; for (const id in UU) if (UNITS[id]) names[UNITS[id].n] = id;
+          p.querySelectorAll('.pit .pit-n').forEach(s => { const id = names[s.textContent]; if (!id) return; const b = s.closest('.pit'); b.title = '★ ' + tz('Unidad propia', 'Unique unit') + ' · ' + b.title + ' — ' + UNITS[id].desc; s.textContent = '★ ' + s.textContent; b.classList.add('uu-pit'); });
+        } catch (e) { }
+        return r;
+      };
+    }
+  } catch (e) { console.error('[unidades_unicas] fichas', e); }
+
+  // «Mejorar» lleva a la única del pueblo cuando la hay (piquero español → tercio, caballero polaco → húsar alado…).
+  // succOf es interno de su bloque y lee window.UNIT_SUCC: mientras se pinta el botón (y en window.succOf), la cadena
+  // genérica → genérica pasa por la única de quien mejora; después se restaura tal cual.
+  try {
+    const SU = window.UNIT_SUCC;
+    const remap = (f) => {
+      const k = fkey(f), M = k && GEN[k]; if (!SU || !M) return null;
+      const keep = {};
+      for (const g in SU) {
+        const L = M[SU[g]]; if (!L) continue;
+        const u = L.find(id => UNITS[id] && id !== g && unitAllowed(f, id) && (!UNITS[id].tech || hasTech(f, UNITS[id].tech)));
+        if (u) { keep[g] = SU[g]; SU[g] = u; }
+      }
+      return keep;
+    };
+    const restore = (keep) => { if (keep) for (const g in keep) SU[g] = keep[g]; };
+    const withRemap = (f, fn) => { let keep = null; try { keep = remap(f); } catch (e) { keep = null; } try { return fn(); } finally { restore(keep); } };
+    if (typeof lootButtons === 'function') { const _lb = lootButtons; lootButtons = function (u) { const a = arguments, t = this; return u ? withRemap(u.owner, () => _lb.apply(t, a)) : _lb.apply(t, a); }; }
+    if (typeof window.succOf === 'function') { const _so = window.succOf; window.succOf = function (f) { const a = arguments, t = this; return withRemap(f, () => _so.apply(t, a)); }; }
+  } catch (e) { console.error('[unidades_unicas] mejorar', e); }
+})();
+/* [/unidades_unicas] */
