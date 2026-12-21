@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l35";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l36";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -36910,3 +36910,33 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   }
 })();
 /* [/comercio_plazos] */
+/* [espia_archivo] */
+(function () {
+  if (typeof showIntelArchive !== 'function' || showIntelArchive.__spy) return;
+  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a;
+  const _sa = showIntelArchive;
+  showIntelArchive = function (f, e0) {
+    const r = _sa.apply(this, arguments);
+    try {
+      const tab = document.querySelector('#modal [data-arch].primary'); if (!tab || f !== G.human) return r;
+      const e = Number(tab.dataset.arch), fs = G.fac[f];
+      if (fs.intel && fs.intel[e]) return r;
+      const p = [...document.querySelectorAll('#modal p.dim')].find(x => /^(Sin informe general|No general report)/.test(x.textContent.trim()));
+      if (!p) return r;
+      const cost = spyCost(f, e), have = Math.floor(fs.gold), ok = have >= cost;
+      const box = document.createElement('div'); box.style.cssText = 'margin:10px 0 4px';
+      box.innerHTML = `<button class="btn primary" id="arch-spy" ${ok ? '' : 'disabled'}>${LL('Enviar espías', 'Send spies')} · ${cost} ${LL('oro', 'gold')}</button>` +
+        (ok ? '' : `<div class="dim" style="margin-top:6px">${LL(`Te faltan ${cost - have} de oro (tienes ${have}).`, `You are ${cost - have} gold short (you have ${have}).`)}</div>`) +
+        `<div class="dim" style="margin-top:6px">${LL('Fuerza militar, ciudades, tesoro y ciencia de ', 'Military strength, cities, treasury and science of ')}${FACTIONS[e].name}.</div>`;
+      p.after(box);
+      const b = document.getElementById('arch-spy');
+      if (b) b.onclick = () => {
+        if (sendSpies(f, e)) { try { if (typeof archiveIntel === 'function') archiveIntel(f, e); } catch (er) { } try { sfx('found'); } catch (er) { } updateTopbar(); closeModal(); showIntelArchive(f, e); }
+        else { try { sfx('error'); } catch (er) { } }
+      };
+    } catch (er) { console.error(er); }
+    return r;
+  };
+  showIntelArchive.__spy = 1;
+})();
+/* [/espia_archivo] */
