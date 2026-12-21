@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l28";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l29";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -32571,6 +32571,337 @@ try { (function () {
     im.src = f;
   }
 })();
+
+/* [campo_vida] Estaciones, comercio que se ve y obras por fases (ideas de Land & Liege aprobadas por Sofía, 21-dic).
+   - Estaciones: una capa del mundo (3 px por casilla) con campos verdes, dorados o en rastrojo, praderas que se secan en
+     verano y bosques templados que enrojecen en otoño (la nieve es la del propio juego, G.hz, que corta el paso). Se rehace una vez por turno; en cada fotograma solo cuesta un drawImage.
+   - Comercio: carretas de bueyes por los caminos entre ciudades del mismo dueño, barcas por los ríos y barcos de cabotaje
+     entre puertos cercanos. Solo en la vista de campo; como mucho MAXM a la vez, con sprites en caché.
+   - Obras: la ciudad que construye un edificio muestra al lado su obra (zanja y cimientos → armazón y andamio → muros con
+     grúa) y obreros que acarrean material del acopio a la obra. Las maravillas en marcha crecen desde abajo dentro del andamio.
+   Todo es de pantalla: no cambia la partida ni las partidas guardadas. */
+(function () {
+  'use strict';
+  if (typeof drawMapResources !== 'function' || typeof seasonOf !== 'function') return;
+  const now = () => performance.now();
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const V = () => window.__VC || null;
+  const ON = (ts) => ts >= 54 && window.__BB && window.__BB.on;
+  const LAT = (y) => (typeof yToLatF === 'function' ? yToLatF(y + .5) : 90 - 180 * (y + .5) / MAP_H);
+  const hash = (i) => { let h = (i * 374761393) ^ 0x9E3779B9; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+  // ================= ESTACIONES =================
+  const SPT = 3, SI = { primavera: 0, verano: 1, 'otoño': 2, invierno: 3 };
+  const S = { key: '', cv: null, busy: false };
+  function seasonKey() { let s = 'x'; try { s = seasonOf(G.turn); } catch (e) { } return s + ':' + G.turn + ':' + (G.impV || 0) + ':' + (G.terrV || 0) + ':' + (G.imp ? G.imp.length : 0); }
+  function buildSeason() {
+    const W = MAP_W * SPT, H = MAP_H * SPT;
+    const cv = S.cv || document.createElement('canvas'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext('2d'), id = g.createImageData(W, H), D = id.data;
+    const sN = SI[seasonOf(G.turn)] | 0;
+    for (let y = 0; y < MAP_H; y++) {
+      const lat = LAT(y), la = Math.abs(lat), si = lat >= 0 ? sN : (sN + 2) % 4;
+      for (let x = 0; x < MAP_W; x++) {
+        const i = y * MAP_W + x, t = G.terrain[i];
+        if (t === T.OCEAN || t === T.COAST || t === T.SNOW) continue;
+        if (G.explored && !G.explored[i]) continue;
+        let r = 0, gg = 0, b = 0, a = 0;
+        const farm = G.imp && (G.imp[i] === 2);
+        // tinte de la estación (zonas templadas; los trópicos casi no cambian)
+        const temp = la > 24 && la < 62;
+        if (temp) {
+          if (si === 0) { if (farm) { r = 96; gg = 162; b = 58; a = .34; } else if (t === T.GRASS || t === T.PLAINS || t === T.FOREST) { r = 120; gg = 178; b = 70; a = .1; } }
+          else if (si === 1) { if (farm) { r = 218; gg = 182; b = 76; a = .38; } else if (t === T.GRASS || t === T.PLAINS) { r = 206; gg = 178; b = 96; a = .13; } }
+          else if (si === 2) { if (farm) { r = 132; gg = 98; b = 60; a = .34; } else if (t === T.FOREST || t === T.HILLS) { r = 198; gg = 112; b = 40; a = .24; } else if (t === T.GRASS || t === T.PLAINS) { r = 182; gg = 142; b = 80; a = .12; } }
+          else { if (farm) { r = 118; gg = 96; b = 70; a = .28; } else if (t === T.GRASS || t === T.PLAINS) { r = 150; gg = 142; b = 112; a = .12; } else if (t === T.FOREST) { r = 120; gg = 112; b = 98; a = .1; } }
+        }
+        // la nieve ya la pone el juego (G.hz, la que corta el paso): aquí solo el color de la estación
+        if (a <= .01) continue;
+        for (let py = 0; py < SPT; py++) for (let px = 0; px < SPT; px++) {
+          const o = ((y * SPT + py) * W + x * SPT + px) * 4, n = .85 + .3 * hash(i);   // una variación por casilla, sin grano por píxel (de cerca daba mosaico)
+          D[o] = r; D[o + 1] = gg; D[o + 2] = b; D[o + 3] = clamp(a * n, 0, 1) * 255;
+        }
+      }
+    }
+    g.putImageData(id, 0, 0);
+    // suavizado de una vez: manchas orgánicas en vez de cuadros
+    try { const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'); tg.filter = 'blur(2.4px)'; tg.drawImage(cv, 0, 0); g.clearRect(0, 0, W, H); g.drawImage(tmp, 0, 0); } catch (e) { }
+    S.cv = cv;
+  }
+  function drawSeason(ctx, x0, y0, x1, y1, sx, sy, ts) {
+    if (!G || !G.terrain || UI.polar) return;
+    const k = seasonKey();
+    if (k !== S.key) { S.key = k; try { buildSeason(); } catch (e) { S.cv = null; } }
+    if (!S.cv) return;
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = ts >= 54 ? .9 : 1;
+    ctx.drawImage(S.cv, x0 * SPT, y0 * SPT, bw * SPT, bh * SPT, sx(x0), sy(y0), bw * ts + .5, bh * ts + .5);
+    ctx.restore();
+  }
+
+  // ================= SPRITES (en caché por tamaño) =================
+  const SPR = new Map();
+  function sprite(kind, px, fn, w, h) {
+    const key = kind + ':' + px; let c = SPR.get(key); if (c) return c;
+    c = document.createElement('canvas'); c.width = Math.ceil(w * px); c.height = Math.ceil(h * px);
+    const g = c.getContext('2d'); g.scale(px, px); g.lineJoin = 'round'; g.lineCap = 'round'; fn(g);
+    if (SPR.size > 260) SPR.clear(); SPR.set(key, c); return c;
+  }
+  // carreta de bueyes, mirando a la derecha, en una caja de 100×56 (pies en y=52)
+  function drawCart(g) {
+    // bueyes (pareja, uno detrás del otro un poco más alto)
+    for (const [ox, sh, col, dk] of [[60, -4, '#8a6a48', '#6e5236'], [56, 0, '#a07a50', '#7e5e3c']]) {
+      g.strokeStyle = dk; g.lineWidth = 3.2; g.lineCap = 'round';
+      for (const lx of [ox + 3, ox + 9, ox + 22, ox + 28]) { g.beginPath(); g.moveTo(lx, 36 + sh); g.lineTo(lx + (lx % 2 ? 1 : -1), 51 + sh); g.stroke(); }
+      g.fillStyle = col; g.beginPath(); g.moveTo(ox, 30 + sh); g.quadraticCurveTo(ox + 2, 20 + sh, ox + 14, 21 + sh); g.quadraticCurveTo(ox + 24, 18 + sh, ox + 31, 22 + sh); g.quadraticCurveTo(ox + 34, 30 + sh, ox + 31, 38 + sh); g.lineTo(ox + 3, 39 + sh); g.quadraticCurveTo(ox - 1, 36 + sh, ox, 30 + sh); g.fill();
+      g.fillStyle = 'rgba(255,240,210,.18)'; g.beginPath(); g.ellipse(ox + 15, 25 + sh, 10, 3, 0, 0, 7); g.fill();
+      g.fillStyle = col; g.beginPath(); g.moveTo(ox + 29, 24 + sh); g.quadraticCurveTo(ox + 36, 21 + sh, ox + 40, 27 + sh); g.lineTo(ox + 42, 33 + sh); g.quadraticCurveTo(ox + 38, 36 + sh, ox + 34, 33 + sh); g.closePath(); g.fill();
+      g.fillStyle = '#4a3624'; g.beginPath(); g.ellipse(ox + 41, 33 + sh, 2.4, 2, 0, 0, 7); g.fill();
+      g.strokeStyle = '#efe6cc'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(ox + 34, 23 + sh); g.quadraticCurveTo(ox + 34, 17 + sh, ox + 39, 17 + sh); g.stroke();
+      g.strokeStyle = dk; g.lineWidth = 1.4; g.beginPath(); g.moveTo(ox, 28 + sh); g.quadraticCurveTo(ox - 4, 33 + sh, ox - 3, 40 + sh); g.stroke();
+    }
+    // yugo y lanza
+    g.strokeStyle = '#4a3420'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(42, 34); g.lineTo(92, 24); g.stroke();
+    // caja de la carreta y carga
+    g.fillStyle = '#9a7448'; g.beginPath(); g.moveTo(6, 22); g.lineTo(46, 22); g.lineTo(43, 38); g.lineTo(9, 38); g.closePath(); g.fill();
+    g.strokeStyle = '#5c4026'; g.lineWidth = 1.4; g.stroke(); g.beginPath(); g.moveTo(8, 30); g.lineTo(45, 30); g.stroke();
+    g.fillStyle = '#d9c9a0'; g.beginPath(); g.ellipse(17, 19, 9, 6, 0, 0, 7); g.fill(); g.fillStyle = '#c9b48a'; g.beginPath(); g.ellipse(33, 18, 9, 7, 0, 0, 7); g.fill();
+    g.fillStyle = '#8a5a32'; g.beginPath(); g.ellipse(25, 13, 6, 4.5, 0, 0, 7); g.fill();
+    // rueda
+    g.fillStyle = '#5c4026'; g.beginPath(); g.arc(25, 41, 10, 0, 7); g.fill(); g.fillStyle = '#a07c50'; g.beginPath(); g.arc(25, 41, 7.5, 0, 7); g.fill();
+    g.strokeStyle = '#5c4026'; g.lineWidth = 1.5; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(25 - 7 * Math.cos(a), 41 - 7 * Math.sin(a)); g.lineTo(25 + 7 * Math.cos(a), 41 + 7 * Math.sin(a)); g.stroke(); }
+    // boyero
+    g.fillStyle = '#6b5a8a'; g.beginPath(); g.moveTo(72, 34); g.lineTo(78, 34); g.lineTo(80, 48); g.lineTo(70, 48); g.closePath(); g.fill();
+    g.fillStyle = '#9c6b48'; g.beginPath(); g.arc(75, 29.5, 3.6, 0, 7); g.fill();
+    g.strokeStyle = '#3e2c1c'; g.lineWidth = 2; g.beginPath(); g.moveTo(73, 48); g.lineTo(72, 54); g.moveTo(77, 48); g.lineTo(78, 54); g.stroke();
+    g.strokeStyle = '#4a3420'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(78, 36); g.lineTo(90, 20); g.stroke();
+  }
+  // barca de río (100×56, línea de agua y=44)
+  function drawBoatRiver(g) {
+    g.fillStyle = '#6a4a2c'; g.beginPath(); g.moveTo(8, 36); g.quadraticCurveTo(50, 50, 94, 34); g.lineTo(88, 44); g.quadraticCurveTo(50, 54, 14, 44); g.closePath(); g.fill();
+    g.strokeStyle = '#3e2a18'; g.lineWidth = 1.4; g.stroke();
+    g.fillStyle = '#d6c69c'; g.beginPath(); g.ellipse(40, 36, 9, 5, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(58, 36, 8, 5, 0, 0, 7); g.fill();
+    g.strokeStyle = '#4a3420'; g.lineWidth = 2; g.beginPath(); g.moveTo(50, 38); g.lineTo(50, 6); g.stroke();
+    g.fillStyle = '#efe4c8'; g.beginPath(); g.moveTo(51, 8); g.quadraticCurveTo(70, 18, 51, 32); g.closePath(); g.fill(); g.strokeStyle = 'rgba(80,60,40,.5)'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = '#7a5a8a'; g.beginPath(); g.moveTo(80, 26); g.lineTo(85, 26); g.lineTo(86, 38); g.lineTo(79, 38); g.closePath(); g.fill(); g.fillStyle = '#9c6b48'; g.beginPath(); g.arc(82.5, 22, 3.3, 0, 7); g.fill();
+    g.strokeStyle = '#4a3420'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(86, 28); g.lineTo(96, 46); g.stroke();
+  }
+  // barco de cabotaje (100×70, línea de agua y=56)
+  function drawBoatSea(g) {
+    g.fillStyle = '#5e3f24'; g.beginPath(); g.moveTo(4, 44); g.quadraticCurveTo(50, 62, 96, 42); g.lineTo(88, 56); g.quadraticCurveTo(50, 68, 12, 56); g.closePath(); g.fill();
+    g.strokeStyle = '#33220f'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#7a5434'; g.fillRect(70, 34, 16, 10); g.strokeRect(70, 34, 16, 10);
+    g.strokeStyle = '#3e2a18'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(46, 50); g.lineTo(46, 4); g.stroke();
+    g.fillStyle = '#f1e7cf'; g.beginPath(); g.moveTo(30, 10); g.quadraticCurveTo(46, 6, 64, 10); g.quadraticCurveTo(68, 26, 62, 40); g.quadraticCurveTo(46, 44, 28, 40); g.quadraticCurveTo(26, 24, 30, 10); g.fill();
+    g.strokeStyle = 'rgba(90,70,50,.55)'; g.lineWidth = 1.1; g.stroke(); g.beginPath(); g.moveTo(46, 8); g.lineTo(46, 42); g.stroke();
+    g.strokeStyle = '#3e2a18'; g.lineWidth = .9; g.beginPath(); g.moveTo(46, 4); g.lineTo(96, 42); g.moveTo(46, 4); g.lineTo(6, 44); g.stroke();
+  }
+  // obrero de pie (24×40, pies en y=38); carry: 0 nada, 1 saco al hombro, 2 piedra en brazos; step = fase de paso 0..1
+  function drawWorker(g, carry, step, tunic) {
+    const sw = Math.sin(step * Math.PI * 2) * 3.2;
+    g.strokeStyle = '#3e2c1c'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(11, 26); g.lineTo(11 + sw, 38); g.moveTo(13, 26); g.lineTo(13 - sw, 38); g.stroke();
+    g.fillStyle = tunic; g.beginPath(); g.moveTo(8, 13); g.lineTo(16, 13); g.lineTo(17.5, 28); g.lineTo(6.5, 28); g.closePath(); g.fill();
+    g.fillStyle = '#8f6244'; g.beginPath(); g.arc(12, 9, 3.6, 0, 7); g.fill();
+    if (carry === 1) { g.fillStyle = '#d8c69a'; g.beginPath(); g.ellipse(14, 8.5, 6.2, 4.2, -.3, 0, 7); g.fill(); g.strokeStyle = 'rgba(90,70,40,.6)'; g.lineWidth = .8; g.stroke(); }
+    else if (carry === 2) { g.fillStyle = '#b9ad98'; g.beginPath(); g.moveTo(14, 16); g.lineTo(22, 15); g.lineTo(23, 21); g.lineTo(15, 22); g.closePath(); g.fill(); g.strokeStyle = '#7a6e5c'; g.lineWidth = .9; g.stroke(); }
+    else { g.strokeStyle = '#8f6244'; g.lineWidth = 2; g.beginPath(); g.moveTo(9, 15); g.lineTo(8 - sw * .4, 23); g.moveTo(15, 15); g.lineTo(16 + sw * .4, 23); g.stroke(); }
+  }
+  const TUN = ['#7a6040', '#5e6a8a', '#8a5a4a', '#6a7a4a', '#9a8a6a'];
+
+  // láminas pintadas (arte/cv_*.webp); mientras no carguen se usa el dibujo de respaldo
+  const ART = {};
+  for (const k of ['carreta', 'barca', 'barco', 'obrera', 'obrero', 'obra1', 'obra2', 'obra3']) { const im = new Image(); im.onload = () => { ART[k] = im; try { UI.dirty = true; } catch (e) { } }; im.src = 'arte/cv_' + k + '.webp'; }
+  function blitIm(g, im, x, y, hpx, footFrac, flip) { const w = hpx * im.naturalWidth / im.naturalHeight; g.save(); g.translate(x, y); if (flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -hpx * footFrac, w, hpx); g.restore(); }
+  // pinta un sprite con los pies en (x, y), alto hpx, espejado si mira a la izquierda
+  function blit(g, c, x, y, hpx, footFrac, flip) {
+    const w = hpx * c.width / c.height;
+    g.save(); g.translate(x, y); if (flip) g.scale(-1, 1);
+    g.drawImage(c, -w / 2, -hpx * footFrac, w, hpx); g.restore();
+  }
+  function shadow(g, x, y, rx, ry, a) { g.save(); g.fillStyle = 'rgba(30,22,12,' + a + ')'; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); g.restore(); }
+
+  // ================= RUTAS DE COMERCIO =================
+  const R = { key: '', list: [] };
+  const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const idx = (x, y) => (y < 0 || y >= MAP_H) ? -1 : y * MAP_W + ((x % MAP_W) + MAP_W) % MAP_W;
+  const isWater = (i) => { const t = G.terrain[i]; return t === T.OCEAN || t === T.COAST; };
+  function bfs(start, pass, goal, maxD) {
+    const prev = new Map([[start, -1]]), Q = [start], dep = new Map([[start, 0]]), found = [];
+    for (let k = 0; k < Q.length; k++) {
+      const i = Q[k], d = dep.get(i); if (d >= maxD) continue;
+      const x = i % MAP_W, y = (i / MAP_W) | 0;
+      for (const [dx, dy] of N8) { const j = idx(x + dx, y + dy); if (j < 0 || prev.has(j)) continue;
+        if (goal(j)) { prev.set(j, i); found.push(j); continue; }
+        if (!pass(j)) continue; prev.set(j, i); dep.set(j, d + 1); Q.push(j); }
+    }
+    return found.map(j => { const p = []; for (let q = j; q !== -1; q = prev.get(q)) p.push(q); return p.reverse(); });
+  }
+  function buildRoutes() {
+    const L = [], seen = new Set(), ex = G.explored;
+    const cityAt = (i) => G.cmap.get(i);
+    const riv = typeof isRiver === 'function' ? isRiver : () => false;
+    for (const c of G.cities) {
+      if (c.size < 2) continue;
+      const ci = idx(c.x, c.y); if (ex && !ex[ci]) continue;
+      // por camino
+      const land = bfs(ci, (j) => !!(G.road && G.road[j]) && !cityAt(j), (j) => { const d = cityAt(j); return !!(d && d !== c && d.owner === c.owner); }, 14);
+      for (const p of land) { const d = cityAt(p[p.length - 1]), k = Math.min(c.id, d.id) + ':' + Math.max(c.id, d.id) + ':l'; if (seen.has(k) || p.length < 3) continue; seen.add(k); L.push({ kind: 'cart', p, n: c.size + d.size >= 9 ? 2 : 1 }); }
+      // por río
+      const touchesRiver = N8.some(([dx, dy]) => { const j = idx(c.x + dx, c.y + dy); return j >= 0 && riv(j); }) || riv(ci);
+      if (touchesRiver) {
+        const rv = bfs(ci, (j) => riv(j) && !cityAt(j), (j) => { const d = cityAt(j); return !!(d && d !== c); }, 18);
+        for (const p of rv) { const d = cityAt(p[p.length - 1]), k = Math.min(c.id, d.id) + ':' + Math.max(c.id, d.id) + ':r'; if (seen.has(k) || p.length < 4) continue; seen.add(k); L.push({ kind: 'river', p, n: 1 }); }
+      }
+      // cabotaje entre puertos
+      if (c.bld && c.bld.puerto || N8.some(([dx, dy]) => { const j = idx(c.x + dx, c.y + dy); return j >= 0 && isWater(j); })) {
+        const sea = bfs(ci, (j) => isWater(j), (j) => { const d = cityAt(j); return !!(d && d !== c && (d.owner === c.owner || (G.peace && 1))); }, 16);
+        let nS = 0;
+        for (const p of sea) { if (nS >= 2) break; const d = cityAt(p[p.length - 1]), k = Math.min(c.id, d.id) + ':' + Math.max(c.id, d.id) + ':s'; if (seen.has(k) || p.length < 5) continue; seen.add(k); nS++; L.push({ kind: 'sea', p, n: 1 }); }
+      }
+    }
+    for (const r of L) { r.ph = hash(r.p[0] * 7 + r.p.length) * 2; r.len = r.p.length - 1; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const i of r.p) { const x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } r.bb = [x0, y0, x1, y1]; }
+    R.list = L;
+  }
+  // posición (en casillas, centro = +.5) a lo largo del camino, ida y vuelta
+  function along(r, u) {
+    const v = u % 2, f = v <= 1 ? v : 2 - v, s = f * r.len, k = Math.min(r.len - 1, Math.floor(s)), t = s - k;
+    const a = r.p[k], b = r.p[k + 1], ax = a % MAP_W, ay = (a / MAP_W) | 0; let bx = b % MAP_W; const by = (b / MAP_W) | 0;
+    if (bx - ax > MAP_W / 2) bx -= MAP_W; else if (ax - bx > MAP_W / 2) bx += MAP_W;
+    const st = t * t * (3 - 2 * t) * .35 + t * .65;   // un poco de pausa en cada casilla, sin parar
+    return { x: ax + (bx - ax) * st + .5, y: ay + (by - ay) * st + .5, dir: (bx - ax) * (v <= 1 ? 1 : -1) };
+  }
+
+  // ================= OBRAS =================
+  // armazón por fases; p = avance 0..1; wim = lámina de la maravilla (crece desde abajo)
+  function drawSite(g, x, y, ts, p, t, wim) {
+    const W = ts * (wim ? 1.25 : .6), Hm = ts * (wim ? 1.05 : .5);
+    const ph = p < .34 ? 0 : p < .67 ? 1 : 2;
+    // acopio: piedras y madera
+    g.save();
+    shadow(g, x, y + ts * .02, W * .62, ts * .1, .22);
+    g.fillStyle = '#b5a88f'; for (let k = 0; k < 5; k++) { const px = x - W * .62 + (k % 3) * ts * .07, py = y + ts * .02 - Math.floor(k / 3) * ts * .05; g.fillRect(px, py - ts * .05, ts * .065, ts * .05); }
+    g.fillStyle = '#9a7448'; for (let k = 0; k < 3; k++) g.fillRect(x + W * .42, y - ts * (.02 + k * .03), ts * .2, ts * .024);
+    // maravilla: la lámina crece desde abajo
+    if (wim) {
+      const iw = W, ih = iw * wim.naturalHeight / wim.naturalWidth, top = y - ih * .78, shown = ih * clamp(.22 + .5 * p, 0, 1);
+      g.save(); g.beginPath(); g.rect(x - iw / 2 - 2, y + ih * .22 - shown, iw + 4, shown); g.clip(); g.globalAlpha = .96; g.drawImage(wim, x - iw / 2, top, iw, ih); g.restore();
+    } else if (ph >= 1) {
+      // muros que suben (fase 2) o solo zócalo (fase 1)
+      const h = ph === 1 ? Hm * .18 : Hm * (.25 + .6 * (p - .67) / .33);
+      g.fillStyle = '#b89a6e'; g.fillRect(x - W * .36, y - h, W * .72, h); g.fillStyle = 'rgba(40,24,10,.22)'; g.fillRect(x + W * .1, y - h, W * .26, h);
+      g.strokeStyle = 'rgba(90,70,45,.5)'; g.lineWidth = Math.max(.6, ts * .006); const bh = ts * .045; for (let r = 1; r * bh < h; r++) { const yy = y - r * bh; g.beginPath(); g.moveTo(x - W * .36, yy); g.lineTo(x + W * .36, yy); for (let q = (r % 2) * .5; q < 6; q++) { const xx = x - W * .36 + q * W * .12; g.moveTo(xx, yy); g.lineTo(xx, yy + bh); } g.stroke(); }
+    }
+    // fase 0: estacas y cordel; desde la 1: andamio de madera
+    g.strokeStyle = '#5a3c22'; g.lineWidth = Math.max(1.2, ts * .02);
+    if (ph === 0) { for (const fx of [-.38, -.13, .13, .38]) { g.beginPath(); g.moveTo(x + W * fx, y); g.lineTo(x + W * fx, y - ts * .1); g.stroke(); } g.strokeStyle = 'rgba(230,220,190,.8)'; g.lineWidth = Math.max(.6, ts * .006); g.beginPath(); g.moveTo(x - W * .38, y - ts * .08); g.lineTo(x + W * .38, y - ts * .08); g.stroke(); }
+    else {
+      const hs = (wim ? Hm * clamp(.2 + .8 * p, 0, 1) : Hm * (ph === 1 ? .55 : .95));
+      for (const fx of [-.42, -.14, .14, .42]) { g.beginPath(); g.moveTo(x + W * fx, y); g.lineTo(x + W * fx, y - hs); g.stroke(); }
+      for (let r = 1; r <= 3; r++) { const yy = y - hs * r / 3; g.beginPath(); g.moveTo(x - W * .45, yy); g.lineTo(x + W * .45, yy); g.stroke(); g.fillStyle = 'rgba(150,112,70,.9)'; g.fillRect(x - W * .45, yy - ts * .012, W * .9, ts * .016); }
+      g.lineWidth = Math.max(.7, ts * .008); g.beginPath(); g.moveTo(x - W * .42, y); g.lineTo(x - W * .14, y - hs / 3); g.moveTo(x + W * .14, y - hs / 3); g.lineTo(x + W * .42, y - hs * 2 / 3); g.stroke();
+      // grúa de rueda (fase 2 o maravilla)
+      if (ph === 2 || wim) {
+        const cx = x + W * .56, cy = y; g.lineWidth = Math.max(1, ts * .014);
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - hs * 1.15); g.lineTo(cx - W * .35, cy - hs * 1.1); g.stroke();
+        const sw = Math.sin(t / 900) * ts * .02; g.lineWidth = Math.max(.5, ts * .005); g.beginPath(); g.moveTo(cx - W * .33, cy - hs * 1.1); g.lineTo(cx - W * .33 + sw, cy - hs * .7); g.stroke();
+        g.fillStyle = '#b5a88f'; g.fillRect(cx - W * .33 + sw - ts * .03, cy - hs * .7, ts * .06, ts * .04);
+        g.strokeStyle = '#6a4a2c'; g.lineWidth = Math.max(1, ts * .012); g.beginPath(); g.arc(cx + ts * .05, cy - ts * .09, ts * .08, 0, 7); g.stroke();
+      }
+    }
+    g.restore();
+  }
+  // obreros que van del acopio a la obra y vuelven: n figuras, desfasadas
+  function drawWorkers(g, x, y, ts, W, t, n, seed) {
+    const hpx = ts * .2;
+    for (let k = 0; k < n; k++) {
+      const per = 5200 + 900 * k, u = ((t + seed * 997 + k * 1700) % per) / per, go = u < .5, f = go ? u * 2 : 2 - u * 2;
+      const xa = x - W * .55, xb = x - W * .05 + k * ts * .08, px = xa + (xb - xa) * f, py = y + ts * (.05 + .03 * k);
+      const step = (t / 330 + k * .37) % 1, c = sprite('w' + k + (go ? 'c' : 'e') + ((step * 4) | 0), Math.max(1, hpx / 40), (gg) => drawWorker(gg, go ? 1 + (k % 2) : 0, ((step * 4) | 0) / 4, TUN[(seed + k) % TUN.length]), 24, 40);
+      const wi = ART[k % 2 ? 'obrero' : 'obrera'];
+      if (wi) { const bob = Math.abs(Math.sin((t / 330 + k * .37) * Math.PI)) * hpx * .03; blitIm(g, wi, px, py - bob, hpx, .97, !go); }
+      else { shadow(g, px, py, hpx * .2, hpx * .06, .25); blit(g, c, px, py, hpx, 38 / 40, !go); }
+    }
+  }
+
+  // ================= ENGANCHE =================
+  const MAXM = 26;
+  function queue(ctx, ax, ay, f) {
+    const VC = V(), t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
+    let ok = false; try { ok = !!(window.__bbQ && window.__bbQ(ctx, ax, ay, f, null)); } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
+    if (!ok) return null; const Q = window.__BB.Q, it = Q[Q.length - 1];
+    return it && (it.f === f || it.__f0 === f || it.n === Q.length - 1 && it.ax === ax && it.ay === ay) ? it : null;   // en la bruma del horizonte no se encola: no tocar la figura de otro
+  }
+  function inView(bb, x0, y0, x1, y1) { return !(bb[2] < x0 - 1 || bb[0] > x1 + 1 || bb[3] < y0 - 1 || bb[1] > y1 + 1); }
+  function movers(ctx, x0, y0, x1, y1, sx, sy, ts) {
+    const k = G.turn + ':' + G.cities.length + ':' + (G.roadV || 0);
+    if (k !== R.key) { R.key = k; try { buildRoutes(); } catch (e) { R.list = []; } }
+    let n = 0;
+    for (const r of R.list) {
+      if (n >= MAXM) break; if (!inView(r.bb, x0, y0, x1, y1)) continue;
+      for (let m = 0; m < r.n && n < MAXM; m++) {
+        n++;
+        const speed = r.kind === 'sea' ? 1 / 1500 : r.kind === 'river' ? 1 / 2100 : 1 / 2600;   // casillas por ms
+        const ph = r.ph + m;
+        const pos = () => along(r, (now() * speed) / r.len + ph);
+        const P = (o) => ({ X: sx(o.x - .5) + ts * .5, Y: sy(o.y - .5) + ts * .5 });
+        const o0 = P(pos()), it = queue(ctx, o0.X, o0.Y, (g) => {
+          const o = pos(), q = P(o), flip = o.dir < 0;
+          // el elemento se ancla en su posición en el momento del volcado: se dibuja en ese ancla
+          const X = q.X, Y = q.Y;
+          if (r.kind === 'cart') { if (ART.carreta) blitIm(g, ART.carreta, X, Y, ts * .3, .95, flip); else { const c = sprite('cart', Math.max(1, ts * .5 / 56), drawCart, 100, 56); shadow(g, X, Y, ts * .26, ts * .05, .25); blit(g, c, X, Y, ts * .3, 52 / 56, flip); } }
+          else if (r.kind === 'river') { if (ART.barca) blitIm(g, ART.barca, X, Y + ts * .04, ts * .3, .88, flip); else { const c = sprite('rb', Math.max(1, ts * .5 / 56), drawBoatRiver, 100, 56); shadow(g, X, Y, ts * .26, ts * .04, .18); blit(g, c, X, Y + ts * .03, ts * .3, 44 / 56, flip); } }
+          else if (ART.barco) blitIm(g, ART.barco, X, Y + ts * .05, ts * .44, .86, flip);
+          else { const c = sprite('sb', Math.max(1, ts * .6 / 70), drawBoatSea, 100, 70); g.save(); g.globalAlpha *= .35; g.strokeStyle = '#eaf4f6'; g.lineWidth = Math.max(1, ts * .01); g.beginPath(); g.ellipse(X, Y + ts * .02, ts * .28, ts * .05, 0, 0, 7); g.stroke(); g.restore(); blit(g, c, X, Y + ts * .03, ts * .42, 56 / 70, flip); }
+        });
+        if (it) {
+          // el ancla se mueve con la carreta: cada volcado de la capa la proyecta donde está ahora (orden de profundidad incluido)
+          Object.defineProperty(it, 'ax', { configurable: true, get() { return P(pos()).X; }, set() { } });
+          Object.defineProperty(it, 'ay', { configurable: true, get() { return P(pos()).Y; }, set() { } });
+        }
+      }
+    }
+  }
+  function sites(ctx, x0, y0, x1, y1, sx, sy, ts) {
+    const t = now();
+    // edificios de ciudad
+    for (const c of G.cities) {
+      if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+      const b = c.build; if (!b || b.kind !== 'building') continue;
+      if (G.explored && !G.explored[idx(c.x, c.y)]) continue;
+      let p = 0; try { p = clamp((c.stock || 0) / cityItemCost(c, b.kind, b.key), 0, 1); } catch (e) { }
+      const X = sx(c.x) + ts * .5 - ts * 1.22, Y = sy(c.y) + ts * .56;   // a la izquierda y algo detrás: no tapa la ciudad
+      // tierra removida en el suelo (se inclina con él)
+      ctx.save(); ctx.fillStyle = 'rgba(112,88,58,.42)'; ctx.beginPath(); ctx.ellipse(X, Y - ts * .1, ts * .5, ts * .22, 0, 0, 7); ctx.fill(); ctx.restore();
+      queue(ctx, X, Y, (g) => { const im = ART[p < .34 ? 'obra1' : p < .67 ? 'obra2' : 'obra3']; if (im) blitIm(g, im, X, Y, ts * (p < .34 ? .48 : p < .67 ? .56 : .66), .9, false); else drawSite(g, X, Y, ts, p, now(), null); drawWorkers(g, X, Y, ts, ts * .6, now(), 2, c.id); });
+    }
+    // maravillas en marcha
+    if (G.proj && typeof PRJ_BY !== 'undefined' && typeof prjTile === 'function') for (const id in G.proj) {
+      const s = G.proj[id], P = PRJ_BY[id]; if (!s || s.st !== 'open' || !P || P.kind !== 'W' || !s.prog) continue;
+      let best = 0; for (const f in s.prog) best = Math.max(best, s.prog[f] || 0); if (best <= 0) continue;
+      const tl = prjTile(P); if (!tl) continue; const [x, y] = tl; if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue;
+      if (G.explored && !G.explored[idx(x, y)]) continue;
+      const p = clamp(best / (P.work || 1), 0, 1), im = typeof WON_IMG === 'function' ? WON_IMG(id) : null;
+      const X = sx(x) + ts * .5, Y = sy(y) + ts * .8;
+      ctx.save(); ctx.fillStyle = 'rgba(112,88,58,.42)'; ctx.beginPath(); ctx.ellipse(X, Y - ts * .15, ts * .75, ts * .32, 0, 0, 7); ctx.fill(); ctx.restore();
+      queue(ctx, X, Y, (g) => { drawSite(g, X, Y, ts, p, now(), im); drawWorkers(g, X, Y, ts, ts * 1.25, now(), 3, x * 31 + y); });
+    }
+    void t;
+  }
+
+  const _dmr = drawMapResources;
+  drawMapResources = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    const ph = UI.__resPhase;
+    if (ph === 'detail') { try { drawSeason(ctx, x0, y0, x1, y1, sx, sy, ts); } catch (e) { } }
+    const r = _dmr.apply(this, arguments);
+    if (ph === 'icons' && ON(ts) && !window.__campoVidaOff) {
+      try { sites(ctx, x0, y0, x1, y1, sx, sy, ts); } catch (e) { }
+      try { movers(ctx, x0, y0, x1, y1, sx, sy, ts); } catch (e) { }
+    }
+    return r;
+  };
+  window.__campoVida = { S, R, buildRoutes, buildSeason };
+})();
+/* [/campo_vida] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
