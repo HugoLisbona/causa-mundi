@@ -14003,6 +14003,10 @@ function envoyRoute(a, b) {   // ¿por tierra o por mar? devuelve { type, from, 
       if (best) return { type, from: s, to: best, dst };
     }
   }
+  { /*diplomatico_mar*/ const starts = mine.filter(c => isCoastal(c.x, c.y)).slice(0, 4);
+    for (const s of starts) { const probe = { type: 'nave_diplomatica', owner: a, x: s.x, y: s.y, envoy: true }; let best = null;
+      for (let r = 1; r <= 8 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = nrmX(dst.x + dx), y = dst.y + dy; if (!inB(x, y) || !isWaterT(G.terrain[gi(x, y)])) continue; const p = findPath(probe, x, y); if (p && (!best || p.length < best.n)) best = { n: p.length, x, y }; }
+      if (best) return { type: 'nave_diplomatica', from: s, to: best, dst, far: true }; } }
   return null;
 }
 const _trainEnvoy = trainEnvoy;
@@ -14016,10 +14020,13 @@ trainEnvoy = function (a, b) {
   if (G.envQ.some(q => q.a === a && q.b === b)) return 'Ya hay un diplomático en camino.';
   const cost = envoyCost(a, b); if (G.fac[a].gold < cost) return `Faltan ${cost - (G.fac[a].gold | 0)} de oro.`;
   const r = envoyRoute(a, b); if (!r) return 'No hay ruta por tierra ni por mar hasta su capital desde tus ciudades.';
-  G.fac[a].gold -= cost;
+  const extra = r.far ? Math.round(20 + cheb(r.from.x, r.from.y, r.to.x, r.to.y) / 4) : 0;
+  if (extra && G.fac[a].gold < cost + extra) return `Su capital está tierra adentro: el diplomático necesita nave y escolta por tierra (${cost + extra} de oro). Faltan ${cost + extra - (G.fac[a].gold | 0)} de oro.`;
+  G.fac[a].gold -= cost + extra;
   const u = addUnit(a, r.type, r.from.x, r.from.y); u.envoy = { b }; u.order = { t: 'goto', tx: r.to.x, ty: r.to.y };
   const sea = r.type === 'nave_diplomatica', d = cheb(r.from.x, r.from.y, r.to.x, r.to.y);
-  G.envQ.push({ a, b, t: Math.max(1, Math.ceil(d / (sea ? 100 : 10))), unit: u.id, tx: r.to.x, ty: r.to.y });
+  G.envQ.push({ a, b, t: Math.max(1, Math.ceil(d / (sea ? 100 : 10))) + (r.far ? 1 : 0), unit: u.id, tx: r.to.x, ty: r.to.y, far: !!r.far });
+  if (r.far) note(a, `La nave dejará al diplomático en la costa y una escolta lo llevará hasta ${r.dst.name} (pasaje: ${extra} de oro).`, r.from.x, r.from.y);
   note(a, `Un diplomático parte de ${r.from.name} hacia ${FACTIONS[b].name} ${sea ? 'por mar' : 'por tierra'}.`, r.from.x, r.from.y);
   return null;
 };
@@ -14030,7 +14037,7 @@ function envoyArrivals() {
     const u = G.units.find(v => v.id === q.unit), dst = envCap(q.b);
     if (!u || u.dead || !dst || !G.fac[q.b].alive) { G.envQ = G.envQ.filter(z => z !== q); note(q.a, 'Tu diplomático no llegó a su destino: la misión fracasa.'); continue; }
     if (atWar(q.a, q.b)) { removeUnit(u); G.envQ = G.envQ.filter(z => z !== q); note(q.a, `Estalla la guerra con ${FACTIONS[q.b].name}: el diplomático regresa y la misión se cancela.`); continue; }
-    if (cheb(u.x, u.y, dst.x, dst.y) <= 1) { removeUnit(u); G.envQ = G.envQ.filter(z => z !== q); envoyFinish(q); if (typeof sfx === 'function') sfx('found'); UI.dirty = true; }
+    if (cheb(u.x, u.y, dst.x, dst.y) <= 1 || (q.far && cheb(u.x, u.y, q.tx, q.ty) <= 0)) { removeUnit(u); G.envQ = G.envQ.filter(z => z !== q); envoyFinish(q); if (typeof sfx === 'function') sfx('found'); UI.dirty = true; }
     else {
       q.t = Math.max(1, Math.ceil(cheb(u.x, u.y, dst.x, dst.y) / (UNITS[u.type].kind === 'sea' ? 100 : 10)));
       // si el enviado se quedó sin orden o no avanza, se le vuelve a dar la ruta; tras varios turnos parado, la misión se resuelve por correo diplomático
@@ -19399,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l25";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l26";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -34119,516 +34126,6 @@ try { (function () {
 /* [/movimiento] */
 
 
-/* [ganchos] Ganchos narrativos en los momentos de crónica 1492-1650 (petición de Sofía, 20-dic, captura de los 4 ganchos):
-   1. Lo que está en juego: cada decisión enseña, bajo la lámina, qué puedes perder (una ciudad, una alianza, tu fe, tus
-      tropas...) comprobado contra el mapa (si la ciudad ya no es tuya o el reino no existe, no se nombra) y el plazo: se
-      puede aplazar UNA vez, dos turnos, con un pequeño coste; la segunda vez es el «último aviso».
-   2. La gran pregunta: tras el contexto, una sola pregunta clara, en una línea, antes de las opciones.
-   3. El amago: algunas opciones tienen un giro histórico que no se anuncia (Abraham Senior se bautiza y se queda,
-      Cisneros bautiza por su cuenta aunque respetaras las capitulaciones, muere Felipe el Hermoso, Narváez...).
-      Sale a los pocos turnos, una sola vez por decisión, solo si el mapa lo permite (la ciudad es tuya, el reino vive...).
-   4. Volver a enganchar: panel «Hilos abiertos» (misiones, decisiones aplazadas, cadenas que se abren, lo que se avecina,
-      rumores de consecuencias) y, en las ventanas de consecuencia, misión y giro, la línea «Lo que queda abierto».
-   Todo usa la ventana común de acontecimiento (mismo formato y tamaño). Estado en G.gch (se guarda con la partida).
-   Va al final de la cadena (después de [decisiones] y de todos los parches de ventanas). Se añade con aplicar_ganchos.js. ES/EN. */
-(function () {
-  'use strict';
-  try {
-    const EN = false;
-    const X = window.__DEC; if (!X || !X.DEFS) { console.warn('[ganchos] sin [decisiones]'); return; }
-    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
-    const tz = (es, en) => (EN ? en : es);
-    const KI = {}; FACTIONS.forEach((F, i) => { KI[F.key] = i; });
-    const FK = (k) => (typeof k === 'number' ? k : KI[k] == null ? -1 : KI[k]);
-    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
-    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
-    const DEF = {}; for (const D of X.DEFS) DEF[D.id] = D;
-    const POST = 2;   // turnos que se puede aplazar (una vez)
-    function S() { const g = G.gch || (G.gch = {}); g.post = g.post || {}; g.tw = g.tw || []; g.twd = g.twd || {}; return g; }
-    window.gchState = S;
-    function cityN(names) { for (const n of [].concat(names)) { const c = G.cities.find((x) => !x.dead && x.name === n); if (c) return c; } return null; }
-    const mine = (f, names) => { const c = cityN(names); return c && c.owner === f ? c : null; };
-    const okK = (f, k) => { const o = FK(k); return alive(o) && o !== f; };
-    const warK = (f, k) => { const o = FK(k); return alive(o) && atWar(f, o); };
-    const near = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
-    const unitsNear = (f, lon, lat, r) => G.units.some((u) => u.owner === f && !u.dead && near(u.x, u.y, lon, lat, r));
-    const presence = (f, lon, lat, r) => unitsNear(f, lon, lat, r) || G.cities.some((c) => c.owner === f && !c.dead && near(c.x, c.y, lon, lat, r));
-    const decided = (id, k) => { const st = X.S().st[id]; return !!st && st.k === k; };
-
-    // ================= 2. la gran pregunta (una por decisión) =================
-    const Q = {
-      cat_expulsion: ['¿Unidad de la fe o el oro y la ciencia de las aljamas?', 'Unity of faith, or the gold and learning of the Jewish quarters?'],
-      cat_santafe: ['¿Arriesgarás el tesoro de la guerra de Granada en el sueño de un genovés?', 'Will you stake the treasure of the Granada war on a Genoese dream?'],
-      x_colon_oferta: ['¿Le das a Colón las naves que Castilla le negó?', 'Will you give Columbus the ships Castile denied him?'],
-      por_acoger: ['¿Abres la frontera a los que Castilla echa, y a qué precio?', 'Will you open the border to those Castile casts out, and at what price?'],
-      isl_sefardies: ['¿Hará Estambul suyo lo que Castilla ha perdido?', 'Will Istanbul make its own what Castile has lost?'],
-      fra_etaples: ['¿Pagarás la paz en casa para tener las manos libres en Italia?', 'Will you buy peace at home to have your hands free in Italy?'],
-      por_colon_lisboa: ['El hombre que rechazaste vuelve con un mundo: ¿le dejas marchar?', 'The man you turned away returns with a world: do you let him go?'],
-      cat_tordesillas: ['¿Dónde trazas la raya que parte el mundo con Portugal?', 'Where will you draw the line that splits the world with Portugal?'],
-      por_tordesillas: ['¿Cuánto océano necesitas para llegar a la India?', 'How much ocean do you need to reach India?'],
-      fra_italia: ['¿Cruzarás los Alpes por una corona que reclamas en Nápoles?', 'Will you cross the Alps for a crown you claim in Naples?'],
-      isl_cem: ['¿Cuánto vale la vida de un hermano que podría quitarte el trono?', 'What is the life of a brother who could take your throne worth?'],
-      cat_italia: ['Francia está en Nápoles: ¿la frenas, esperas o te repartes el botín?', 'France is in Naples: do you stop it, wait, or share the spoils?'],
-      ing_warbeck: ['¿Mano dura o perdón ante un pretendiente que dice ser un príncipe muerto?', 'An iron hand or pardon for a pretender who claims to be a dead prince?'],
-      mes_soconusco: ['¿Cacao por la guerra o por el comercio de los pochteca?', 'Cacao through war, or through the pochteca\'s trade?'],
-      ing_caboto: ['¿Darás tu bandera a un veneciano que busca Catay por el norte?', 'Will you lend your flag to a Venetian seeking Cathay by the north?'],
-      por_judios: ['¿Una corona en Castilla vale el bautismo forzoso de tus súbditos judíos?', 'Is a crown in Castile worth the forced baptism of your Jewish subjects?'],
-      por_gama: ['¿Te juegas la flota a doblar África y llegar a la India?', 'Will you gamble the fleet on rounding Africa to reach India?'],
-      mes_acueducto: ['¿Agua para Tenochtitlan aunque el señor de Coyoacán avise del peligro?', 'Water for Tenochtitlan, though the lord of Coyoacán warns of danger?'],
-      isl_venecia: ['¿Guerra en el mar contra Venecia o el oro de su comercio?', 'War at sea against Venice, or the gold of its trade?'],
-      fra_milan: ['¿Reclamarás Milán por la sangre de los Visconti?', 'Will you claim Milan by the blood of the Visconti?'],
-      cat_moriscos: ['¿Cumplirás lo firmado en Granada o la convertirás a la fuerza?', 'Will you keep what was signed in Granada, or convert it by force?'],
-      por_cabral: ['¿Desvías la flota de la India hacia una tierra que nadie ha visto?', 'Will you divert the India fleet toward a land no one has seen?'],
-      ing_boda: ['¿Con quién atas el destino de los Tudor: Castilla o Francia?', 'To whom will you bind the Tudors\' fate: Castile or France?'],
-      mes_moctezuma: ['¿Un tlatoani más temido o más querido por los pueblos sometidos?', 'A tlatoani more feared, or more loved by the subject peoples?'],
-      cat_napoles: ['Nápoles está a tus pies: ¿todo el reino, un vasallo o la paz?', 'Naples is at your feet: the whole kingdom, a vassal, or peace?'],
-      cat_isabel: ['Ha muerto la reina: ¿quién gobernará Castilla?', 'The queen is dead: who will rule Castile?'],
-      mes_tlaxcala: ['¿Seguirás cercando Tlaxcala, la pactarás o la conquistarás?', 'Will you keep Tlaxcala besieged, make peace, or conquer it?'],
-      por_goa: ['¿Tomarás Goa por la fuerza o comerciarás con permiso?', 'Will you take Goa by force, or trade by licence?'],
-      por_malaca: ['¿Asaltas la llave del mar de las especias?', 'Will you storm the key to the spice sea?'],
-      cat_burgos: ['Un fraile acusa a tus colonos en pleno sermón: ¿le escuchas?', 'A friar accuses your settlers from the pulpit: will you listen?'],
-      isl_selim: ['¿Dejarás que los jenízaros elijan a tu sultán?', 'Will you let the Janissaries choose your sultan?'],
-      isl_chaldiran: ['¿Marchar sobre Tabriz contra el sah o fijar la frontera?', 'March on Tabriz against the shah, or settle the border?'],
-      isl_mamelucos: ['¿Acabar con los mamelucos o unirte a ellos contra Portugal?', 'Finish the Mamluks, or join them against Portugal?'],
-      cat_magallanes: ['¿Pagarás a un portugués para buscar las Molucas por poniente?', 'Will you pay a Portuguese to seek the Moluccas by the west?'],
-      mes_grijalva: ['Hay casas flotantes en la costa: ¿regalos, guerra o silencio?', 'There are floating houses on the coast: gifts, war, or silence?'],
-      cat_cortes: ['Cortés ha desobedecido y ha zarpado: ¿le respaldas o le frenas?', 'Cortés has disobeyed and sailed: do you back him or stop him?'],
-      mes_cortes: ['Los extranjeros están en la calzada: ¿huéspedes o enemigos?', 'The strangers are on the causeway: guests or enemies?'],
-      cat_comuneros: ['Las ciudades de Castilla se alzan contra el rey: ¿aplastas o escuchas?', 'The cities of Castile rise against the king: crush or listen?'],
-      mes_sitio: ['Tenochtitlan está cercada: ¿resistir, pactar o salir al campo?', 'Tenochtitlan is besieged: resist, negotiate, or take to the countryside?'],
-      fra_pavia: ['¿Cargarás con tu caballería ante Pavía o te retiras a tiempo?', 'Will you charge with your cavalry at Pavia, or withdraw in time?'],
-      isl_mohacs: ['¿Conquistar Hungría o cobrarle tributo?', 'Conquer Hungary, or make it pay tribute?'],
-      mes_tarascos: ['¿Aliados o tributarios: qué serán para ti los purépecha?', 'Allies or tributaries: what will the Purépecha be to you?'],
-      ing_supremacia: ['¿Romperás con Roma por un heredero?', 'Will you break with Rome for an heir?'],
-      fra_cartier: ['¿Desafiarás al papa buscando un paso por el norte?', 'Will you defy the pope in search of a northern passage?'],
-      mes_caballos: ['¿Aprender las artes de los forasteros o cerrarles la tierra?', 'Learn the strangers\' arts, or close the land to them?'],
-      isl_francia: ['¿Un pacto con los francos contra los Habsburgo?', 'A pact with the Franks against the Habsburgs?'],
-      fra_otomanos: ['¿Te aliarás con el sultán contra otro rey cristiano?', 'Will you ally with the sultan against another Christian king?'],
-      por_japon: ['¿Arcabuces o misioneros para el Japón?', 'Arquebuses or missionaries for Japan?'],
-      ing_isabel: ['¿Qué Iglesia tendrá Inglaterra?', 'What Church will England have?'],
-      ing_hawkins: ['Tras Ulúa, ¿corsarios o comercio con licencia?', 'After Ulúa, privateers or licensed trade?'],
-      isl_chipre: ['¿Chipre vale una guerra con Venecia y quizá con toda la cristiandad?', 'Is Cyprus worth a war with Venice, and perhaps with all Christendom?'],
-      isl_lepanto: ['Has perdido la flota: ¿la rehaces en un invierno o pactas?', 'You have lost the fleet: rebuild it in a winter, or make terms?'],
-      fra_bartolome: ['París se llena de hugonotes para la boda: ¿quién manda esta noche?', 'Paris fills with Huguenots for the wedding: who rules tonight?'],
-      por_sebastian: ['¿Cruzada en Marruecos con un rey sin heredero?', 'A crusade in Morocco with a king who has no heir?'],
-      cat_portugal: ['El trono de Portugal está vacío: ¿lo reclamas?', 'The throne of Portugal is empty: will you claim it?'],
-      ing_maria: ['¿Firmarás la muerte de una reina?', 'Will you sign a queen\'s death warrant?'],
-      cat_armada: ['¿Invadirás Inglaterra?', 'Will you invade England?'],
-      fra_nantes: ['¿Paz entre católicos y hugonotes o un rey, una fe?', 'Peace between Catholics and Huguenots, or one king, one faith?'],
-      ing_compania: ['¿Un monopolio para llegar a las Indias antes que los holandeses?', 'A monopoly to reach the Indies before the Dutch?'],
-      ing_virginia: ['¿Una colonia en Chesapeake o solo comercio?', 'A colony on the Chesapeake, or only trade?'],
-      fra_quebec: ['¿Fundar una colonia en el San Lorenzo o solo factorías?', 'Found a colony on the St Lawrence, or only trading posts?'],
-      cat_moriscos1609: ['¿Expulsar a los moriscos o integrarlos?', 'Expel the Moriscos, or integrate them?'],
-      fra_richelieu: ['¿Guerra abierta contra España o seguir pagando a otros?', 'Open war on Spain, or keep paying others to fight?'],
-      por_restauracao: ['¿Es hoy el día de volver a tener rey propio?', 'Is today the day to have your own king again?'],
-    };
-
-    // ================= 1. lo que está en juego (escrito a mano; se comprueba contra el mapa) =================
-    // c: ciudad que debe ser tuya · o: reino que debe existir · w: guerra en curso con ese reino
-    const ST = {
-      cat_expulsion: [{ t: ['Prestamistas, médicos y recaudadores de la Corona', 'The Crown\'s moneylenders, physicians and tax farmers'] }, { t: ['La unidad de la fe que pide Roma', 'The unity of faith Rome demands'] }],
-      cat_santafe: [{ t: ['Ser el primero en cruzar el océano', 'Being the first to cross the ocean'] }, { t: ['Que Colón se vaya a otra corte', 'Columbus leaving for another court'], o: 'por' }],
-      x_colon_oferta: [{ t: ['Unas Indias que Castilla ha despreciado', 'Indies that Castile has spurned'] }],
-      por_acoger: [{ t: ['La buena vecindad con Castilla', 'Good neighbourliness with Castile'], o: 'cat' }, { t: ['Cartógrafos y astrónomos judíos', 'Jewish cartographers and astronomers'] }],
-      isl_sefardies: [{ t: ['Médicos, impresores y mercaderes', 'Physicians, printers and merchants'] }],
-      fra_etaples: [{ t: ['El Rosellón', 'Roussillon'] }, { t: ['Tus manos libres para Italia', 'Your hands free for Italy'] }],
-      por_colon_lisboa: [{ t: ['Las Indias de poniente', 'The western Indies'] }, { t: ['La paz con Castilla', 'Peace with Castile'], o: 'cat' }],
-      cat_tordesillas: [{ t: ['Medio mundo por descubrir', 'Half a world yet to discover'] }, { t: ['La paz con Portugal', 'Peace with Portugal'], o: 'por' }],
-      por_tordesillas: [{ t: ['La ruta del Cabo y la costa del sur', 'The Cape route and the southern coast'] }, { t: ['La paz con Castilla', 'Peace with Castile'], o: 'cat' }],
-      fra_italia: [{ t: ['La corona de Nápoles', 'The crown of Naples'] }, { t: ['Tu ejército, lejos de casa', 'Your army, far from home'] }],
-      isl_cem: [{ t: ['Tu trono, si Cem vuelve con un ejército cruzado', 'Your throne, should Cem return with a crusader army'] }],
-      cat_italia: [{ t: ['Sicilia y Cerdeña, vecinas de Nápoles', 'Sicily and Sardinia, Naples\' neighbours'] }, { t: ['La paz con Francia', 'Peace with France'], o: 'fra' }],
-      ing_warbeck: [{ t: ['La corona de los Tudor', 'The Tudor crown'] }, { t: ['La lealtad de tus nobles', 'The loyalty of your nobles'] }],
-      mes_soconusco: [{ t: ['El cacao y las plumas de quetzal', 'Cacao and quetzal feathers'] }],
-      ing_caboto: [{ t: ['Un camino propio hacia Catay', 'A route of your own to Cathay'] }],
-      por_judios: [{ t: ['La corona de Castilla para tus hijos', 'The crown of Castile for your children'], o: 'cat' }, { t: ['Tus súbditos judíos y su saber', 'Your Jewish subjects and their learning'] }],
-      por_gama: [{ t: ['La flota y sus tripulaciones', 'The fleet and its crews'] }, { t: ['Las especias de Calicut', 'The spices of Calicut'] }],
-      mes_acueducto: [{ t: ['Tenochtitlan y sus calzadas', 'Tenochtitlan and its causeways'], c: ['Tenochtitlán', 'Tenochtitlan'] }],
-      isl_venecia: [{ t: ['Las plazas venecianas de Morea', 'Venice\'s strongholds in the Morea'] }, { t: ['El comercio de Levante', 'The Levant trade'] }],
-      fra_milan: [{ t: ['Milán', 'Milan'] }, { t: ['La amistad de los italianos', 'The friendship of the Italians'], o: 'ita' }],
-      cat_moriscos: [{ t: ['La paz de Granada', 'The peace of Granada'], c: ['Granada'] }, { t: ['La palabra dada en 1491', 'The word given in 1491'] }],
-      por_cabral: [{ t: ['Una costa al otro lado del Atlántico', 'A coast across the Atlantic'] }],
-      ing_boda: [{ t: ['La sucesión de los Tudor', 'The Tudor succession'] }],
-      mes_moctezuma: [{ t: ['La lealtad de los pueblos sometidos', 'The loyalty of the subject peoples'] }],
-      cat_napoles: [{ t: ['Nápoles', 'Naples'] }, { t: ['La paz con Francia', 'Peace with France'], o: 'fra' }],
-      cat_isabel: [{ t: ['La unión de Castilla y Aragón', 'The union of Castile and Aragon'] }],
-      mes_tlaxcala: [{ t: ['Tlaxcala, enemiga a las puertas', 'Tlaxcala, an enemy at the gates'] }],
-      por_goa: [{ t: ['Una capital para el Estado da Índia', 'A capital for the Estado da Índia'] }],
-      por_malaca: [{ t: ['El estrecho de las especias', 'The spice strait'] }, { t: ['Tus tropas y tus naves en Oriente', 'Your troops and ships in the East'] }],
-      cat_burgos: [{ t: ['Las vidas de los taínos', 'The lives of the Taíno'] }, { t: ['El oro de La Española', 'The gold of Hispaniola'] }],
-      isl_selim: [{ t: ['El trono de Osmán', 'The throne of Osman'] }],
-      isl_chaldiran: [{ t: ['Anatolia oriental', 'Eastern Anatolia'] }],
-      isl_mamelucos: [{ t: ['Siria, Egipto y las ciudades santas', 'Syria, Egypt and the holy cities'] }],
-      cat_magallanes: [{ t: ['Las Molucas y su clavo', 'The Moluccas and their cloves'] }, { t: ['La paz con Portugal', 'Peace with Portugal'], o: 'por' }],
-      mes_grijalva: [{ t: ['El secreto de tu riqueza', 'The secret of your wealth'] }],
-      cat_cortes: [{ t: ['Un imperio en tierra firme', 'An empire on the mainland'] }, { t: ['Tu autoridad sobre los capitanes', 'Your authority over your captains'] }],
-      mes_cortes: [{ t: ['Tenochtitlan', 'Tenochtitlan'], c: ['Tenochtitlán', 'Tenochtitlan'] }, { t: ['La vida del tlatoani', 'The tlatoani\'s life'] }],
-      cat_comuneros: [{ t: ['Toledo, Segovia y las ciudades de Castilla', 'Toledo, Segovia and the cities of Castile'] }, { t: ['El poder del rey', 'The king\'s power'] }],
-      mes_sitio: [{ t: ['Tenochtitlan', 'Tenochtitlan'], c: ['Tenochtitlán', 'Tenochtitlan'] }, { t: ['Tu pueblo', 'Your people'] }],
-      fra_pavia: [{ t: ['Tu rey y tu caballería', 'Your king and your cavalry'] }, { t: ['Milán', 'Milan'] }],
-      isl_mohacs: [{ t: ['Buda y el reino de Hungría', 'Buda and the kingdom of Hungary'] }],
-      ing_supremacia: [{ t: ['Un heredero varón', 'A male heir'] }, { t: ['La amistad de Carlos V', 'The friendship of Charles V'], o: 'cat' }],
-      fra_cartier: [{ t: ['Un paso a Asia por el norte', 'A northern passage to Asia'] }],
-      isl_francia: [{ t: ['Un aliado contra los Habsburgo', 'An ally against the Habsburgs'], o: 'fra' }],
-      fra_otomanos: [{ t: ['Un aliado contra Carlos V', 'An ally against Charles V'], o: 'isl' }, { t: ['Tu fama de rey cristianísimo', 'Your name as Most Christian King'] }],
-      ing_isabel: [{ t: ['La paz religiosa del reino', 'Religious peace in the realm'] }],
-      ing_hawkins: [{ t: ['La plata de las flotas de Indias', 'The silver of the Indies fleets'] }, { t: ['La paz con España', 'Peace with Spain'], o: 'cat' }],
-      isl_chipre: [{ t: ['Chipre', 'Cyprus'] }, { t: ['La paz con Venecia', 'Peace with Venice'], o: 'ita' }],
-      isl_lepanto: [{ t: ['El dominio del Mediterráneo', 'Mastery of the Mediterranean'] }],
-      fra_bartolome: [{ t: ['La paz entre católicos y hugonotes', 'Peace between Catholics and Huguenots'] }],
-      por_sebastian: [{ t: ['Tu rey sin heredero', 'Your king, who has no heir'] }, { t: ['La independencia de Portugal', 'The independence of Portugal'] }],
-      cat_portugal: [{ t: ['La corona de Portugal y su imperio', 'The crown of Portugal and its empire'] }],
-      ing_maria: [{ t: ['Tu vida, si triunfa otra conjura', 'Your life, if another plot succeeds'] }, { t: ['La paz con España', 'Peace with Spain'], o: 'cat' }],
-      cat_armada: [{ t: ['La flota', 'The fleet'] }, { t: ['Flandes y las flotas de Indias', 'Flanders and the Indies fleets'] }],
-      fra_nantes: [{ t: ['El fin de treinta años de guerras de religión', 'The end of thirty years of religious wars'] }],
-      ing_compania: [{ t: ['Las especias, antes de que lleguen los holandeses', 'The spices, before the Dutch get there'] }],
-      ing_virginia: [{ t: ['Un pie en América del Norte', 'A foothold in North America'] }],
-      fra_quebec: [{ t: ['El comercio de pieles y la alianza wendat', 'The fur trade and the Wendat alliance'] }],
-      cat_moriscos1609: [{ t: ['Los campos de Valencia', 'The fields of Valencia'], c: ['Valencia'] }],
-      fra_richelieu: [{ t: ['El cerco de los Habsburgo', 'The Habsburg encirclement'] }],
-      por_restauracao: [{ t: ['Un rey propio', 'A king of your own'] }, { t: ['Brasil y las Indias', 'Brazil and the Indies'] }],
-    };
-    function rawFx(o, f) { try { return (typeof o.fx === 'function' ? o.fx(f) : o.fx) || {}; } catch (e) { return {}; } }
-    function stakes(D, f, opts) {
-      const out = [], seen = new Set();
-      const add = (t) => { const k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(t); } };
-      for (const s of ST[D.id] || []) {
-        if (s.c && !mine(f, s.c)) continue;
-        if (s.o && !okK(f, s.o)) continue;
-        if (s.o && /^(La paz|Peace)/.test(L(s.t)) && atWar(f, FK(s.o))) continue;   // ya hay guerra: la paz no está en juego
-        add(L(s.t));
-      }
-      // del efecto de las opciones: guerras, alianzas, fe, tropas, misiones
-      let fe = 0, war = new Set(), ally = new Set(), lose = 0, mis = 0, mood = 0;
-      for (const o of opts) {
-        const fx = rawFx(o, f);
-        if (fx.war != null) { const g = FK(fx.war); if (alive(g) && g !== f) war.add(g); }
-        if (fx.warBy != null) { const g = FK(fx.warBy); if (alive(g) && g !== f) war.add(g); }
-        if (fx.unally != null) { const g = FK(fx.unally); if (alive(g)) ally.add(g); }
-        if (fx.fe) fe = Math.max(fe, Math.abs(fx.fe));
-        if (fx.lose || fx.loseSea) lose = 1;
-        if (fx.mis) mis = 1;
-        if (fx.mood && fx.mood[0] < 0) mood = 1;
-        if (fx.gamble) lose = 1;
-      }
-      for (const g of war) if (!atWar(f, g)) add(tz(`La paz con ${fname(g)}`, `Peace with ${fname(g)}`));
-      for (const g of ally) add(tz(`La alianza con ${fname(g)}`, `The alliance with ${fname(g)}`));
-      if (fe >= 8) add(tz('La fe de tus ciudades', 'The faith of your cities'));
-      if (lose) add(tz('Tus tropas', 'Your troops'));
-      if (mood && out.length < 3) add(tz('El ánimo de tus ciudades', 'The mood of your cities'));
-      if (mis && out.length < 3) add(tz('Una misión con plazo', 'A mission against the clock'));
-      return out.slice(0, 4);
-    }
-
-    // ================= 3. el amago: giros históricos, una vez por decisión =================
-    // p: probabilidad · d: turnos hasta que ocurre · c(f): el mapa lo permite · fx: efectos (mismo formato que [decisiones])
-    const TW = {
-      'cat_expulsion:0': { p: 0.45, d: 2, img: 'ev2_sefardies',
-        t: ['El rabino mayor se queda', 'The chief rabbi stays'],
-        x: ['Dabas por perdidos a tus financieros... pero Abraham Senior, rabino mayor de Castilla y tesorero de la Santa Hermandad, se bautiza en Guadalupe con los reyes como padrinos y se queda con los suyos. Ahora se llama Fernando Pérez Coronel, y con él no todo el crédito se marcha.', 'You had given up your financiers for lost... but Abraham Senior, chief rabbi of Castile and treasurer of the Holy Brotherhood, is baptised at Guadalupe with the monarchs as godparents and stays with his family. He is now Fernando Pérez Coronel, and with him not all the credit leaves.'],
-        fx: { gold: 3, sci: 2 } },
-      'cat_expulsion:1': { p: 0.45, d: 2,
-        t: ['Torquemada no se rinde', 'Torquemada does not give up'],
-        x: ['Creías zanjado el asunto. Cuenta la tradición que el inquisidor general irrumpió ante los reyes con un crucifijo: «Judas vendió a Cristo por treinta monedas; vosotros lo vendéis otra vez». Los púlpitos se llenan de sermones contra la corte.', 'You thought the matter settled. Tradition tells that the Inquisitor General burst in before the monarchs with a crucifix: “Judas sold Christ for thirty coins; you would sell Him again”. The pulpits fill with sermons against the court.'],
-        fx: { fe: -5, mood: [-1, 6] } },
-      'cat_moriscos:0': { p: 0.4, d: 2, img: 'ev2_granada', c: (f) => !!mine(f, ['Granada']),
-        t: ['Cisneros actúa por su cuenta', 'Cisneros acts on his own'],
-        x: ['Mandaste respetar las capitulaciones... pero el arzobispo Cisneros, impaciente con la paciencia de fray Hernando de Talavera, bautiza en masa en el Albaicín y quema libros árabes en la plaza de Bib-Rambla. Granada se agita igualmente.', 'You ordered the capitulations respected... but Archbishop Cisneros, impatient with Friar Hernando de Talavera\'s patience, baptises en masse in the Albaicín and burns Arabic books in the Bib-Rambla square. Granada stirs all the same.'],
-        h: ['Así fue: en diciembre de 1499 Cisneros impuso los bautismos sin orden expresa de los reyes, y el Albaicín se sublevó.', 'So it was: in December 1499 Cisneros imposed baptisms without an express order from the monarchs, and the Albaicín rose up.'],
-        fx: { mood: [-1, 6], fe: 4 } },
-      'cat_napoles:0': { p: 0.5, d: 3, img: 'ev2_tercios', c: (f) => warK(f, 'fra') && !!mine(f, ['Nápoles', 'Napoli']),
-        t: ['El puente de barcas del Garellano', 'The pontoon bridge on the Garigliano'],
-        x: ['Te preparabas para años de guerra con Francia... pero una noche de diciembre el Gran Capitán tiende un puente de barcas sobre el Garellano, cae sobre el campamento francés y los supervivientes entregan Gaeta. Luis XII pide una tregua.', 'You were bracing for years of war with France... but one December night the Great Captain throws a pontoon bridge across the Garigliano, falls on the French camp, and the survivors surrender Gaeta. Louis XII asks for a truce.'],
-        h: ['Batalla del Garellano (diciembre de 1503) y tregua de Lyon (1504): Nápoles quedó para Aragón.', 'Battle of the Garigliano (December 1503) and truce of Lyon (1504): Naples went to Aragon.'],
-        fx: { gold: 4, inf: 6, peace: 'fra' } },
-      'cat_isabel:0': { p: 0.7, d: 7,
-        t: ['Muere Felipe el Hermoso', 'Philip the Handsome dies'],
-        x: ['Apostaste por Juana y Felipe. Pero en septiembre, en Burgos, Felipe enferma tras jugar a la pelota y muere en pocos días. Juana no gobierna y Fernando vuelve de Nápoles como regente: Castilla y Aragón siguen juntas, por otro camino.', 'You bet on Joanna and Philip. But in September, in Burgos, Philip falls ill after a ball game and dies within days. Joanna does not rule, and Ferdinand returns from Naples as regent: Castile and Aragon stay together, by another road.'],
-        h: ['Felipe I murió en Burgos el 25 de septiembre de 1506.', 'Philip I died in Burgos on 25 September 1506.'],
-        fx: { mood: [1, 6], inf: 4 } },
-      'cat_cortes:0': { p: 0.5, d: 4, img: 'ev2_veracruz', c: (f) => alive(FK('mes')) && unitsNear(f, -97, 19.3, 4),
-        t: ['Velázquez envía a Narváez', 'Velázquez sends Narváez'],
-        x: ['El gobernador de Cuba no perdona: manda a Pánfilo de Narváez con dieciocho naves y novecientos hombres a prender a Cortés. Parecía el fin... pero Cortés cae de noche sobre Cempoala, apresa a Narváez y suma a sus hombres a su hueste.', 'The governor of Cuba does not forgive: he sends Pánfilo de Narváez with eighteen ships and nine hundred men to arrest Cortés. It looked like the end... but Cortés falls on Cempoala by night, captures Narváez and adds his men to his own host.'],
-        h: ['Cempoala, mayo de 1520.', 'Cempoala, May 1520.'],
-        fx: { units: [['land', 2, -96.4, 19.4]] } },
-      'cat_comuneros:0': { p: 0.4, d: 3, img: 'ev2_campesinos', c: (f) => !!mine(f, ['Valencia']),
-        t: ['La Germanía de Valencia', 'The Brotherhoods of Valencia'],
-        x: ['Has vencido a los comuneros en Villalar... y entonces se alzan los gremios de Valencia y Mallorca contra los nobles. La revuelta que creías cerrada se abre por el otro reino.', 'You have defeated the Comuneros at Villalar... and then the guilds of Valencia and Majorca rise against the nobles. The revolt you thought closed opens in the other kingdom.'],
-        h: ['Las Germanías duraron de 1519 a 1523.', 'The Germanías lasted from 1519 to 1523.'],
-        fx: { mood: [-1, 6], gold: -2 } },
-      'cat_burgos:0': { p: 0.4, d: 10, img: 'ev2_colon_antillas', c: (f) => presence(f, -71, 19, 6),
-        t: ['Leyes que se quedan en papel', 'Laws that stay on paper'],
-        x: ['Las Leyes de Burgos debían proteger a los taínos. Pero en La Española nadie las cumple: un clérigo encomendero, Bartolomé de las Casas, renuncia a sus indios y viaja a la corte para denunciarlo.', 'The Laws of Burgos were meant to protect the Taíno. But on Hispaniola no one obeys them: a cleric and encomendero, Bartolomé de las Casas, gives up his Indians and travels to court to denounce it.'],
-        h: ['Las Casas renunció a su encomienda en 1514.', 'Las Casas gave up his encomienda in 1514.'],
-        fx: { inf: -4, sci: 2 } },
-      'por_judios:0': { p: 0.4, d: 36, img: 'ev2_lisboa', c: (f) => !!mine(f, ['Lisboa', 'Lisbon']),
-        t: ['Tres días de abril en Lisboa', 'Three April days in Lisbon'],
-        x: ['El bautismo forzoso no trajo la paz: en la Pascua, durante una sequía y una peste, una turba culpa a los cristianos nuevos y los mata durante tres días en Lisboa. El rey castiga a la ciudad, y muchos conversos buscan barco hacia Ámsterdam o Estambul.', 'Forced baptism did not bring peace: at Easter, amid drought and plague, a mob blames the New Christians and kills them for three days in Lisbon. The king punishes the city, and many converts look for ships to Amsterdam or Istanbul.'],
-        h: ['La matanza de Lisboa de abril de 1506.', 'The Lisbon massacre of April 1506.'],
-        fx: { mood: [-1, 8], sci: -2 } },
-      'por_sebastian:1': { p: 0.5, d: 3,
-        t: ['El rey no quiere esposa', 'The king wants no wife'],
-        x: ['Le buscaste novia en Francia y en Austria. Pero el joven rey rechaza a todas: sueña con Marruecos y con una cruzada. Los Braganza y Felipe II miran ya la sucesión.', 'You sought him brides in France and Austria. But the young king refuses them all: he dreams of Morocco and a crusade. The Braganzas and Philip II already eye the succession.'],
-        fx: { inf: -3, mood: [-1, 4] } },
-      'isl_cem:0': { p: 0.55, d: 3, img: 'ev2_borgia', c: () => decided('fra_italia', 0),
-        t: ['Cem muere en Nápoles', 'Cem dies in Naples'],
-        x: ['Seguías pagando al papa por tener a tu hermano encerrado... cuando Carlos VIII se lo lleva a Nápoles y allí Cem muere de unas fiebres. La amenaza se ha ido sola, y también los pagos.', 'You kept paying the pope to keep your brother locked up... when Charles VIII takes him to Naples and there Cem dies of a fever. The threat is gone on its own, and so are the payments.'],
-        h: ['Cem murió en Capua o Nápoles en febrero de 1495.', 'Cem died at Capua or Naples in February 1495.'],
-        fx: { gold: 3, mood: [1, 6] } },
-      'isl_selim:0': { p: 0.5, d: 3, img: 'ev2_selim',
-        t: ['Selim no deja rivales', 'Selim leaves no rivals'],
-        x: ['Temías años de guerra entre hermanos. Pero Selim persigue a Ahmed y a Korkut y los hace ejecutar: el imperio queda en un solo puño, y los jenízaros, contentos.', 'You feared years of war between brothers. But Selim hunts down Ahmed and Korkut and has them executed: the empire is in one fist, and the Janissaries are content.'],
-        fx: { mood: [1, 6], inf: 3 } },
-      'isl_mohacs:0': { p: 0.5, d: 12, img: 'ev2_viena', c: (f) => { const v = cityN(['Viena', 'Vienna', 'Wien']); return !!v && v.owner !== f; },
-        t: ['Las murallas de Viena', 'The walls of Vienna'],
-        x: ['Tras Buda, el gran visir sueña con Viena. Pero las lluvias atascan los cañones en el barro, la guarnición resiste y llega el otoño: el ejército levanta el cerco sin tomar la ciudad.', 'After Buda, the grand vizier dreams of Vienna. But the rains bog the cannons down in mud, the garrison holds and autumn comes: the army lifts the siege without taking the city.'],
-        h: ['Primer sitio de Viena, septiembre-octubre de 1529.', 'First siege of Vienna, September-October 1529.'],
-        fx: { inf: -5, lose: 1 } },
-      'ing_supremacia:0': { p: 0.45, d: 10, img: 'ev2_monasterios',
-        t: ['La Peregrinación de Gracia', 'The Pilgrimage of Grace'],
-        x: ['Pensabas que el reino seguiría al rey. Pero en el norte miles de hombres marchan bajo el estandarte de las cinco llagas de Cristo para salvar sus monasterios: no es una revuelta contra ti, dicen, sino contra tus consejeros.', 'You thought the realm would follow the king. But in the north thousands march under the banner of the Five Wounds of Christ to save their monasteries: it is not a revolt against you, they say, but against your counsellors.'],
-        h: ['Yorkshire, otoño de 1536.', 'Yorkshire, autumn 1536.'],
-        fx: { mood: [-1, 8] } },
-      'ing_virginia:0': { p: 0.5, d: 10, img: 'ev2_primera_colonia', c: (f) => presence(f, -76.5, 37.5, 5),
-        t: ['El tiempo del hambre', 'The Starving Time'],
-        x: ['Jamestown aguantó el primer año... y en el invierno de 1609 se queda sin víveres. De quinientos colonos sobreviven unos sesenta. Cuando ya embarcan para irse, llegan las naves de lord De La Warr.', 'Jamestown held out the first year... and in the winter of 1609 it runs out of food. Of five hundred settlers some sixty survive. As they board to leave, Lord De La Warr\'s ships arrive.'],
-        fx: { sizeAm: -1, inf: -2 } },
-      'fra_italia:0': { p: 0.5, d: 5, c: (f) => presence(f, 14.25, 40.85, 3),
-        t: ['El mal francés', 'The French disease'],
-        x: ['Tu ejército ha llegado a Nápoles. Pero allí tus soldados contraen una enfermedad nueva que llena el cuerpo de pústulas. Los italianos la llaman «el mal francés»; tus hombres, «el mal napolitano».', 'Your army has reached Naples. But there your soldiers catch a new disease that covers the body in pustules. The Italians call it “the French disease”; your men, “the Neapolitan disease”.'],
-        h: ['La primera gran epidemia de sífilis en Europa, Nápoles, 1495.', 'The first great syphilis epidemic in Europe, Naples, 1495.'],
-        fx: { lose: 1, mood: [-1, 4] } },
-      'fra_nantes:0': { p: 0.45, d: 48, img: 'ev2_nantes', c: (f) => !!mine(f, ['París', 'Paris']),
-        t: ['La calle de la Ferronnerie', 'The rue de la Ferronnerie'],
-        x: ['Doce años de paz religiosa... y un fanático, François Ravaillac, salta sobre la carroza del rey en un atasco de París y le apuñala. El reino queda en manos de una regente y de un niño.', 'Twelve years of religious peace... and a fanatic, François Ravaillac, leaps onto the king\'s carriage in a Paris traffic jam and stabs him. The realm passes to a regent and a child.'],
-        h: ['Enrique IV fue asesinado el 14 de mayo de 1610.', 'Henry IV was assassinated on 14 May 1610.'],
-        fx: { mood: [-1, 8], inf: -5 } },
-      'mes_grijalva:0': { p: 0.5, d: 3, img: 'ev2_forasteros_mexica',
-        t: ['Los regalos atraen a más extranjeros', 'The gifts draw more strangers'],
-        x: ['Querías contentarlos para que se fueran. Se fueron... con oro. Y el oro es lo que los traerá de vuelta: en su isla, el gobernador prepara ya una flota mayor.', 'You meant to please them so they would leave. They left... with gold. And gold is what will bring them back: on their island the governor is already preparing a larger fleet.'],
-        h: ['El oro que llevó Grijalva a Cuba en 1518 decidió a Velázquez a armar la flota de Cortés.', 'The gold Grijalva brought to Cuba in 1518 convinced Velázquez to fit out Cortés\'s fleet.'],
-        fx: { cz: [['tenoch', 'push', 10]] } },
-      'mes_moctezuma:0': { p: 0.4, d: 40, c: (f) => !!mine(f, ['Tenochtitlán', 'Tenochtitlan']),
-        t: ['Presagios', 'Omens'],
-        x: ['La corte es más rica que nunca... pero, cuentan los informantes de Sahagún, una espiga de fuego arde cada noche en el cielo del oriente y el templo de Huitzilopochtli se incendia solo. Los sacerdotes no saben qué significa.', 'The court is richer than ever... but, Sahagún\'s informants tell, a spike of fire burns every night in the eastern sky, and the temple of Huitzilopochtli catches fire by itself. The priests do not know what it means.'],
-        fx: { mood: [-1, 6], fe: 4 } },
-    };
-
-    // rumores de consecuencias pendientes (sin fecha: es un hilo, no un aviso)
-    const HINT = {
-      cat_plazo: ['El plazo de conversión corre', 'The conversion deadline is running'],
-      cat_tol_20: ['Las aljamas no olvidan quién las protegió', 'The Jewish quarters do not forget who protected them'],
-      tord_tension: ['En Lisboa no se habla bien de la raya', 'In Lisbon the line is ill spoken of'],
-      cat_alpujarras: ['Se oyen tambores en las Alpujarras', 'Drums are heard in the Alpujarras'],
-      cat_encomienda: ['Llegan malas noticias de las islas', 'Bad news comes from the islands'],
-      cat_colonos: ['Los encomenderos murmuran', 'The encomenderos are grumbling'],
-      cat_armada_fin: ['El tiempo empeora en el Canal', 'The weather turns in the Channel'],
-      cat_restauracao: ['En Lisboa se conspira', 'There is plotting in Lisbon'],
-      por_colon_crisis: ['Castilla quiere las cartas de Colón', 'Castile wants Columbus\'s charts'],
-      por_tord_guerra: ['Castilla arma naves en Sevilla', 'Castile is arming ships in Seville'],
-      isl_paz_venecia: ['Venecia busca la paz', 'Venice is looking for peace'],
-      isl_cruzada: ['En Roma se habla de cruzada', 'In Rome there is talk of crusade'],
-      ing_monasterios: ['Tus comisarios visitan los monasterios', 'Your commissioners are visiting the monasteries'],
-      ing_armada: ['En Lisboa se arma una gran flota', 'A great fleet is fitting out in Lisbon'],
-      ing_surat: ['Tus mercaderes piden permiso al Mogol', 'Your merchants seek leave from the Mughal'],
-      fra_liga: ['Los italianos se conjuran contra ti', 'The Italians are conspiring against you'],
-      mes_inundacion: ['El lago sube', 'The lake is rising'],
-      mes_preso: ['Los extranjeros no se van del palacio', 'The strangers will not leave the palace'],
-    };
-
-    // ---------- auxiliares ----------
-    const vOf = (D, f) => (D.alt && D.alt.cond && D.alt.cond(f) ? D.alt : D);
-    const dTitle = (D, f) => L(vOf(D, f).title);
-    const dText = (D, f) => { const v = vOf(D, f); return L(typeof v.text === 'function' ? v.text(f) : v.text); };
-    const dOpts = (D, f) => { const v = vOf(D, f); return (typeof v.opts === 'function' ? v.opts(f) : v.opts) || []; };
-    const qOf = (D) => (Q[D.id] ? L(Q[D.id]) : '');
-    function forHuman(D) {
-      const h = G.human; if (h < 0) return false; const d = X.S();
-      if (D.civ === '*') return d.fl['for_' + D.id] === h;
-      return FK(D.civ) === h;
-    }
-    function reqOk(D, f) { if (!D.req) return true; try { return !!D.req(f); } catch (e) { return false; } }
-    function esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
-
-    // ================= 4. hilos abiertos =================
-    function threads() {
-      const h = G.human, out = []; if (h < 0 || !G.dec) return out;
-      const d = X.S(), g = S();
-      for (const id in g.post) { const p = g.post[id], D = DEF[id]; if (!D || (d.st[id] && d.st[id].k != null)) continue; out.push({ k: 'post', ic: '⏳', t: qOf(D) || dTitle(D, h), n: Math.max(0, p.u - G.turn), u: tz('decide en', 'decide in') }); }
-      for (const m of d.mis) { const M = X.MIS[m.id]; if (!M || m.f !== h) continue; const left = Math.max(0, m.until - G.turn); out.push({ k: 'mis', ic: M.voy ? '⛵' : '⚑', t: L(M.n), n: left, u: M.voy ? tz('llega en', 'arrives in') : tz('quedan', 'left') }); }
-      // cadenas abiertas por tus decisiones
-      for (const D of X.DEFS) {
-        if (!D.needOpen || !d.open[D.id] || d.st[D.id] || d.closed[D.id] || !forHuman(D) || !reqOk(D, h)) continue;
-        out.push({ k: 'chain', ic: '🔗', t: qOf(D) || dTitle(D, h), n: null, w: tz('se abre', 'opening') + (D.fecha ? ' · ' + L(D.fecha) : '') });
-      }
-      // lo que se avecina (la próxima decisión de tu reino, si cae en los próximos 3 años)
-      const nx = X.DEFS.find((D) => !D.needOpen && !d.st[D.id] && forHuman(D) && D.t > G.turn && D.t - G.turn <= 12 && !d.closed[D.id] && reqOk(D, h));
-      if (nx) out.push({ k: 'next', ic: '📜', t: qOf(nx) || dTitle(nx, h), n: null, w: tz('se avecina', 'coming') + (nx.fecha ? ' · ' + L(nx.fecha) : '') });
-      // rumores de las consecuencias pendientes
-      for (const it of d.later) { if (it.f !== h || !HINT[it.id]) continue; out.push({ k: 'rumor', ic: '👂', t: L(HINT[it.id]), n: null, w: tz('rumor', 'rumour') }); }
-      return out;
-    }
-    const turnsW = (n) => (EN ? (n === 1 ? '1 turn' : `${n} turns`) : (n === 1 ? '1 turno' : `${n} turnos`));
-    function thLine(x, html) {
-      const tail = x.n == null ? (x.w || '') : x.k === 'post' && x.n === 0 ? tz('vuelve ahora', 'back now') : `${x.u} ${turnsW(x.n)}`;
-      return html ? `<div class="gch-th gch-${x.k}"><i>${x.ic}</i><em>${esc(x.t)}</em>${tail ? `<span>${tail}</span>` : ''}</div>` : `${x.ic} ${x.t}${tail ? ' (' + tail + ')' : ''}`;
-    }
-    function hud() {
-      try {
-        let el = document.getElementById('dec-mis');
-        const th = G && G.human >= 0 && G.turn > PRE_T ? threads().slice(0, 5) : [];
-        if (!th.length) { if (el) el.style.display = 'none'; return; }
-        if (!el) { el = document.createElement('div'); el.id = 'dec-mis'; document.body.appendChild(el); }
-        el.style.display = '';
-        const g = S(), fresh = g.fresh && g.fresh === G.turn;
-        el.classList.toggle('gch-fresh', !!fresh);
-        el.innerHTML = `<b>${tz('Hilos abiertos', 'Open threads')}</b>` + th.map((x) => thLine(x, true)).join('');
-      } catch (e) { }
-    }
-
-    // ================= ventanas =================
-    function wantPost(D) {
-      const g = S(); if (g.post[D.id]) return false;
-      return G.turn <= D.t + (D.w || 4) + 8;
-    }
-    function postpone(D, f) {
-      const d = X.S(), st = d.st[D.id]; if (st && st.k != null) return;
-      S().post[D.id] = { u: G.turn + POST, t: G.turn };
-      try { X.doFx(f, { inf: -3 }, false); } catch (e) { }
-      try { note(f, tz(`Aplazas «${dTitle(D, f)}»: volverá en ${POST} turnos y entonces tendrás que decidir.`, `You postpone “${dTitle(D, f)}”: it returns in ${POST} turns, and then you must decide.`)); } catch (e) { }
-      S().fresh = G.turn;
-    }
-    function afterPick(D, f, k) {
-      const g = S(); delete g.post[D.id];
-      const T = TW[D.id + ':' + k];
-      if (T && !g.twd[D.id] && G.rng() < T.p) { g.twd[D.id] = 1; g.tw.push({ id: D.id + ':' + k, f, t: G.turn + T.d }); }
-      g.fresh = G.turn;
-      try { updateTopbar(); } catch (e) { }
-    }
-    // decisión: pregunta, lo que está en juego, plazo y botón de aplazar
-    function decorateDec(e) {
-      const D = DEF[e.__dec], h = G.human; if (!D || e.__gch) return; e.__gch = 1;
-      const f = h, opts = dOpts(D, f), g = S();
-      // envolver las opciones originales para el amago y los hilos
-      if (e.fns) e.fns = e.fns.map((fn, i) => () => { const st = X.S().st[D.id]; const was = st && st.k != null; fn(); const st2 = X.S().st[D.id]; if (!was && st2 && st2.k === i) afterPick(D, f, i); });
-      const last = !!g.post[D.id];
-      if (!last && wantPost(D) && e.opts && e.fns) {
-        e.opts = e.opts.concat([{ n: tz(`Aplazarlo ${POST} turnos`, `Postpone it ${POST} turns`), d: tz('Pides consejo y ganas tiempo, pero la corte nota que dudas.', 'You seek counsel and buy time, but the court sees you hesitate.') + `<br><span class="dec-fx">${tz('−3 influencia · volverá como último aviso', '−3 influence · it returns as a final warning')}</span>`, gch: 'post' }]);
-        e.fns = e.fns.concat([() => postpone(D, f)]);
-      }
-      e.__gq = qOf(D);
-      e.__gs = stakes(D, f, opts);
-      e.__gp = last ? tz('Último aviso: ya no se puede aplazar.', 'Final warning: it can no longer be postponed.') : wantPost(D) ? tz(`Puedes aplazarlo una vez, ${POST} turnos.`, `You may postpone it once, for ${POST} turns.`) : tz('No admite espera.', 'It cannot wait.');
-      if (last && !/último aviso|final warning/i.test(e.kicker || '')) e.kicker = String(e.kicker || '').replace(/(decides tú|your decision)/, tz('último aviso', 'final warning'));
-    }
-    // volver a enganchar: en consecuencias, misiones, giros y crónica del mundo
-    function decorateNext(e) {
-      if (e.__gch) return; e.__gch = 1;
-      const g = S(); g.shown = g.shown || {};
-      const th = threads().filter((x) => { const k = x.k + ':' + x.t; return !(g.shown[k] != null && G.turn - g.shown[k] < 8); }).slice(0, 2);
-      for (const x of th) g.shown[x.k + ':' + x.t] = G.turn;
-      if (th.length) e.__gn = th.map((x) => thLine(x, false));
-    }
-    function inject(e) {
-      const box = document.getElementById('modal-box'); if (!box) return;
-      const say = box.querySelector('.evt-say'), img = box.querySelector('#ev-img');
-      if (e.__gq && say && !box.querySelector('.gch-q')) { const q = document.createElement('div'); q.className = 'gch-q'; q.textContent = e.__gq; say.insertAdjacentElement('afterend', q); }
-      if ((e.__gs || e.__gp) && img && !box.querySelector('.gch-st')) {
-        const s = document.createElement('div'); s.className = 'gch-st';
-        s.innerHTML = (e.__gs && e.__gs.length ? `<div class="gch-h">${tz('Lo que está en juego', 'What is at stake')}</div><ul>${e.__gs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '') + (e.__gp ? `<div class="gch-p">⏳ ${esc(e.__gp)}</div>` : '');
-        const col = document.createElement('div'); col.className = 'gch-col'; img.parentNode.insertBefore(col, img); col.appendChild(img); col.appendChild(s);
-      }
-      if (e.__gn && say && !box.querySelector('.gch-n')) { const n = document.createElement('div'); n.className = 'gch-n'; n.innerHTML = `<b>${tz('Lo que queda abierto', 'Still open')}</b>` + e.__gn.map((t) => `<div>${esc(t)}</div>`).join(''); say.insertAdjacentElement('afterend', n); }
-      box.querySelectorAll('.evt-opts button[data-k]').forEach((b) => { const i = Number(b.dataset.k); if (e.opts && e.opts[i] && e.opts[i].gch === 'post') b.classList.add('gch-post'); });
-      try { fitModal(); } catch (er) { }
-    }
-    const _oe = openEvent;
-    openEvent = function (a) {
-      let e = null;
-      try {
-        e = a && a.event;
-        if (e && G && G.human >= 0 && e.__dec) {
-          if (DEF[e.__dec] && e.opts) decorateDec(e);
-          else if (e.__dec === 'cons' || e.__dec === 'mis' || e.__dec === 'giro' || e.__dec === 'world') decorateNext(e);
-        }
-      } catch (er) { console.error('[ganchos]', er); }
-      const r = _oe.apply(this, arguments);
-      try { if (e && (e.__gq || e.__gs || e.__gp || e.__gn)) inject(e); } catch (er) { console.error('[ganchos]', er); }
-      return r;
-    };
-
-    // ---------- reabrir las aplazadas y lanzar los giros ----------
-    function rebuild(D, f) {
-      const opts = dOpts(D, f), c = D.loc ? D.loc() : null;
-      const ev = { kind: D.img, img: D.img, __dec: D.id, e32: 'p0', kicker: tz('La Crónica · último aviso · ', 'The Chronicle · final warning · ') + (D.fecha ? L(D.fecha) : dateLabel()), title: dTitle(D, f), text: dText(D, f),
-        opts: opts.map((o, i) => X.optHTML(D, o, i, f)), fns: opts.map((o, i) => () => { const st = X.S().st[D.id]; if (st && st.k != null) return; X.resolve(D, f, i, false); }) };
-      if (c) { ev.x = c.x; ev.y = c.y; }
-      return ev;
-    }
-    // mismas cantidades que [decisiones]: oro y ciencia se escalan con la economía del reino
-    function scaleFx(f, fx0) {
-      let n = 0; try { n = factionIncome(f).net; } catch (e) { }
-      const k = Math.max(4, Math.min(15, Math.round(n / 15))), fx = Object.assign({}, fx0), r10 = (v) => Math.round(v / 10) * 10;
-      if (fx.gold) fx.gold = r10(fx.gold * k); if (fx.sci) fx.sci = r10(fx.sci * k); if (fx.ing) fx.ing = Math.round(fx.ing * Math.max(1.5, k / 4));
-      return fx;
-    }
-    function moment(type) { const d = X.S(); d.lastM = G.turn; d.lastT = type; d.mom.push([G.turn, type]); if (d.mom.length > 400) d.mom.shift(); }
-    function tick() {
-      const h = G.human; if (!G || h < 0 || G.rand || !G.dec) return;
-      const d = X.S(), g = S();
-      // aplazadas: vuelven en su turno (último aviso)
-      for (const id in g.post) {
-        const p = g.post[id], D = DEF[id], st = d.st[id];
-        if (!D || (st && st.k != null) || !alive(h)) { delete g.post[id]; continue; }
-        if (G.turn >= p.u && !p.r) { p.r = G.turn; d.st[id] = { pending: G.turn, f: h }; evPush(rebuild(D, h)); moment('dec'); }
-        else if (p.r && G.turn - p.r >= 3 && !(st && st.k != null)) { p.r = 0; p.u = G.turn; }   // se perdió la ventana (partida recargada): otra vez
-      }
-      // giros: no el mismo turno que otro momento de crónica (salvo que se retrase mucho)
-      const keep = [];
-      for (const it of g.tw) {
-        const T = TW[it.id]; if (!T || !alive(it.f) || it.f !== h) continue;
-        if (G.turn < it.t) { keep.push(it); continue; }
-        let ok = true; try { ok = !T.c || T.c(it.f); } catch (er) { ok = false; }
-        if (!ok) continue;   // el mapa ya no lo permite: no ocurre
-        if (d.lastM === G.turn && G.turn < it.t + 4) { keep.push(it); continue; }
-        const lab = X.doFx(it.f, scaleFx(it.f, T.fx || {}), false);
-        const title = L(T.t), text = L(T.x), img = T.img || (DEF[it.id.split(':')[0]] || {}).img;
-        evPush({ kind: img, img, __dec: 'giro', e32: 'p0', kicker: tz('La Crónica · giro inesperado · ', 'The Chronicle · unexpected turn · ') + dateLabel(), title, text: text + (T.h ? '\n\n' + tz('En la historia: ', 'In history: ') + L(T.h) : '') + (lab.length ? '\n\n' + lab.join(' · ') : '') });
-        moment('cons');
-        try { if (window.CRONICA && typeof window.CRONICA.addPage === 'function') window.CRONICA.addPage({ id: 'giro_' + it.id + '_' + G.turn, era: (G.fac[h] && G.fac[h].era) || 3, turn: G.turn, year: turnYear(), title, text, hist: true, histText: L(T.h) }); } catch (er) { }
-      }
-      g.tw = keep;
-    }
-    const _ct = campTurn;
-    campTurn = function () { const r = _ct.apply(this, arguments); try { tick(); } catch (e) { console.error('[ganchos]', e); } return r; };
-    const _ut = updateTopbar;
-    updateTopbar = function () { const r = _ut.apply(this, arguments); hud(); return r; };
-    window.__GCH = { Q, ST, TW, HINT, threads, stakes, S };
-
-    const css = document.createElement('style');
-    css.textContent = `
-#modal-box .gch-q{margin:10px 0 12px;padding:8px 12px 8px 14px;border-left:3px solid #e2b650;background:linear-gradient(90deg,rgba(226,182,80,.13),rgba(226,182,80,0));font:700 17px/1.35 Georgia,var(--serif,serif);color:#f6e7c1}
-#modal-box .gch-col{flex:0 0 auto;display:flex;flex-direction:column;align-items:stretch}
-#modal-box .gch-st{margin-top:14px;padding:10px 12px;border:1px solid #8f7b4566;border-radius:6px;background:rgba(31,25,17,.85);font:400 13.5px/1.4 var(--sans,system-ui,sans-serif);color:#e8dcbc;width:0;min-width:100%;box-sizing:border-box}
-body.movil #modal-box .gch-st{width:auto}
-#modal-box .gch-st .gch-h{font:700 11px/1.2 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;color:#e9c46a;margin-bottom:6px}
-#modal-box .gch-st ul{margin:0;padding:0 0 0 16px}#modal-box .gch-st li{margin:2px 0}
-#modal-box .gch-st .gch-p{margin-top:8px;padding-top:7px;border-top:1px dashed #8f7b4566;color:#f0c75e}
-#modal-box .gch-n{margin:10px 0 4px;padding:8px 12px;border:1px dashed #8f7b4588;border-radius:6px;font:400 13.5px/1.45 var(--sans,system-ui,sans-serif);color:#e8dcbc}
-#modal-box .gch-n b{display:block;font:700 11px/1.2 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;color:#e9c46a;margin-bottom:4px}
-#modal-box .evt-opts .btn.gch-post{background:rgba(31,25,17,.6);border-left-color:#8f7b45;padding-top:7px;padding-bottom:8px}
-#modal-box .evt-opts .btn.gch-post>b:first-child{font-size:14.5px;color:#d9cba6}
-#modal-box .evt-opts .btn.gch-post .dim{font-size:13px}
-#dec-mis .gch-th{display:flex;gap:6px;align-items:baseline;margin-top:2px}#dec-mis .gch-th i{font-style:normal;flex:0 0 auto}
-#dec-mis .gch-th em{font-style:normal;flex:1 1 auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#dec-mis .gch-th span{flex:0 0 auto;white-space:nowrap}
-#dec-mis .gch-rumor em{font-style:italic;color:#d6c79f}
-#dec-mis.gch-fresh{border-color:#e9c46a;box-shadow:0 0 0 1px #e9c46a55,0 0 14px #e9c46a44}
-body.movil #dec-mis{max-width:230px;font-size:12px}`;
-    document.head.appendChild(css);
-  } catch (e) { console.error('[ganchos]', e); }
-})();
-/* [/ganchos] */
 /* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
    Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
    - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
@@ -35452,6 +34949,773 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   }
 })();
 /* [/frentes] */
+/* [expedicion_tierra] */
+(function () {
+  if (typeof projectsTurn !== 'function') return;
+  if (!UNITS.nave_expedicion) { UNITS.nave_expedicion = { n: window.IMP_LANG === 'en' ? 'Expedition ship' : 'Nave de la expedición', cost: 0, a: 0, d: 1, mp: 380, kind: 'sea', cargo: 1, cargoOnly: true, sym: 'N' }; try { UNIT_ISO_ALIAS.nave_expedicion = 'carabela'; } catch (e) { } }
+  setTimeout(() => { try { if (HIST_IMG.u_nave_diplomatica && !HIST_IMG.u_nave_expedicion) HIST_IMG.u_nave_expedicion = HIST_IMG.u_nave_diplomatica; } catch (e) { } }, 0);
+  const EN = window.IMP_LANG === 'en', Lx = (es, en) => EN ? en : es;
+  // casilla de tierra libre más cercana al hito (radio R+4) donde la columna puede entrar
+  function landNear(u, wx, wy, R) {
+    let best = null, bd = 1e9;
+    for (let dy = -(R + 4); dy <= R + 4; dy++) for (let dx = -(R + 4); dx <= R + 4; dx++) {
+      const x = nrmX(wx + dx), y = wy + dy; if (!inB(x, y)) continue; const i = gi(x, y);
+      if (isWaterT(G.terrain[i]) || G.cmap.has(i)) continue;
+      if (unitsAt(i).some(v => v.owner !== u.owner && !v.dead)) continue;
+      let coast = false; for (let ey = -1; ey <= 1 && !coast; ey++) for (let ex = -1; ex <= 1 && !coast; ex++) { const xx = nrmX(x + ex), yy = y + ey; if (inB(xx, yy) && isWaterT(G.terrain[gi(xx, yy)])) coast = true; }
+      const d = Math.max(Math.abs(dx), Math.abs(dy)) + (coast ? 0 : 3);
+      if (d < bd) { bd = d; best = [x, y]; }
+    }
+    return best;
+  }
+  function landPassage() {
+    if (!G || !G.pa) return;
+    for (const f in G.pa) for (const id of (G.pa[f] || []).slice()) {
+      const p = PRJ_BY[id]; if (!p || p.kind !== 'L' || !p.wp) continue;
+      const st = prjState(id); if (st.st !== 'open') continue;
+      const W = prjWP(Number(f), p), k = st.step[f] || 0, w = W[k]; if (!w) continue;
+      const lead = G.units.find(u => u.expe === id && u.owner === Number(f) && !u.dead && UNITS[u.type] && UNITS[u.type].kind !== 'sea' && UNITS[u.type].kind !== 'air');
+      if (!lead) continue;
+      const wx = lonToX(w[1]), wy = latToY(w[2]), R = KS(3);
+      if (cheb(lead.x, lead.y, wx, wy) <= R) { lead.__pas = null; continue; }
+      if (lead.__pas && lead.__pas.ship) {
+        const P = lead.__pas, ship = G.units.find(v => v.id === P.ship && !v.dead);
+        const land = (x, y) => { relocate(lead, x, y); lead.order = null; lead.mp = 0; lead.fort = false; lead.sleep = false; lead.__pas = null; if (ship) removeUnit(ship); if (Number(f) === G.human) try { note(G.human, Lx(`«${p.n}»: la columna desembarca cerca de ${P.nm || w[0]} y sigue a pie.`, `«${p.n}»: the column lands near ${P.nm || w[0]} and goes on by land.`), x, y); } catch (e) { } };
+        if (!ship) { lead.__pas = null; lead.sleep = false; continue; }
+        if (lead.x !== ship.x || lead.y !== ship.y) relocate(lead, ship.x, ship.y);
+        lead.mp = 0;
+        if (cheb(ship.x, ship.y, P.lx, P.ly) <= 1) { land(P.lx, P.ly); continue; }
+        const moved = P.sx !== ship.x || P.sy !== ship.y; P.sx = ship.x; P.sy = ship.y; P.st = moved ? 0 : P.st + 1;
+        if (!ship.order) { let tw = null; try { tw = prjWaterNear(P.lx, P.ly, ship); } catch (e) { } if (tw) ship.order = { t: 'goto', tx: tw[0], ty: tw[1] }; }
+        if (P.st >= 4) land(P.lx, P.ly);   // sin paso por mar: como el correo diplomático, llega igualmente
+        continue;
+      }
+      if (lead.__pas && lead.__pas.k === k) {
+        if (--lead.__pas.t > 0) { lead.mp = 0; continue; }
+        const t = landNear(lead, wx, wy, R); lead.__pas = null;
+        if (t) {
+          relocate(lead, t[0], t[1]); lead.order = null; lead.mp = 0; lead.fort = false; lead.sleep = false;
+          if (Number(f) === G.human) try { note(G.human, Lx(`«${p.n}»: la columna desembarca cerca de ${w[0]} y sigue a pie.`, `«${p.n}»: the column lands near ${w[0]} and goes on by land.`), t[0], t[1]); } catch (e) { }
+        }
+        continue;
+      }
+      // ¿hay camino por tierra hasta el hito (o hasta alguna casilla de tierra junto a él)?
+      if (findPath(lead, wx, wy)) continue;
+      const t = landNear(lead, wx, wy, R); if (t && findPath(lead, t[0], t[1])) continue;
+      if (!t) continue;
+      const d = cheb(lead.x, lead.y, t[0], t[1]), cost = Math.round(20 + d * .6);
+      if (Number(f) !== G.human) { lead.__pas = { k, t: Math.max(1, Math.ceil(d / KS(30))) }; lead.order = null; lead.mp = 0; continue; }
+      // el jugador: como el diplomático, la columna sube a una nave que se ve en el mapa y paga el pasaje
+      const probe = { type: 'nave_expedicion', owner: Number(f), x: lead.x, y: lead.y };
+      let w0 = null; try { w0 = prjWaterNear(lead.x, lead.y, probe); } catch (e) { }
+      if (!w0) { for (let dy = -1; dy <= 1 && !w0; dy++) for (let dx = -1; dx <= 1 && !w0; dx++) { const xx = nrmX(lead.x + dx), yy = lead.y + dy; if (inB(xx, yy) && isWaterT(G.terrain[gi(xx, yy)])) w0 = [xx, yy]; } }
+      if (!w0) { lead.__pas = { k, t: Math.max(1, Math.ceil(d / KS(30))) }; lead.order = null; continue; }
+      if (G.fac[f].gold < cost) { if (!lead.__pasW || lead.__pasW < G.turn - 4) { lead.__pasW = G.turn; try { note(G.human, Lx(`«${p.n}»: no hay camino por tierra hasta ${w[0]}. Fletar una nave para la columna cuesta ${cost} de oro y te faltan ${Math.ceil(cost - G.fac[f].gold)}.`, `«${p.n}»: there is no land route to ${w[0]}. Chartering a ship for the column costs ${cost} gold; you are ${Math.ceil(cost - G.fac[f].gold)} short.`), lead.x, lead.y); } catch (e) { } } continue; }
+      G.fac[f].gold -= cost;
+      const ship = addUnit(Number(f), 'nave_expedicion', w0[0], w0[1]); ship.mp = 0;
+      relocate(lead, w0[0], w0[1]); lead.order = null; lead.mp = 0; lead.sleep = true; lead.fort = false;
+      let tw = null; try { tw = prjWaterNear(t[0], t[1], ship); } catch (e) { }
+      if (!tw) tw = t;
+      ship.order = { t: 'goto', tx: tw[0], ty: tw[1] };
+      lead.__pas = { k, ship: ship.id, lx: t[0], ly: t[1], st: 0, sx: ship.x, sy: ship.y, nm: w[0] };
+      try { note(G.human, Lx(`«${p.n}»: no hay camino por tierra hasta ${w[0]}. La columna embarca en una nave (pasaje: ${cost} de oro) y desembarcará en la costa más cercana.`, `«${p.n}»: there is no land route to ${w[0]}. The column boards a ship (passage: ${cost} gold) and will land on the nearest coast.`), w0[0], w0[1]); } catch (e) { }
+    }
+  }
+  window.__expLandPassage = landPassage;
+  const _pt = projectsTurn;
+  projectsTurn = function () { const r = _pt.apply(this, arguments); try { landPassage(); } catch (e) { console.warn('[expedicion_tierra]', e); } return r; };
+})();
+/* [/expedicion_tierra] */
+
+/* [shader_campo] */
+(function () {
+  'use strict';
+  // píxeles de pantalla por píxel de la capa: 2 (≈960×540 en 1920×1080, Sofía 21-dic: «fina»); 4 = más barato (imp.shaderK='4' o ?shaderK=4)
+  let K = 2;
+  try { if (localStorage.getItem('imp.shaderK') === '4' || /[?&]shaderK=4/.test(location.search)) K = 4; } catch (e) { }
+  const FX = window.__FXH = { key: '', keyT: 0, keep: /[?&]shader=1/.test(location.search), on: true, dead: '', n: 0, tB: 0, tG: 0, last: 0, moving: false, slowS: 0, fps: [], items: 0 };
+  try {
+    if (/[?&]shader=0/.test(location.search) || localStorage.getItem('imp.shader') === '0') FX.on = false, FX.dead = 'apagado a mano';
+    if (window.matchMedia && matchMedia('(pointer:coarse)').matches) FX.on = false, FX.dead = 'táctil';
+  } catch (e) { }
+  let cv = null, gl = null, prog = null, tex = null, uPx = null, uSz = null;
+  // búfer pequeño en CPU (willReadFrequently). Fondo opaco «suelo» (verde); cada figura, de atrás adelante, abre un hueco con su forma
+  // (destination-out) y el hueco se rellena con su profundidad (destination-over). Sin lienzos de paso: copiar uno por figura costaba más.
+  const D = window.__FXD = document.createElement('canvas'), dg = D.getContext('2d', { willReadFrequently: true });
+  const BG = 'rgb(0,255,0)';
+  let inItem = false;
+  try {
+    const P = CanvasRenderingContext2D.prototype, ga = Object.getOwnPropertyDescriptor(P, 'globalAlpha'), gc = Object.getOwnPropertyDescriptor(P, 'globalCompositeOperation');
+    Object.defineProperty(dg, 'filter', { get: () => 'none', set() { } });
+    // cuenta la forma, no la transparencia (una montaña que se aclara para no tapar sigue ahí); las sombras de contacto (≈0,3) siguen fuera
+    Object.defineProperty(dg, 'globalAlpha', { get() { return ga.get.call(dg); }, set(v) { ga.set.call(dg, inItem ? (v >= .35 ? 1 : v) : v); } });
+    Object.defineProperty(dg, 'globalCompositeOperation', { get() { return gc.get.call(dg); }, set(v) { if (!inItem) gc.set.call(dg, v); } });
+    FX._gc = (v) => gc.set.call(dg, v);
+  } catch (e) { FX._gc = (v) => { dg.globalCompositeOperation = v; }; }
+
+  const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
+  const FS = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif',
+    'uniform sampler2D D; uniform vec2 px; uniform vec2 sz;',
+    // profundidad: -1 = suelo (nada de pie); 0..255 = línea de la base en pantalla (más alto = más cerca). Solo 8 bits: las figuras translúcidas se mezclan sin dar saltos
+    // azul: opacidad de horizonte (0..127) + 128 si es arbolado (bosques: sin contornos entre filas de árboles, solo contra el suelo)
+    'float bl(vec2 uv){ return floor(texture2D(D, uv).b * 255.0 + 0.5); }',
+    'float dep(vec2 uv){ vec4 t = texture2D(D, uv); return t.g > 0.5 ? -1.0 : t.r * 255.0; }',
+    'void main(){',
+    '  vec2 uv = gl_FragCoord.xy / sz;',
+    '  float c = dep(uv); float B = bl(uv); float tree = step(127.5, B); float vis = mod(B, 128.0) / 127.0;',
+    '  if (c < 0.0) { gl_FragColor = vec4(0.0); return; }',
+    '  const float E = 1.5;',
+    '  float l = dep(uv - vec2(px.x, 0.0)), r = dep(uv + vec2(px.x, 0.0)), u = dep(uv + vec2(0.0, px.y)), d = dep(uv - vec2(0.0, px.y));',
+    // contorno: el vecino está detrás (otra figura más lejos) o es suelo
+    // la base (vecino de abajo) no cuenta: las figuras se funden con el suelo como sin capa (Sofía 21-dic: «mejor como la de arriba»)
+    '  float bg = float(l < 0.0) + float(r < 0.0) + float(u < 0.0);',
+    '  float bk = float(l < c - E) + float(r < c - E) + float(u < c - E);',
+    // normal aproximada: hacia dónde quedan las cosas de detrás, a 1 y 2 píxeles (en uv, y hacia arriba)
+    '  vec2 n = vec2(0.0);',
+    '  for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a));',
+    '    n += o * float(dep(uv + o * px * 1.5) < c - E) + o * 0.6 * float(dep(uv + o * px * 3.0) < c - E); }',
+    '  n.y = max(n.y, 0.0); float ln = length(n);',
+    '  vec2 L = normalize(vec2(-1.0, 0.62));',             // luz de poniente, algo alta (noroeste en pantalla)
+    '  float lit = ln > 0.01 ? dot(n / ln, L) : 0.0;',
+    '  if (tree > 0.5) { bk = bg; ln *= 0.5; }',
+    '  float w = clamp(ln / 3.0, 0.0, 1.0);',
+    // Sofía 21-dic: sin contornos ni sombra; solo un borde de luz cálida y suave del lado de poniente
+    '  vec4 o = vec4(0.0);',
+    '  if (lit > 0.15) { float a = 0.24 * w * smoothstep(0.15, 1.0, lit); o = vec4(vec3(1.0, 0.90, 0.68) * a, a); }',
+    '  gl_FragColor = o * vis;',
+    '}'].join('\n');
+
+  function kill(why) { FX.on = false; FX.dead = why; if (cv) cv.style.display = 'none'; try { console.log('[shader] apagado: ' + why); } catch (e) { } }
+  function setup() {
+    if (gl) return true;
+    cv = document.createElement('canvas'); cv.id = 'map-fx';
+    cv.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .16s ease-out';
+    gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    if (!gl) { kill('sin WebGL'); return false; }
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    try {
+      prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    } catch (e) { kill('shader: ' + e.message); return false; }
+    gl.useProgram(prog);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const ap = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+    tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    uPx = gl.getUniformLocation(prog, 'px'); uSz = gl.getUniformLocation(prog, 'sz');
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); kill('contexto WebGL perdido'); });
+    const bb = document.getElementById('map-bb'); if (bb && bb.parentNode) bb.parentNode.insertBefore(cv, bb.nextSibling); else document.body.appendChild(cv);
+    return true;
+  }
+
+  // ---------- un fotograma de la capa de figuras ----------
+  let cur = null, quietT = 0;
+  const now = () => performance.now();
+  FX.off = function () { cur = null; if (cv) { cv.style.opacity = '0'; } };
+  FX.begin = function (gm, cw, ch, dpr) {
+    if (!FX.on || !gm) return null;
+    const t = now();
+    // ¿se mueve la cámara? (matriz del suelo o posición/zoom). Si cambia dos veces en <250 ms la capa se aparta con un fundido
+    // y vuelve al cuarto de segundo quieta: así nunca va por detrás de las figuras y mientras se mueve no cuesta nada.
+    // Si la cámara está quieta y solo se anima la capa (viento en los bosques, unidades que respiran: vista_campo la vuelca
+    // ~15 veces por segundo), se redibuja con ella, como mucho 30 veces por segundo.
+    let key = gm.tf; try { key += '|' + UI.cam.x.toFixed(3) + ',' + UI.cam.y.toFixed(3) + ',' + UI.cam.ts; } catch (e) { }
+    if (key !== FX.key) {
+      const quick = t - FX.keyT < 250; FX.key = key; FX.keyT = t;
+      if (quick) { FX.moving = true; if (cv) cv.style.opacity = '0'; clearTimeout(quietT); quietT = setTimeout(() => { FX.moving = false; try { if (window.__BB) window.__BB.sig = ''; } catch (e) { } }, 260); return null; }
+    } else if (FX.moving || t - FX.last < 33) return null;
+    if (!setup()) return null;
+    FX.last = t;
+    const w = Math.max(1, Math.ceil(cw / K)), h = Math.max(1, Math.ceil(ch / K));
+    if (D.width !== w || D.height !== h) { D.width = w; D.height = h; }
+    dg.setTransform(1, 0, 0, 1, 0, 0); FX._gc('copy'); dg.globalAlpha = 1; dg.fillStyle = BG; dg.fillRect(0, 0, w, h); FX._gc('source-over');
+    cur = { gm, dpr, w, h, k: dpr / K, t0: t, n: 0, px: 0, ts: (typeof UI !== 'undefined' && UI.cam && UI.cam.ts) || 60 };
+    return FX;
+  };
+  // caja de lo que pinta cada figura (se apunta en cada drawImage): solo para no rellenar de más
+  let BX = null, TREE = false;
+  const TREE_RE = /arte.t_(bosque|pinar|selva|palmeral)/;
+  const _di = CanvasRenderingContext2D.prototype.drawImage;
+  dg.drawImage = function (im, a, b, c, d, e, f, g, h) {
+    if (BX) try {
+      let dx, dy, dw, dh;
+      if (arguments.length >= 9) { dx = e; dy = f; dw = g; dh = h; } else if (arguments.length >= 5) { dx = a; dy = b; dw = c; dh = d; } else { dx = a; dy = b; dw = im.naturalWidth || im.width; dh = im.naturalHeight || im.height; }
+      const m = dg.getTransform();
+      for (let q = 0; q < 4; q++) { const X = dx + (q & 1 ? dw : 0), Y = dy + (q & 2 ? dh : 0), px = m.a * X + m.c * Y + m.e, py = m.b * X + m.d * Y + m.f;
+        if (px < BX[0]) BX[0] = px; if (py < BX[1]) BX[1] = py; if (px > BX[2]) BX[2] = px; if (py > BX[3]) BX[3] = py; }
+      if (!TREE && im && im.src && TREE_RE.test(im.src)) TREE = true;
+    } catch (err) { }
+    return _di.apply(dg, arguments);
+  };
+  FX.item = function (o) {
+    const c = cur; if (!c) return;
+    const k = c.k, s = o.s, X = o.x * k, Y = o.y * k, T = c.ts * s * k;
+    if (X < -T * 3 || X > c.w + T * 3 || Y < -2 || Y > c.h + T * 4) return;
+    dg.save(); dg.setTransform(k * s, 0, 0, k * s, X - o.it.ax * k * s, Y - o.it.ay * k * s);
+    FX._gc('destination-out'); inItem = true; dg.globalAlpha = o.a;
+    BX = [1e9, 1e9, -1e9, -1e9]; TREE = false;
+    try { o.it.f(dg); } catch (e) { }
+    inItem = false; dg.restore();
+    let b = BX; BX = null;
+    if (o.it.top) b = [X - T * 3, Y - T * .9, X + T * 3, Y + T * .9];     // rótulos: texto, sin drawImage
+    const x0 = Math.max(0, Math.floor(b[0])), y0 = Math.max(0, Math.floor(b[1])), x1 = Math.min(c.w, Math.ceil(b[2])), y1 = Math.min(c.h, Math.ceil(b[3]));
+    dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalAlpha = 1; FX._gc('destination-over');
+    if (x1 > x0 && y1 > y0) {
+      if (o.it.top) dg.fillStyle = BG;
+      else { const v = Math.max(1, Math.min(255, Math.round(o.y / c.gm.H * 255))); dg.fillStyle = 'rgb(' + v + ',0,' + (Math.round(127 * Math.min(1, o.a)) + (TREE ? 128 : 0)) + ')'; }
+      dg.fillRect(x0, y0, x1 - x0, y1 - y0); c.px += (x1 - x0) * (y1 - y0);
+    }
+    FX._gc('source-over'); c.n++;
+  };
+  FX.end = function () {
+    const c = cur; cur = null; if (!c) return;
+    const t1 = now();
+    try {
+      if (cv.width !== c.w || cv.height !== c.h) { cv.width = c.w; cv.height = c.h; }
+      const gm = c.gm; cv.style.left = gm.L + 'px'; cv.style.top = gm.T + 'px'; cv.style.width = gm.W + 'px'; cv.style.height = gm.H + 'px';
+      gl.viewport(0, 0, c.w, c.h);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, D);
+      gl.uniform2f(uPx, 1 / c.w, 1 / c.h); gl.uniform2f(uSz, c.w, c.h);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      cv.style.display = ''; cv.style.opacity = '1';
+    } catch (e) { kill('error: ' + e.message); return; }
+    const t2 = now(); FX.n++; FX.items = c.n; FX.px = c.px;
+    FX.tB = FX.tB ? FX.tB * .8 + (t1 - c.t0) * .2 : t1 - c.t0; FX.tG = FX.tG ? FX.tG * .8 + (t2 - t1) * .2 : t2 - t1;
+    FX.drew = true;
+  };
+
+  // ---------- respaldo: fps reales mientras la capa trabaja ----------
+  let fr = 0, sec = now();
+  (function loop() {
+    fr++;
+    const t = now();
+    if (t - sec >= 1000) {
+      const fps = fr * 1000 / (t - sec); fr = 0; sec = t;
+      const vis = cv && cv.style.opacity === '1' && !document.hidden;
+      if (FX.on && FX.drew && vis) { FX.fps.push(Math.round(fps)); if (FX.fps.length > 10) FX.fps.shift(); FX.slowS = fps < 25 ? FX.slowS + 1 : 0; if (FX.slowS >= 3 && !FX.keep) kill('el juego bajó de 25 fps con la capa'); }
+      FX.drew = false;
+    }
+    if (cv) { const bb = document.getElementById('map-bb'); const ok = FX.on && bb && bb.style.display !== 'none' && bb.width > 0; if (!ok && cv.style.opacity !== '0') cv.style.opacity = '0'; }
+    requestAnimationFrame(loop);
+  })();
+  FX.stats = () => ({ on: FX.on, dead: FX.dead, renders: FX.n, items: FX.items, px: FX.px, msBuffer: +FX.tB.toFixed(2), msGL: +FX.tG.toFixed(2), fps: FX.fps.slice(), size: D.width + 'x' + D.height });
+  FX.toggle = (v) => { FX.on = v == null ? !FX.on : !!v; if (!FX.on && cv) cv.style.opacity = '0'; try { localStorage.setItem('imp.shader', FX.on ? '1' : '0'); window.__BB.sig = ''; UI.dirty = true; } catch (e) { } return FX.on; };
+})();
+/* [/shader_campo] */
+/* [ganchos] Ganchos narrativos en los momentos de crónica 1492-1650 (petición de Sofía, 20-dic, captura de los 4 ganchos):
+   1. Lo que está en juego: cada decisión enseña, bajo la lámina, qué puedes perder (una ciudad, una alianza, tu fe, tus
+      tropas...) comprobado contra el mapa (si la ciudad ya no es tuya o el reino no existe, no se nombra) y el plazo: se
+      puede aplazar UNA vez, dos turnos, con un pequeño coste; la segunda vez es el «último aviso».
+   2. La gran pregunta: tras el contexto, una sola pregunta clara, en una línea, antes de las opciones.
+   3. El amago: algunas opciones tienen un giro histórico que no se anuncia (Abraham Senior se bautiza y se queda,
+      Cisneros bautiza por su cuenta aunque respetaras las capitulaciones, muere Felipe el Hermoso, Narváez...).
+      Sale a los pocos turnos, una sola vez por decisión, solo si el mapa lo permite (la ciudad es tuya, el reino vive...).
+   4. Volver a enganchar: panel «Hilos abiertos» (misiones, decisiones aplazadas, cadenas que se abren, lo que se avecina,
+      rumores de consecuencias) y, en las ventanas de consecuencia, misión y giro, la línea «Lo que queda abierto».
+   Todo usa la ventana común de acontecimiento (mismo formato y tamaño). Estado en G.gch (se guarda con la partida).
+   Va al final de la cadena (después de [decisiones] y de todos los parches de ventanas). Se añade con aplicar_ganchos.js. ES/EN. */
+(function () {
+  'use strict';
+  try {
+    const EN = false;
+    const X = window.__DEC; if (!X || !X.DEFS) { console.warn('[ganchos] sin [decisiones]'); return; }
+    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
+    const tz = (es, en) => (EN ? en : es);
+    const KI = {}; FACTIONS.forEach((F, i) => { KI[F.key] = i; });
+    const FK = (k) => (typeof k === 'number' ? k : KI[k] == null ? -1 : KI[k]);
+    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
+    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
+    const DEF = {}; for (const D of X.DEFS) DEF[D.id] = D;
+    const POST = 2;   // turnos que se puede aplazar (una vez)
+    function S() { const g = G.gch || (G.gch = {}); g.post = g.post || {}; g.tw = g.tw || []; g.twd = g.twd || {}; return g; }
+    window.gchState = S;
+    function cityN(names) { for (const n of [].concat(names)) { const c = G.cities.find((x) => !x.dead && x.name === n); if (c) return c; } return null; }
+    const mine = (f, names) => { const c = cityN(names); return c && c.owner === f ? c : null; };
+    const okK = (f, k) => { const o = FK(k); return alive(o) && o !== f; };
+    const warK = (f, k) => { const o = FK(k); return alive(o) && atWar(f, o); };
+    const near = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
+    const unitsNear = (f, lon, lat, r) => G.units.some((u) => u.owner === f && !u.dead && near(u.x, u.y, lon, lat, r));
+    const presence = (f, lon, lat, r) => unitsNear(f, lon, lat, r) || G.cities.some((c) => c.owner === f && !c.dead && near(c.x, c.y, lon, lat, r));
+    const decided = (id, k) => { const st = X.S().st[id]; return !!st && st.k === k; };
+
+    // ================= 2. la gran pregunta (una por decisión) =================
+    const Q = {
+      cat_expulsion: ['¿Unidad de la fe o el oro y la ciencia de las aljamas?', 'Unity of faith, or the gold and learning of the Jewish quarters?'],
+      cat_santafe: ['¿Arriesgarás el tesoro de la guerra de Granada en el sueño de un genovés?', 'Will you stake the treasure of the Granada war on a Genoese dream?'],
+      x_colon_oferta: ['¿Le das a Colón las naves que Castilla le negó?', 'Will you give Columbus the ships Castile denied him?'],
+      por_acoger: ['¿Abres la frontera a los que Castilla echa, y a qué precio?', 'Will you open the border to those Castile casts out, and at what price?'],
+      isl_sefardies: ['¿Hará Estambul suyo lo que Castilla ha perdido?', 'Will Istanbul make its own what Castile has lost?'],
+      fra_etaples: ['¿Pagarás la paz en casa para tener las manos libres en Italia?', 'Will you buy peace at home to have your hands free in Italy?'],
+      por_colon_lisboa: ['El hombre que rechazaste vuelve con un mundo: ¿le dejas marchar?', 'The man you turned away returns with a world: do you let him go?'],
+      cat_tordesillas: ['¿Dónde trazas la raya que parte el mundo con Portugal?', 'Where will you draw the line that splits the world with Portugal?'],
+      por_tordesillas: ['¿Cuánto océano necesitas para llegar a la India?', 'How much ocean do you need to reach India?'],
+      fra_italia: ['¿Cruzarás los Alpes por una corona que reclamas en Nápoles?', 'Will you cross the Alps for a crown you claim in Naples?'],
+      isl_cem: ['¿Cuánto vale la vida de un hermano que podría quitarte el trono?', 'What is the life of a brother who could take your throne worth?'],
+      cat_italia: ['Francia está en Nápoles: ¿la frenas, esperas o te repartes el botín?', 'France is in Naples: do you stop it, wait, or share the spoils?'],
+      ing_warbeck: ['¿Mano dura o perdón ante un pretendiente que dice ser un príncipe muerto?', 'An iron hand or pardon for a pretender who claims to be a dead prince?'],
+      mes_soconusco: ['¿Cacao por la guerra o por el comercio de los pochteca?', 'Cacao through war, or through the pochteca\'s trade?'],
+      ing_caboto: ['¿Darás tu bandera a un veneciano que busca Catay por el norte?', 'Will you lend your flag to a Venetian seeking Cathay by the north?'],
+      por_judios: ['¿Una corona en Castilla vale el bautismo forzoso de tus súbditos judíos?', 'Is a crown in Castile worth the forced baptism of your Jewish subjects?'],
+      por_gama: ['¿Te juegas la flota a doblar África y llegar a la India?', 'Will you gamble the fleet on rounding Africa to reach India?'],
+      mes_acueducto: ['¿Agua para Tenochtitlan aunque el señor de Coyoacán avise del peligro?', 'Water for Tenochtitlan, though the lord of Coyoacán warns of danger?'],
+      isl_venecia: ['¿Guerra en el mar contra Venecia o el oro de su comercio?', 'War at sea against Venice, or the gold of its trade?'],
+      fra_milan: ['¿Reclamarás Milán por la sangre de los Visconti?', 'Will you claim Milan by the blood of the Visconti?'],
+      cat_moriscos: ['¿Cumplirás lo firmado en Granada o la convertirás a la fuerza?', 'Will you keep what was signed in Granada, or convert it by force?'],
+      por_cabral: ['¿Desvías la flota de la India hacia una tierra que nadie ha visto?', 'Will you divert the India fleet toward a land no one has seen?'],
+      ing_boda: ['¿Con quién atas el destino de los Tudor: Castilla o Francia?', 'To whom will you bind the Tudors\' fate: Castile or France?'],
+      mes_moctezuma: ['¿Un tlatoani más temido o más querido por los pueblos sometidos?', 'A tlatoani more feared, or more loved by the subject peoples?'],
+      cat_napoles: ['Nápoles está a tus pies: ¿todo el reino, un vasallo o la paz?', 'Naples is at your feet: the whole kingdom, a vassal, or peace?'],
+      cat_isabel: ['Ha muerto la reina: ¿quién gobernará Castilla?', 'The queen is dead: who will rule Castile?'],
+      mes_tlaxcala: ['¿Seguirás cercando Tlaxcala, la pactarás o la conquistarás?', 'Will you keep Tlaxcala besieged, make peace, or conquer it?'],
+      por_goa: ['¿Tomarás Goa por la fuerza o comerciarás con permiso?', 'Will you take Goa by force, or trade by licence?'],
+      por_malaca: ['¿Asaltas la llave del mar de las especias?', 'Will you storm the key to the spice sea?'],
+      cat_burgos: ['Un fraile acusa a tus colonos en pleno sermón: ¿le escuchas?', 'A friar accuses your settlers from the pulpit: will you listen?'],
+      isl_selim: ['¿Dejarás que los jenízaros elijan a tu sultán?', 'Will you let the Janissaries choose your sultan?'],
+      isl_chaldiran: ['¿Marchar sobre Tabriz contra el sah o fijar la frontera?', 'March on Tabriz against the shah, or settle the border?'],
+      isl_mamelucos: ['¿Acabar con los mamelucos o unirte a ellos contra Portugal?', 'Finish the Mamluks, or join them against Portugal?'],
+      cat_magallanes: ['¿Pagarás a un portugués para buscar las Molucas por poniente?', 'Will you pay a Portuguese to seek the Moluccas by the west?'],
+      mes_grijalva: ['Hay casas flotantes en la costa: ¿regalos, guerra o silencio?', 'There are floating houses on the coast: gifts, war, or silence?'],
+      cat_cortes: ['Cortés ha desobedecido y ha zarpado: ¿le respaldas o le frenas?', 'Cortés has disobeyed and sailed: do you back him or stop him?'],
+      mes_cortes: ['Los extranjeros están en la calzada: ¿huéspedes o enemigos?', 'The strangers are on the causeway: guests or enemies?'],
+      cat_comuneros: ['Las ciudades de Castilla se alzan contra el rey: ¿aplastas o escuchas?', 'The cities of Castile rise against the king: crush or listen?'],
+      mes_sitio: ['Tenochtitlan está cercada: ¿resistir, pactar o salir al campo?', 'Tenochtitlan is besieged: resist, negotiate, or take to the countryside?'],
+      fra_pavia: ['¿Cargarás con tu caballería ante Pavía o te retiras a tiempo?', 'Will you charge with your cavalry at Pavia, or withdraw in time?'],
+      isl_mohacs: ['¿Conquistar Hungría o cobrarle tributo?', 'Conquer Hungary, or make it pay tribute?'],
+      mes_tarascos: ['¿Aliados o tributarios: qué serán para ti los purépecha?', 'Allies or tributaries: what will the Purépecha be to you?'],
+      ing_supremacia: ['¿Romperás con Roma por un heredero?', 'Will you break with Rome for an heir?'],
+      fra_cartier: ['¿Desafiarás al papa buscando un paso por el norte?', 'Will you defy the pope in search of a northern passage?'],
+      mes_caballos: ['¿Aprender las artes de los forasteros o cerrarles la tierra?', 'Learn the strangers\' arts, or close the land to them?'],
+      isl_francia: ['¿Un pacto con los francos contra los Habsburgo?', 'A pact with the Franks against the Habsburgs?'],
+      fra_otomanos: ['¿Te aliarás con el sultán contra otro rey cristiano?', 'Will you ally with the sultan against another Christian king?'],
+      por_japon: ['¿Arcabuces o misioneros para el Japón?', 'Arquebuses or missionaries for Japan?'],
+      ing_isabel: ['¿Qué Iglesia tendrá Inglaterra?', 'What Church will England have?'],
+      ing_hawkins: ['Tras Ulúa, ¿corsarios o comercio con licencia?', 'After Ulúa, privateers or licensed trade?'],
+      isl_chipre: ['¿Chipre vale una guerra con Venecia y quizá con toda la cristiandad?', 'Is Cyprus worth a war with Venice, and perhaps with all Christendom?'],
+      isl_lepanto: ['Has perdido la flota: ¿la rehaces en un invierno o pactas?', 'You have lost the fleet: rebuild it in a winter, or make terms?'],
+      fra_bartolome: ['París se llena de hugonotes para la boda: ¿quién manda esta noche?', 'Paris fills with Huguenots for the wedding: who rules tonight?'],
+      por_sebastian: ['¿Cruzada en Marruecos con un rey sin heredero?', 'A crusade in Morocco with a king who has no heir?'],
+      cat_portugal: ['El trono de Portugal está vacío: ¿lo reclamas?', 'The throne of Portugal is empty: will you claim it?'],
+      ing_maria: ['¿Firmarás la muerte de una reina?', 'Will you sign a queen\'s death warrant?'],
+      cat_armada: ['¿Invadirás Inglaterra?', 'Will you invade England?'],
+      fra_nantes: ['¿Paz entre católicos y hugonotes o un rey, una fe?', 'Peace between Catholics and Huguenots, or one king, one faith?'],
+      ing_compania: ['¿Un monopolio para llegar a las Indias antes que los holandeses?', 'A monopoly to reach the Indies before the Dutch?'],
+      ing_virginia: ['¿Una colonia en Chesapeake o solo comercio?', 'A colony on the Chesapeake, or only trade?'],
+      fra_quebec: ['¿Fundar una colonia en el San Lorenzo o solo factorías?', 'Found a colony on the St Lawrence, or only trading posts?'],
+      cat_moriscos1609: ['¿Expulsar a los moriscos o integrarlos?', 'Expel the Moriscos, or integrate them?'],
+      fra_richelieu: ['¿Guerra abierta contra España o seguir pagando a otros?', 'Open war on Spain, or keep paying others to fight?'],
+      por_restauracao: ['¿Es hoy el día de volver a tener rey propio?', 'Is today the day to have your own king again?'],
+    };
+
+    // ================= 1. lo que está en juego (escrito a mano; se comprueba contra el mapa) =================
+    // c: ciudad que debe ser tuya · o: reino que debe existir · w: guerra en curso con ese reino
+    const ST = {
+      cat_expulsion: [{ t: ['Prestamistas, médicos y recaudadores de la Corona', 'The Crown\'s moneylenders, physicians and tax farmers'] }, { t: ['La unidad de la fe que pide Roma', 'The unity of faith Rome demands'] }],
+      cat_santafe: [{ t: ['Ser el primero en cruzar el océano', 'Being the first to cross the ocean'] }, { t: ['Que Colón se vaya a otra corte', 'Columbus leaving for another court'], o: 'por' }],
+      x_colon_oferta: [{ t: ['Unas Indias que Castilla ha despreciado', 'Indies that Castile has spurned'] }],
+      por_acoger: [{ t: ['La buena vecindad con Castilla', 'Good neighbourliness with Castile'], o: 'cat' }, { t: ['Cartógrafos y astrónomos judíos', 'Jewish cartographers and astronomers'] }],
+      isl_sefardies: [{ t: ['Médicos, impresores y mercaderes', 'Physicians, printers and merchants'] }],
+      fra_etaples: [{ t: ['El Rosellón', 'Roussillon'] }, { t: ['Tus manos libres para Italia', 'Your hands free for Italy'] }],
+      por_colon_lisboa: [{ t: ['Las Indias de poniente', 'The western Indies'] }, { t: ['La paz con Castilla', 'Peace with Castile'], o: 'cat' }],
+      cat_tordesillas: [{ t: ['Medio mundo por descubrir', 'Half a world yet to discover'] }, { t: ['La paz con Portugal', 'Peace with Portugal'], o: 'por' }],
+      por_tordesillas: [{ t: ['La ruta del Cabo y la costa del sur', 'The Cape route and the southern coast'] }, { t: ['La paz con Castilla', 'Peace with Castile'], o: 'cat' }],
+      fra_italia: [{ t: ['La corona de Nápoles', 'The crown of Naples'] }, { t: ['Tu ejército, lejos de casa', 'Your army, far from home'] }],
+      isl_cem: [{ t: ['Tu trono, si Cem vuelve con un ejército cruzado', 'Your throne, should Cem return with a crusader army'] }],
+      cat_italia: [{ t: ['Sicilia y Cerdeña, vecinas de Nápoles', 'Sicily and Sardinia, Naples\' neighbours'] }, { t: ['La paz con Francia', 'Peace with France'], o: 'fra' }],
+      ing_warbeck: [{ t: ['La corona de los Tudor', 'The Tudor crown'] }, { t: ['La lealtad de tus nobles', 'The loyalty of your nobles'] }],
+      mes_soconusco: [{ t: ['El cacao y las plumas de quetzal', 'Cacao and quetzal feathers'] }],
+      ing_caboto: [{ t: ['Un camino propio hacia Catay', 'A route of your own to Cathay'] }],
+      por_judios: [{ t: ['La corona de Castilla para tus hijos', 'The crown of Castile for your children'], o: 'cat' }, { t: ['Tus súbditos judíos y su saber', 'Your Jewish subjects and their learning'] }],
+      por_gama: [{ t: ['La flota y sus tripulaciones', 'The fleet and its crews'] }, { t: ['Las especias de Calicut', 'The spices of Calicut'] }],
+      mes_acueducto: [{ t: ['Tenochtitlan y sus calzadas', 'Tenochtitlan and its causeways'], c: ['Tenochtitlán', 'Tenochtitlan'] }],
+      isl_venecia: [{ t: ['Las plazas venecianas de Morea', 'Venice\'s strongholds in the Morea'] }, { t: ['El comercio de Levante', 'The Levant trade'] }],
+      fra_milan: [{ t: ['Milán', 'Milan'] }, { t: ['La amistad de los italianos', 'The friendship of the Italians'], o: 'ita' }],
+      cat_moriscos: [{ t: ['La paz de Granada', 'The peace of Granada'], c: ['Granada'] }, { t: ['La palabra dada en 1491', 'The word given in 1491'] }],
+      por_cabral: [{ t: ['Una costa al otro lado del Atlántico', 'A coast across the Atlantic'] }],
+      ing_boda: [{ t: ['La sucesión de los Tudor', 'The Tudor succession'] }],
+      mes_moctezuma: [{ t: ['La lealtad de los pueblos sometidos', 'The loyalty of the subject peoples'] }],
+      cat_napoles: [{ t: ['Nápoles', 'Naples'] }, { t: ['La paz con Francia', 'Peace with France'], o: 'fra' }],
+      cat_isabel: [{ t: ['La unión de Castilla y Aragón', 'The union of Castile and Aragon'] }],
+      mes_tlaxcala: [{ t: ['Tlaxcala, enemiga a las puertas', 'Tlaxcala, an enemy at the gates'] }],
+      por_goa: [{ t: ['Una capital para el Estado da Índia', 'A capital for the Estado da Índia'] }],
+      por_malaca: [{ t: ['El estrecho de las especias', 'The spice strait'] }, { t: ['Tus tropas y tus naves en Oriente', 'Your troops and ships in the East'] }],
+      cat_burgos: [{ t: ['Las vidas de los taínos', 'The lives of the Taíno'] }, { t: ['El oro de La Española', 'The gold of Hispaniola'] }],
+      isl_selim: [{ t: ['El trono de Osmán', 'The throne of Osman'] }],
+      isl_chaldiran: [{ t: ['Anatolia oriental', 'Eastern Anatolia'] }],
+      isl_mamelucos: [{ t: ['Siria, Egipto y las ciudades santas', 'Syria, Egypt and the holy cities'] }],
+      cat_magallanes: [{ t: ['Las Molucas y su clavo', 'The Moluccas and their cloves'] }, { t: ['La paz con Portugal', 'Peace with Portugal'], o: 'por' }],
+      mes_grijalva: [{ t: ['El secreto de tu riqueza', 'The secret of your wealth'] }],
+      cat_cortes: [{ t: ['Un imperio en tierra firme', 'An empire on the mainland'] }, { t: ['Tu autoridad sobre los capitanes', 'Your authority over your captains'] }],
+      mes_cortes: [{ t: ['Tenochtitlan', 'Tenochtitlan'], c: ['Tenochtitlán', 'Tenochtitlan'] }, { t: ['La vida del tlatoani', 'The tlatoani\'s life'] }],
+      cat_comuneros: [{ t: ['Toledo, Segovia y las ciudades de Castilla', 'Toledo, Segovia and the cities of Castile'] }, { t: ['El poder del rey', 'The king\'s power'] }],
+      mes_sitio: [{ t: ['Tenochtitlan', 'Tenochtitlan'], c: ['Tenochtitlán', 'Tenochtitlan'] }, { t: ['Tu pueblo', 'Your people'] }],
+      fra_pavia: [{ t: ['Tu rey y tu caballería', 'Your king and your cavalry'] }, { t: ['Milán', 'Milan'] }],
+      isl_mohacs: [{ t: ['Buda y el reino de Hungría', 'Buda and the kingdom of Hungary'] }],
+      ing_supremacia: [{ t: ['Un heredero varón', 'A male heir'] }, { t: ['La amistad de Carlos V', 'The friendship of Charles V'], o: 'cat' }],
+      fra_cartier: [{ t: ['Un paso a Asia por el norte', 'A northern passage to Asia'] }],
+      isl_francia: [{ t: ['Un aliado contra los Habsburgo', 'An ally against the Habsburgs'], o: 'fra' }],
+      fra_otomanos: [{ t: ['Un aliado contra Carlos V', 'An ally against Charles V'], o: 'isl' }, { t: ['Tu fama de rey cristianísimo', 'Your name as Most Christian King'] }],
+      ing_isabel: [{ t: ['La paz religiosa del reino', 'Religious peace in the realm'] }],
+      ing_hawkins: [{ t: ['La plata de las flotas de Indias', 'The silver of the Indies fleets'] }, { t: ['La paz con España', 'Peace with Spain'], o: 'cat' }],
+      isl_chipre: [{ t: ['Chipre', 'Cyprus'] }, { t: ['La paz con Venecia', 'Peace with Venice'], o: 'ita' }],
+      isl_lepanto: [{ t: ['El dominio del Mediterráneo', 'Mastery of the Mediterranean'] }],
+      fra_bartolome: [{ t: ['La paz entre católicos y hugonotes', 'Peace between Catholics and Huguenots'] }],
+      por_sebastian: [{ t: ['Tu rey sin heredero', 'Your king, who has no heir'] }, { t: ['La independencia de Portugal', 'The independence of Portugal'] }],
+      cat_portugal: [{ t: ['La corona de Portugal y su imperio', 'The crown of Portugal and its empire'] }],
+      ing_maria: [{ t: ['Tu vida, si triunfa otra conjura', 'Your life, if another plot succeeds'] }, { t: ['La paz con España', 'Peace with Spain'], o: 'cat' }],
+      cat_armada: [{ t: ['La flota', 'The fleet'] }, { t: ['Flandes y las flotas de Indias', 'Flanders and the Indies fleets'] }],
+      fra_nantes: [{ t: ['El fin de treinta años de guerras de religión', 'The end of thirty years of religious wars'] }],
+      ing_compania: [{ t: ['Las especias, antes de que lleguen los holandeses', 'The spices, before the Dutch get there'] }],
+      ing_virginia: [{ t: ['Un pie en América del Norte', 'A foothold in North America'] }],
+      fra_quebec: [{ t: ['El comercio de pieles y la alianza wendat', 'The fur trade and the Wendat alliance'] }],
+      cat_moriscos1609: [{ t: ['Los campos de Valencia', 'The fields of Valencia'], c: ['Valencia'] }],
+      fra_richelieu: [{ t: ['El cerco de los Habsburgo', 'The Habsburg encirclement'] }],
+      por_restauracao: [{ t: ['Un rey propio', 'A king of your own'] }, { t: ['Brasil y las Indias', 'Brazil and the Indies'] }],
+    };
+    function rawFx(o, f) { try { return (typeof o.fx === 'function' ? o.fx(f) : o.fx) || {}; } catch (e) { return {}; } }
+    function stakes(D, f, opts) {
+      const out = [], seen = new Set();
+      const add = (t) => { const k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(t); } };
+      for (const s of ST[D.id] || []) {
+        if (s.c && !mine(f, s.c)) continue;
+        if (s.o && !okK(f, s.o)) continue;
+        if (s.o && /^(La paz|Peace)/.test(L(s.t)) && atWar(f, FK(s.o))) continue;   // ya hay guerra: la paz no está en juego
+        add(L(s.t));
+      }
+      // del efecto de las opciones: guerras, alianzas, fe, tropas, misiones
+      let fe = 0, war = new Set(), ally = new Set(), lose = 0, mis = 0, mood = 0;
+      for (const o of opts) {
+        const fx = rawFx(o, f);
+        if (fx.war != null) { const g = FK(fx.war); if (alive(g) && g !== f) war.add(g); }
+        if (fx.warBy != null) { const g = FK(fx.warBy); if (alive(g) && g !== f) war.add(g); }
+        if (fx.unally != null) { const g = FK(fx.unally); if (alive(g)) ally.add(g); }
+        if (fx.fe) fe = Math.max(fe, Math.abs(fx.fe));
+        if (fx.lose || fx.loseSea) lose = 1;
+        if (fx.mis) mis = 1;
+        if (fx.mood && fx.mood[0] < 0) mood = 1;
+        if (fx.gamble) lose = 1;
+      }
+      for (const g of war) if (!atWar(f, g)) add(tz(`La paz con ${fname(g)}`, `Peace with ${fname(g)}`));
+      for (const g of ally) add(tz(`La alianza con ${fname(g)}`, `The alliance with ${fname(g)}`));
+      if (fe >= 8) add(tz('La fe de tus ciudades', 'The faith of your cities'));
+      if (lose) add(tz('Tus tropas', 'Your troops'));
+      if (mood && out.length < 3) add(tz('El ánimo de tus ciudades', 'The mood of your cities'));
+      if (mis && out.length < 3) add(tz('Una misión con plazo', 'A mission against the clock'));
+      return out.slice(0, 4);
+    }
+
+    // ================= 3. el amago: giros históricos, una vez por decisión =================
+    // p: probabilidad · d: turnos hasta que ocurre · c(f): el mapa lo permite · fx: efectos (mismo formato que [decisiones])
+    const TW = {
+      'cat_expulsion:0': { p: 0.45, d: 2, img: 'ev2_sefardies',
+        t: ['El rabino mayor se queda', 'The chief rabbi stays'],
+        x: ['Dabas por perdidos a tus financieros... pero Abraham Senior, rabino mayor de Castilla y tesorero de la Santa Hermandad, se bautiza en Guadalupe con los reyes como padrinos y se queda con los suyos. Ahora se llama Fernando Pérez Coronel, y con él no todo el crédito se marcha.', 'You had given up your financiers for lost... but Abraham Senior, chief rabbi of Castile and treasurer of the Holy Brotherhood, is baptised at Guadalupe with the monarchs as godparents and stays with his family. He is now Fernando Pérez Coronel, and with him not all the credit leaves.'],
+        fx: { gold: 3, sci: 2 } },
+      'cat_expulsion:1': { p: 0.45, d: 2,
+        t: ['Torquemada no se rinde', 'Torquemada does not give up'],
+        x: ['Creías zanjado el asunto. Cuenta la tradición que el inquisidor general irrumpió ante los reyes con un crucifijo: «Judas vendió a Cristo por treinta monedas; vosotros lo vendéis otra vez». Los púlpitos se llenan de sermones contra la corte.', 'You thought the matter settled. Tradition tells that the Inquisitor General burst in before the monarchs with a crucifix: “Judas sold Christ for thirty coins; you would sell Him again”. The pulpits fill with sermons against the court.'],
+        fx: { fe: -5, mood: [-1, 6] } },
+      'cat_moriscos:0': { p: 0.4, d: 2, img: 'ev2_granada', c: (f) => !!mine(f, ['Granada']),
+        t: ['Cisneros actúa por su cuenta', 'Cisneros acts on his own'],
+        x: ['Mandaste respetar las capitulaciones... pero el arzobispo Cisneros, impaciente con la paciencia de fray Hernando de Talavera, bautiza en masa en el Albaicín y quema libros árabes en la plaza de Bib-Rambla. Granada se agita igualmente.', 'You ordered the capitulations respected... but Archbishop Cisneros, impatient with Friar Hernando de Talavera\'s patience, baptises en masse in the Albaicín and burns Arabic books in the Bib-Rambla square. Granada stirs all the same.'],
+        h: ['Así fue: en diciembre de 1499 Cisneros impuso los bautismos sin orden expresa de los reyes, y el Albaicín se sublevó.', 'So it was: in December 1499 Cisneros imposed baptisms without an express order from the monarchs, and the Albaicín rose up.'],
+        fx: { mood: [-1, 6], fe: 4 } },
+      'cat_napoles:0': { p: 0.5, d: 3, img: 'ev2_tercios', c: (f) => warK(f, 'fra') && !!mine(f, ['Nápoles', 'Napoli']),
+        t: ['El puente de barcas del Garellano', 'The pontoon bridge on the Garigliano'],
+        x: ['Te preparabas para años de guerra con Francia... pero una noche de diciembre el Gran Capitán tiende un puente de barcas sobre el Garellano, cae sobre el campamento francés y los supervivientes entregan Gaeta. Luis XII pide una tregua.', 'You were bracing for years of war with France... but one December night the Great Captain throws a pontoon bridge across the Garigliano, falls on the French camp, and the survivors surrender Gaeta. Louis XII asks for a truce.'],
+        h: ['Batalla del Garellano (diciembre de 1503) y tregua de Lyon (1504): Nápoles quedó para Aragón.', 'Battle of the Garigliano (December 1503) and truce of Lyon (1504): Naples went to Aragon.'],
+        fx: { gold: 4, inf: 6, peace: 'fra' } },
+      'cat_isabel:0': { p: 0.7, d: 7,
+        t: ['Muere Felipe el Hermoso', 'Philip the Handsome dies'],
+        x: ['Apostaste por Juana y Felipe. Pero en septiembre, en Burgos, Felipe enferma tras jugar a la pelota y muere en pocos días. Juana no gobierna y Fernando vuelve de Nápoles como regente: Castilla y Aragón siguen juntas, por otro camino.', 'You bet on Joanna and Philip. But in September, in Burgos, Philip falls ill after a ball game and dies within days. Joanna does not rule, and Ferdinand returns from Naples as regent: Castile and Aragon stay together, by another road.'],
+        h: ['Felipe I murió en Burgos el 25 de septiembre de 1506.', 'Philip I died in Burgos on 25 September 1506.'],
+        fx: { mood: [1, 6], inf: 4 } },
+      'cat_cortes:0': { p: 0.5, d: 4, img: 'ev2_veracruz', c: (f) => alive(FK('mes')) && unitsNear(f, -97, 19.3, 4),
+        t: ['Velázquez envía a Narváez', 'Velázquez sends Narváez'],
+        x: ['El gobernador de Cuba no perdona: manda a Pánfilo de Narváez con dieciocho naves y novecientos hombres a prender a Cortés. Parecía el fin... pero Cortés cae de noche sobre Cempoala, apresa a Narváez y suma a sus hombres a su hueste.', 'The governor of Cuba does not forgive: he sends Pánfilo de Narváez with eighteen ships and nine hundred men to arrest Cortés. It looked like the end... but Cortés falls on Cempoala by night, captures Narváez and adds his men to his own host.'],
+        h: ['Cempoala, mayo de 1520.', 'Cempoala, May 1520.'],
+        fx: { units: [['land', 2, -96.4, 19.4]] } },
+      'cat_comuneros:0': { p: 0.4, d: 3, img: 'ev2_campesinos', c: (f) => !!mine(f, ['Valencia']),
+        t: ['La Germanía de Valencia', 'The Brotherhoods of Valencia'],
+        x: ['Has vencido a los comuneros en Villalar... y entonces se alzan los gremios de Valencia y Mallorca contra los nobles. La revuelta que creías cerrada se abre por el otro reino.', 'You have defeated the Comuneros at Villalar... and then the guilds of Valencia and Majorca rise against the nobles. The revolt you thought closed opens in the other kingdom.'],
+        h: ['Las Germanías duraron de 1519 a 1523.', 'The Germanías lasted from 1519 to 1523.'],
+        fx: { mood: [-1, 6], gold: -2 } },
+      'cat_burgos:0': { p: 0.4, d: 10, img: 'ev2_colon_antillas', c: (f) => presence(f, -71, 19, 6),
+        t: ['Leyes que se quedan en papel', 'Laws that stay on paper'],
+        x: ['Las Leyes de Burgos debían proteger a los taínos. Pero en La Española nadie las cumple: un clérigo encomendero, Bartolomé de las Casas, renuncia a sus indios y viaja a la corte para denunciarlo.', 'The Laws of Burgos were meant to protect the Taíno. But on Hispaniola no one obeys them: a cleric and encomendero, Bartolomé de las Casas, gives up his Indians and travels to court to denounce it.'],
+        h: ['Las Casas renunció a su encomienda en 1514.', 'Las Casas gave up his encomienda in 1514.'],
+        fx: { inf: -4, sci: 2 } },
+      'por_judios:0': { p: 0.4, d: 36, img: 'ev2_lisboa', c: (f) => !!mine(f, ['Lisboa', 'Lisbon']),
+        t: ['Tres días de abril en Lisboa', 'Three April days in Lisbon'],
+        x: ['El bautismo forzoso no trajo la paz: en la Pascua, durante una sequía y una peste, una turba culpa a los cristianos nuevos y los mata durante tres días en Lisboa. El rey castiga a la ciudad, y muchos conversos buscan barco hacia Ámsterdam o Estambul.', 'Forced baptism did not bring peace: at Easter, amid drought and plague, a mob blames the New Christians and kills them for three days in Lisbon. The king punishes the city, and many converts look for ships to Amsterdam or Istanbul.'],
+        h: ['La matanza de Lisboa de abril de 1506.', 'The Lisbon massacre of April 1506.'],
+        fx: { mood: [-1, 8], sci: -2 } },
+      'por_sebastian:1': { p: 0.5, d: 3,
+        t: ['El rey no quiere esposa', 'The king wants no wife'],
+        x: ['Le buscaste novia en Francia y en Austria. Pero el joven rey rechaza a todas: sueña con Marruecos y con una cruzada. Los Braganza y Felipe II miran ya la sucesión.', 'You sought him brides in France and Austria. But the young king refuses them all: he dreams of Morocco and a crusade. The Braganzas and Philip II already eye the succession.'],
+        fx: { inf: -3, mood: [-1, 4] } },
+      'isl_cem:0': { p: 0.55, d: 3, img: 'ev2_borgia', c: () => decided('fra_italia', 0),
+        t: ['Cem muere en Nápoles', 'Cem dies in Naples'],
+        x: ['Seguías pagando al papa por tener a tu hermano encerrado... cuando Carlos VIII se lo lleva a Nápoles y allí Cem muere de unas fiebres. La amenaza se ha ido sola, y también los pagos.', 'You kept paying the pope to keep your brother locked up... when Charles VIII takes him to Naples and there Cem dies of a fever. The threat is gone on its own, and so are the payments.'],
+        h: ['Cem murió en Capua o Nápoles en febrero de 1495.', 'Cem died at Capua or Naples in February 1495.'],
+        fx: { gold: 3, mood: [1, 6] } },
+      'isl_selim:0': { p: 0.5, d: 3, img: 'ev2_selim',
+        t: ['Selim no deja rivales', 'Selim leaves no rivals'],
+        x: ['Temías años de guerra entre hermanos. Pero Selim persigue a Ahmed y a Korkut y los hace ejecutar: el imperio queda en un solo puño, y los jenízaros, contentos.', 'You feared years of war between brothers. But Selim hunts down Ahmed and Korkut and has them executed: the empire is in one fist, and the Janissaries are content.'],
+        fx: { mood: [1, 6], inf: 3 } },
+      'isl_mohacs:0': { p: 0.5, d: 12, img: 'ev2_viena', c: (f) => { const v = cityN(['Viena', 'Vienna', 'Wien']); return !!v && v.owner !== f; },
+        t: ['Las murallas de Viena', 'The walls of Vienna'],
+        x: ['Tras Buda, el gran visir sueña con Viena. Pero las lluvias atascan los cañones en el barro, la guarnición resiste y llega el otoño: el ejército levanta el cerco sin tomar la ciudad.', 'After Buda, the grand vizier dreams of Vienna. But the rains bog the cannons down in mud, the garrison holds and autumn comes: the army lifts the siege without taking the city.'],
+        h: ['Primer sitio de Viena, septiembre-octubre de 1529.', 'First siege of Vienna, September-October 1529.'],
+        fx: { inf: -5, lose: 1 } },
+      'ing_supremacia:0': { p: 0.45, d: 10, img: 'ev2_monasterios',
+        t: ['La Peregrinación de Gracia', 'The Pilgrimage of Grace'],
+        x: ['Pensabas que el reino seguiría al rey. Pero en el norte miles de hombres marchan bajo el estandarte de las cinco llagas de Cristo para salvar sus monasterios: no es una revuelta contra ti, dicen, sino contra tus consejeros.', 'You thought the realm would follow the king. But in the north thousands march under the banner of the Five Wounds of Christ to save their monasteries: it is not a revolt against you, they say, but against your counsellors.'],
+        h: ['Yorkshire, otoño de 1536.', 'Yorkshire, autumn 1536.'],
+        fx: { mood: [-1, 8] } },
+      'ing_virginia:0': { p: 0.5, d: 10, img: 'ev2_primera_colonia', c: (f) => presence(f, -76.5, 37.5, 5),
+        t: ['El tiempo del hambre', 'The Starving Time'],
+        x: ['Jamestown aguantó el primer año... y en el invierno de 1609 se queda sin víveres. De quinientos colonos sobreviven unos sesenta. Cuando ya embarcan para irse, llegan las naves de lord De La Warr.', 'Jamestown held out the first year... and in the winter of 1609 it runs out of food. Of five hundred settlers some sixty survive. As they board to leave, Lord De La Warr\'s ships arrive.'],
+        fx: { sizeAm: -1, inf: -2 } },
+      'fra_italia:0': { p: 0.5, d: 5, c: (f) => presence(f, 14.25, 40.85, 3),
+        t: ['El mal francés', 'The French disease'],
+        x: ['Tu ejército ha llegado a Nápoles. Pero allí tus soldados contraen una enfermedad nueva que llena el cuerpo de pústulas. Los italianos la llaman «el mal francés»; tus hombres, «el mal napolitano».', 'Your army has reached Naples. But there your soldiers catch a new disease that covers the body in pustules. The Italians call it “the French disease”; your men, “the Neapolitan disease”.'],
+        h: ['La primera gran epidemia de sífilis en Europa, Nápoles, 1495.', 'The first great syphilis epidemic in Europe, Naples, 1495.'],
+        fx: { lose: 1, mood: [-1, 4] } },
+      'fra_nantes:0': { p: 0.45, d: 48, img: 'ev2_nantes', c: (f) => !!mine(f, ['París', 'Paris']),
+        t: ['La calle de la Ferronnerie', 'The rue de la Ferronnerie'],
+        x: ['Doce años de paz religiosa... y un fanático, François Ravaillac, salta sobre la carroza del rey en un atasco de París y le apuñala. El reino queda en manos de una regente y de un niño.', 'Twelve years of religious peace... and a fanatic, François Ravaillac, leaps onto the king\'s carriage in a Paris traffic jam and stabs him. The realm passes to a regent and a child.'],
+        h: ['Enrique IV fue asesinado el 14 de mayo de 1610.', 'Henry IV was assassinated on 14 May 1610.'],
+        fx: { mood: [-1, 8], inf: -5 } },
+      'mes_grijalva:0': { p: 0.5, d: 3, img: 'ev2_forasteros_mexica',
+        t: ['Los regalos atraen a más extranjeros', 'The gifts draw more strangers'],
+        x: ['Querías contentarlos para que se fueran. Se fueron... con oro. Y el oro es lo que los traerá de vuelta: en su isla, el gobernador prepara ya una flota mayor.', 'You meant to please them so they would leave. They left... with gold. And gold is what will bring them back: on their island the governor is already preparing a larger fleet.'],
+        h: ['El oro que llevó Grijalva a Cuba en 1518 decidió a Velázquez a armar la flota de Cortés.', 'The gold Grijalva brought to Cuba in 1518 convinced Velázquez to fit out Cortés\'s fleet.'],
+        fx: { cz: [['tenoch', 'push', 10]] } },
+      'mes_moctezuma:0': { p: 0.4, d: 40, c: (f) => !!mine(f, ['Tenochtitlán', 'Tenochtitlan']),
+        t: ['Presagios', 'Omens'],
+        x: ['La corte es más rica que nunca... pero, cuentan los informantes de Sahagún, una espiga de fuego arde cada noche en el cielo del oriente y el templo de Huitzilopochtli se incendia solo. Los sacerdotes no saben qué significa.', 'The court is richer than ever... but, Sahagún\'s informants tell, a spike of fire burns every night in the eastern sky, and the temple of Huitzilopochtli catches fire by itself. The priests do not know what it means.'],
+        fx: { mood: [-1, 6], fe: 4 } },
+    };
+
+    // rumores de consecuencias pendientes (sin fecha: es un hilo, no un aviso)
+    const HINT = {
+      cat_plazo: ['El plazo de conversión corre', 'The conversion deadline is running'],
+      cat_tol_20: ['Las aljamas no olvidan quién las protegió', 'The Jewish quarters do not forget who protected them'],
+      tord_tension: ['En Lisboa no se habla bien de la raya', 'In Lisbon the line is ill spoken of'],
+      cat_alpujarras: ['Se oyen tambores en las Alpujarras', 'Drums are heard in the Alpujarras'],
+      cat_encomienda: ['Llegan malas noticias de las islas', 'Bad news comes from the islands'],
+      cat_colonos: ['Los encomenderos murmuran', 'The encomenderos are grumbling'],
+      cat_armada_fin: ['El tiempo empeora en el Canal', 'The weather turns in the Channel'],
+      cat_restauracao: ['En Lisboa se conspira', 'There is plotting in Lisbon'],
+      por_colon_crisis: ['Castilla quiere las cartas de Colón', 'Castile wants Columbus\'s charts'],
+      por_tord_guerra: ['Castilla arma naves en Sevilla', 'Castile is arming ships in Seville'],
+      isl_paz_venecia: ['Venecia busca la paz', 'Venice is looking for peace'],
+      isl_cruzada: ['En Roma se habla de cruzada', 'In Rome there is talk of crusade'],
+      ing_monasterios: ['Tus comisarios visitan los monasterios', 'Your commissioners are visiting the monasteries'],
+      ing_armada: ['En Lisboa se arma una gran flota', 'A great fleet is fitting out in Lisbon'],
+      ing_surat: ['Tus mercaderes piden permiso al Mogol', 'Your merchants seek leave from the Mughal'],
+      fra_liga: ['Los italianos se conjuran contra ti', 'The Italians are conspiring against you'],
+      mes_inundacion: ['El lago sube', 'The lake is rising'],
+      mes_preso: ['Los extranjeros no se van del palacio', 'The strangers will not leave the palace'],
+    };
+
+    // ---------- auxiliares ----------
+    const vOf = (D, f) => (D.alt && D.alt.cond && D.alt.cond(f) ? D.alt : D);
+    const dTitle = (D, f) => L(vOf(D, f).title);
+    const dText = (D, f) => { const v = vOf(D, f); return L(typeof v.text === 'function' ? v.text(f) : v.text); };
+    const dOpts = (D, f) => { const v = vOf(D, f); return (typeof v.opts === 'function' ? v.opts(f) : v.opts) || []; };
+    const qOf = (D) => (Q[D.id] ? L(Q[D.id]) : '');
+    function forHuman(D) {
+      const h = G.human; if (h < 0) return false; const d = X.S();
+      if (D.civ === '*') return d.fl['for_' + D.id] === h;
+      return FK(D.civ) === h;
+    }
+    function reqOk(D, f) { if (!D.req) return true; try { return !!D.req(f); } catch (e) { return false; } }
+    function esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+
+    // ================= 4. hilos abiertos =================
+    function threads() {
+      const h = G.human, out = []; if (h < 0 || !G.dec) return out;
+      const d = X.S(), g = S();
+      for (const id in g.post) { const p = g.post[id], D = DEF[id]; if (!D || (d.st[id] && d.st[id].k != null)) continue; out.push({ k: 'post', ic: '⏳', t: qOf(D) || dTitle(D, h), n: Math.max(0, p.u - G.turn), u: tz('decide en', 'decide in') }); }
+      for (const m of d.mis) { const M = X.MIS[m.id]; if (!M || m.f !== h) continue; const left = Math.max(0, m.until - G.turn); out.push({ k: 'mis', ic: M.voy ? '⛵' : '⚑', t: L(M.n), n: left, u: M.voy ? tz('llega en', 'arrives in') : tz('quedan', 'left') }); }
+      // cadenas abiertas por tus decisiones
+      for (const D of X.DEFS) {
+        if (!D.needOpen || !d.open[D.id] || d.st[D.id] || d.closed[D.id] || !forHuman(D) || !reqOk(D, h)) continue;
+        out.push({ k: 'chain', ic: '🔗', t: qOf(D) || dTitle(D, h), n: null, w: tz('se abre', 'opening') + (D.fecha ? ' · ' + L(D.fecha) : '') });
+      }
+      // lo que se avecina (la próxima decisión de tu reino, si cae en los próximos 3 años)
+      const nx = X.DEFS.find((D) => !D.needOpen && !d.st[D.id] && forHuman(D) && D.t > G.turn && D.t - G.turn <= 12 && !d.closed[D.id] && reqOk(D, h));
+      if (nx) out.push({ k: 'next', ic: '📜', t: qOf(nx) || dTitle(nx, h), n: null, w: tz('se avecina', 'coming') + (nx.fecha ? ' · ' + L(nx.fecha) : '') });
+      // rumores de las consecuencias pendientes
+      for (const it of d.later) { if (it.f !== h || !HINT[it.id]) continue; out.push({ k: 'rumor', ic: '👂', t: L(HINT[it.id]), n: null, w: tz('rumor', 'rumour') }); }
+      return out;
+    }
+    const turnsW = (n) => (EN ? (n === 1 ? '1 turn' : `${n} turns`) : (n === 1 ? '1 turno' : `${n} turnos`));
+    function thLine(x, html) {
+      const tail = x.n == null ? (x.w || '') : x.k === 'post' && x.n === 0 ? tz('vuelve ahora', 'back now') : `${x.u} ${turnsW(x.n)}`;
+      return html ? `<div class="gch-th gch-${x.k}"><i>${x.ic}</i><div><em>${esc(x.t)}</em>${tail ? `<span>${tail}</span>` : ''}</div></div>` : `${x.ic} ${x.t}${tail ? ' (' + tail + ')' : ''}`;
+    }
+    function hud() {
+      try {
+        let el = document.getElementById('dec-mis');
+        const th = G && G.human >= 0 && G.turn > PRE_T ? threads().slice(0, 5) : [];
+        if (!th.length) { if (el) el.style.display = 'none'; return; }
+        if (!el) { el = document.createElement('div'); el.id = 'dec-mis'; document.body.appendChild(el); }
+        el.style.display = '';
+        const g = S(), fresh = g.fresh && g.fresh === G.turn;
+        el.classList.toggle('gch-fresh', !!fresh); el.classList.add('gch-on');
+        el.innerHTML = `<b>${tz('Hilos abiertos', 'Open threads')}</b>` + th.map((x) => thLine(x, true)).join('');
+      } catch (e) { }
+    }
+
+    // ================= ventanas =================
+    function wantPost(D) {
+      const g = S(); if (g.post[D.id]) return false;
+      return G.turn <= D.t + (D.w || 4) + 8;
+    }
+    function postpone(D, f) {
+      const d = X.S(), st = d.st[D.id]; if (st && st.k != null) return;
+      S().post[D.id] = { u: G.turn + POST, t: G.turn };
+      try { X.doFx(f, { inf: -3 }, false); } catch (e) { }
+      try { note(f, tz(`Aplazas «${dTitle(D, f)}»: volverá en ${POST} turnos y entonces tendrás que decidir.`, `You postpone “${dTitle(D, f)}”: it returns in ${POST} turns, and then you must decide.`)); } catch (e) { }
+      S().fresh = G.turn;
+    }
+    function afterPick(D, f, k) {
+      const g = S(); delete g.post[D.id];
+      const T = TW[D.id + ':' + k];
+      if (T && !g.twd[D.id] && G.rng() < T.p) { g.twd[D.id] = 1; g.tw.push({ id: D.id + ':' + k, f, t: G.turn + T.d }); }
+      g.fresh = G.turn;
+      try { updateTopbar(); } catch (e) { }
+    }
+    // decisión: pregunta, lo que está en juego, plazo y botón de aplazar
+    function decorateDec(e) {
+      const D = DEF[e.__dec], h = G.human; if (!D || e.__gch) return; e.__gch = 1;
+      const f = h, opts = dOpts(D, f), g = S();
+      // envolver las opciones originales para el amago y los hilos
+      if (e.fns) e.fns = e.fns.map((fn, i) => () => { const st = X.S().st[D.id]; const was = st && st.k != null; fn(); const st2 = X.S().st[D.id]; if (!was && st2 && st2.k === i) afterPick(D, f, i); });
+      const last = !!g.post[D.id];
+      if (!last && wantPost(D) && e.opts && e.fns) {
+        e.opts = e.opts.concat([{ n: tz(`Aplazarlo ${POST} turnos`, `Postpone it ${POST} turns`), d: tz('Pides consejo y ganas tiempo, pero la corte nota que dudas.', 'You seek counsel and buy time, but the court sees you hesitate.') + `<br><span class="dec-fx">${tz('−3 influencia · volverá como último aviso', '−3 influence · it returns as a final warning')}</span>`, gch: 'post' }]);
+        e.fns = e.fns.concat([() => postpone(D, f)]);
+      }
+      e.__gq = qOf(D);
+      e.__gs = stakes(D, f, opts);
+      e.__gp = last ? tz('Último aviso: ya no se puede aplazar.', 'Final warning: it can no longer be postponed.') : wantPost(D) ? tz(`Puedes aplazarlo una vez, ${POST} turnos.`, `You may postpone it once, for ${POST} turns.`) : tz('No admite espera.', 'It cannot wait.');
+      if (last && !/último aviso|final warning/i.test(e.kicker || '')) e.kicker = String(e.kicker || '').replace(/(decides tú|your decision)/, tz('último aviso', 'final warning'));
+    }
+    // volver a enganchar: en consecuencias, misiones, giros y crónica del mundo
+    function decorateNext(e) {
+      if (e.__gch) return; e.__gch = 1;
+      const g = S(); g.shown = g.shown || {};
+      const th = threads().filter((x) => { const k = x.k + ':' + x.t; return !(g.shown[k] != null && G.turn - g.shown[k] < 8); }).slice(0, 2);
+      for (const x of th) g.shown[x.k + ':' + x.t] = G.turn;
+      if (th.length) e.__gn = th.map((x) => thLine(x, false));
+    }
+    function inject(e) {
+      const box = document.getElementById('modal-box'); if (!box) return;
+      const say = box.querySelector('.evt-say'), img = box.querySelector('#ev-img');
+      if (e.__gq && say && !box.querySelector('.gch-q')) { const q = document.createElement('div'); q.className = 'gch-q'; q.textContent = e.__gq; say.insertAdjacentElement('afterend', q); }
+      if ((e.__gs || e.__gp) && img && !box.querySelector('.gch-st')) {
+        const s = document.createElement('div'); s.className = 'gch-st';
+        s.innerHTML = (e.__gs && e.__gs.length ? `<div class="gch-h">${tz('Lo que está en juego', 'What is at stake')}</div><ul>${e.__gs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '') + (e.__gp ? `<div class="gch-p">⏳ ${esc(e.__gp)}</div>` : '');
+        const col = document.createElement('div'); col.className = 'gch-col'; img.parentNode.insertBefore(col, img); col.appendChild(img); col.appendChild(s);
+      }
+      if (e.__gn && say && !box.querySelector('.gch-n')) { const n = document.createElement('div'); n.className = 'gch-n'; n.innerHTML = `<b>${tz('Lo que queda abierto', 'Still open')}</b>` + e.__gn.map((t) => `<div>${esc(t)}</div>`).join(''); say.insertAdjacentElement('afterend', n); }
+      box.querySelectorAll('.evt-opts button[data-k]').forEach((b) => { const i = Number(b.dataset.k); if (e.opts && e.opts[i] && e.opts[i].gch === 'post') b.classList.add('gch-post'); });
+      try { fitModal(); } catch (er) { }
+    }
+    const _oe = openEvent;
+    openEvent = function (a) {
+      let e = null;
+      try {
+        e = a && a.event;
+        if (e && G && G.human >= 0 && e.__dec) {
+          if (DEF[e.__dec] && e.opts) decorateDec(e);
+          else if (e.__dec === 'cons' || e.__dec === 'mis' || e.__dec === 'giro' || e.__dec === 'world') decorateNext(e);
+        }
+      } catch (er) { console.error('[ganchos]', er); }
+      const r = _oe.apply(this, arguments);
+      try { if (e && (e.__gq || e.__gs || e.__gp || e.__gn)) inject(e); } catch (er) { console.error('[ganchos]', er); }
+      return r;
+    };
+
+    // ---------- reabrir las aplazadas y lanzar los giros ----------
+    function rebuild(D, f) {
+      const opts = dOpts(D, f), c = D.loc ? D.loc() : null;
+      const ev = { kind: D.img, img: D.img, __dec: D.id, e32: 'p0', kicker: tz('La Crónica · último aviso · ', 'The Chronicle · final warning · ') + (D.fecha ? L(D.fecha) : dateLabel()), title: dTitle(D, f), text: dText(D, f),
+        opts: opts.map((o, i) => X.optHTML(D, o, i, f)), fns: opts.map((o, i) => () => { const st = X.S().st[D.id]; if (st && st.k != null) return; X.resolve(D, f, i, false); }) };
+      if (c) { ev.x = c.x; ev.y = c.y; }
+      return ev;
+    }
+    // mismas cantidades que [decisiones]: oro y ciencia se escalan con la economía del reino
+    function scaleFx(f, fx0) {
+      let n = 0; try { n = factionIncome(f).net; } catch (e) { }
+      const k = Math.max(4, Math.min(15, Math.round(n / 15))), fx = Object.assign({}, fx0), r10 = (v) => Math.round(v / 10) * 10;
+      if (fx.gold) fx.gold = r10(fx.gold * k); if (fx.sci) fx.sci = r10(fx.sci * k); if (fx.ing) fx.ing = Math.round(fx.ing * Math.max(1.5, k / 4));
+      return fx;
+    }
+    function moment(type) { const d = X.S(); d.lastM = G.turn; d.lastT = type; d.mom.push([G.turn, type]); if (d.mom.length > 400) d.mom.shift(); }
+    function tick() {
+      const h = G.human; if (!G || h < 0 || G.rand || !G.dec) return;
+      const d = X.S(), g = S();
+      // aplazadas: vuelven en su turno (último aviso)
+      for (const id in g.post) {
+        const p = g.post[id], D = DEF[id], st = d.st[id];
+        if (!D || (st && st.k != null) || !alive(h)) { delete g.post[id]; continue; }
+        if (G.turn >= p.u && !p.r) { p.r = G.turn; d.st[id] = { pending: G.turn, f: h }; evPush(rebuild(D, h)); moment('dec'); }
+        else if (p.r && G.turn - p.r >= 3 && !(st && st.k != null)) { p.r = 0; p.u = G.turn; }   // se perdió la ventana (partida recargada): otra vez
+      }
+      // giros: no el mismo turno que otro momento de crónica (salvo que se retrase mucho)
+      const keep = [];
+      for (const it of g.tw) {
+        const T = TW[it.id]; if (!T || !alive(it.f) || it.f !== h) continue;
+        if (G.turn < it.t) { keep.push(it); continue; }
+        let ok = true; try { ok = !T.c || T.c(it.f); } catch (er) { ok = false; }
+        if (!ok) continue;   // el mapa ya no lo permite: no ocurre
+        if (d.lastM === G.turn && G.turn < it.t + 4) { keep.push(it); continue; }
+        const lab = X.doFx(it.f, scaleFx(it.f, T.fx || {}), false);
+        const title = L(T.t), text = L(T.x), img = T.img || (DEF[it.id.split(':')[0]] || {}).img;
+        evPush({ kind: img, img, __dec: 'giro', e32: 'p0', kicker: tz('La Crónica · giro inesperado · ', 'The Chronicle · unexpected turn · ') + dateLabel(), title, text: text + (T.h ? '\n\n' + tz('En la historia: ', 'In history: ') + L(T.h) : '') + (lab.length ? '\n\n' + lab.join(' · ') : '') });
+        moment('cons');
+        try { if (window.CRONICA && typeof window.CRONICA.addPage === 'function') window.CRONICA.addPage({ id: 'giro_' + it.id + '_' + G.turn, era: (G.fac[h] && G.fac[h].era) || 3, turn: G.turn, year: turnYear(), title, text, hist: true, histText: L(T.h) }); } catch (er) { }
+      }
+      g.tw = keep;
+    }
+    const _ct = campTurn;
+    campTurn = function () { const r = _ct.apply(this, arguments); try { tick(); } catch (e) { console.error('[ganchos]', e); } return r; };
+    const _ut = updateTopbar;
+    updateTopbar = function () { const r = _ut.apply(this, arguments); hud(); return r; };
+    window.__GCH = { Q, ST, TW, HINT, threads, stakes, S };
+
+    const css = document.createElement('style');
+    css.textContent = `
+#modal-box .gch-q{margin:10px 0 12px;padding:8px 12px 8px 14px;border-left:3px solid #e2b650;background:linear-gradient(90deg,rgba(226,182,80,.13),rgba(226,182,80,0));font:700 17px/1.35 Georgia,var(--serif,serif);color:#f6e7c1}
+#modal-box .gch-col{flex:0 0 auto;display:flex;flex-direction:column;align-items:stretch}
+#modal-box .gch-st{margin-top:14px;padding:10px 12px;border:1px solid #8f7b4566;border-radius:6px;background:rgba(31,25,17,.85);font:400 13.5px/1.4 var(--sans,system-ui,sans-serif);color:#e8dcbc;width:0;min-width:100%;box-sizing:border-box}
+body.movil #modal-box .gch-st{width:auto}
+#modal-box .gch-st .gch-h{font:700 11px/1.2 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;color:#e9c46a;margin-bottom:6px}
+#modal-box .gch-st ul{margin:0;padding:0 0 0 16px}#modal-box .gch-st li{margin:2px 0}
+#modal-box .gch-st .gch-p{margin-top:8px;padding-top:7px;border-top:1px dashed #8f7b4566;color:#f0c75e}
+#modal-box .gch-n{margin:10px 0 4px;padding:8px 12px;border:1px dashed #8f7b4588;border-radius:6px;font:400 13.5px/1.45 var(--sans,system-ui,sans-serif);color:#e8dcbc}
+#modal-box .gch-n b{display:block;font:700 11px/1.2 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;color:#e9c46a;margin-bottom:4px}
+#modal-box .evt-opts .btn.gch-post{background:rgba(31,25,17,.6);border-left-color:#8f7b45;padding-top:7px;padding-bottom:8px}
+#modal-box .evt-opts .btn.gch-post>b:first-child{font-size:14.5px;color:#d9cba6}
+#modal-box .evt-opts .btn.gch-post .dim{font-size:13px}
+#dec-mis.gch-on{max-width:360px}
+#dec-mis .gch-th{display:flex;gap:7px;align-items:flex-start;margin-top:5px}#dec-mis .gch-th i{font-style:normal;flex:0 0 auto;line-height:1.4}
+#dec-mis .gch-th>div{flex:1 1 auto;min-width:0}
+#dec-mis .gch-th em{font-style:normal;display:block;white-space:normal;overflow:visible}
+#dec-mis .gch-th span{display:block;font-size:12px;color:#cdb98a;margin-top:1px}
+#dec-mis .gch-rumor em{font-style:italic;color:#d6c79f}
+#dec-mis.gch-fresh{border-color:#e9c46a;box-shadow:0 0 0 1px #e9c46a55,0 0 14px #e9c46a44}
+body.movil #dec-mis{max-width:230px;font-size:12px}`;
+    document.head.appendChild(css);
+  } catch (e) { console.error('[ganchos]', e); }
+})();
+/* [/ganchos] */
 /* [coherencia] Ningún acontecimiento contradice el estado real de la partida (Sofía, 21-dic, 2.ª vez: «eventos sólo si son
    reales en el juego»; salió «Catalina de Aragón: alianza de Inglaterra con los Reyes Católicos» estando en guerra).
    1. Decisiones ([decisiones]): cada opción se comprueba contra el mapa y la diplomacia antes de ofrecerla o de que la IA la
@@ -35695,80 +35959,3 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   } catch (e) { console.error('[coherencia]', e); }
 })();
 /* [/coherencia] */
-/* [expedicion_tierra] */
-(function () {
-  if (typeof projectsTurn !== 'function') return;
-  if (!UNITS.nave_expedicion) { UNITS.nave_expedicion = { n: window.IMP_LANG === 'en' ? 'Expedition ship' : 'Nave de la expedición', cost: 0, a: 0, d: 1, mp: 380, kind: 'sea', cargo: 1, cargoOnly: true, sym: 'N' }; try { UNIT_ISO_ALIAS.nave_expedicion = 'carabela'; } catch (e) { } }
-  setTimeout(() => { try { if (HIST_IMG.u_nave_diplomatica && !HIST_IMG.u_nave_expedicion) HIST_IMG.u_nave_expedicion = HIST_IMG.u_nave_diplomatica; } catch (e) { } }, 0);
-  const EN = window.IMP_LANG === 'en', Lx = (es, en) => EN ? en : es;
-  // casilla de tierra libre más cercana al hito (radio R+4) donde la columna puede entrar
-  function landNear(u, wx, wy, R) {
-    let best = null, bd = 1e9;
-    for (let dy = -(R + 4); dy <= R + 4; dy++) for (let dx = -(R + 4); dx <= R + 4; dx++) {
-      const x = nrmX(wx + dx), y = wy + dy; if (!inB(x, y)) continue; const i = gi(x, y);
-      if (isWaterT(G.terrain[i]) || G.cmap.has(i)) continue;
-      if (unitsAt(i).some(v => v.owner !== u.owner && !v.dead)) continue;
-      let coast = false; for (let ey = -1; ey <= 1 && !coast; ey++) for (let ex = -1; ex <= 1 && !coast; ex++) { const xx = nrmX(x + ex), yy = y + ey; if (inB(xx, yy) && isWaterT(G.terrain[gi(xx, yy)])) coast = true; }
-      const d = Math.max(Math.abs(dx), Math.abs(dy)) + (coast ? 0 : 3);
-      if (d < bd) { bd = d; best = [x, y]; }
-    }
-    return best;
-  }
-  function landPassage() {
-    if (!G || !G.pa) return;
-    for (const f in G.pa) for (const id of (G.pa[f] || []).slice()) {
-      const p = PRJ_BY[id]; if (!p || p.kind !== 'L' || !p.wp) continue;
-      const st = prjState(id); if (st.st !== 'open') continue;
-      const W = prjWP(Number(f), p), k = st.step[f] || 0, w = W[k]; if (!w) continue;
-      const lead = G.units.find(u => u.expe === id && u.owner === Number(f) && !u.dead && UNITS[u.type] && UNITS[u.type].kind !== 'sea' && UNITS[u.type].kind !== 'air');
-      if (!lead) continue;
-      const wx = lonToX(w[1]), wy = latToY(w[2]), R = KS(3);
-      if (cheb(lead.x, lead.y, wx, wy) <= R) { lead.__pas = null; continue; }
-      if (lead.__pas && lead.__pas.ship) {
-        const P = lead.__pas, ship = G.units.find(v => v.id === P.ship && !v.dead);
-        const land = (x, y) => { relocate(lead, x, y); lead.order = null; lead.mp = 0; lead.fort = false; lead.sleep = false; lead.__pas = null; if (ship) removeUnit(ship); if (Number(f) === G.human) try { note(G.human, Lx(`«${p.n}»: la columna desembarca cerca de ${P.nm || w[0]} y sigue a pie.`, `«${p.n}»: the column lands near ${P.nm || w[0]} and goes on by land.`), x, y); } catch (e) { } };
-        if (!ship) { lead.__pas = null; lead.sleep = false; continue; }
-        if (lead.x !== ship.x || lead.y !== ship.y) relocate(lead, ship.x, ship.y);
-        lead.mp = 0;
-        if (cheb(ship.x, ship.y, P.lx, P.ly) <= 1) { land(P.lx, P.ly); continue; }
-        const moved = P.sx !== ship.x || P.sy !== ship.y; P.sx = ship.x; P.sy = ship.y; P.st = moved ? 0 : P.st + 1;
-        if (!ship.order) { let tw = null; try { tw = prjWaterNear(P.lx, P.ly, ship); } catch (e) { } if (tw) ship.order = { t: 'goto', tx: tw[0], ty: tw[1] }; }
-        if (P.st >= 4) land(P.lx, P.ly);   // sin paso por mar: como el correo diplomático, llega igualmente
-        continue;
-      }
-      if (lead.__pas && lead.__pas.k === k) {
-        if (--lead.__pas.t > 0) { lead.mp = 0; continue; }
-        const t = landNear(lead, wx, wy, R); lead.__pas = null;
-        if (t) {
-          relocate(lead, t[0], t[1]); lead.order = null; lead.mp = 0; lead.fort = false; lead.sleep = false;
-          if (Number(f) === G.human) try { note(G.human, Lx(`«${p.n}»: la columna desembarca cerca de ${w[0]} y sigue a pie.`, `«${p.n}»: the column lands near ${w[0]} and goes on by land.`), t[0], t[1]); } catch (e) { }
-        }
-        continue;
-      }
-      // ¿hay camino por tierra hasta el hito (o hasta alguna casilla de tierra junto a él)?
-      if (findPath(lead, wx, wy)) continue;
-      const t = landNear(lead, wx, wy, R); if (t && findPath(lead, t[0], t[1])) continue;
-      if (!t) continue;
-      const d = cheb(lead.x, lead.y, t[0], t[1]), cost = Math.round(20 + d * .6);
-      if (Number(f) !== G.human) { lead.__pas = { k, t: Math.max(1, Math.ceil(d / KS(30))) }; lead.order = null; lead.mp = 0; continue; }
-      // el jugador: como el diplomático, la columna sube a una nave que se ve en el mapa y paga el pasaje
-      const probe = { type: 'nave_expedicion', owner: Number(f), x: lead.x, y: lead.y };
-      let w0 = null; try { w0 = prjWaterNear(lead.x, lead.y, probe); } catch (e) { }
-      if (!w0) { for (let dy = -1; dy <= 1 && !w0; dy++) for (let dx = -1; dx <= 1 && !w0; dx++) { const xx = nrmX(lead.x + dx), yy = lead.y + dy; if (inB(xx, yy) && isWaterT(G.terrain[gi(xx, yy)])) w0 = [xx, yy]; } }
-      if (!w0) { lead.__pas = { k, t: Math.max(1, Math.ceil(d / KS(30))) }; lead.order = null; continue; }
-      if (G.fac[f].gold < cost) { if (!lead.__pasW || lead.__pasW < G.turn - 4) { lead.__pasW = G.turn; try { note(G.human, Lx(`«${p.n}»: no hay camino por tierra hasta ${w[0]}. Fletar una nave para la columna cuesta ${cost} de oro y te faltan ${Math.ceil(cost - G.fac[f].gold)}.`, `«${p.n}»: there is no land route to ${w[0]}. Chartering a ship for the column costs ${cost} gold; you are ${Math.ceil(cost - G.fac[f].gold)} short.`), lead.x, lead.y); } catch (e) { } } continue; }
-      G.fac[f].gold -= cost;
-      const ship = addUnit(Number(f), 'nave_expedicion', w0[0], w0[1]); ship.mp = 0;
-      relocate(lead, w0[0], w0[1]); lead.order = null; lead.mp = 0; lead.sleep = true; lead.fort = false;
-      let tw = null; try { tw = prjWaterNear(t[0], t[1], ship); } catch (e) { }
-      if (!tw) tw = t;
-      ship.order = { t: 'goto', tx: tw[0], ty: tw[1] };
-      lead.__pas = { k, ship: ship.id, lx: t[0], ly: t[1], st: 0, sx: ship.x, sy: ship.y, nm: w[0] };
-      try { note(G.human, Lx(`«${p.n}»: no hay camino por tierra hasta ${w[0]}. La columna embarca en una nave (pasaje: ${cost} de oro) y desembarcará en la costa más cercana.`, `«${p.n}»: there is no land route to ${w[0]}. The column boards a ship (passage: ${cost} gold) and will land on the nearest coast.`), w0[0], w0[1]); } catch (e) { }
-    }
-  }
-  window.__expLandPassage = landPassage;
-  const _pt = projectsTurn;
-  projectsTurn = function () { const r = _pt.apply(this, arguments); try { landPassage(); } catch (e) { console.warn('[expedicion_tierra]', e); } return r; };
-})();
-/* [/expedicion_tierra] */
