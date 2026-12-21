@@ -5731,7 +5731,7 @@ function openCityView(c) {
     const shown = lst.slice(CV.pg * PG, CV.pg * PG + PG);
     for (const [kind, key, label, cst, desc, miss] of shown) {
       const cur = c.build && c.build.kind === kind && c.build.key === key;
-      const turns = Math.max(1, Math.ceil((cst - (cur ? c.stock : 0)) / Math.max(1, c.yp)));
+      const turns = Math.max(1, Math.ceil((cst - c.stock) / Math.max(1, c.yp)));/*turnos_stock*/
       const b = el('button', 'btn item' + (cur ? ' on' : '') + (miss.length ? ' disabled' : ''), `<span class="it-txt"><b>${label}</b><span class="dim">${miss.length ? '<i class="ic ic-no"></i>' : '<b class="it-turns">' + turns + (turns == 1 ? " turn" : " turns") + '</b>'}</span></span>`);
       const ic = itemIcon(kind, key, FACTIONS[c.owner].key, 96); ic.classList.add('item-art'); b.insertBefore(ic, b.firstChild);
       b.title = label + (desc ? ' — ' + desc : '') + (miss.length ? " · missing " + resNames(miss) : ' · ' + cst + " production," + turns + " turns"); if (miss.length) b.disabled = true;
@@ -10512,7 +10512,7 @@ function renderCityPanel(p, c) {
   const list = el('div', 'card'); list.innerHTML = "<h3>Produce</h3>";
   list.classList.add('pgrid');
   const mk = (kind, key, label, cost2, extra, miss) => {
-    const cur = c.build && c.build.kind === kind && c.build.key === key, bad = miss && miss.length, tn = Math.max(1, Math.ceil((cost2 - (cur ? c.stock : 0)) / Math.max(1, c.yp)));
+    const cur = c.build && c.build.kind === kind && c.build.key === key, bad = miss && miss.length, tn = Math.max(1, Math.ceil((cost2 - c.stock) / Math.max(1, c.yp)));
     const b = el('button', 'btn pit' + (cur ? ' on' : '') + (bad ? ' disabled' : ''), `<span class="pit-n">${label}</span><span class="pit-c">${bad ? '<i class="ic ic-no"></i>' : '<i class="ic ic-prod"></i>' + cost2 + '<em class="pit-tn">· ' + tn + (window.IMP_LANG === 'en' ? (tn === 1 ? ' turn' : ' turns') : (tn === 1 ? ' turno' : ' turnos')) + '</em>'}</span>`);
     try { const ic = itemIcon(kind, key, FACTIONS[c.owner].key, 96); ic.removeAttribute('class'); ic.classList.add('pit-i'); b.insertBefore(ic, b.firstChild); } catch (e) { b.insertBefore(el('span', 'pit-t', label), b.firstChild); }
     b.title = label + (bad ? " · missing " + resNames(miss) : ' · ' + cost2 + " production," + tn + " turns " + (extra || ''));
@@ -11773,7 +11773,8 @@ startCombat = function (ev) {
   const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'width:100%;height:100%;display:block'; ov.appendChild(cv);
   const hint = document.createElement('div'); hint.textContent = ''; hint.style.cssText = 'display:none'; ov.appendChild(hint);
   document.body.appendChild(ov); BT.el = ov; COMBAT.cur = ev;
-  const bd = btSceneBuild(LW, LH, ter, sea, seasonOf(), ev.x * 31 + ev.y * 17 + G.turn, ev);
+  const MIX = (AU.kind === 'sea') !== (DU.kind === 'sea') && (AU.kind !== 'air' && DU.kind !== 'air'), SEAS = MIX ? (AU.kind === 'sea' ? 'a' : 'd') : null;   /* [costa] barco contra tierra */
+  const bd0 = btSceneBuild(LW, LH, MIX && isWaterT(ter) ? T.GRASS : ter, sea && !MIX, seasonOf(), ev.x * 31 + ev.y * 17 + G.turn, ev), bd = MIX && window.__btCoast ? __btCoast(bd0, LW, LH, SEAS, ev) : bd0;
   const INT = ev.ctrl, S = ev.ctrl;
   const n = ev.seq.length; let step = Math.max(750, Math.min(1150, 7600 / Math.max(1, n))), T_IN = 1600, T_END = T_IN + n * step, total = T_END + 1700;
   if (INT) { step = 1100; T_IN = 0; T_END = 1e12; total = 1e12; }
@@ -11781,7 +11782,7 @@ startCombat = function (ev) {
   const nA0 = Math.max(1, Math.min(5, Math.ceil(ev.ah0 / HIT_DMG))), nD0 = Math.max(1, Math.min(5, Math.ceil(ev.dh0 / HIT_DMG)));
   const bombOnly = !!ev.bomb, p0 = btOdds(ev.A, ev.D, ev.ah0, ev.dh0);
   const FO = [[0, 0], [-56, -26], [-56, 30], [-112, -52], [-112, 58]];
-  const baseY = LH * 0.76, ax0 = LW * 0.29, dx0 = LW * 0.71;
+  const baseY = LH * 0.76, ax0 = LW * (MIX && SEAS === 'a' ? .19 : .29), dx0 = LW * (MIX && SEAS === 'd' ? .81 : .71);   /* [costa2] el barco bombardea desde lejos */
   const dead = { a: [], d: [] }, dust = [], floats = [], T0 = performance.now();
   let lastK = -1, endSnd = false, ah = ev.ah0, dh = ev.dh0, shake = 0;
   const aliveN = (hp, n0) => Math.max(hp > 0 ? 1 : 0, Math.min(n0, Math.ceil(hp / HIT_DMG)));
@@ -11809,7 +11810,7 @@ startCombat = function (ev) {
     if (striking && ph > .48 && ph < .55) shake = 1; shake *= .9;
     g.setTransform(ss, 0, 0, ss, (Math.random() - .5) * 7 * shake * ss, (Math.random() - .5) * 5 * shake * ss);
     g.drawImage(bd, 0, 0);
-    if (sea && typeof fxDraw === 'function') for (let q = 0; q < 5; q++) fxDraw(g, 'ola', ((now / 3200) + q * .2) % 1, 70 + q * 190 + ((q * 53) % 40), LH * (.84 + (q % 2) * .05), 84, { alpha: .38 });
+    if (sea && typeof fxDraw === 'function') for (let q = 0; q < 5; q++) fxDraw(g, 'ola', ((now / 3200) + q * .2) % 1, (MIX ? (SEAS === 'a' ? 40 + q * 62 : LW - 300 + q * 62) : 70 + q * 190 + ((q * 53) % 40)), LH * (.84 + (q % 2) * .05), 84, { alpha: .38 });
     // oscurece el fondo para dar contraste a las unidades
     const vg = g.createLinearGradient(0, 0, 0, LH); vg.addColorStop(0, 'rgba(0,0,0,.0)'); vg.addColorStop(.55, 'rgba(0,0,0,.0)'); vg.addColorStop(1, "rgba(0,0,0,.12)"); g.fillStyle = vg; g.fillRect(0, 0, LW, LH);
     const hit = striking ? !!ev.seq[k] : false, sw = hit ? wcA : wcD;
@@ -11825,7 +11826,7 @@ startCombat = function (ev) {
       const isSea = UNITS[type].kind === 'sea', cnt = isSea ? 1 : n0;
       for (let i = 0; i < cnt; i++) {
         const o0 = FO[i], wide = /caball|dragon|husar|coraz|jinete|camello|elefante/i.test(type) ? 1 : 0, o = wide ? [o0[0] * 1.2, o0[1] * 1.3] : o0, alive = isSea ? al > 0 : i < al, dt0 = dead[side][i];
-        const x = X0 - dir * (-o[0]) * (side === 'a' ? 1 : 1) * 1 + dir * (alive ? (lunge * (1 - i * .08) - recoil) : 0), y = baseY + o[1] * .8 + (isSea ? 20 : 0);
+        const x = X0 - dir * (-o[0]) * (side === 'a' ? 1 : 1) * 1 + dir * (alive ? (lunge * (1 - i * .08) - recoil) : 0), y = baseY + o[1] * .8 + (isSea ? (MIX ? 30 : 20) : 0);
         let alpha = 1, drop = 0, rot = 0;
         if (!alive && dt0 != null) { const f = Math.min(1.4, (t - dt0) / 700); alpha = Math.max(0, 1 - f * .8); drop = 10 * Math.min(1, f); rot = dir * -1.35 * Math.min(1, f * 1.6) * (-1); if (f >= 1.25) continue; }
         else if (!alive) continue;
@@ -11839,7 +11840,7 @@ startCombat = function (ev) {
     for (const f of figs) { g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.ellipse(f.x, f.y + 2, 26 * f.alpha, 6, 0, 0, 7); g.fill(); }
     for (const [X0, fac] of [[ax0, fa], [dx0, fd]]) { g.globalAlpha = 0; g.fillStyle = fac.color; g.beginPath(); g.ellipse(X0 - (X0 < LW / 2 ? 30 : -30), baseY + 6, 150, 36, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     for (const f of figs) {
-      const SC = 2.55 * (0.9 + (f.y - (baseY - 40)) / 380) * (/elefante/i.test(f.type) ? 1.5 : UNITS[f.type].mounted ? 1.2 : UNITS[f.type].siege ? 1.12 : UNITS[f.type].leader ? 1.1 : 1); window.__btSmooth = true; window.__btCol = (f.side === 'a' ? fa : fd).color; window.__btAct = f.act || 0; window.__btSeed = f.seedI * 7 + (f.side === 'a' ? 3 : 11);
+      const SC = 2.55 * (0.9 + (f.y - (baseY - 40)) / 380) * (/elefante/i.test(f.type) ? 1.5 : UNITS[f.type].mounted ? 1.2 : UNITS[f.type].siege ? 1.12 : UNITS[f.type].leader ? 1.1 : 1) * (MIX && UNITS[f.type].kind === 'sea' ? 3.3 : 1); window.__btSmooth = true; window.__btCol = (f.side === 'a' ? fa : fd).color; window.__btAct = f.act || 0; window.__btSeed = f.seedI * 7 + (f.side === 'a' ? 3 : 11);
       const ok = drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop, SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .0 + f.rot * .5);
       window.__btSmooth = false; if (!ok) { g.fillStyle = '#ddd'; g.font = '24px Georgia'; g.fillText(UNITS[f.type].sym, f.x, f.y); }
     }
@@ -19453,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l48";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l49";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -24790,7 +24791,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     const out = [], cur = c.build;
     const add = (kind, key, name, cost) => {
       const miss = itemMissing(c, kind, key); if (miss && miss.length) return;
-      const on = cur && cur.kind === kind && cur.key === key, n = Math.max(1, Math.ceil((cost - (on ? c.stock : 0)) / Math.max(1, c.yp)));
+      const on = cur && cur.kind === kind && cur.key === key, n = Math.max(1, Math.ceil((cost - c.stock) / Math.max(1, c.yp)));
       out.push({ kind, key, name, n, on });
     };
     for (const key of BUILDING_ORDER) if (canBuildBase(c, 'building', key)) add('building', key, bName(c, key), cityItemCost(c, 'building', key));
@@ -33982,6 +33983,37 @@ try { (function () {
 })();
 /* [/ciudades_v2] */
 
+/* [costa] orilla para combates entre barco y tierra: el lado del barco es mar y el otro tierra */
+window.__btCoast = function (bd, W, H, side, ev) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(bd, 0, 0, W, H);
+  // la tierra con su lámina pintada (el trozo del mapa junto a la costa sale casi todo agua)
+  try { const F = window.__btxFondos || {}, tt = G.terrain[gi(ev.x, ev.y)], K = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' }[tt] || 'llanura', li = F[K];
+    if (li && li.complete && li.naturalWidth) { const sc = Math.max(W / li.naturalWidth, H / li.naturalHeight), w = li.naturalWidth * sc, h = li.naturalHeight * sc; g.drawImage(li, (W - w) / 2, (H - h) * .35, w, h); }
+    else { /* sin lámina todavía: nada del trozo del mapa (puede salir mar donde va la tierra); cielo y campo lisos */
+      const hz0 = H * .37, cc = (typeof CV_COL !== 'undefined' && CV_COL[tt]) || [120, 140, 80]; let gr = g.createLinearGradient(0, 0, 0, hz0); gr.addColorStop(0, '#5a8ab8'); gr.addColorStop(1, '#c8d6dc'); g.fillStyle = gr; g.fillRect(0, 0, W, hz0 + 1);
+      gr = g.createLinearGradient(0, hz0, 0, H); gr.addColorStop(0, 'rgb(' + (cc[0] * .9 + 20 | 0) + ',' + (cc[1] * .9 + 20 | 0) + ',' + (cc[2] * .9 + 20 | 0) + ')'); gr.addColorStop(1, 'rgb(' + (cc[0] * .7 | 0) + ',' + (cc[1] * .7 | 0) + ',' + (cc[2] * .7 | 0) + ')'); g.fillStyle = gr; g.fillRect(0, hz0, W, H - hz0); } } catch (e) { }
+  const hz = Math.round(H * .37), r = (typeof mulberry32 === 'function' ? mulberry32((ev.x * 131 + ev.y * 7) | 0) : Math.random);
+  const ph = r() * 6.28, cx = y => { const t = (y - hz) / (H - hz); const x = W * (.52 + .1 * t) + Math.sin(t * 7 + ph) * 16 + Math.sin(t * 19 + ph * 2) * 6; return side === 'a' ? x : W - x; };
+  const poly = g => { g.beginPath(); if (side === 'a') { g.moveTo(0, hz); for (let y = hz; y <= H; y += 4) g.lineTo(cx(y), y); g.lineTo(0, H); } else { g.moveTo(W, hz); for (let y = hz; y <= H; y += 4) g.lineTo(cx(y), y); g.lineTo(W, H); } g.closePath(); };
+  // playa / roca de la orilla, un poco tierra adentro
+  g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(196,178,132,.55)'; g.lineWidth = 26; g.beginPath(); for (let y = hz + 20; y <= H; y += 4) { const x = cx(y) + (side === 'a' ? 8 : -8) * (1 + (y - hz) / (H - hz)); y === hz + 20 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); g.restore();
+  // el mar se pinta aparte y se funde con la tierra lejana por arriba (orilla del fondo difuminada)
+  const sc2 = document.createElement('canvas'); sc2.width = W; sc2.height = H; const q = sc2.getContext('2d'), g0 = g;
+  { const g = q; g.save(); poly(g); g.clip();
+    const im = window.__btxFondos && window.__btxFondos.mar;
+    if (im && im.complete && im.naturalWidth) { const sh = im.naturalHeight * .56; g.drawImage(im, 0, im.naturalHeight - sh, im.naturalWidth, sh, 0, hz, W, H - hz); }
+    else { const gr = g.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, '#9fb8c4'); gr.addColorStop(.25, '#4f7f95'); gr.addColorStop(1, '#22495c'); g.fillStyle = gr; g.fillRect(0, hz, W, H - hz);
+      for (let i = 0; i < 260; i++) { const y = hz + Math.pow(r(), 1.6) * (H - hz), t = (y - hz) / (H - hz), x = r() * W, w = 6 + 30 * t; g.strokeStyle = 'rgba(225,238,240,' + (.08 + .14 * t) + ')'; g.lineWidth = .6 + 1.4 * t; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 2 * t, x + w, y); g.stroke(); } }
+    const gh = g.createLinearGradient(0, hz, 0, hz + 50); gh.addColorStop(0, 'rgba(190,206,214,.8)'); gh.addColorStop(1, 'rgba(190,206,214,0)'); g.fillStyle = gh; g.fillRect(0, hz, W, 50); g.restore(); }
+  q.globalCompositeOperation = 'destination-in'; const fm = q.createLinearGradient(0, hz, 0, hz + 34); fm.addColorStop(0, 'rgba(0,0,0,0)'); fm.addColorStop(1, 'rgba(0,0,0,1)'); q.fillStyle = fm; q.fillRect(0, 0, W, H);
+  g0.drawImage(sc2, 0, 0);
+  // espuma en la orilla
+  g.save(); g.lineCap = 'round';
+  for (let k = 0; k < 3; k++) { g.strokeStyle = 'rgba(245,248,246,' + (.55 - k * .15) + ')'; g.lineWidth = 2.6 - k * .6; g.beginPath(); for (let y = hz + 22; y <= H; y += 3) { const t = (y - hz) / (H - hz), x = cx(y) + (side === 'a' ? -1 : 1) * (3 + k * 7 * (1 + t * 2)) + Math.sin(y * .21 + k) * 2; y === hz + 22 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+  g.restore();
+  return c;
+};
+/* [/costa] */
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -37085,866 +37117,6 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
   } catch (e) { console.error('[coherencia]', e); }
 })();
 /* [/coherencia] */
-/* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
-   Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
-   - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
-     Se ve dónde forma el enemigo y qué ventaja tiene cada choque (▲ / ▼). Pulsa una tropa y luego un frente para moverla.
-   - Barra de turno (como Final Fantasy VII, modo espera): cada tropa llena su barra según su velocidad; cuando se llena,
-     el tiempo se para y eliges qué hace. Las tropas enemigas actúan solas cuando se llena la suya.
-   - Acciones: Atacar (cuerpo a cuerpo al primero de su frente; tiradores y asedio a cualquier frente), Cubrirse,
-     Cambiar de frente, Flanquear (si en su frente no queda enemigo: entra por el costado de otro frente, +35 %) y un golpe propio:
-     piqueros «Erizo de picas» (los jinetes se estrellan), espada «Asalto», tiradores «Lluvia de flechas» / «Descarga cerrada»
-     (a todos los frentes), jinetes «Carga» (doble contra tiradores y asedio), asedio «Andanada» (dos tropas del frente).
-   - Mando: el general no pelea; una vez por batalla lanza su golpe (todas sus tropas listas y +20 % en su siguiente acción).
-     Monjes y médicos tampoco pelean: arengan, convierten (una vez) o curan cuando se llena su barra.
-   - Lámina por tropa: piqueros siempre en cuadro de picas; espadas y hombres de armas con su propia lámina (arte/f_espada_*.webp).
-   El resultado se aplica con stkApply como antes (vida real de cada unidad, retiradas, experiencia, cautivos). */
-(function () {
-  if (typeof stkPlay !== 'function' || typeof stkApply !== 'function') return;
-  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const TX = {
-    deploy: L('Despliega tu ejército: pulsa una tropa y luego el frente donde la quieres.', 'Deploy your army: click a troop, then the front where you want it.'),
-    go: L('¡A la batalla!', 'To battle!'), auto: L('Que luchen solas', 'Let them fight'), fast: L('Rápido', 'Fast'), retreat: L('Retirada', 'Retreat'),
-    lanes: L(['Flanco izquierdo', 'Centro', 'Flanco derecho'], ['Left flank', 'Centre', 'Right flank']),
-    attack: L('Atacar', 'Attack'), cover: L('Cubrirse', 'Brace'), move: L('Cambiar de frente', 'Change front'), flank: L('Flanquear', 'Flank'),
-    pick: L('Elige objetivo: pulsa una tropa enemiga que brille (Esc: volver)', 'Choose a target: click a glowing enemy troop (Esc: back)'),
-    miss: L('¡Fallo!', 'Miss!'), wins: L('¡Victoria!', 'Victory!'), loses: L('Derrota', 'Defeat'), retired: L('Retirada', 'Retreat'), cont: L('Continuar', 'Continue'),
-    ready: L('¡Lista!', 'Ready!'), adv: L('Ventaja', 'Advantage'), dis: L('Desventaja', 'Disadvantage'), even: L('Igualado', 'Even'),
-    empty: L('sin enemigo: puede flanquear', 'no enemy: can flank'), wait: L('esperando…', 'waiting…'),
-    lostMine: L('Tus bajas', 'Your losses'), lostFoe: L('Bajas enemigas', 'Enemy losses'), none: L('ninguna', 'none'),
-    gen: L('Golpe del general', 'General\'s stroke'), genD: L('Todas tus tropas quedan listas y golpean un 20 % más fuerte.', 'All your troops are ready and strike 20% harder.'),
-    arenga: L('Arengar', 'Rally'), arengaD: L('La barra de acción de tus tropas sube de golpe y su siguiente golpe es un 15 % más fuerte.', 'Your troops\' action bars jump up and their next strike is 15% harder.'),
-    convert: L('Convertir', 'Convert'), convertD: L('Intenta pasar a tu bando a la vanguardia enemiga de un frente (una vez).', 'Tries to win over an enemy front troop (once).'),
-    heal: L('Curar', 'Heal'), healD: L('Rellena la barra de vida de la tropa más herida (poco antes de las Luces; más con cada época).', 'Refills the life bar of the most wounded troop (little before the Enlightenment; more each era).'),
-    converted: L('¡Se pasa a tu bando!', 'Joins your side!'), deserts: L('¡Deserta al enemigo!', 'Deserts to the enemy!'), noConv: L('No se deja convencer', 'Not convinced'),
-    keys: L('Teclas: 1-6 acción · A que luchen solas · Espacio desplegar', 'Keys: 1-6 action · A auto · Space deploy'),
-    cd: L('recargando', 'recharging'),
-    deploy2: L('Para mover una tropa: púlsala y luego su sitio (cerca del centro = delante; más atrás = a cubierto).', 'To move a troop: click it, then its spot (near the centre = front line; further back = in cover).'),
-    fightMsg: L('Pulsa ⚔/🛡 en cada frente para atacar o aguantar. Si ves ❗, el enemigo va a cargar: ¡aguanta ese frente! Pulsa una tropa y luego otro frente para moverla.', 'Click ⚔/🛡 on each front to attack or hold. If you see ❗ the enemy is about to charge: hold that front! Click a troop, then another front, to move it.'),
-    oAtk: L('Atacar', 'Attack'), oAtkD: L('Todas cargan contra el enemigo: +10 % de ataque.', 'Everyone presses the enemy: +10% attack.'),
-    oDef: L('Aguantar', 'Hold'), oDefD: L('Defensa +30 % y contraataque; las cargas se estrellan. Las de tiro siguen disparando.', 'Defence +30% and counter-attacks; charges crash. Shooters keep firing.'),
-    oSpec: L('Golpe especial', 'Special strike'), oSpecD: L('Cada tropa usa su golpe propio a la vez (erizo, descarga, carga, andanada) y el general arenga.', 'Every troop uses its own strike at once (hedge, volley, charge, barrage) and the general rallies.'),
-    cls: L({ pica: 'picas', melee: 'espadas', jinete: 'jinetes', tiro: 'tiro', asedio: 'asedio' }, { pica: 'pikes', melee: 'swords', jinete: 'riders', tiro: 'shooters', asedio: 'siege' }),
-    legend: L('▲ ventaja · ▼ desventaja · = igualado · ↪ frente libre', '▲ advantage · ▼ disadvantage · = even · ↪ open front'),
-    fm: L([['Según el enemigo', 'Cada tropa frente a la que mejor vence: picas contra jinetes, jinetes contra tiradores.'], ['Muro de picas', 'Picas en el centro, espadas en los flancos, tiro detrás.'], ['Golpe por un flanco', 'Jinetes y espadas juntos arriba para romper ese frente; picas aguantan el centro.']],
-      [['Against the enemy', 'Each troop faces what it beats best: pikes vs riders, riders vs shooters.'], ['Pike wall', 'Pikes in the centre, swords on the flanks, shooters behind.'], ['Flank strike', 'Riders and swords together on top to break that front; pikes hold the centre.']]), shield: L('Cubierta', 'Braced'), hedge: L('Erizo', 'Hedge'),
-  };
-  const SPEC = {
-    pica: e => e >= 4 ? [L('Formar en cuadro', 'Form square'), L('Hasta su próximo turno, los jinetes que la ataquen se estrellan y la defensa sube un 50 %.', 'Until its next turn, riders that attack it crash and its defence rises 50%.')]
-      : [L('Erizo de picas', 'Pike hedge'), L('Hasta su próximo turno, los jinetes que la ataquen se estrellan y la defensa sube un 50 %.', 'Until its next turn, riders that attack it crash and its defence rises 50%.')],
-    melee: e => [L('Asalto', 'Assault'), L('+30 % de ataque; si falla, encaja el doble.', '+30% attack; if it fails it takes double.')],
-    tiro: e => e >= 6 ? [L('Fuego de barrido', 'Sweeping fire'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
-      : e >= 3 ? [L('Descarga cerrada', 'Volley'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
-        : [L('Lluvia de flechas', 'Arrow storm'), L('Dispara a la vanguardia de los tres frentes.', 'Shoots at the front troop of all three fronts.')],
-    jinete: e => e >= 6 ? [L('Avance blindado', 'Armoured thrust'), L('+50 % de ataque, el doble contra tiradores y asedio.', '+50% attack, double against shooters and siege.')]
-      : [L('Carga', 'Charge'), L('+50 % de ataque, el doble contra tiradores y asedio. Contra un erizo de picas, se estrella.', '+50% attack, double against shooters and siege. Against a pike hedge it crashes.')],
-    asedio: e => e >= 3 ? [L('Andanada', 'Barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')]
-      : [L('Lluvia de piedras', 'Stone barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')],
-  };
-  // iconos dibujados (SVG, trazo dorado): el menú de órdenes va con iconos y una sola línea de ayuda
-  const SV = d => `<svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#f1d58a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-  const ICON = {
-    attack: SV('<path d="M6 26 L22 10 L26 6 L25 11 L9 27 Z"/><path d="M5 21 L11 27"/><path d="M26 26 L10 10 L6 6 L7 11 L23 27 Z" opacity=".55"/>'),
-    cover: SV('<path d="M16 4 L26 8 V15 C26 22 21 26 16 28 C11 26 6 22 6 15 V8 Z"/><path d="M16 9 V23 M11 14 H21"/>'),
-    up: SV('<path d="M16 26 V7 M8 14 L16 6 L24 14"/>'), down: SV('<path d="M16 6 V25 M8 18 L16 26 L24 18"/>'),
-    up2: SV('<path d="M16 27 V6 M9 12 L16 5 L23 12 M9 19 L16 12 L23 19"/>'), down2: SV('<path d="M16 5 V26 M9 20 L16 27 L23 20 M9 13 L16 20 L23 13"/>'),
-    flank: SV('<path d="M6 26 C6 12 14 8 24 8"/><path d="M19 3 L25 8 L19 13"/>'),
-    pica: SV('<path d="M5 27 L22 6 M10 28 L26 9 M15 28 L28 14"/><path d="M22 6 L24 3 M26 9 L29 7 M28 14 L31 13"/>'),
-    melee: SV('<path d="M7 25 L23 9 L26 6 L25 10 L9 26 Z"/><path d="M5 20 L12 27"/><path d="M20 22 L27 22 M24 19 L27 22 L24 25"/>'),
-    tiro: SV('<path d="M8 4 L14 16 M16 3 L22 15 M24 4 L28 12"/><path d="M11 15 L14 16 L15 13 M19 14 L22 15 L23 12"/><path d="M4 26 H28" opacity=".6"/>'),
-    jinete: SV('<path d="M5 9 L13 16 L5 23 M13 9 L21 16 L13 23 M21 9 L29 16 L21 23"/>'),
-    asedio: SV('<circle cx="15" cy="17" r="6"/><path d="M15 4 V7 M24 8 L22 10 M28 17 H25 M6 8 L8 10 M2 17 H5"/>'),
-    gen: SV('<path d="M5 13 H11 L23 6 V26 L11 19 H5 Z"/><path d="M27 11 C29 14 29 18 27 21"/>'),
-    arenga: SV('<circle cx="16" cy="16" r="5"/><path d="M16 3 V7 M16 25 V29 M3 16 H7 M25 16 H29 M7 7 L10 10 M22 22 L25 25 M25 7 L22 10 M10 22 L7 25"/>'),
-    convert: SV('<path d="M8 12 C8 7 13 5 17 6 C22 7 24 12 22 16"/><path d="M24 20 C24 25 19 27 15 26 C10 25 8 20 10 16"/><path d="M19 13 L22 16 L25 12 M13 19 L10 16 L7 20"/>'),
-    heal: SV('<path d="M13 5 H19 V13 H27 V19 H19 V27 H13 V19 H5 V13 H13 Z"/>'),
-    later: SV('<path d="M11 8 V24 M21 8 V24"/>')
-  };
-
-  // ---------------- tipo de tropa y lámina propia ----------------
-  const eraU = u => { try { return eraOf(u.owner); } catch (e) { return 0; } };
-  function cls(u) {
-    const U = UNITS[u.type] || {}; if (U.leader) return 'lider'; if (U.siege) return 'asedio'; if (U.mounted) return 'jinete'; if (U.antiMounted) return 'pica';
-    const fc = typeof formClass === 'function' ? formClass(u.type) : 0; if (fc === 1) return 'tiro'; if (eraU(u) >= 4) return 'tiro'; return 'melee';
-  }
-  window.__frCls = cls;
-  const EXC = t => EN ? t + '!' : '¡' + t + '!';
-  // láminas: el piquero siempre en cuadro de picas; espadas y hombres de armas de la Edad Media al Renacimiento con lámina propia
-  // cada pueblo con su propia compañía (nada de ejércitos mezclados): reinos cristianos de Europa / mundo islámico del Mediterráneo y Oriente Próximo
-  const SW_P = { '0_ib': 270, '1_eu': 275, '1_is': 275, '2_eu': 265, '2_is': 265 }, SWORD = {};
-  for (const k in SW_P) { const im = new Image(); im.onload = () => { im.__P = SW_P[k]; SWORD[k] = im; }; im.src = 'arte/f_espada_' + k + '.webp'; }
-  const PIKE_EU = new Image(); PIKE_EU.onload = () => { PIKE_EU.__P = 270; PIKE_EU.__ok = 1; }; PIKE_EU.src = 'arte/f_pica_2_eu.webp';   // compañía de picas suelta, para que no se vea apelotonada
-  const SW_IS = { isl: 1, per: 1, mso: 1, egy: 1, car: 1 };
-  const swGroup = owner => { const f = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k = f.key || f.civ; if (SW_IS[k]) return 'is'; return (typeof CIV_REGION !== 'undefined' && CIV_REGION[k] === 'Europa') || k === 'cat' ? 'eu' : null; };
-  if (typeof formImg === 'function') {
-    const _fi = formImg;
-    formImg = function (owner, type) {
-      try {
-        const U = UNITS[type] || {}, fc = typeof formClass === 'function' ? formClass(type) : -1, neu = !!(typeof FACTIONS !== 'undefined' && FACTIONS[owner] && FACTIONS[owner].neutral);
-        /* los neutrales no tienen técnicas (eraOf = 0) y salían con lámina romana: usan la época de la partida */
-        const eo = typeof eraOf === 'function' ? eraOf(owner) : 0, er = neu ? Math.max(eo, (typeof G !== 'undefined' && G.startEra) || 0, typeof G !== 'undefined' && G.fac && G.fac[G.human] && typeof eraOf === 'function' ? eraOf(G.human) - 1 : 0) : eo;
-        const ei = typeof formEraIdx === 'function' ? formEraIdx(er) : 0;
-        if (fc === 0 && U.antiMounted && ei === 2 && PIKE_EU.__ok && swGroup(owner) === 'eu') return PIKE_EU;
-        if (fc === 0 && U.antiMounted && ei <= 3) { const im = (FORM_IMG[2] || [])[0]; if (/piquer|pike/i.test(type) || ei === 2) { if (im && im.complete && im.naturalWidth) return im; } else { const im2 = (FORM_IMG[ei] || [])[0]; if (im2 && im2.complete && im2.naturalWidth) return im2; } }
-        if (fc === 1 && ei >= 2 && /^(arquero|ballestero|arquero_largo)/.test(type)) { const im = (FORM_IMG[1] || [])[1]; if (im && im.complete && im.naturalWidth) return im; }   // arcos y ballestas, no mosquetes
-        if (fc === 0 && ei === 0) { const f0 = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k0 = f0.key || f0.civ; if ((k0 === 'cat' || k0 === 'por') && SWORD['0_ib']) return SWORD['0_ib']; }   // íberos y celtíberos, no hoplitas griegos
-        if (fc === 0 && !U.antiMounted && (ei === 1 || ei === 2)) { const gk = swGroup(owner), im = gk && SWORD[ei + '_' + gk]; if (im) return im; if (ei === 2) { const im2 = (FORM_IMG[1] || [])[0]; if (im2 && im2.complete && im2.naturalWidth) return im2; } }
-        if (neu && fc >= 0) { let set = FORM_IMG[ei]; for (let d = 1; d < 6 && !set; d++) set = FORM_IMG[ei - d] || FORM_IMG[ei + d]; const im = set && set[fc]; if (im && im.complete && im.naturalWidth) return im; }
-      } catch (e) { }
-      return _fi.apply(this, arguments);
-    };
-  }
-
-  // ---------------- sonido (síntesis corta) ----------------
-  function ac() { const M = window.Music; if (!M || (window.UI && UI.muted) || !M.on) return null; if (!M.ctx && !(M.init && M.init())) return null; const c = M.ctx; if (c.state === 'suspended') c.resume(); return c; }
-  function tone(f0, f1, d, v, type, dl) { const c = ac(); if (!c) return; const t = c.currentTime + (dl || 0), o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(Music.master || c.destination); o.start(t); o.stop(t + d + .05); }
-  function hiss(d, fq, v, dl) { const c = ac(); if (!c || !Music.noise) return; const t = c.currentTime + (dl || 0), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = Music.noise; f.type = 'bandpass'; f.frequency.value = fq; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(f); f.connect(g); g.connect(Music.master || c.destination); s.start(t); s.stop(t + d + .05); }
-  // sonidos grabados del juego (sonidos/*.ogg) con la síntesis de antes como reserva
-  const OGG_T = {}; function ogg(name, vol) { try { const now = performance.now(), key = name.replace(/_\d+\.ogg$/, ''), gap = name === 'caballeria.ogg' ? 3500 : 250; if (OGG_T[key] && now - OGG_T[key] < gap) return true; OGG_T[key] = now; if (typeof sndTry !== 'function' || (window.UI && UI.muted) || (window.Music && Music.on === false)) return false; const a = sndTry(name); if (!a || a.readyState < 2) return false; const c = a.cloneNode(); c.volume = Math.min(1, vol); c.playbackRate = .92 + Math.random() * .16; c.play().catch(() => { }); return true; } catch (e) { return false; } }
-  const pick = (p, n) => p + (1 + (Math.random() * n | 0)) + '.ogg';
-  const SFX0 = {
-    ready() { tone(660, 660, .12, .05, 'triangle'); tone(880, 880, .18, .05, 'triangle', .08); },
-    clash() { hiss(.22, 2400, .14); tone(180, 60, .25, .2); },
-    shot(e) { if (e >= 3) { hiss(.35, 700, .25); tone(90, 40, .3, .25); } else for (let k = 0; k < 4; k++) hiss(.12, 3000, .06, k * .05); },
-    boom() { tone(70, 30, .7, .4); hiss(.6, 300, .3); },
-    hurt() { tone(140, 70, .2, .12, 'sawtooth'); },
-    horn() { tone(147, 147, .8, .08, 'sawtooth'); tone(220, 220, .9, .08, 'sawtooth', .5); },
-    holy() { [523, 659, 784].forEach((f, i) => tone(f, f, .6, .04, 'sine', i * .08)); },
-    win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .7, .06, 'triangle', i * .1)); },
-    lose() { [220, 207, 175].forEach((f, i) => tone(f, f * .99, .8, .06, 'sawtooth', i * .4)); },
-  };
-  const SFX = Object.assign({}, SFX0, {
-    clash() { if (!ogg(Math.random() < .5 ? pick('espada_', 10) : pick('choque_', 10), .55)) SFX0.clash(); },
-    shot(e) { if (e >= 3) { if (!ogg('mosquetes.ogg', .6)) SFX0.shot(e); } else if (!ogg(Math.random() < .3 ? 'bow.ogg' : pick('flecha_', 8), .5)) SFX0.shot(e); },
-    boom() { if (!ogg('canon.ogg', .7)) SFX0.boom(); },
-    horn() { if (!ogg('cuerno.ogg', .55)) SFX0.horn(); },
-    charge() { ogg('caballeria.ogg', .5); },
-    hurt() { if (!ogg(pick('tajo_', 6), .4)) SFX0.hurt(); }
-  });
-  // tambores de guerra y rumor de las tropas mientras dura la batalla
-  function startAmb(ov) {
-    const c = ac(); if (!c || !Music.noise) return null; const out = c.createGain(); out.gain.value = .0001; out.connect(Music.master || c.destination); out.gain.setTargetAtTime(.6, c.currentTime, 1.2);
-    const s = c.createBufferSource(); s.buffer = Music.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 340; const rg = c.createGain(); rg.gain.value = .05; s.connect(f); f.connect(rg); rg.connect(out); s.start();
-    let next = c.currentTime + .4, beat = 0;
-    const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); try { out.gain.setTargetAtTime(.0001, c.currentTime, .4); s.stop(c.currentTime + 2); } catch (e) { } return; }
-      while (next < c.currentTime + .3) { const low = beat % 4 === 0, v = low ? .32 : beat % 2 ? .1 : .18, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(low ? 64 : 96, next); o.frequency.exponentialRampToValueAtTime(low ? 38 : 58, next + .3); g.gain.setValueAtTime(.0001, next); g.gain.exponentialRampToValueAtTime(v, next + .01); g.gain.exponentialRampToValueAtTime(.0001, next + (low ? .45 : .22)); o.connect(g); g.connect(out); o.start(next); o.stop(next + .5); beat++; next += 60 / 92 / 2; } }, 100);
-    return iv;
-  }
-
-  // ---------------- reglas ----------------
-  const FIGHT = new Set(['melee', 'pica', 'jinete', 'tiro', 'asedio']);
-  const RANGED = c => c === 'tiro' || c === 'asedio';
-  function speed(f) { const U = UNITS[f.u.type] || {}, mp = U.mp || 36; let s = .17 * Math.pow(clamp(mp / 36, .5, 2.2), .5); if (f.c === 'asedio') s *= .72; if (f.c === 'tiro') s *= .92; return s * (.94 + ((f.u.id || 0) % 7) * .02); }
-  function match(a, b) {   // ventaja de la tropa a contra b (para despliegue y avisos)
-    let s = 0; if (a === 'pica' && b === 'jinete') s += 1; if (a === 'jinete' && (b === 'tiro' || b === 'asedio')) s += 1; if (a === 'jinete' && b === 'pica') s -= 1;
-    if (a === 'melee' && (b === 'tiro' || b === 'asedio')) s += .5; if (a === 'tiro' && (b === 'melee' || b === 'pica')) s += .5; if ((a === 'tiro' || a === 'asedio') && b === 'jinete') s -= .5; return s;
-  }
-
-  function frBattle(B, done) {
-    const h = G.human, hs = B.a.owner === h ? 'a' : 'd', fs = hs === 'a' ? 'd' : 'a';
-    const ter = G.terrain[gi(B.x, B.y)];
-    const F = [];   // tropas que pelean
-    const SUP = [];   // mando y apoyo: general, monjes, médicos (no pelean)
-    for (const side of ['a', 'd']) {
-      for (const e of B[side].units) { const c = cls(e.u); if (c === 'lider') { if (SUP.some(q => q.side === side && q.k === 'gen')) continue;   /* un solo general por bando */ SUP.push({ side, e, u: e.u, k: 'gen', bar: 0, used: false }); continue; } F.push({ side, e, u: e.u, c, lane: 1, bar: .45 + Math.random() * .35, cd: 0, st: {}, buff: 0, seed: (e.u.id || 0) % 97, act: 0, flash: 0, alpha: 1, lx: 0, dead: false }); }
-      const tile = side === 'a' ? [B.a.units[0] ? B.a.units[0].u.x : B.x, B.a.units[0] ? B.a.units[0].u.y : B.y] : [B.x, B.y];
-      try { for (const v of unitsAt(gi(tile[0], tile[1]))) if (v.owner === B[side].owner && !v.dead && v.hp > 0 && UNITS[v.type] && (UNITS[v.type].monk || UNITS[v.type].healer)) SUP.push({ side, u: v, k: UNITS[v.type].monk ? 'monk' : 'medic', bar: Math.random() * .3, used: false, conv: false }); } catch (e) { }
-    }
-    for (const f of F) { f.spd = speed(f); f.rear = RANGED(f.c); }
-    for (const s of SUP) s.spd = s.k === 'gen' ? .085 : .13;
-    const hasGen = side => SUP.some(s => s.side === side && s.k === 'gen' && !s.u.dead) || !!(B[side] && B[side].lead && B[side].lead.hp > 0);
-    const alive = side => F.filter(f => f.side === side && !f.dead);
-    const inLane = (side, lane) => alive(side).filter(f => f.lane === lane).sort((p, q) => ((p.rear ? 1 : 0) - (q.rear ? 1 : 0)) || (p.order - q.order));
-    const frontOf = (side, lane) => inLane(side, lane)[0] || null;
-    const foeOf = side => side === 'a' ? 'd' : 'a';
-    // despliegue automático (el enemigo y la propuesta inicial del jugador)
-    function autoDeploy(side, vs) {
-      const mine = alive(side).slice().sort((p, q) => (RANGED(p.c) - RANGED(q.c)) || (q.u.hp - p.u.hp));
-      const melee = mine.filter(f => !RANGED(f.c)), back = mine.filter(f => RANGED(f.c)), used = new Set();
-      const theirFront = [0, 1, 2].map(l => vs ? frontOf(foeOf(side), l) : null);
-      const order = [1, 0, 2];
-      for (const l of order) {
-        if (!melee.length) break; let best = null, bs = -9;
-        for (const f of melee) { if (used.has(f)) continue; const t = theirFront[l]; const sc = t ? match(f.c, t.c) - match(t.c, f.c) : 0; if (sc > bs) { bs = sc; best = f; } }
-        if (best) { best.lane = l; used.add(best); }
-        if (used.size >= melee.length) break;
-      }
-      let k = 0; for (const f of melee) if (!used.has(f)) { f.lane = order[k++ % 3]; }
-      const cnt = [0, 1, 2].map(l => mine.filter(f => f.lane === l && !RANGED(f.c)).length);
-      for (const f of back) { let bl = 1, bc = 99; for (const l of order) { const n = mine.filter(q => q.lane === l && RANGED(q.c)).length * 2 - cnt[l]; if (n < bc) { bc = n; bl = l; } } f.lane = bl; }
-      mine.forEach((f, i) => f.order = i);
-      if (melee.length + back.length === 1) mine[0].lane = 1;
-    }
-    autoDeploy(hs, false); autoDeploy(fs, true); autoDeploy(hs, true);
-    /* sin general no hay orden: cada tropa se lanza por un frente al azar y los tiradores no se quedan detrás */
-    function disorder(side) { const m = alive(side); for (let i = m.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [m[i], m[j]] = [m[j], m[i]]; } const ln = [1, 0, 2][Math.random() * 3 | 0]; m.forEach((f, i) => { f.lane = (ln + i) % 3; f.rear = false; f.order = i + Math.random() * .5; }); }
-    for (const sd of ['a', 'd']) if (!hasGen(sd)) disorder(sd);
-    const noOrd = () => !hasGen(hs);
-    function formation(id) {   // 0 según el enemigo, 1 muro de picas, 2 golpe por un flanco
-      const mine = alive(hs); for (const f of mine) f.rear = RANGED(f.c);
-      if (id === 0) { autoDeploy(hs, true); return; }
-      const by = c => mine.filter(f => f.c === c).sort((p, q) => q.u.hp - p.u.hp);
-      const put = (list, lanes) => list.forEach((f, i) => { f.lane = lanes[i % lanes.length]; });
-      if (id === 1) { put(by('pica'), [1]); put(by('melee'), [0, 2]); put(by('jinete'), [2, 0]); put(by('tiro'), [1, 0, 2]); put(by('asedio'), [1]); }
-      else { put(by('jinete'), [0]); const m = by('melee'); put(m.slice(0, Math.ceil(m.length / 2)), [0]); put(m.slice(Math.ceil(m.length / 2)), [2]); put(by('pica'), [1]); put(by('tiro'), [1, 0]); put(by('asedio'), [1]); }
-      mine.forEach((f, i) => f.order = (f.lane === 0 && f.c === 'jinete' ? -1 : 0) + i * .01);
-      if (!mine.some(f => f.lane === 1 && !f.rear) && mine.length > 1) { const f = mine.find(f => !f.rear); if (f) f.lane = 1; }
-    }
-    let curForm = 0, stance = 'atk', specE = 0, specN = 0, selMove = null; const laneSt = ['atk', 'atk', 'atk'];   /* orden de cada frente: atacar o aguantar */
-    const stOf = f => laneSt[f.lane] || 'atk';
-
-    // ---------------- pantalla ----------------
-    if (BT.el) { BT.el.remove(); BT.el = null; }
-    const cssW = window.innerWidth - 16, cssH = window.innerHeight - 64, LH = 600, LW = Math.round(LH * cssW / cssH), dpr = Math.min(2, window.devicePixelRatio || 1), K = cssW / LW;
-    const ov = document.createElement('div'); ov.id = 'bt-ov'; ov.className = 'frx';
-    ov.style.cssText = `position:fixed;left:8px;top:56px;width:${cssW}px;height:${cssH}px;z-index:60;box-shadow:0 0 0 3px #121418,0 0 0 4px #d9a93f,0 14px 50px rgba(0,0,0,.75);border:1px solid #8f7b45;background:#06080c;overflow:hidden`;
-    const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; ov.appendChild(cv);
-    const hud = document.createElement('div'); hud.className = 'frx-hud'; ov.appendChild(hud);
-    document.body.appendChild(ov); BT.el = ov; COMBAT.cur = { ctrl: { fr: true }, stack: true };
-    try { Music.combatStart && Music.combatStart(B.ev); } catch (e) { }
-    const g = cv.getContext('2d');
-    const fa = FACTIONS[B.a.owner], fd = FACTIONS[B.d.owner], col = s => (s === 'a' ? fa : fd).color || '#999';
-    // fondo pintado
-    const FKEY = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' };
-    let bgIm = null; const bk = FKEY[ter] || 'llanura';
-    try { const FI = window.__btxFondos || {}; bgIm = FI[bk]; if (!bgIm) { bgIm = new Image(); bgIm.src = 'batalla-' + bk + '.jpg'; FI[bk] = bgIm; } } catch (e) { }
-    let bgFallback = null; try { if (window.__btxField) bgFallback = __btxField(LW, LH, ter, false, typeof seasonOf === 'function' ? seasonOf() : '', B.x * 31 + B.y * 17); } catch (e) { }
-    /* frentes: lejano, centro, cercano. El lejano nunca por encima del suelo del fondo pintado:
-       HOR = fracción de la lámina (3:2) donde empieza el suelo; se pasa a la pantalla con el mismo recorte que draw() */
-    const HOR = { bosque: .43, jungla: .46, nieve: .35, montana: .39, colinas: .35, pradera: .34, llanura: .33, desierto: .3 };
-    const LY = (() => { const iw = 1280, ih = 853, sc = Math.max(LW / iw, LH / ih), hh = ih * sc, hor = (LH - hh) * .35 + (HOR[bk] || .35) * hh, top = Math.max(LH * .44, hor + LH * .085), bot = LH * .86; return [top, top + (bot - top) * .5, bot]; })(), LK = [.76, .86, .96];
-    const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
-    const laneName = l => TX.lanes[l];
-    /* frente como icono: tres franjas, la suya encendida */
-    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px"><title>${TX.lanes[l]}</title>${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
-    const yOfLane = l => LY[laneScreen(l)], kOfLane = l => LK[laneScreen(l)];
-    const dirOf = side => side === hs ? 1 : -1;   // el jugador siempre a la izquierda, mirando a la derecha
-    const cx = LW / 2;
-    let phase = 'deploy', paused = false, auto = false, fast = false, selDeploy = null, menuFor = null, pickMode = null, overInfo = null, t0 = performance.now(), last = t0;
-    const FX = [];   // textos flotantes, proyectiles, polvo
-    const queue = [];
-    /* fila de un frente desde el centro, cada tropa según su ancho */
-    const layLane = (list, k, fit) => { let off = 0, prevR = false; const xs = []; list.forEach((q, j) => { const w = (q.wb || q.ww || 150 * k) * .86 * fit; if (j === 0) off = (q.rear ? 175 : 110) * k + w / 2; else { off += xs[j - 1].w / 2 + w / 2 + (q.rear && !prevR ? 34 : 14) * k; if (q.rear && !prevR) off = Math.max(off, 175 * k + w / 2); } prevR = !!q.rear; xs.push({ q, off, w }); }); const L = xs[xs.length - 1]; return { xs, ext: L ? L.off + L.w / 2 : 0 }; };
-    /* sitio de cada bando: el borde queda libre solo si ese bando tiene general, monje o médico */
-    const ROOMS = {}; const roomOf = sd => ROOMS[sd] || (ROOMS[sd] = LW / 2 - LW * (SUP.some(x => x.side === sd) ? .15 : .05));
-    /* una sola escala para TODO el campo: si un frente va lleno encogen todas las tropas de los dos bandos por igual, para que las proporciones no cambien de un lado a otro */
-    let gFitT = -1, gFit = 1;
-    function fieldFit(now) {
-      if (now === gFitT) return gFit; gFitT = now; let m = 1;
-      for (const sd of ['a', 'd']) for (let l = 0; l < 3; l++) { const r = layLane(inLane(sd, l), kOfLane(l), 1), R = roomOf(sd); if (r.ext > R) m = Math.min(m, R / r.ext); }
-      gFit = Math.max(.5, m); for (const q of F) q.fit = gFit; return gFit;
-    }
-    function pos(f, now) {   // en fila desde el centro; si no caben, todo el campo encoge un poco (nunca se montan unas sobre otras)
-      const l = f.lane, k = kOfLane(l), d = dirOf(f.side), fit = fieldFit(now), r = layLane(inLane(f.side, l), k, fit);
-      const me = r.xs.find(o => o.q === f); let x = cx - d * (me ? Math.min(me.off, roomOf(f.side) - me.w / 2 + LW * .02) : 150 * k);
-      if (f.lx) x += d * f.lx;
-      return [x, yOfLane(l), k];
-    }
-    // reparto suave: las tropas se deslizan a su sitio
-    for (const f of F) { const [x, y] = pos(f, t0); f.x = x - dirOf(f.side) * 380; f.y = y; }
-
-    // ---------------- interfaz HTML ----------------
-    const css = document.getElementById('frx-css') || document.createElement('style'); css.id = 'frx-css';
-    css.textContent = `.frx-hud{position:absolute;inset:0;pointer-events:none;font-family:Georgia,serif;color:#efe6cf}
-    .frx-top{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:12px}
-    .frx-side{background:rgba(12,13,16,.8);border:1px solid #8f7b45;padding:6px 12px;min-width:230px}
-    .frx-side b{font-size:17px} .frx-side .bar{height:7px;background:rgba(0,0,0,.6);margin-top:5px} .frx-side .bar div{height:100%;background:linear-gradient(90deg,#4f9a4a,#9fd77e)}
-    .frx-msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(12,12,10,.82);border:1px solid rgba(217,169,63,.7);padding:7px 16px;font:italic 14px Georgia,serif;max-width:46%;text-align:center}
-    .frx-cmd{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:flex-end;pointer-events:auto}
-    .frx-card{width:150px;background:linear-gradient(#1f232c,#12141a);border:1px solid #6b5a33;padding:5px 7px;cursor:pointer;position:relative;transition:transform .12s}
-    .frx-card:hover{transform:translateY(-2px)} .frx-card.sel{border-color:#ffd36a;box-shadow:0 0 12px rgba(255,211,106,.6)} .frx-card.ready{border-color:#9fe0a0;box-shadow:0 0 14px rgba(120,230,140,.55);animation:frxp 1s ease-in-out infinite alternate}
-    .frx-card.dead{opacity:.35;filter:grayscale(1)} .frx-card.sup{width:120px;background:linear-gradient(#2a2416,#16130c)}
-    @keyframes frxp{from{transform:translateY(0)}to{transform:translateY(-3px)}}
-    .frx-card .n{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .frx-card .l{font-size:10.5px;color:#c9b993}
-    .frx-card .hp,.frx-card .atb{height:5px;background:rgba(0,0,0,.6);margin-top:3px} .frx-card .hp div{height:100%;background:#6fbf5a} .frx-card .atb div{height:100%;background:linear-gradient(90deg,#3f7fd0,#9fd0ff)}
-    .frx-card.ready .atb div{background:linear-gradient(90deg,#ffd36a,#fff2b0)}
-    .frx-btns{margin-left:auto;display:flex;flex-direction:column;gap:5px}
-    .frx-btns button,.frx-menu button,.frx-go{font:600 13px Georgia,serif;color:#f3e7c6;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:6px 12px;cursor:pointer;text-align:left}
-    .frx-btns button.on{border-color:#9fe0a0;color:#c9f5c9} .frx-btns button:hover,.frx-menu button:hover{border-color:#ffd36a}
-    .frx-menu{position:absolute;bottom:82px;pointer-events:auto;background:rgba(14,16,22,.9);border:2px solid #d9a93f;padding:6px 7px;max-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.7)} .frx-menu .row{display:flex;gap:5px;flex-wrap:wrap}
-    .frx-menu h4{margin:0 0 5px;font-size:13px;color:#ffe9a8} .frx-menu button{position:relative;width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center} .frx-menu button svg{display:block}
-    .frx-menu button i{font-style:normal;width:16px;text-align:center} .frx-menu button small{display:none} .frx-menu .dsc{font:11.5px Georgia,serif;color:#cdbf98;margin-top:5px;line-height:1.3;max-width:286px} .frx-menu .dsc b{color:#ffe9a8;font-weight:600}
-    .frx-menu button[disabled]{opacity:.4;cursor:default} .frx-menu kbd{position:absolute;right:2px;bottom:1px;font:9px monospace;color:#9a8f72}
-    .frx-go{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);pointer-events:auto;font-size:18px;padding:9px 28px;border-color:#ffd36a;box-shadow:0 0 16px rgba(255,211,106,.4)}
-    .frx-end{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:auto;background:rgba(14,14,12,.94);border:2px solid #d9a93f;padding:16px 26px;text-align:center;min-width:320px}
-    .frx-end h2{margin:0 0 8px;font-size:30px;color:#ffe9a8} .frx-end p{margin:5px 0;font-size:14px} .frx-end button{margin-top:10px}
-    .frx-form,.frx-ord{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch;pointer-events:auto}
-    .frx-form .fm{width:190px;background:rgba(14,16,22,.9);border:1px solid #8f7b45;padding:6px 9px;cursor:pointer;color:#efe6cf;text-align:left;font:12px Georgia,serif}
-    .frx-form .fm b{display:block;font-size:14px;color:#ffe9a8;margin-bottom:2px} .frx-form .fm.on{border:2px solid #ffd36a;box-shadow:0 0 14px rgba(255,211,106,.5)} .frx-form .fm:hover{border-color:#ffd36a}
-    .frx-form .fm svg{display:block;margin:4px 0 3px} .frx-form .fm span{color:#cdbf98;line-height:1.25}
-    .frx-form .go{position:static;transform:none;font-size:18px;align-self:center}
-    .frx-leg{position:absolute;left:50%;top:140px;transform:translateX(-50%);font:12px Georgia,serif;color:#efe6cf;background:rgba(12,12,10,.72);padding:4px 12px;white-space:nowrap;text-align:center;line-height:1.5} .frx-leg i{color:#e8dcb8}
-    .frx-ord button{width:150px;font:700 15px Georgia,serif;color:#f3e7c6;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:7px 10px;cursor:pointer;text-align:left;position:relative;overflow:hidden}
-    .frx-ord button small{display:block;font:11px Georgia,serif;color:#cdbf98;margin-top:2px;white-space:normal;line-height:1.2}
-    .frx-ord button.on{border:2px solid #ffd36a;box-shadow:0 0 12px rgba(255,211,106,.45)} .frx-ord button[disabled]{opacity:.55;cursor:default}
-    .frx-ord button .fill{position:absolute;left:0;bottom:0;height:4px;background:linear-gradient(90deg,#d9a93f,#fff2b0)}
-    .frx-ord button.full{border-color:#fff2b0;animation:frxg 0.8s ease-in-out infinite alternate} @keyframes frxg{from{box-shadow:0 0 6px rgba(255,220,120,.4)}to{box-shadow:0 0 22px rgba(255,220,120,.9)}}
-    .frx-keys{display:none;position:absolute;right:14px;bottom:122px;font:italic 11px Georgia,serif;color:#cfc4a5;text-shadow:0 1px 2px #000}`;
-    document.head.appendChild(css);
-    const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; };
-    const top = el('div', 'frx-top'); hud.appendChild(top);
-    const sideBox = s => { const b = el('div', 'frx-side'); b.style.borderLeft = s === hs ? `5px solid ${col(s)}` : ''; b.style.borderRight = s !== hs ? `5px solid ${col(s)}` : ''; b.style.textAlign = s !== hs ? 'right' : 'left'; top.appendChild(b); return b; };
-    const boxA = sideBox(hs); top.appendChild(el('div', '', '')); const boxD = sideBox(fs);
-    const msg = el('div', 'frx-msg', TX.deploy2); hud.appendChild(msg);
-    const keys = el('div', 'frx-keys', TX.keys); hud.appendChild(keys);
-    const cmd = el('div', 'frx-cmd'); hud.appendChild(cmd);
-    const formBox = el('div', 'frx-form'); hud.appendChild(formBox);
-    const CLR = { pica: '#f1d58a', melee: '#e0705a', jinete: '#7fb2ff', tiro: '#9fe0a0', asedio: '#cfc4a5' };
-    const legend = el('div', 'frx-leg', Object.keys(CLR).filter(c => alive(hs).some(f => f.c === c)).map(c => `<span style="color:${CLR[c]}">●</span> ${TX.cls[c]}`).join(' &nbsp; ') + ' &nbsp;·&nbsp; ' + TX.legend + '<br><i>' + TX.deploy2 + '</i>'); hud.appendChild(legend); msg.style.display = 'none';
-    function formSvg(id) {   // dibujo de la formación con tus tropas reales: una fila por frente, delante y detrás
-      const keep = alive(hs).map(f => [f, f.lane, f.rear, f.order]); formation(id);
-      let sv = '<svg width="170" height="40" viewBox="0 0 170 40">';
-      for (let l = 0; l < 3; l++) { const y = 7 + l * 13; sv += `<line x1="4" y1="${y}" x2="166" y2="${y}" stroke="rgba(255,255,255,.12)" stroke-width="9" stroke-linecap="round"/>`; inLane(hs, l).forEach((f, i) => { const x = 160 - i * 13 - (f.rear ? 8 : 0); if (x > 4) sv += `<circle cx="${x}" cy="${y}" r="4.6" fill="${CLR[f.c] || '#ccc'}"/>`; }); }
-      keep.forEach(([f, l, r, o]) => { f.lane = l; f.rear = r; f.order = o; }); return sv + '</svg>';
-    }
-    const fmBtns = TX.fm.map((t, i) => { const b = el('button', 'fm' + (i === curForm ? ' on' : ''), `<b>${t[0]}</b>${formSvg(i)}<span>${t[1]}</span>`); b.onclick = () => { curForm = i; formation(i); fmBtns.forEach((x, j) => x.classList.toggle('on', j === i)); try { sfx('move'); } catch (e) { } refreshHud(); }; formBox.appendChild(b); return b; });
-    const goBtn = el('button', 'frx-go go', TX.go); formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
-    if (noOrd()) { fmBtns.forEach(b => b.remove()); legend.innerHTML = '<b>' + L('Sin general: tus tropas luchan todas a la vez, pero sin orden.', 'No general: your troops all fight at once, but without order.') + '</b><br><i>' + L('Cada una se lanza por un frente al azar y los tiradores no se quedan detrás. Con un general eliges la formación y das órdenes en plena batalla.', 'Each one charges down a random front and the archers do not stay behind. With a general you choose the formation and give orders mid-battle.') + '</i>'; }
-    const ordBox = el('div', 'frx-ord'); ordBox.style.display = 'none'; hud.appendChild(ordBox);
-    const oB = (ic, n, d) => el('button', '', `${ic} ${n}<small>${d}</small>`);
-    const bAtk = oB('⚔', TX.oAtk, TX.oAtkD), bDef = oB('🛡', TX.oDef, TX.oDefD), bSpec = oB('★', TX.oSpec, TX.oSpecD); bSpec.style.width = '190px';
-    const specFill = el('div', 'fill'); bSpec.appendChild(specFill);
-    [bAtk, bDef, bSpec].forEach(b => ordBox.appendChild(b)); bAtk.classList.add('on');
-    const setStance = st => { stance = st; laneSt.fill(st); bAtk.classList.toggle('on', st === 'atk'); bDef.classList.toggle('on', st === 'def'); try { sfx('click'); } catch (e) { } try { st === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } FX.push({ k: 'banner', s: EXC(st === 'atk' ? TX.oAtk : TX.oDef), side: hs, t: performance.now() }); };
-    bAtk.onclick = () => setStance('atk'); bDef.onclick = () => setStance('def');
-    bSpec.onclick = () => doSpecial();
-    function doSpecial() {
-      if (phase !== 'fight' || specE < 1) return; specE = 0; specN++; const now = performance.now();
-      const gs = SUP.find(s => s.side === hs && s.k === 'gen' && !s.used && !s.u.dead); if (gs) supAct(gs, 'gen', now); else FX.push({ k: 'banner', s: EXC(TX.oSpec), side: hs, t: now });
-      for (const f of alive(hs)) { f.forceSpec = true; f.cd = 0; f.bar = 1; if (!f.ready) { f.ready = true; queue.push(f); } else if (!queue.includes(f)) queue.push(f); }
-      try { SFX.horn(); } catch (e) { } refreshHud();
-    }
-    const menu = el('div', 'frx-menu'); menu.style.display = 'none'; hud.appendChild(menu);
-    const btns = el('div', 'frx-btns');
-    const bAuto = el('button', '', '⏩ ' + TX.auto), bFast = el('button', '', '» ' + TX.fast), bRet = el('button', '', '🏳 ' + TX.retreat);
-    bAuto.onclick = () => { auto = !auto; bAuto.classList.toggle('on', auto); if (auto) { closeMenu(); paused = false; if (phase === 'fight') msg.style.display = 'none'; for (const f of F) if (f.side === hs && f.ready && !f.dead && !queue.includes(f)) queue.push(f); if (phase === 'deploy') startFight(); } };
-    bFast.onclick = () => { fast = !fast; bFast.classList.toggle('on', fast); };
-    bRet.onclick = () => { if (phase === 'end') return; B.retreated = true; finishBattle(); };
-    btns.appendChild(bFast); if (hs === 'a') btns.appendChild(bRet);
-    const myF = F.filter(f => f.side === hs), mySup = SUP.filter(s => s.side === hs);
-    const cards = new Map();
-    for (const f of myF) { const c = el('div', 'frx-card'); c.onclick = () => onCard(f); cards.set(f, c); cmd.appendChild(c); }
-    for (const s of mySup) { const c = el('div', 'frx-card sup'); c.onclick = () => onSup(s); cards.set(s, c); cmd.appendChild(c); }
-    cmd.appendChild(btns);
-    const totHp = s => B[s].units.filter(e => !stkLead(e.u)).reduce((t, e) => t + Math.max(0, e.u.hp), 0), hp0 = { a: Math.max(1, totHp('a')), d: Math.max(1, totHp('d')) };
-    function refreshHud() {
-      if (phase === 'fight' && noOrd() && ordBox.style.display !== 'none') { ordBox.style.display = 'none'; laneSt.fill('atk'); selMove = null; FX.push({ k: 'banner', s: L('Tu general ha caído: se acabaron las órdenes', 'Your general has fallen: no more orders'), side: hs, t: performance.now() }); }
-      specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight');
-      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s).length, lead = B[s].lead; b.innerHTML = `<b>${(s === hs ? '' : '')}${n} / ${N} ${L('tropas', 'troops')}</b><div style="font-size:12px;color:#cfc4a5">${(s === 'a' ? fa : fd).name}</div><div style="font-size:12.5px;color:${hasGen(s) ? '#ffd36a' : '#cfc4a5'};font-weight:700">${hasGen(s) ? '★ ' + L('General: ejército de hasta ', 'General: army of up to ') + armyCap(B[s].owner) : L('Sin general: luchan sin orden', 'No general: they fight without order')}</div><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`; }
-      for (const [o, c] of cards) {
-        if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); c.className = 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : '');
-          c.innerHTML = `<div class="n">${o.k === 'gen' ? '★ ' : ''}${nm}</div><div class="l">${o.k === 'gen' ? TX.gen : o.k === 'monk' ? TX.arenga + ' · ' + TX.convert : TX.heal}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`; continue; }
-        const f = o; c.className = 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f || selMove === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : '');
-        const st = f.st.hedge ? ' · ' + TX.hedge : f.st.cover ? ' · ' + TX.shield : '';
-        c.innerHTML = `<div class="n">${UNITS[f.u.type].n}${f.u.lvl ? ' ' + '★'.repeat(f.u.lvl) : ''}</div><div class="l">${laneIco(f.lane)}${st}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div>`;
-      }
-    }
-    // ---------------- despliegue ----------------
-    function onCard(f) {
-      if (noOrd()) return;
-      if (phase === 'deploy') { selDeploy = selDeploy === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
-      if (phase === 'fight' && !f.dead) { selMove = selMove === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
-    }
-    function laneAt(y) { let best = 0, bd = 1e9; for (let l = 0; l < 3; l++) { const d = Math.abs(yOfLane(l) - 40 * kOfLane(l) - y); if (d < bd) { bd = d; best = l; } } return best; }
-    function toLogical(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * LW, (ev.clientY - r.top) / r.height * LH]; }
-    function figAt(x, y) { let best = null, bd = 1e9; for (const f of F) { if (f.dead) continue; const hh = f.hh || 120; if (x > f.x - f.ww / 2 - 10 && x < f.x + f.ww / 2 + 10 && y > f.y - hh && y < f.y + 12) { const d = Math.abs(f.y - y) + Math.abs(f.x - x) * .2; if (d < bd) { bd = d; best = f; } } } return best; }
-    cv.addEventListener('click', ev => {
-      const [x, y] = toLogical(ev);
-      if (noOrd() && !pickMode && (phase === 'deploy' || phase === 'fight')) return;   /* sin general no hay órdenes */
-      if (phase === 'deploy') {
-        const f = figAt(x, y); if (f && f.side === hs) { selDeploy = selDeploy === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
-        if (selDeploy && x < cx) { selDeploy.lane = laneAt(y); selDeploy.rear = (cx - x) > LW * .2; selDeploy.order = -1 + Math.random() * .1; selDeploy = null; fmBtns.forEach(b => b.classList.remove('on')); try { sfx('move'); } catch (e) { } refreshHud(); }
-        return;
-      }
-      if (phase === 'fight') { for (let l = 0; l < 3; l++) { const k = kOfLane(l), yy = yOfLane(l) - 8 * k, r = 13 * k + 7; if (Math.hypot(x - cx, y - yy) < r + 6) { laneSt[l] = laneSt[l] === 'atk' ? 'def' : 'atk'; bAtk.classList.toggle('on', laneSt.every(v => v === 'atk')); bDef.classList.toggle('on', laneSt.every(v => v === 'def')); try { sfx('click'); laneSt[l] === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } return; } } }
-      if (phase === 'fight' && !pickMode) { const f = figAt(x, y); if (f && f.side === hs) { selMove = selMove === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; } if (selMove && !selMove.dead && x < cx) { const l = laneAt(y); if (l !== selMove.lane) { selMove.lane = l; selMove.order = -1; selMove.rear = (cx - x) > LW * .2; selMove.bar = Math.min(selMove.bar, .35); try { sfx('move'); } catch (e) { } } selMove = null; refreshHud(); return; } }
-      if (phase === 'fight' && pickMode) { const f = figAt(x, y); if (f && pickMode.ok.includes(f)) { const pm = pickMode; pickMode = null; pm.go(f); } return; }
-      if (phase === 'fight' && !auto) { const f = figAt(x, y); if (f && f.side === hs && f.ready) openMenu(f); }
-    });
-    cv.addEventListener('mousemove', ev => { const [x, y] = toLogical(ev); const f = figAt(x, y); cv.style.cursor = (phase === 'deploy' && (f && f.side === hs || selDeploy)) || (pickMode && f && pickMode.ok.includes(f)) || (phase === 'fight' && f && f.side === hs && f.ready) ? 'pointer' : 'default'; hoverF = f; hoverY = y; hoverX = x; });
-    let hoverF = null, hoverY = 0, hoverX = 0;
-    function startFight() {
-      try { if (!ov.__amb) ov.__amb = startAmb(ov) || 1; } catch (e) { }
-      if (phase !== 'deploy') return; phase = 'fight'; auto = true; formBox.remove(); legend.remove(); ordBox.style.display = noOrd() ? 'none' : ''; ordBox.style.top = '80px'; selDeploy = null; keys.textContent = L('Teclas: 1-6 acción · A que luchen solas · R rápido', 'Keys: 1-6 action · A auto · R fast');
-      msg.textContent = noOrd() ? L('Sin general tus tropas luchan solas y sin orden. Asciende una unidad de élite a general para dar órdenes.', 'Without a general your troops fight alone and without order. Promote an elite unit to general to give orders.') : TX.fightMsg; setTimeout(() => { if (hasGen(hs)) FX.push({ k: 'banner', s: L('★ Tu general manda: tu ejército lucha unido', '★ Your general commands: your army fights together'), side: hs, t: performance.now() }); else FX.push({ k: 'banner', s: L('Sin general: tus tropas luchan sin orden', 'No general: your troops fight without order'), side: hs, t: performance.now() }); }, 600);
-      msg.style.display = ''; setTimeout(() => { if (phase === 'fight') msg.style.display = 'none'; }, 10000);
-      try { SFX.horn(); } catch (e) { }
-      refreshHud();
-    }
-    // ---------------- acciones ----------------
-    const role = f => f.side;   // atacante usa ataque, defensor usa defensa
-    function pw(f, vs) { try { return Math.max(.1, f.side === 'a' ? attackStrength(f.u, vs.u, B.x, B.y) * (1 + .15 * (f.u.lvl || 0)) : defenseStrength(f.u, vs.u, B.x, B.y) * (1 + .15 * (f.u.lvl || 0))); } catch (e) { return 1; } }
-    function reach(f) {   // objetivos posibles para atacar
-      if (RANGED(f.c)) return [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
-      const t = frontOf(foeOf(f.side), f.lane); return t ? [t] : [];
-    }
-    function flankTargets(f) {
-      if (RANGED(f.c) || frontOf(foeOf(f.side), f.lane)) return [];
-      const ls = f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1]; return ls.filter(l => l >= 0 && l <= 2 && l !== f.lane).map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
-    }
-    function dmg(f, n, now) {
-      f.u.hp -= n; f.flash = now; f.e.fought = true;
-      FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120) * .8, s: '−' + n, c: '#ff8a6a', t: now });
-      if (f.u.hp <= 0) { f.u.hp = 0; f.dead = true; f.deadT = now; try { SFX.hurt(); } catch (e) { } }
-    }
-    const genB = f => hasGen(f.side) && !(f.u.gen) ? 1.15 : 1;   /* mando del general: +15 % al ataque y la defensa */
-    function roll(f, t, mult, now, counterK) {
-      let P = pw(f, t) * mult * (1 + f.buff), Q = pw(t, f);
-      if (f.side === hs && stOf(f) === 'atk') P *= 1.1; if (t.side === hs && stOf(t) === 'def') Q *= 1.3;
-      if (t.st.cover) Q *= 1.5;
-      if (t.st.hedge) { Q *= 1.5; if (f.c === 'jinete') Q *= 1.6; }
-      P *= 1 + Math.max(0, match(f.c, t.c)) * .25; Q *= 1 + Math.max(0, match(t.c, f.c)) * .25;
-      const p = clamp(P / (P + Q), .08, .92), hit = G.rng() < p; f.buff = 0; f.e.fought = true; t.e.fought = true;
-      B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1));
-      if (hit) dmg(t, HIT_DMG, now);
-      else { FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '✕', c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const hold = t.side === hs && stOf(t) === 'def' ? 1.5 : 1, n = HIT_DMG * (counterK || 1) * hold * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); if (hold > 1) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '🛡', c: '#cfe3ff', t: now + 60 }); } }
-      return hit;
-    }
-    /* andar, cabalgar y rodar: la lámina se parte en franjas (grupos de soldados) y cada una sigue su paso con su propio desfase.
-       Infantería: paso de marcha (sube y baja, se mece). Jinetes: galope (cabeceo y rebote). Asedio con ruedas: traqueteo sin rebote. */
-    const NSG = 12, hs2 = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-    function gait(g, im, ww, hh, fo, now, c) {
-      const iw = im.naturalWidth, ih = im.naturalHeight, sd = (fo.seed || 0) * 1.7 + (fo.side === 'a' ? 0 : 5), m = clamp(fo.act || 0, 0, 1), hit = !!fo.flash, dying = fo.alpha < 1;
-      const cav = c === 'jinete', whl = c === 'asedio', per = cav ? 330 : whl ? 260 : 560;
-      for (let i = 0; i < NSG; i++) {
-        const u = i / NSG, uc = u + .5 / NSG, sx = u * iw, sw = iw / NSG + 1, dx0 = -ww / 2 + u * ww, dw = ww / NSG + .8, ph = now / per * Math.PI * 2 + hs2(i + sd) * 6.28 + sd;
-        let dx = Math.sin(now / 1300 + sd * 2 + uc * 3.1) * .7, dy = Math.sin(now / 900 + sd + uc * 5.3) * 1.1, rot = 0;   /* en reposo respiran */
-        if (cav) dy -= Math.max(0, Math.sin(now / 600 + sd + uc * 9)) * 1.2;
-        if (m > 0) {
-          if (cav) { dy -= (Math.abs(Math.sin(ph)) * 8 + 1.5) * m; rot += Math.sin(ph + .9) * .055 * m; dx += Math.sin(ph * .5) * 2 * m; }
-          else if (whl) { dy += (Math.sin(ph * 2.3) * .9 + (hs2(Math.floor(now / 90) + i) - .5) * 1.2) * m; rot += Math.sin(ph) * .012 * m; }
-          else { const st = Math.sin(ph); dy -= Math.abs(st) * 3.6 * m; dx += st * 1.6 * m; rot += Math.sin(ph + 1.2) * .022 * m; }
-        }
-        if (hit) { const k = Math.sin(now / 45 + uc * 8 + sd); dx -= 5 + k * 3; rot -= .025 + k * .012; }
-        if (dying) { const q = 1 - fo.alpha, h = .55 + hs2(i + sd) * .9, t = clamp(q * 1.6 * h, 0, 1); rot += -.9 * t * (.6 + .4 * Math.sin(uc * 6 + sd)); dy += t * 6; }
-        g.save(); g.translate(dx0 + dw / 2 + dx, dy); if (rot) g.rotate(rot); g.drawImage(im, sx, 0, sw, ih, -dw / 2, -hh, dw, hh); g.restore();
-      }
-    }
-    const ease = q => q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;   /* acelera y frena suave */
-    const hitMs = f => Math.round((f.lungeD || 1100) * .45 / (fast ? 2.2 : 1));
-    function lunge(f, t, now) { f.act = now; f.lungeTo = t ? Math.max(40, Math.min(300, Math.abs(t.x - f.x) - 70)) : 80; f.lungeD = (f.c === 'jinete' ? 1250 : 1150) + f.lungeTo * 1.2; f.lungeS = fast ? 2.2 : 1; emitDust(f, f.lungeD * .55 / f.lungeS); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { } if (t) setTimeout(() => { if (!t.dead) emitClash((f.x + t.x) / 2, t.y - (t.hh || 110) * rnd(.35, .6)); }, hitMs(f) - 40); }
-    // ---------------- efectos pintados (humo, polvo, chispas, luz): partículas con manchas suaves, mismo tono de óleo ----------------
-    const PS = [], EM = [], PUFF = {};
-    function puffImg(rgb) {
-      const key = rgb + ((Math.random() * 4) | 0); if (PUFF[key]) return PUFF[key]; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-      for (let i = 0; i < 22; i++) { const r = 5 + Math.random() * 11, px = 32 + (Math.random() - .5) * 30, py = 32 + (Math.random() - .5) * 26, gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${rgb},.5)`); gr.addColorStop(.6, `rgba(${rgb},.22)`); gr.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = gr; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
-      return (PUFF[key] = c);
-    }
-    const rnd = (a, b) => a + Math.random() * (b - a);
-    function addP(o) { o.t0 = performance.now(); o.rot = rnd(0, 6.28); o.vr = rnd(-.4, .4); PS.push(o); if (PS.length > 420) PS.splice(0, PS.length - 420); }
-    function emitMusket(f) {   // descarga: fogonazos y humo blanco que avanza, sube y se queda flotando
-      const d = dirOf(f.side), ww = f.ww || 150, hh = f.hh || 110;
-      for (let n = 0; n < 8; n++) { const x0 = f.x + d * rnd(ww * .05, ww * .42), y0 = f.y - hh * rnd(.38, .6);
-        addP({ k: 'flash', x: x0 + d * 8, y: y0, r: rnd(7, 11), life: .12 + rnd(0, .08) });
-        for (let m = 0; m < 6; m++) addP({ k: 'puff', rgb: m % 3 ? '216,212,204' : '178,172,164', x: x0 + d * rnd(2, 34), y: y0 + rnd(-6, 6), vx: d * rnd(20, 90), vy: rnd(-16, -2), drag: 1.7, r: rnd(5, 9), gr: rnd(10, 20), a0: rnd(.45, .65), sx: rnd(1.3, 1.8), life: rnd(2.4, 3.8) }); }
-    }
-    function emitCannon(f) {
-      const d = dirOf(f.side), ww = f.ww || 150, hh = f.hh || 110, x0 = f.x + d * ww * .38, y0 = f.y - hh * .32;
-      addP({ k: 'flash', x: x0 + d * 16, y: y0, r: 26, life: .18 });
-      for (let m = 0; m < 30; m++) { const sp = rnd(0, 1); addP({ k: 'puff', rgb: m % 3 ? '204,198,190' : '146,140,132', x: x0 + d * rnd(0, 26), y: y0 + rnd(-8, 8), vx: d * (30 + sp * 170), vy: rnd(-30, 4) * (1 - sp * .5), drag: 1.5, r: rnd(7, 13) * (1.2 - sp * .5), gr: rnd(14, 30), a0: rnd(.5, .75), sx: rnd(1.2, 1.7), life: rnd(2.8, 4.4) }); }
-    }
-    function emitImpact(x, y, big) {   // tierra levantada donde cae la bala o la piedra
-      for (let m = 0; m < (big ? 9 : 4); m++) addP({ k: 'puff', rgb: '128,104,72', x: x + rnd(-20, 20), y: y + rnd(-6, 6), vx: rnd(-30, 30), vy: rnd(-40, -10), drag: 2, r: rnd(8, 12), gr: rnd(14, 26), a0: rnd(.5, .7), life: rnd(1, 1.8) });
-      if (big) for (let m = 0; m < 12; m++) addP({ k: 'clod', x, y, vx: rnd(-110, 110), vy: rnd(-260, -120), g: 620, r: rnd(1.5, 3.2), life: rnd(.6, .9), floor: y + rnd(0, 14) });
-    }
-    function emitClash(x, y) { for (let m = 0; m < 14; m++) { const a = rnd(-3.1, 0), v = rnd(90, 240); addP({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 380, life: rnd(.18, .38) }); } }
-    function emitDust(f, dur) { EM.push({ f, t0: performance.now(), dur: dur || 650 }); }   // polvo bajo los pies o los cascos mientras cargan
-    function emitMotes(x, y, w, rgb, n) { for (let m = 0; m < n; m++) addP({ k: 'mote', rgb, x: x + rnd(-w, w), y: y + rnd(-10, 20), vx: rnd(-8, 8), vy: rnd(-55, -25), r: rnd(1.6, 3.2), life: rnd(1.1, 1.9) }); }
-    function emitGlow(x, y, r, rgb) { addP({ k: 'glow', rgb, x, y, r, life: 1.1 }); }
-    function stepFx(now, dt) {
-      for (let i = EM.length - 1; i >= 0; i--) { const e = EM[i], a = now - e.t0; if (a > e.dur || e.f.dead) { EM.splice(i, 1); continue; } const f = e.f, d = dirOf(f.side), cav = f.c === 'jinete', ww = f.ww || 150;
-        if (Math.random() < (cav ? .9 : .55)) addP({ k: 'puff', rgb: ter === T.SNOW || ter === T.TUNDRA ? '238,240,244' : ter === T.GRASS ? '150,140,105' : '150,124,88', x: f.x - d * rnd(0, ww * .5), y: f.y + rnd(-6, 4), vx: -d * rnd(10, 40), vy: rnd(-22, -6), drag: 1.8, r: rnd(7, 11), gr: rnd(12, cav ? 26 : 16), a0: rnd(.35, cav ? .6 : .4), life: rnd(.9, 1.6) }); }
-      for (let i = PS.length - 1; i >= 0; i--) { const o = PS[i], a = (now - o.t0) / 1000; if (a > o.life) { PS.splice(i, 1); continue; }
-        if (o.drag) { const k = Math.exp(-o.drag * dt); o.vx *= k; o.vy = o.vy * k - 3 * dt; } if (o.g) o.vy += o.g * dt;
-        o.x += (o.vx || 0) * dt; o.y += (o.vy || 0) * dt; o.rot += o.vr * dt; if (o.k === 'clod' && o.y > o.floor) { o.y = o.floor; o.vx *= .5; o.vy = 0; o.g = 0; } }
-    }
-    function drawFx(now) {
-      for (const o of PS) { const a = Math.max(0, (now - o.t0) / 1000), q = Math.min(1, a / o.life); if (!isFinite(o.x) || !isFinite(o.y) || !isFinite(q)) continue; try {
-        if (o.k === 'puff') { const r = o.r + o.gr * Math.sqrt(q) * 1.6, al = o.a0 * (q < .08 ? q / .08 : 1) * (1 - q) * (1 - q * .2); g.save(); g.globalAlpha = al; g.translate(o.x, o.y); if (o.sx) g.scale(o.sx, 1); g.rotate(o.rot); g.drawImage(o.img || (o.img = puffImg(o.rgb)), -r, -r, r * 2, r * 2); g.restore(); }
-        else if (o.k === 'flash') { const al = 1 - q, r = o.r * (1 + q * .6); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r); gr.addColorStop(0, `rgba(255,246,210,${al})`); gr.addColorStop(.35, `rgba(255,190,90,${al * .8})`); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fill(); g.restore(); }
-        else if (o.k === 'spark') { g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(255,${200 + 40 * (1 - q) | 0},120,${1 - q})`; g.lineWidth = 1.6; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * .025, o.y - o.vy * .025); g.stroke(); g.restore(); }
-        else if (o.k === 'clod') { g.fillStyle = `rgba(62,46,28,${1 - q * .6})`; g.beginPath(); g.arc(o.x, o.y, o.r, 0, 7); g.fill(); }
-        else if (o.k === 'mote') { const al = Math.sin(Math.min(1, q) * Math.PI); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * 3); gr.addColorStop(0, `rgba(${o.rgb},${al})`); gr.addColorStop(1, `rgba(${o.rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, o.r * 3, 0, 7); g.fill(); g.restore(); }
-        else if (o.k === 'glow') { const al = Math.sin(Math.min(1, q) * Math.PI) * .55, r = o.r * (.7 + q * .5); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r); gr.addColorStop(0, `rgba(${o.rgb},${al})`); gr.addColorStop(1, `rgba(${o.rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fill(); g.restore(); }
-      } catch (e) { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
-      }
-    }
-    /* el sonido y el proyectil van por tipo de tropa, no por época: un arquero maya dispara flechas aunque sea 1492 */
-    const GUN = /mosquet|arcabu|fusil|tirador|ametrall|infanter|francotir|rifle|granader|dragon|musket|marine|paracaid|comando|mecaniz/i, STONE = /catapult|trabuc|balist|onagro|ariete|mangonel/i;
-    function shoot(f, t, now) { const nm = f.u.type + ' ' + ((UNITS[f.u.type] || {}).n || ''), gun = f.c === 'asedio' ? !STONE.test(nm) && eraU(f.u) >= 3 : GUN.test(nm) && !/arquer|ballest|honder|arco|bow|sling|cross/i.test(nm), e = gun ? Math.max(3, eraU(f.u)) : Math.min(2, eraU(f.u)); FX.push({ k: f.c === 'asedio' ? 'ball' : e >= 3 ? 'tracer' : 'arrow', x0: f.x + dirOf(f.side) * 40, y0: f.y - (f.hh || 100) * .55, x1: t.x, y1: t.y - (t.hh || 100) * .45, ty: t.y, t: now, d: f.c === 'asedio' ? 700 : 420 }); if (f.c === 'asedio' && e >= 3) emitCannon(f); else if (e >= 3) emitMusket(f); try { f.c === 'asedio' ? (gun ? SFX.boom() : SFX.clash()) : SFX.shot(e); } catch (e2) { } }
-    function doAct(f, id, tgt, now) {
-      f.ready = false; f.bar = 0; f.st = {}; if (f.cd > 0) f.cd--;
-      const e = eraU(f.u);
-      if (id === 'cover') { f.st.cover = 1; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '🛡', c: '#cfe3ff', t: now }); return after(now); }
-      if (id === 'move') { f.lane = tgt; f.order = -1; return after(now); }
-      if (id === 'spec' && f.c === 'pica') { f.st.hedge = 1; f.cd = 2; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '★', c: '#ffe9a8', t: now }); try { SFX.clash(); } catch (e2) { } return after(now); }
-      if (id === 'spec') f.cd = 2;
-      if (id === 'flank') { f.lane = tgt.lane; f.order = -1; lunge(f, tgt, now); setTimeout(() => { roll(f, tgt, 1.35, performance.now()); try { SFX.clash(); } catch (e2) { } after(performance.now()); }, hitMs(f)); FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '↪', c: '#ffe9a8', t: now }); return; }
-      if (id === 'spec' && f.c === 'tiro') { const ts = [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean); ts.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .62, performance.now()); if (i === ts.length - 1) after(performance.now()); }, 380); }, i * 140)); if (!ts.length) after(now); return; }
-      if (id === 'spec' && f.c === 'asedio') { const t0 = tgt || reach(f)[0]; if (!t0) return after(now); const two = inLane(t0.side, t0.lane).slice(0, 2); two.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .9, performance.now()); if (i === two.length - 1) after(performance.now()); }, 650); }, i * 200)); return; }
-      const t = tgt || reach(f)[0]; if (!t) return after(now);
-      let mult = 1, ck = 1;
-      if (id === 'spec' && f.c === 'melee') { mult = 1.3; ck = 2; }
-      if (id === 'spec' && f.c === 'jinete') { mult = (t.c === 'tiro' || t.c === 'asedio') ? 2 : t.st.hedge ? .6 : 1.5; }
-      if (id === 'spec' && t && t.side === hs && stOf(t) === 'def' && (f.c === 'jinete' || f.c === 'melee')) { mult *= .5; ck = 2; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '🛡', c: '#cfe3ff', t: now }); }
-      if (RANGED(f.c)) { shoot(f, t, now); setTimeout(() => { if (!t.dead) roll(f, t, mult, performance.now(), ck); after(performance.now()); }, f.c === 'asedio' ? 650 : 380); return; }
-      lunge(f, t, now); setTimeout(() => { if (!t.dead && !f.dead) { roll(f, t, mult, performance.now(), ck); try { SFX.clash(); } catch (e2) { } } after(performance.now()); }, hitMs(f));
-      if (id === 'spec') FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '★', c: '#ffe9a8', t: now });
-    }
-    function supAct(s, id, now) {
-      s.bar = 0; const mine = alive(s.side);
-      if (s.k === 'gen') { s.used = true; for (const f of mine) { f.bar = 1; f.buff = Math.max(f.buff, .2); emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150) * .7, '255,210,120'); } FX.push({ k: 'banner', s: EXC(TX.gen), side: s.side, t: now }); try { SFX.horn(); } catch (e) { } }
-      else if (id === 'arenga') { for (const f of mine) { f.buff = Math.max(f.buff, .15); if (!f.ready) f.bar = Math.min(.99, f.bar + .4); emitMotes(f.x, f.y - (f.hh || 110) * .4, (f.ww || 150) * .4, '255,226,150', 10); } FX.push({ k: 'banner', s: EXC(TX.arenga), side: s.side, t: now }); try { SFX.holy(); } catch (e) { } }
-      else if (id === 'convert') {
-        s.conv = true; const opts = [0, 1, 2].map(l => frontOf(foeOf(s.side), l)).filter(t => t && !RANGED(t.c) || t); const t = opts.sort((p, q) => p.u.hp - q.u.hp)[0];
-        if (t && !G.cmap.has(gi(B.x, B.y)) && G.rng() < .22 + .35 * (1 - t.u.hp / HP_MAX)) {
-          // pasa al otro bando: deja la batalla y se une al ejército del monje al terminar
-          emitGlow(t.x, t.y - (t.hh || 110) * .5, (t.ww || 150) * .8, '255,250,225'); emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '255,246,210', 16); t.dead = true; t.conv = true; t.deadT = now; t.e.gone = 'conv'; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: s.side === hs ? TX.converted : TX.deserts, c: '#fff3b0', t: now }); B.__conv = B.__conv || []; B.__conv.push({ u: t.u, to: B[s.side].owner });
-        } else if (t) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '✕', c: '#e8e2cf', t: now });
-        try { SFX.holy(); } catch (e) { }
-      } else if (id === 'heal') { const t = mine.filter(f => f.u.hp < HP_MAX).sort((p, q) => p.u.hp - q.u.hp)[0]; if (t) { const ee = typeof eraOf === 'function' ? eraOf(s.u.owner) : 3, n = Math.min(HP_MAX - t.u.hp, ee >= 4 ? 2 + (ee >= 5) + (ee >= 6) : (typeof hasTech === 'function' && hasTech(s.u.owner, 'medicina')) ? 2 : 1);   /* antes de las Luces cura poco; luego cura de verdad y mejora con la época */ t.u.hp += n; emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '170,240,170', 14); FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .8, s: '+' + n, c: '#9fe0a0', t: now }); } try { SFX.holy(); } catch (e) { } }
-      after(now);
-    }
-    function after(now) { if (phase !== 'fight') return; checkEnd(now); refreshHud(); }
-    function checkEnd(now) {
-      const A = alive('a').length, D = alive('d').length; if (A && D) return;
-      phase = 'ending'; closeMenu(); setTimeout(() => showEnd(), 1100);
-    }
-    // IA: decide por una tropa
-    function aiPick(f) {
-      const R = reach(f), FL = flankTargets(f), e = eraU(f.u);
-      if (f.forceSpec) { f.forceSpec = false; const bt = R.slice().sort((p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp))[0];
-        if (f.c === 'pica' || f.c === 'tiro') return ['spec']; if (bt) return ['spec', bt]; if (FL.length) return ['flank', FL[0]]; }
-      if (f.side === hs && stOf(f) === 'def' && !RANGED(f.c)) { if (f.c === 'pica' && f.cd === 0 && alive(foeOf(f.side)).some(q => q.c === 'jinete')) return ['spec']; return ['cover']; }
-      if (!RANGED(f.c) && f.rear && frontOf(f.side, f.lane) !== f && !FL.length) return ['cover'];   // reserva: espera detrás hasta que caiga la vanguardia
-      if (!R.length && FL.length) return ['flank', FL.sort((p, q) => match(f.c, q.c) - match(f.c, p.c) || p.u.hp - q.u.hp)[0]];
-      if (!R.length) { const ls = [f.lane - 1, f.lane + 1].filter(l => l >= 0 && l <= 2 && frontOf(foeOf(f.side), l)); return ls.length ? ['move', ls[0]] : ['cover']; }
-      const best = R.slice().sort((p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp))[0];
-      if (f.cd === 0) {
-        if (f.c === 'pica' && alive(foeOf(f.side)).some(q => q.c === 'jinete' && (q.lane === f.lane || q.c === 'jinete'))) return ['spec'];
-        if (f.c === 'tiro' && R.length >= 2) return ['spec'];
-        if (f.c === 'jinete' && (best.c === 'tiro' || best.c === 'asedio' || (best.c !== 'pica' && !best.st.hedge))) return ['spec', best];
-        if (f.c === 'asedio' && inLane(best.side, best.lane).length >= 2) return ['spec', best];
-        if (f.c === 'melee' && f.u.hp >= 6 && G.rng() < .5) return ['spec', best];
-      }
-      if (f.u.hp <= 3 && G.rng() < .3 && !(f.side === hs && stOf(f) === 'atk')) return ['cover'];
-      return ['attack', best];
-    }
-    function aiSup(s) { if (s.k === 'gen') return alive(s.side).length >= 1 ? 'gen' : null; if (s.k === 'monk') return !s.conv && G.rng() < .4 ? 'convert' : 'arenga'; return alive(s.side).some(f => f.u.hp < HP_MAX - 2) ? 'heal' : null; }
-    // menú de una tropa propia
-    function openMenu(f) {
-      if (menuFor && menuFor !== f) closeMenu(); menuFor = f; paused = true; msg.style.display = 'none';
-      const e = eraU(f.u), R = reach(f), FL = flankTargets(f), sp = SPEC[f.c] ? SPEC[f.c](e) : null;
-      const it = [];
-      it.push({ id: 'attack', ic: ICON.attack, n: TX.attack, d: R.length ? (RANGED(f.c) ? L('Pulsa un objetivo de cualquier frente.', 'Pick a target on any front.') : L('Contra la vanguardia de su frente: ', 'Against the front troop of its front: ') + UNITS[R[0].u.type].n) : TX.empty, off: !R.length });
-      if (sp) it.push({ id: 'spec', ic: ICON[f.c] || ICON.melee, n: sp[0], d: f.cd > 0 ? TX.cd + ' (' + f.cd + ')' : sp[1], off: f.cd > 0 || (f.c !== 'pica' && f.c !== 'tiro' && !R.length) });
-      if (FL.length) it.push({ id: 'flank', ic: ICON.flank, n: TX.flank, d: L('Entra por el costado de otro frente: +35 %.', 'Hit another front from the side: +35%.') });
-      it.push({ id: 'cover', ic: ICON.cover, n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.') });
-      for (const l of (f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1])) if (l >= 0 && l <= 2 && l !== f.lane) it.push({ id: 'move', arg: l, ic: l < f.lane ? (f.lane - l > 1 ? ICON.up2 : ICON.up) : (l - f.lane > 1 ? ICON.down2 : ICON.down), n: TX.move + ': ' + laneName(l), d: L('Pasa a ese frente.', 'Moves to that front.') });
-      menu.innerHTML = `<h4>${UNITS[f.u.type].n} · ${laneName(f.lane)}</h4>`;
-      const row = el('div', 'row'); menu.appendChild(row); it.forEach((o, i) => { const b = el('button', '', `${o.ic}<kbd>${i + 1}</kbd>`); b.setAttribute('aria-label', o.n); if (o.off) b.disabled = true; b.onclick = () => choose(f, o); row.appendChild(b); });
-      addDsc(it);
-      menu.__items = it; menu.style.display = 'block';
-      const c = cards.get(f); if (c) { const r = c.getBoundingClientRect(), R2 = ov.getBoundingClientRect(); menu.style.left = clamp(r.left - R2.left, 140, R2.width - 310) + 'px'; }
-      refreshHud();
-    }
-    function addDsc(it) { const d = el('div', 'dsc', ''); menu.appendChild(d); const show = i => { const o = it[i]; if (o) d.innerHTML = `<b>${o.n}</b> · ${o.d}`; }; show(it.findIndex(o => !o.off)); menu.querySelectorAll('button').forEach((b, i) => { b.onmouseenter = () => show(i); b.onfocus = () => show(i); }); }
-    function closeMenu() { menu.style.display = 'none'; menuFor = null; pickMode = null; }
-    function choose(f, o) {
-      if (o.off) return; try { sfx('click'); } catch (e) { }
-      const now = performance.now();
-      const needPick = (o.id === 'attack' && RANGED(f.c) && reach(f).length > 1) || (o.id === 'spec' && f.c === 'asedio' && reach(f).length > 1) || (o.id === 'flank' && flankTargets(f).length > 1) || ((o.id === 'attack' || o.id === 'spec') && f.c === 'jinete' && false);
-      if (needPick) { const ok = o.id === 'flank' ? flankTargets(f) : reach(f); menu.style.display = 'none'; msg.style.display = ''; msg.textContent = TX.pick; pickMode = { ok, go: t => { msg.style.display = 'none'; finishChoice(f, o, t); } }; return; }
-      finishChoice(f, o, o.id === 'move' ? o.arg : o.id === 'flank' ? flankTargets(f)[0] : null);
-    }
-    function finishChoice(f, o, t) { closeMenu(); const qi = queue.indexOf(f); if (qi >= 0) queue.splice(qi, 1); doAct(f, o.id, t, performance.now()); paused = false; refreshHud(); }
-    function onSup(s) {
-      if (phase !== 'fight' || auto || s.bar < 1 || (s.k === 'gen' && s.used)) return;
-      closeMenu(); menuFor = s; paused = true;
-      const it = s.k === 'gen' ? [{ id: 'gen', ic: ICON.gen, n: TX.gen, d: TX.genD }] : s.k === 'monk' ? [{ id: 'arenga', ic: ICON.arenga, n: TX.arenga, d: TX.arengaD }, { id: 'convert', ic: ICON.convert, n: TX.convert, d: TX.convertD, off: s.conv }] : [{ id: 'heal', ic: ICON.heal, n: TX.heal, d: TX.healD }];
-      it.push({ id: 'later', ic: ICON.later, n: L('Más tarde', 'Later'), d: L('Guarda la acción para otro momento.', 'Keep it for later.') });
-      menu.innerHTML = `<h4>${UNITS[s.u.type].n}</h4>`;
-      const row = el('div', 'row'); menu.appendChild(row); it.forEach((o, i) => { const b = el('button', '', `${o.ic}<kbd>${i + 1}</kbd>`); b.setAttribute('aria-label', o.n); row.appendChild(b); if (o.off) b.disabled = true; b.onclick = () => { if (o.off) return; closeMenu(); paused = false; if (o.id !== 'later') supAct(s, o.id, performance.now()); refreshHud(); }; });
-      addDsc(it);
-      menu.__items = it; menu.style.display = 'block'; const c = cards.get(s); if (c) { const r = c.getBoundingClientRect(), R2 = ov.getBoundingClientRect(); menu.style.left = clamp(r.left - R2.left, 140, R2.width - 310) + 'px'; }
-    }
-    const onKey = ev => {
-      if (BT.el !== ov) { window.removeEventListener('keydown', onKey, true); return; }
-      const k = ev.key.toLowerCase();
-      if (phase === 'deploy' && (k === ' ' || k === 'enter')) { ev.preventDefault(); ev.stopPropagation(); startFight(); return; }
-      if (k === 'escape' && pickMode && menuFor) { ev.preventDefault(); ev.stopPropagation(); const f = menuFor; pickMode = null; msg.style.display = 'none'; openMenu(f); return; }
-      if (phase === 'fight' && !noOrd() && (k === '1' || k === '2' || k === '3' || k === ' ')) { ev.preventDefault(); ev.stopPropagation(); (k === '1' ? bAtk : k === '2' ? bDef : bSpec).click(); return; }
-      if (k === 'r') { ev.preventDefault(); ev.stopPropagation(); bFast.click(); return; }
-      if (/^[1-9]$/.test(k) && menu.style.display !== 'none' && menu.__items) { ev.preventDefault(); ev.stopPropagation(); const b = menu.querySelectorAll('button')[+k - 1]; if (b) b.click(); }
-    };
-    window.addEventListener('keydown', onKey, true);
-
-    // ---------------- final ----------------
-    function showEnd() {
-      phase = 'end'; closeMenu();
-      const win = alive(hs).length > 0 && !alive(fs).length;
-      try { win ? SFX.win() : SFX.lose(); } catch (e) { }
-      const lostN = side => F.filter(f => f.side === side && f.dead && !f.conv).map(f => UNITS[f.u.type].n);
-      const ls = a => a.length ? a.join(', ') : TX.none;
-      overInfo = el('div', 'frx-end', `<h2>${win ? TX.wins : TX.loses}</h2><p>${TX.lostFoe}: ${ls(lostN(fs))}</p><p>${TX.lostMine}: ${ls(lostN(hs))}</p>`);
-      const b = el('button', 'frx-go', TX.cont); b.style.cssText = 'position:static;transform:none;margin-top:12px'; b.onclick = finishBattle; overInfo.appendChild(b); hud.appendChild(overInfo);
-      cmd.style.opacity = '.5';
-    }
-    let finished = false;
-    function finishBattle() {
-      if (finished) return; finished = true; phase = 'end'; window.removeEventListener('keydown', onKey, true);
-      const acted = B.seq.length > 0;
-      // convertidos: se quitan de la batalla y cambian de bando
-      const conv = B.__conv || [];
-      B.over = true;
-      if (B.retreated && !acted) { close(); if (done) done(B); return; }
-      // general sin tropas: se retira
-      for (const side of ['a', 'd']) { const S = B[side]; if (S.lead && !alive(side).length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (side === 'd' && !(typeof __genGuard === 'function' && __genGuard(B, S))) S.lead.hp = 0; /* el general atacante se queda en su casilla */ } } }
-      // apoyo de un ejército barrido: cae con él
-      for (const s of SUP) if (s.k !== 'gen' && !alive(s.side).length && s.side === 'd' && !B.retreated) { try { if (!s.u.dead) killUnit(s.u); } catch (e) { } }
-      for (const c of conv) { const e = B.a.units.concat(B.d.units).find(q => q.u === c.u); if (e) e.gone = 'conv'; }
-      try { B.snaps.push(stkSnap(B, null)); } catch (e) { }
-      try { stkApply(B); } catch (e) { console.error('frentes stkApply', e); }
-      for (const c of conv) { const u = c.u; if (u && !u.dead && u.hp > 0) { u.owner = c.to; u.hp = Math.max(2, u.hp); u.mp = 0; u.order = null; u.fort = false; try { note(u.owner, EN ? `Your monk converts an enemy ${UNITS[u.type].n}: it joins your ranks.` : `El monje convierte a ${UNITS[u.type].n} enemigo: se une a tus filas.`, u.x, u.y); } catch (e) { } } }
-      try { if (conv.length) { updateVisibility(); UI.dirty = true; } } catch (e) { }
-      try { Music.combatEnd(B.ev); } catch (e) { }
-      close(); if (done) done(B);
-    }
-    function close() { if (BT.el === ov) { ov.remove(); BT.el = null; } COMBAT.cur = null; try { if (typeof updateSideArt === 'function') updateSideArt(); } catch (e) { } }
-
-    // ---------------- bucle ----------------
-    function frame(now) {
-      if (BT.el !== ov || !ov.isConnected) return;
-      const dt = Math.min(.05, (now - last) / 1000) * (fast ? 2.2 : 1) * (auto ? 1 : 1); last = now;
-      if (phase === 'fight' && !paused) {
-        if (specE < 1) { specE = Math.min(1, specE + dt / (specN ? 24 : 14)); if (specE >= 1) { try { SFX.ready(); } catch (e) { } refreshHud(); } }
-        for (const f of F) {
-          if (f.tele) { if (f.dead) f.tele = null; else if (now >= f.tele.at) { const tl = f.tele; f.tele = null; const tt = tl.id === 'flank' ? flankTargets(f)[0] : tl.t && !tl.t.dead ? tl.t : reach(f)[0]; if (tt || tl.id === 'spec') doAct(f, tl.id === 'flank' && !tt ? 'attack' : tl.id, tt, now); else doAct(f, 'cover', null, now); } continue; }
-          if (f.dead || f.ready) continue; f.bar += dt * f.spd;
-          if (f.bar >= 1) { f.bar = 1; f.ready = true; if (f.side === hs && !auto) { queue.push(f); try { SFX.ready(); } catch (e) { } } else { const [id, t] = aiPick(f); if (f.side !== hs && (id === 'spec' || id === 'flank') && (f.c === 'jinete' || f.c === 'melee')) { f.tele = { id, t, at: now + (fast ? 900 : 1600) }; try { SFX.ready(); } catch (e) { } } else doAct(f, id, t, now); } }
-        }
-        for (const s of SUP) { if ((s.k === 'gen' && s.used) || s.u.dead) continue; if (s.bar < 1) { s.bar = Math.min(1, s.bar + dt * s.spd); if (s.bar >= 1 && s.side === hs && !auto) try { SFX.ready(); } catch (e) { } } if (s.bar >= 1 && (s.side !== hs || (auto && s.k !== 'gen'))) { const id = aiSup(s); if (id) supAct(s, id, now); } }
-        if (!auto && queue.length && !menuFor && !pickMode) { const f = queue.find(q => !q.dead && q.ready); if (f) openMenu(f); else queue.length = 0; }
-        if (auto) for (const f of queue.splice(0)) if (!f.dead && f.ready) { const [id, t] = aiPick(f); doAct(f, id, t, now); }
-        if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) refreshHud();
-      }
-      if (phase === 'fight' && menuFor && menuFor.dead) { closeMenu(); paused = false; }
-      try { stepFx(now, Math.min(.05, dt)); } catch (e) { }
-      try { draw(now); } catch (e) { if (!frame.__err) { frame.__err = 1; console.warn('[frentes] draw', e); } }
-      requestAnimationFrame(frame);
-    }
-    function draw(now) {
-      for (let i = 0; i < 40; i++) g.restore();   /* vacía la pila por si algo quedó sin restaurar */ g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.shadowBlur = 0; g.shadowColor = 'transparent'; g.setLineDash([]);
-      g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
-      // fondo
-      const im = bgIm && bgIm.complete && bgIm.naturalWidth ? bgIm : null;
-      if (im) { const sc = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * sc, hh = im.naturalHeight * sc; g.drawImage(im, (LW - w) / 2, (LH - hh) * .35, w, hh); }
-      else if (bgFallback) g.drawImage(bgFallback, 0, 0, LW, LH); else { g.fillStyle = '#6b7a4a'; g.fillRect(0, 0, LW, LH); }
-      // frentes: franjas en el suelo
-      for (let l = 0; l < 3; l++) {
-        const y = yOfLane(l), k = kOfLane(l), hl = phase === 'deploy' && selDeploy && laneAt(hoverY) === l;
-        g.save(); g.globalAlpha = phase === 'deploy' ? (hl ? .32 : .14) : .07; g.fillStyle = hl ? '#ffd36a' : '#000'; g.beginPath(); g.ellipse(cx, y - 6 * k, LW * .46, 30 * k, 0, 0, 7); g.fill(); g.restore();
-        {
-          const m = frontOf(hs, l), t = frontOf(fs, l); let lab2 = '', c2 = '#e8e2cf';
-          if (phase === 'deploy') { if (m && t) { const sc = match(m.c, t.c) - match(t.c, m.c); lab2 = sc > 0 ? '▲ ' + TX.adv : sc < 0 ? '▼ ' + TX.dis : '= ' + TX.even; c2 = sc > 0 ? '#9fe0a0' : sc < 0 ? '#ff9a7a' : '#e8e2cf'; } else if (m && !t) { lab2 = '↪ ' + TX.empty; c2 = '#ffe9a8'; } }
-          if (phase === 'fight' && !noOrd()) { const def = laneSt[l] === 'def', r = 13 * k + 5, yy = y - 8 * k, cc = def ? '#9fc8ff' : '#ffd36a'; g.save(); g.fillStyle = 'rgba(12,12,10,.78)'; g.strokeStyle = cc; g.lineWidth = 2.5; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = cc; g.font = `${Math.round(r * 1.05)}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(def ? '🛡' : '⚔', cx, yy + 1); g.restore(); }
-          if (phase === 'deploy' && lab2) {   // solo un icono redondo en el centro del frente: ventaja, desventaja, igualado o frente libre
-            const ic = lab2.split(' ')[0], r = 13 * k + 3, yy = y - 8 * k; g.save(); g.fillStyle = 'rgba(12,12,10,.72)'; g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke();
-            g.fillStyle = c2; g.font = `700 ${Math.round(r * 1.15)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, cx, yy + 1); g.restore();
-          }
-        }
-      }
-      if (phase === 'fight') for (const f of F) if (f.tele && !f.dead) { const p = .6 + .4 * Math.sin(now / 90); g.save(); g.globalAlpha = p; g.fillStyle = '#ff5a3a'; g.strokeStyle = '#2a0a04'; g.lineWidth = 4; g.font = '700 34px Georgia,serif'; g.textAlign = 'center'; g.strokeText('!', f.x, f.y - (f.hh || 110) - 14); g.fillText('!', f.x, f.y - (f.hh || 110) - 14); g.restore(); }
-      // tropas
-      const items = [];
-      for (const f of F) {
-        const [tx, ty, k] = pos(f, now);
-        if (f.dead && f.deadT && now - f.deadT > 1400) continue;
-        const dd = Math.min(.05, Math.max(0, (now - (f.__t || now)) / 1000)) * (fast ? 2 : 1); f.__t = now;
-        const gx = tx - f.x; f.x += gx * (1 - Math.exp(-dd * 2.6)); f.y += (ty - f.y) * (1 - Math.exp(-dd * 3.2)); f.dk = k; f.walk = Math.abs(gx) > 10;   /* se desliza a su sitio sin saltos */
-        let lx = 0; f.mv = f.walk ? .8 : 0; const D = (f.lungeD || 1100) / (f.lungeS || 1);
-        if (f.act && now - f.act < D) { const q = (now - f.act) / D, L = f.lungeTo || 80;
-          f.mv = q < .45 ? 1 : q < .6 ? .35 : .85; lx = q < .45 ? ease(q / .45) * L : q < .6 ? L + Math.sin((q - .45) / .15 * Math.PI * 2) * 5 : L * (1 - ease((q - .6) / .4)); }   /* avanza, choca y vuelve, con aceleración suave */
-        if (f.flash && now - f.flash < 380) lx -= Math.sin((now - f.flash) / 380 * Math.PI) * 12;   /* retrocede un poco al encajar el golpe */
-        items.push({ f, x: f.x + dirOf(f.side) * lx, y: f.y, k });
-      }
-      for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8 * (typeof fieldFit === 'function' ? fieldFit(now) : 1), d = dirOf(side);   /* monjes, médicos y general a la misma escala que las tropas */ const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
-      items.sort((p, q) => p.y - q.y);
-      for (const it of items) {
-        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
-        const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
-        let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; if (f.c === 'asedio' && hh > 118 * it.k) { ww *= 118 * it.k / hh; hh = 118 * it.k; }   /* catapultas y trabuquetes: máquinas grandes pero no gigantes */ f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
-        const sel = (selDeploy === f) || (menuFor === f) || (selMove === f), tg = pickMode && pickMode.ok.includes(f), hov = hoverF === f;
-        // sombra y anillo
-        g.save(); g.globalAlpha = .28 * (f.dead ? .5 : 1); g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .42, 14 * it.k, 0, 0, 7); g.fill(); g.restore();
-        if (sel || tg || (f.ready && f.side === hs && phase === 'fight' && !auto)) { g.save(); g.strokeStyle = tg ? (hov ? '#ff7a5a' : 'rgba(255,122,90,.75)') : sel ? '#ffd36a' : 'rgba(159,224,160,.9)'; g.lineWidth = 3; g.setLineDash(tg && !hov ? [8, 6] : []); g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .46, 17 * it.k, 0, 0, 7); g.stroke(); g.restore(); }
-        const fobj = { type: f.u.type, side: f.side, seed: f.seed, act: f.mv || 0, alpha: f.dead ? clamp(1 - (now - f.deadT) / 1400, 0, 1) : 1, rot: 0, flash: f.flash && now - f.flash < 260 };
-        g.save(); g.translate(it.x, it.y); if (f.dead) g.globalAlpha = fobj.alpha;
-        if (fim) { if (dirOf(f.side) < 0) g.scale(-1, 1); if (fobj.flash) g.filter = 'brightness(1.3) sepia(.35) saturate(1.5)'; const veh = /tanque|blindad|mecaniz|infanteria_mec|autopropuls|helic|carro_comb|apc/i.test(f.u.type) || ((f.c === 'jinete' || f.c === 'asedio') && eraU(f.u) >= 6);   /* vehículos: de una pieza (las franjas animadas los partían) */ if (veh) { const m = fobj.act || 0, bob = Math.sin(now / 900 + f.seed) * .8 + (m ? (Math.sin(now / 37 + f.seed) * .9 + Math.sin(now / 61) * .6) * m : 0); g.save(); g.rotate(m * .012 * Math.sin(now / 210 + f.seed)); g.drawImage(fim, -ww / 2, -hh + bob, ww, hh); g.restore(); } else gait(g, fim, ww, hh, fobj, now, f.c); g.filter = 'none'; }
-        else { g.translate(-it.x, -it.y); try { drawRot(g, f.u.type, dirOf(f.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 2.2 * it.k, fobj.alpha, fobj.flash ? 'rgba(255,60,40,.55)' : null, 0); } catch (e) { } }
-        g.restore();
-        // estado y barra encima
-        if (!f.dead) {
-          const by = it.y - hh - 6, bw = Math.max(46, ww * .32);
-          g.save(); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 9, bw, 4); g.fillStyle = f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(it.x - bw / 2, by - 9, bw * f.u.hp / HP_MAX, 4);
-          if (phase === 'fight') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 3, bw, 3); g.fillStyle = f.ready ? '#ffd36a' : '#7fb8ff'; g.fillRect(it.x - bw / 2, by - 3, bw * clamp(f.bar, 0, 1), 3); }
-          g.fillStyle = col(f.side); g.fillRect(it.x - bw / 2 - 7, by - 9, 4, 9);
-          if (f.st.hedge || f.st.cover) { g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.fillText(f.st.hedge ? '⟰' : '🛡', it.x + bw / 2 + 10, by - 2); }
-          if (hov || sel) { g.font = '600 12px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(UNITS[f.u.type].n, it.x, by - 14); }
-          g.restore();
-        }
-      }
-      // efectos
-      try { drawFx(now); } catch (e) { }
-      for (let i = FX.length - 1; i >= 0; i--) {
-        const x = FX[i], a = now - x.t;
-        if (x.k === 'txt') { if (a > 1200) { FX.splice(i, 1); continue; } if (a < 0) continue; g.save(); g.globalAlpha = 1 - a / 1200; g.font = '700 22px Georgia,serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.8)'; const yy = x.y - a * .04; g.strokeText(x.s, x.x, yy); g.fillStyle = x.c; g.fillText(x.s, x.x, yy); g.restore(); }
-        else if (x.k === 'arrow' || x.k === 'tracer' || x.k === 'ball') {
-          if (a > x.d) { FX.splice(i, 1); if (x.k === 'ball') emitImpact(x.x1 + rnd(-30, 30), x.ty || x.y1 + 40, true); continue; } const q = a / x.d, X = x.x0 + (x.x1 - x.x0) * q, arc = x.k === 'tracer' ? 0 : Math.sin(q * Math.PI) * (x.k === 'ball' ? 120 : 70), Y = x.y0 + (x.y1 - x.y0) * q - arc;
-          g.save(); if (x.k === 'arrow') { g.strokeStyle = '#2a1c0c'; g.lineWidth = 1.5; for (let n = 0; n < 6; n++) { const ox = (n % 3 - 1) * 14, oy = (n - 2.5) * 6; const ang = Math.atan2((x.y1 - x.y0) - Math.cos(q * Math.PI) * Math.PI * 70 * 0, x.x1 - x.x0) + (q - .5) * (x.x1 > x.x0 ? 1 : -1) * 1.1; g.beginPath(); g.moveTo(X + ox, Y + oy); g.lineTo(X + ox - Math.cos(ang) * 16, Y + oy - Math.sin(ang) * 16); g.stroke(); } }
-          else if (x.k === 'tracer') { g.strokeStyle = 'rgba(255,240,190,.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - (x.x1 - x.x0) * .08, Y - (x.y1 - x.y0) * .08); g.stroke(); }
-          else { g.fillStyle = '#1b1b1b'; g.beginPath(); g.arc(X, Y, 5, 0, 7); g.fill(); }
-          g.restore();
-        } else if (x.k === 'smoke' || x.k === 'dust') { const D = x.k === 'dust' ? 900 : 1100; if (a > D) { FX.splice(i, 1); continue; } const q = a / D; g.save(); g.globalAlpha = (1 - q) * (x.k === 'dust' ? .6 : .5); g.fillStyle = x.k === 'dust' ? '#8a7350' : '#eae6dc'; for (let n = 0; n < 6; n++) { g.beginPath(); g.arc(x.x + Math.cos(n * 1.7) * 18 * (1 + q), x.y - q * 30 + Math.sin(n * 2.3) * 10, 10 + q * 22, 0, 7); g.fill(); } g.restore(); }
-        else if (x.k === 'banner') { if (a > 2400) { FX.splice(i, 1); continue; } const q = a / 2400, y = LH * .3; g.save(); g.globalAlpha = q < .12 ? q / .12 : q > .8 ? (1 - q) / .2 : 1; g.font = '700 26px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(x.s).width + 70, sc = .9 + .1 * Math.min(1, q / .12); g.translate(LW / 2, y); g.scale(sc, sc); g.fillStyle = 'rgba(40,18,6,.82)'; g.beginPath(); g.moveTo(-w / 2 - 14, 0); g.lineTo(-w / 2, -22); g.lineTo(w / 2, -22); g.lineTo(w / 2 + 14, 0); g.lineTo(w / 2, 22); g.lineTo(-w / 2, 22); g.closePath(); g.fill(); g.strokeStyle = '#d9a93f'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#ffe9a8'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(x.s, 0, 1); g.restore(); }
-      }
-      // fichas de despliegue de tropas enemigas: nombre encima al pasar
-    }
-    refreshHud();
-    requestAnimationFrame(frame);
-    // prueba: acceso desde la consola
-    window.__fr = { B, F, SUP, start: startFight, act: (f, id, t) => doAct(f, id, t, performance.now()), set auto(v) { auto = v; }, get phase() { return phase; }, finish: finishBattle, open: openMenu };
-  }
-
-  // la batalla dirigida de tierra pasa a ser por frentes
-  const _sp = stkPlay;
-  stkPlay = function (B, human, mode, done) {
-    try {
-      if (human && mode !== 'auto' && !window.__frOff && B && B.a && B.d) {
-        const ter = G.terrain[gi(B.x, B.y)], sea = isWaterT(ter) || B.a.units.concat(B.d.units).some(e => UNITS[e.u.type].kind === 'sea');
-        if (!sea) return frBattle(B, done);
-      }
-    } catch (e) { console.error('batalla por frentes', e); }
-    return _sp.apply(this, arguments);
-  };
-})();
-/* apoyo por épocas (Sofía, 20-dic): el religioso arenga y acelera la barra de acción, el sanador rellena la de vida.
-   Religioso desde la Antigüedad (sacerdote; druida entre celtas e íberos; chamán en América) y monje desde la Edad Media.
-   Sanador desde la Antigüedad (médico de campaña), cirujano barbero en la Edad Media y médico de verdad desde las Luces. */
-(function () {
-  if (typeof UNITS === 'undefined' || !UNITS.monje || !UNITS.medico || UNITS.monje.__apoyo) return;
-  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
-  UNITS.monje.tech = 'filosofia'; UNITS.medico.tech = 'escritura'; delete UNITS.medico.req;   /* el sanador ya no exige Hospital (Sofía no podía formarlo tras estudiar Medicina) */
-  const who = () => { try { const f = FACTIONS[G.human] || {}; return { e: typeof eraOf === 'function' ? eraOf(G.human) : 3, k: f.key || f.civ || '' }; } catch (e) { return { e: 3, k: '' }; } };
-  const DRUID = { cat: 1, por: 1, fra: 1, ing: 1 }, SHAMAN = { mes: 1, may: 1, inc: 1, inca: 1, maya: 1 };
-  const nm0 = { monje: UNITS.monje.n, medico: UNITS.medico.n };
-  try {
-    Object.defineProperty(UNITS.monje, 'n', { configurable: true, get() { if (typeof G === 'undefined' || !G || !G.fac) return nm0.monje; const w = who(); if (w.e >= 2) return nm0.monje; return DRUID[w.k] ? L('Druida', 'Druid') : SHAMAN[w.k] ? L('Chamán', 'Shaman') : L('Sacerdote', 'Priest'); }, set(v) { nm0.monje = v; } });
-    Object.defineProperty(UNITS.medico, 'n', { configurable: true, get() { if (typeof G === 'undefined' || !G || !G.fac) return nm0.medico; const w = who(); return (w.e >= 4 || (typeof hasTech === 'function' && hasTech(G.human, 'medicina'))) ? nm0.medico : w.e >= 2 ? L('Cirujano barbero', 'Barber surgeon') : L('Médico de campaña', 'Camp healer'); }, set(v) { nm0.medico = v; } });
-  } catch (e) { }
-  UNITS.monje.__apoyo = 1;
-})();
-/* ascender a general desde la ficha de la unidad de élite (Sofía no encontraba el botón: solo salía en el panel de la ciudad) */
-(function () {
-  if (typeof renderUnitPanel !== 'function' || typeof leaderBtns !== 'function' || renderUnitPanel.__asc) return;
-  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
-  const _r = renderUnitPanel;
-  renderUnitPanel = function (p, u) {
-    const r = _r.apply(this, arguments);
-    try {
-      const U = UNITS[u.type];
-      if (__cH(u.owner) && !u.dead && (u.lvl || 0) >= 2 && U && !U.leader && U.a > 0 && (U.kind === 'land' || U.kind === 'sea')) {
-        const c = G.cities.find(c => c.x === u.x && c.y === u.y && c.owner === u.owner), need = U.kind === 'land' ? 'cuartel' : 'astillero';
-        const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'margin-top:6px';
-        if (c && c.bld[need]) { const row = document.createElement('div'); row.className = 'acts ibrow'; leaderBtns(c, row); [...row.children].forEach(b => { if ((U.kind === 'land') !== !/almirante|admiral/i.test(b.title)) b.remove(); }); if (row.children.length) { box.appendChild(Object.assign(document.createElement('div'), { className: 'dim', textContent: L('Unidad de élite en ' + c.name + ': puedes ascenderla a mando.', 'Elite unit in ' + c.name + ': you can promote it to commander.') })); box.appendChild(row); } }
-        else box.appendChild(Object.assign(document.createElement('div'), { className: 'dim', textContent: U.kind === 'land' ? L('Élite: llévala a una ciudad tuya con Cuartel para ascenderla a general.', 'Elite: take it to one of your cities with Barracks to promote it to general.') : L('Élite: llévala a una ciudad tuya con Astillero para ascenderla a almirante.', 'Elite: take it to one of your cities with a Shipyard to promote it to admiral.') }));
-        if (box.children.length) (p.querySelector('.card.unit') || p).appendChild(box);
-      }
-    } catch (e) { }
-    return r;
-  };
-  renderUnitPanel.__asc = 1;
-})();
-/* el monje en el mapa (Sofía, 21-dic): al moverlo contra una ciudad o una unidad ajena predica. Sube la fe de tu religión
-   en esa ciudad y puede hacer que se pase a tu civilización; contra una unidad, puede convertirla. Cuanta más fe tuya, más probable. */
-(function () {
-  if (typeof moveUnit !== 'function' || moveUnit.__monje) return;
-  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
-  const share = (c, id) => { const f = c.fth || {}, t = Object.values(f).reduce((a, b) => a + b, 0) || 1; return (f[id] || 0) / t; };
-  function flipCity(c, to) {
-    const ci = gi(c.x, c.y), old = c.owner;
-    for (const v of unitsAt(ci).filter(v => v.owner === old && !v.dead)) { let best = null; for (let r = 1; r <= 4 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r && !best; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const xx = nrmX(c.x + dx), yy = c.y + dy; if (!inB(xx, yy)) continue; const j = gi(xx, yy), sea = UNITS[v.type].kind === 'sea'; if (sea !== isWaterT(G.terrain[j]) || G.cmap.has(j) || unitsAt(j).some(w => w.owner !== v.owner)) continue; best = [xx, yy]; } if (best) { relocate(v, best[0], best[1]); v.order = null; } else removeUnit(v); }
-    c.owner = to; c.build = null; c.stock = 0; try { computeTerritory(); } catch (e) { } G._rc = null; G.terrV = (G.terrV || 0) + 1; UI.dirty = true;
-    return old;
-  }
-  const _mv = moveUnit;
-  moveUnit = function (u, x, y) {
-    try {
-      const U = UNITS[u.type];
-      if (U && U.monk && __cH(u.owner) && u.mp > 0 && cheb(u.x, u.y, x, y) === 1 && inB(x, y)) {
-        const i1 = gi(x, y), c = G.cmap.get(i1), foes = unitsAt(i1).filter(v => v.owner !== u.owner && !v.dead);
-        if ((c && c.owner !== u.owner) || foes.length) {
-          if (!G.rel && typeof relInit === 'function') relInit();
-          const S = G.rel && G.rel.state[u.owner]; if (!S) return _mv.apply(this, arguments);
-          const mp0 = u.mp; u.mp = 0; u.moved = true; u.fort = false; u.sleep = false;
-          if (c && c.owner !== u.owner) {
-            const other = isNeutral(c.owner) ? (c.rel || '') !== S : G.rel.state[c.owner] !== S;
-            if (!other) { u.mp = mp0; note(u.owner, L(`${c.name} ya comparte tu fe: aquí no hay nadie a quien convertir.`, `${c.name} already shares your faith: there is no one to convert here.`), c.x, c.y); try { sfx('error'); } catch (e) { } return 'blocked'; }
-            c.fth = c.fth || {}; for (const k in c.fth) if (k !== S) c.fth[k] = Math.max(0, c.fth[k] - 6); c.fth[S] = Math.min(100, (c.fth[S] || 0) + 12 + (hasTech(u.owner, 'teologia') ? 6 : 0) + (c.rel === S ? 4 : 0));
-            const sh = share(c, S), capital = !isNeutral(c.owner) && typeof capitalOf === 'function' && capitalOf(c.owner) === c, guard = unitsAt(i1).some(v => v.owner === c.owner && UNITS[v.type] && UNITS[v.type].a > 0 && UNITS[v.type].kind === 'land' && !UNITS[v.type].worker && !UNITS[v.type].settler);
-            const last = !isNeutral(c.owner) && G.cities.filter(q => q.owner === c.owner).length <= 1;
-            const ch = sh < .5 || capital || last ? 0 : (sh - .4) * .5 * (guard ? .4 : 1);
-            if (ch > 0 && G.rng() < ch) {
-              c.rel = S; const old = flipCity(c, u.owner); const txt = L(`${c.name} abraza tu fe y se pasa a ${FACTIONS[u.owner].name}.`, `${c.name} embraces your faith and joins ${FACTIONS[u.owner].name}.`);
-              note(u.owner, '¡' + txt, c.x, c.y); if (!isNeutral(old)) note(old, txt, c.x, c.y); try { sfx('found'); } catch (e) { }
-            } else { if (sh > .5 && !c.rel) c.rel = S; note(u.owner, L(`Tu ${U.n.toLowerCase()} predica en ${c.name}: tu fe llega al ${Math.round(sh * 100)} %` + (ch > 0 ? ` (${Math.round(ch * 100)} % de que se pase a ti).` : capital ? ' (una capital no cambia de bando).' : sh < .5 ? ' (desde el 50 % puede pasarse a ti).' : '.'), `Your ${U.n.toLowerCase()} preaches in ${c.name}: your faith reaches ${Math.round(sh * 100)}%` + (ch > 0 ? ` (${Math.round(ch * 100)}% chance it joins you).` : capital ? ' (a capital never changes sides).' : sh < .5 ? ' (from 50% it may join you).' : '.')), c.x, c.y); try { sfx('click'); } catch (e) { } }
-          } else {
-            const t = foes.filter(v => UNITS[v.type] && !UNITS[v.type].leader && UNITS[v.type].kind === 'land' && (isNeutral(v.owner) || atWar(u.owner, v.owner))).sort((a, b) => a.hp - b.hp)[0];
-            if (!t) { u.mp = mp0; note(u.owner, L('Solo puedes convertir tropas de un enemigo con el que estés en guerra.', 'You can only convert troops of an enemy you are at war with.'), x, y); try { sfx('error'); } catch (e) { } return 'blocked'; }
-            let near = null, bd = 1e9; for (const q of G.cities) { const d = cheb(q.x, q.y, x, y); if (d < bd && d <= 8) { bd = d; near = q; } }
-            const sh = near ? share(near, S) : 0, ch = t ? Math.min(.75, .1 + .35 * sh + .3 * (1 - t.hp / HP_MAX)) : 0;
-            if (t && G.rng() < ch) { const nm = UNITS[t.type].n; t.owner = u.owner; t.mp = 0; t.order = null; t.fort = false; t.gen = null; note(u.owner, L(`¡Tu ${U.n.toLowerCase()} convence a un ${nm.toLowerCase()} enemigo: se une a tus filas!`, `Your ${U.n.toLowerCase()} wins over an enemy ${nm.toLowerCase()}: it joins your ranks!`), x, y); try { sfx('found'); } catch (e) { } UI.dirty = true; }
-            else note(u.owner, t ? L(`Tu ${U.n.toLowerCase()} predica, pero el ${UNITS[t.type].n.toLowerCase()} no se deja convencer (${Math.round(ch * 100)} %: más fácil si está herido o si tu fe es fuerte en la zona).`, `Your ${U.n.toLowerCase()} preaches, but the ${UNITS[t.type].n.toLowerCase()} is not convinced (${Math.round(ch * 100)}%: easier if it is wounded or your faith is strong nearby).`) : L('Aquí no hay nadie a quien convertir.', 'There is no one to convert here.'), x, y);
-          }
-          if (typeof refreshPanel === 'function') try { refreshPanel(); } catch (e) { }
-          return 'blocked';
-        }
-      }
-    } catch (e) { console.warn('[monje]', e); }
-    return _mv.apply(this, arguments);
-  };
-  moveUnit.__monje = 1;
-})();
-/* el general (Sofía, 21-dic, 2.ª versión): sin general la pila lucha entera, pero SIN ORDEN (frentes al azar, tiradores
-   mezclados delante, sin formación ni órdenes); con general se elige formación y se dan órdenes. Mismo tope de tropas. El tope vale también al unir unidades a su estandarte en el mapa. */
-window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } return e >= 5 ? 8 : 6; };
-(function () {
-  if (typeof stkSide !== 'function' || stkSide.__cap) return;
-  const _ss = stkSide;
-  stkSide = function (owner, x, y, kind, first, role) {
-    const S = _ss.apply(this, arguments);
-    try {
-      const fight = e => !stkLead(e.u) && UNITS[e.u.type] && UNITS[e.u.type].a > 0;
-      const fighters = S.units.filter(fight), others = S.units.filter(e => !fight(e));
-      let keep;
-      if (!S.lead || S.lead.hp <= 0) keep = fighters.slice(0, armyCap(owner));   /* sin general luchan todas a la vez, pero sin orden (Sofía 21-dic 13:08) */
-      else { const id = S.lead.id; keep = fighters.slice().sort((p, q) => ((q.u.gen === id) - (p.u.gen === id)) || (fighters.indexOf(p) - fighters.indexOf(q))).slice(0, armyCap(owner)); }
-      if (keep.length < fighters.length) S.units = S.units.filter(e => others.includes(e) || keep.includes(e));
-    } catch (e) { }
-    return S;
-  };
-  stkSide.__cap = 1;
-  if (typeof cmdArmy === 'function') {
-    const _ca = cmdArmy;
-    cmdArmy = function (g) {
-      const r = _ca.apply(this, arguments);
-      try { if (g.type === 'general') { const cap = armyCap(g.owner), ar = armyOf(g); if (ar.length > cap) { ar.slice(cap).forEach(v => v.gen = null); note(g.owner, (window.IMP_LANG === 'en' ? `A general commands at most ${cap} units: the rest stay loose.` : `Un general manda como mucho ${cap} unidades: el resto quedan sueltas.`), g.x, g.y); } } } catch (e) { }
-      return r;
-    };
-  }
-})();
-/* [/frentes] */
 /* [minas_realistas] la mina solo sobre mineral; las colinas se riegan en bancales */
 (function () {
   if (typeof IMPROV === 'undefined' || !IMPROV.mina || !IMPROV.riego) return;
@@ -38092,299 +37264,6 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   };
 })();
 /* [/encuadre_unidad] */
-/* [desastres] Catástrofes que se ven y se sienten (Sofía, 21-dic: «no vi ni un evento de terremoto, peste, huracán, volcán… aunque
-   me consta ya estaba en la mecánica»). El Bloque 32 mandaba los terremotos, maremotos, volcanes, pestes, hambres e incendios
-   genéricos solo al registro, y los huracanes no existían.
-   1. Calendario histórico 1495-1649 (huracanes de La Española y de la Flota de 1622, terremotos de Estambul, Lisboa, Shaanxi y
-      Ferrara, Etna, Vesubio y Huaynaputina, hambre de Castilla y de Moscovia, pestes de Londres, Venecia, Milán y Sevilla):
-      ocurre en su fecha y en su lugar, daña de verdad las ciudades y barcos que haya allí, sean de quien sean. Si no hay nada
-      tuyo ni de nadie a la vista, no se cuenta. Fuera de esos lugares, nada.
-   2. Riesgo según la región para tus ciudades (zonas sísmicas, volcanes cercanos, costas de huracanes en su estación, ciudades
-      grandes para pestes e incendios): de vez en cuando (no más de una cada ~14 turnos).
-   3. Toda catástrofe que toca una ciudad tuya abre una ventana (no solo el registro) con una decisión: socorrer (cuesta oro,
-      ánimo +1) o dejar que cada cual se las arregle (ánimo −1). Las de otros reinos con los que tienes contacto salen como
-      crónica del mundo.
-   Estado en G.dsa. Va al final de la cadena (después de [decisiones]). Se añade con aplicar_desastres.js. ES/EN. */
-(function () {
-  'use strict';
-  try {
-    const EN = true;
-    const tz = (es, en) => (EN ? en : es);
-    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
-    const S = () => { const s = G.dsa || (G.dsa = {}); s.done = s.done || {}; if (s.last == null) s.last = -99; return s; };
-    window.dsaState = S;
-    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
-    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
-    const lonOf = (c) => xToLon(c.x), latOf = (c) => yToLat(c.y);
-    const near = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
-    const Qt = (y, q) => PRE_T + 1 + 4 * (y - 1492) + (q || 0);
-    const quarter = () => ((G.turn - PRE_T - 1) % 4 + 4) % 4;   // 0 invierno · 1 primavera · 2 verano · 3 otoño (1492+)
-
-    const IMG = { terremoto: 'ev_terremoto', volcan: 'ev_volcan', huracan: 'ev_tsunami', maremoto: 'ev_tsunami', peste: 'ev2_peste_negra', hambre: 'ev2_hambruna_vecino', incendio: 'ev_incendio' };
-    const KN = { terremoto: ['Terremoto', 'Earthquake'], volcan: ['Erupción', 'Eruption'], huracan: ['Huracán', 'Hurricane'], maremoto: ['Maremoto', 'Tsunami'], peste: ['Peste', 'Plague'], hambre: ['Hambre', 'Famine'], incendio: ['Incendio', 'Fire'] };
-    // daño real según el tipo
-    function hit(type, cs, lon, lat, r) {
-      const out = [];
-      for (const c of cs) {
-        const before = c.size; let lost = [];
-        if (type === 'terremoto' || type === 'maremoto') lost = damageCity(c, { size: 1, bld: 1 });
-        else if (type === 'volcan') lost = damageCity(c, { size: 1, food: 1, stock: 1 });
-        else if (type === 'huracan') lost = damageCity(c, { bld: 1, stock: 1 });
-        else if (type === 'hambre') lost = damageCity(c, { size: 1, food: 1 });
-        else if (type === 'incendio') lost = damageCity(c, { bld: 2, stock: 1 });
-        else if (type === 'peste') { lost = damageCity(c, { size: 1 }); try { if (!c.ill && DISEASES.peste) infect(c, 'peste', false); } catch (e) { } }
-        const bits = []; if (c.size < before) bits.push(tz(`población ${c.size - before}`, `population ${c.size - before}`)); if (lost.length) bits.push(tz('se pierde: ', 'lost: ') + lost.join(', '));
-        if (type === 'hambre' || type === 'volcan') bits.push(tz('graneros vacíos', 'granaries empty'));
-        out.push({ c, txt: `${c.name}: ${bits.length ? bits.join(' · ') : tz('daños menores', 'minor damage')}` });
-      }
-      let ships = 0;
-      if ((type === 'huracan' || type === 'maremoto') && lon != null) {
-        const us = G.units.filter((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
-        for (const u of us) if (G.rng() < 0.5) { try { removeUnit(u); ships++; if (__cH(u.owner)) out.push({ c: null, f: u.owner, txt: tz(`se hunde un ${UNITS[u.type].n}`, `a ${UNITS[u.type].n} sinks`) }); } catch (e) { } }
-      }
-      try { G._rc = null; for (const c of cs) computeCity(c); } catch (e) { }
-      return out;
-    }
-    // oro del socorro, según la economía (como las decisiones)
-    function reliefCost(f) { let n = 0; try { n = factionIncome(f).net; } catch (e) { } return Math.max(30, Math.min(400, Math.round(n * 1.5 / 10) * 10)); }
-    function mood(f, n, t) { try { const d = (window.__DEC && window.__DEC.S) ? window.__DEC.S() : null; if (d) d.mood.push({ f, n, u: G.turn + t }); } catch (e) { } }
-    function humanWindow(type, title, text, dmg, hist, x, y) {
-      const h = G.human, cost = reliefCost(h);
-      const ev = { kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(), title, x, y,
-        text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') + (hist ? '\n\n' + tz('En la historia: ', 'In history: ') + hist : ''),
-        opts: [
-          { n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: tz('Grano, techo y limosnas desde la Corona.', 'Grain, shelter and alms from the Crown.') + `<br><span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
-          { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: tz('El tesoro no se toca; el pueblo lo recordará.', 'The treasury stays untouched; the people will remember.') + `<br><span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` },
-        ],
-        fns: [
-          () => { const fs = G.fac[h]; fs.gold = Math.max(0, fs.gold - cost); mood(h, 1, 6); try { note(h, tz(`Socorres a los damnificados (−${cost} oro).`, `You relieve the victims (−${cost} gold).`)); } catch (e) { } },
-          () => { mood(h, -1, 6); },
-        ] };
-      evPush(ev);
-    }
-    function worldWindow(type, f, title, text, dmg) {
-      const h = G.human;
-      if (h >= 0 && alive(f) && G.contact[h] && G.contact[h][f]) evPush({ kind: IMG[type], img: IMG[type], kicker: tz('Crónica del mundo · ', 'World chronicle · ') + dateLabel(), title: fname(f) + ' · ' + title, text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') });
-      else if (h >= 0) try { note(h, title + ': ' + text.split('.')[0] + '.'); } catch (e) { }
-    }
-
-    // ================= 1. calendario histórico =================
-    // [año, trimestre, lon, lat, radio en grados, tipo, título, texto, en la historia]
-    const HIST = [
-      [1495, 3, -71.1, 19.9, 4, 'huracan', ['El huracán de La Isabela', 'The La Isabela hurricane'], ['Un viento como nunca se ha visto arranca casas y hunde naves en la costa norte de La Española. Los taínos lo llaman «huracán».', 'A wind such as none has ever seen tears down houses and sinks ships on the north coast of Hispaniola. The Taíno call it “hurakan”.'], ['En octubre de 1495 se hundieron en La Isabela varias naves de Colón: el primer huracán que vieron los europeos.', 'In October 1495 several of Columbus\'s ships sank at La Isabela: the first hurricane Europeans saw.']],
-      [1498, 3, 137.5, 34.5, 3, 'maremoto', ['El terremoto de Meiō', 'The Meiō earthquake'], ['La tierra tiembla bajo el mar del Japón y una ola gigantesca barre la costa de Tōkaidō.', 'The earth shakes beneath the sea of Japan and a giant wave sweeps the Tōkaidō coast.'], ['Septiembre de 1498: el maremoto se llevó el templo que cubría el Gran Buda de Kamakura, que desde entonces está al aire libre.', 'September 1498: the tsunami swept away the hall over the Great Buddha of Kamakura, which has stood in the open ever since.']],
-      [1502, 2, -69.9, 18.5, 5, 'huracan', ['La flota del oro se hunde', 'The gold fleet sinks'], ['Un huracán sorprende a la flota que zarpaba de Santo Domingo hacia Castilla: una treintena de naves se van a pique con su oro y sus hombres.', 'A hurricane catches the fleet leaving Santo Domingo for Castile: some thirty ships go down with their gold and their men.'], ['Julio de 1502: Colón avisó de la tormenta y el gobernador Ovando no le hizo caso. Murió Bobadilla y se perdió la mayor pepita de oro hallada hasta entonces.', 'July 1502: Columbus warned of the storm and Governor Ovando ignored him. Bobadilla died and the largest gold nugget yet found was lost.']],
-      [1506, 0, -4.0, 40.4, 4, 'hambre', ['Los años del hambre en Castilla', 'The hunger years in Castile'], ['Tras tres malas cosechas no hay pan en Castilla: el trigo se paga a precio de oro y la peste sigue al hambre.', 'After three bad harvests there is no bread in Castile: wheat costs its weight in gold, and plague follows hunger.'], ['Castilla sufrió hambre y peste entre 1504 y 1507.', 'Castile suffered famine and plague between 1504 and 1507.']],
-      [1509, 3, 28.97, 41.01, 2, 'terremoto', ['El «pequeño Juicio Final»', 'The “Little Day of Judgement”'], ['Un terremoto y un maremoto sacuden Estambul durante semanas: caen murallas, mezquitas y miles de casas.', 'An earthquake and a tsunami shake Istanbul for weeks: walls, mosques and thousands of houses fall.'], ['Septiembre de 1509. Bayezid II mandó reconstruir la ciudad con 80.000 obreros.', 'September 1509. Bayezid II had the city rebuilt with 80,000 workers.']],
-      [1531, 0, -9.14, 38.72, 2, 'terremoto', ['Tiembla Lisboa', 'Lisbon shakes'], ['Un terremoto derriba casas e iglesias en Lisboa y el Tajo se sale de su cauce. Los frailes predican que es castigo por los cristianos nuevos.', 'An earthquake brings down houses and churches in Lisbon and the Tagus bursts its banks. Friars preach it is punishment for the New Christians.'], ['26 de enero de 1531. El poeta Gil Vicente se enfrentó a los frailes de Santarém por culpar a los conversos.', '26 January 1531. The poet Gil Vicente confronted the friars of Santarém for blaming the converts.']],
-      [1536, 1, 15.0, 37.7, 1.5, 'volcan', ['Erupciona el Etna', 'Etna erupts'], ['El Etna escupe lava y ceniza sobre los campos de Catania.', 'Etna spews lava and ash over the fields of Catania.'], ['Erupción de 1536.', 'The 1536 eruption.']],
-      [1556, 0, 108.9, 34.3, 4, 'terremoto', ['El gran terremoto de Shaanxi', 'The great Shaanxi earthquake'], ['La tierra se abre en el valle del Wei: se hunden las casas-cueva excavadas en el loess, con sus familias dentro.', 'The earth opens in the Wei valley: the cave-homes dug into the loess collapse with their families inside.'], ['23 de enero de 1556: el terremoto más mortífero de la historia, unas 830.000 víctimas.', '23 January 1556: the deadliest earthquake in history, some 830,000 dead.']],
-      [1563, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste llega a Londres con las tropas que vuelven de El Havre: las parroquias no dan abasto a enterrar.', 'Plague reaches London with the troops returning from Le Havre: the parishes cannot bury the dead fast enough.'], ['La peste de 1563 mató a cerca de una cuarta parte de los londinenses.', 'The plague of 1563 killed about a quarter of Londoners.']],
-      [1570, 3, 11.62, 44.84, 1.2, 'terremoto', ['Terremoto en Ferrara', 'Earthquake in Ferrara'], ['Meses de temblores agrietan los palacios de Ferrara; la corte de los Este huye al campo.', 'Months of tremors crack the palaces of Ferrara; the Este court flees to the countryside.'], ['Noviembre de 1570. Pirro Ligorio escribió a raíz de él el primer tratado sobre cómo construir contra los terremotos.', 'November 1570. Pirro Ligorio then wrote the first treatise on building against earthquakes.']],
-      [1576, 2, 12.33, 45.44, 3.5, 'peste', ['La peste de San Carlos', 'The plague of Saint Charles'], ['La peste vacía Venecia y Milán: se cierran las puertas y se abren lazaretos en las islas.', 'Plague empties Venice and Milan: the gates are shut and lazarettos opened on the islands.'], ['1575-1577. Venecia perdió a un tercio de sus habitantes y prometió la iglesia del Redentor.', '1575-1577. Venice lost a third of its people and vowed the church of the Redeemer.']],
-      [1599, 1, -5.98, 37.39, 4, 'peste', ['La peste atlántica', 'The Atlantic plague'], ['Una peste llegada por mar desde el norte baja por Castilla hasta Sevilla y Andalucía.', 'A plague arriving by sea from the north spreads through Castile down to Seville and Andalusia.'], ['1596-1602: medio millón de muertos en Castilla.', '1596-1602: half a million dead in Castile.']],
-      [1600, 0, -70.85, -16.6, 3, 'volcan', ['Revienta el Huaynaputina', 'Huaynaputina explodes'], ['Un volcán de los Andes revienta y cubre de ceniza Arequipa y los valles del sur del Perú.', 'An Andean volcano bursts and buries Arequipa and the southern valleys of Peru in ash.'], ['Febrero de 1600: la mayor erupción de la historia de Sudamérica. Su ceniza enfrió el clima del mundo.', 'February 1600: the largest eruption in South American history. Its ash cooled the world\'s climate.']],
-      [1601, 2, 37.6, 55.75, 7, 'hambre', ['El año sin verano en Moscovia', 'The year without a summer in Muscovy'], ['Nieva en pleno verano y las cosechas se pudren en el campo. Moscú se llena de hambrientos.', 'It snows in high summer and the harvests rot in the fields. Moscow fills with the starving.'], ['La gran hambruna de 1601-1603, ligada a la erupción del Huaynaputina, mató a un tercio de los rusos y abrió el Tiempo de las Revueltas.', 'The great famine of 1601-1603, linked to the Huaynaputina eruption, killed a third of Russians and opened the Time of Troubles.']],
-      [1622, 3, -81.5, 24.5, 5, 'huracan', ['El huracán de la Flota de Tierra Firme', 'The hurricane of the Tierra Firme fleet'], ['Un huracán cae sobre la flota que salía de La Habana: los galeones se estrellan en los cayos de Florida con la plata del Perú.', 'A hurricane falls on the fleet leaving Havana: the galleons are wrecked on the Florida Keys with the silver of Peru.'], ['Septiembre de 1622: se hundieron el Nuestra Señora de Atocha y el Santa Margarita.', 'September 1622: the Nuestra Señora de Atocha and the Santa Margarita sank.']],
-      [1625, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste estalla el año de la coronación de Carlos I: el Parlamento huye a Oxford.', 'Plague breaks out in the year of Charles I\'s coronation: Parliament flees to Oxford.'], ['Unos 35.000 muertos en 1625.', 'Some 35,000 dead in 1625.']],
-      [1630, 1, 9.19, 45.46, 4, 'peste', ['La peste de Milán', 'The plague of Milan'], ['Los lansquenetes que bajan a Mantua traen la peste: Milán y Venecia cierran sus puertas, demasiado tarde.', 'The landsknechts marching on Mantua bring the plague: Milan and Venice shut their gates, too late.'], ['1629-1631: murió casi la mitad de Milán. Manzoni la contó en «Los novios».', '1629-1631: almost half of Milan died. Manzoni told it in “The Betrothed”.']],
-      [1631, 3, 14.43, 40.82, 1.5, 'volcan', ['Despierta el Vesubio', 'Vesuvius awakens'], ['Tras siglos dormido, el Vesubio revienta: ríos de lodo y ceniza bajan hasta las puertas de Nápoles.', 'After centuries asleep, Vesuvius bursts: rivers of mud and ash flow down to the gates of Naples.'], ['16 de diciembre de 1631: unas 4.000 víctimas.', '16 December 1631: some 4,000 dead.']],
-      [1649, 1, -5.98, 37.39, 2, 'peste', ['La gran peste de Sevilla', 'The great plague of Seville'], ['La peste entra por el puerto de Sevilla, la ciudad más rica de las Españas: en unos meses muere la mitad.', 'Plague comes in through the port of Seville, the richest city of the Spains: within months half of it dies.'], ['1649: Sevilla perdió cerca de 60.000 habitantes y nunca recuperó su esplendor.', '1649: Seville lost some 60,000 people and never regained its splendour.']],
-    ];
-    function histTick() {
-      if (G.rand || G.turn <= PRE_T) return;
-      const s = S(), h = G.human;
-      HIST.forEach((H, i) => {
-        const [y, q, lon, lat, r, type, ti, tx, hi] = H, t = Qt(y, q), id = 'h' + i;
-        if (s.done[id] || G.turn < t) return;
-        s.done[id] = G.turn;
-        if (G.turn > t + 3 || (G.t0 || 0) > t) return;   // partida empezada después: ya pasó
-        const cs = G.cities.filter((c) => !c.dead && near(c.x, c.y, lon, lat, r));
-        const hasShips = G.units.some((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
-        if (!cs.length && !((type === 'huracan' || type === 'maremoto') && hasShips)) return;   // nada allí: no se cuenta
-        const dmg = hit(type, cs, lon, lat, r);
-        const owners = [...new Set(cs.map((c) => c.owner))];
-        const mineD = dmg.filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
-        const c0 = cs.find((c) => c.owner === h) || cs[0];
-        if (mineD.length) { s.last = G.turn; humanWindow(type, L(ti), L(tx), mineD, L(hi), c0 ? c0.x : lonToX(lon), c0 ? c0.y : latToY(lat)); }
-        else { const f = owners.find((o) => alive(o)); if (f != null) worldWindow(type, f, L(ti), L(tx), dmg.filter((d) => d.c && d.c.owner === f).map((d) => d.txt)); }
-      });
-    }
-
-    // ================= 2. riesgo por región para tus ciudades =================
-    const HUR = [[-100, -55, 8, 32], [80, 100, 8, 24], [105, 145, 8, 40]];
-    const inB = (lo, la, B) => B.some((b) => lo >= b[0] && lo <= b[1] && la >= b[2] && la <= b[3]);
-    const TXT = {
-      terremoto: [(c) => tz(`La tierra tiembla bajo ${c.name}: se agrietan los muros y se derrumban casas.`, `The earth shakes beneath ${c.name}: walls crack and houses collapse.`)],
-      volcan: [(c, v) => tz(`${v[0][0].toUpperCase() + v[0].slice(1)} entra en erupción: la ceniza cae sobre ${c.name} y sus campos.`, `${v[0].replace(/^el |^la /, '')} erupts: ash falls on ${c.name} and its fields.`)],
-      huracan: [(c) => tz(`Un huracán azota ${c.name}: el viento arranca tejados y el mar entra en el puerto.`, `A hurricane lashes ${c.name}: the wind tears off roofs and the sea floods the harbour.`)],
-      peste: [(c) => tz(`La peste ha llegado a ${c.name}: se cierran las puertas y se encienden hogueras en las calles.`, `Plague has come to ${c.name}: the gates are shut and bonfires lit in the streets.`)],
-      incendio: [(c) => tz(`Un gran incendio prende en ${c.name} y salta de tejado en tejado durante tres días.`, `A great fire breaks out in ${c.name} and leaps from roof to roof for three days.`)],
-      hambre: [(c) => tz(`Las cosechas se pierden alrededor de ${c.name}: el pan escasea y sube de precio cada semana.`, `The harvests fail around ${c.name}: bread grows scarce and dearer every week.`)],
-    };
-    function riskTick() {
-      const h = G.human, s = S(); if (h < 0 || !alive(h)) return;
-      if (G.turn - s.last < 14 || G.turn < (G.t0 || 0) + 6) return;
-      if (G.rng() > 0.05) return;
-      const opts = [];
-      for (const c of G.cities) {
-        if (c.dead || c.owner !== h) continue; const lo = lonOf(c), la = latOf(c);
-        if (!G.rand && typeof SEISMIC !== 'undefined' && inBoxes(lo, la, SEISMIC)) opts.push(['terremoto', c, 3]);
-        if (!G.rand && typeof VOLCANOES !== 'undefined') { const v = VOLCANOES.find((v) => Math.abs(v[1] - lo) < 2.5 && Math.abs(v[2] - la) < 2.5); if (v) opts.push(['volcan', c, 2, v]); }
-        if (!G.rand && isCoastal(c.x, c.y) && inB(lo, la, HUR) && (G.turn <= PRE_T || quarter() >= 2)) opts.push(['huracan', c, 4]);
-        if (c.size >= 5) opts.push(['peste', c, 1.2]);
-        if (c.size >= 6) opts.push(['incendio', c, 0.8]);
-        opts.push(['hambre', c, 0.6]);
-      }
-      if (!opts.length) return;
-      const lastT = s.lt; let tot = 0; for (const o of opts) { if (o[0] === lastT) o[2] *= 0.25; tot += o[2]; }
-      let r = G.rng() * tot, pick = opts[0]; for (const o of opts) { r -= o[2]; if (r <= 0) { pick = o; break; } }
-      const [type, c, , v] = pick;
-      const cs = type === 'hambre' ? G.cities.filter((o) => !o.dead && o.owner === h && Math.abs(xToLon(o.x) - lonOf(c)) < 3 && Math.abs(yToLat(o.y) - latOf(c)) < 3).slice(0, 3) : [c];
-      const dmg = hit(type, cs, lonOf(c), latOf(c), 3).filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
-      s.last = G.turn; s.lt = type;
-      humanWindow(type, L(KN[type]) + tz(' en ', ' in ') + c.name, TXT[type][0](c, v), dmg, '', c.x, c.y);
-    }
-
-    // ================= 3. las catástrofes del juego base que tocan una ciudad tuya ya no se quedan en el registro =================
-    const BASE = { ev_terremoto: 'terremoto', ev_tsunami: 'maremoto', ev_volcan: 'volcan', ev_peste: 'peste', ev_hambre: 'hambre', ev_incendio: 'incendio' };
-    const _ep = evPush;
-    evPush = function (ev) {
-      try {
-        if (ev && !ev.kicker && !ev.__dsa && BASE[ev.kind] && G && G.human >= 0) {
-          const c = ev.city != null ? cityById(ev.city) : null;
-          if (c && __cH(c.owner)) {
-            const type = BASE[ev.kind], h = G.human, cost = reliefCost(h); S().last = G.turn;
-            Object.assign(ev, { e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(),
-              opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
-                { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
-              fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
-          }
-        }
-      } catch (e) { console.error('[desastres]', e); }
-      return _ep.apply(this, arguments);
-    };
-
-    const _ct = campTurn;
-    campTurn = function () { const r = _ct.apply(this, arguments); try { cleanRuins(); if (G && G.human >= 0) { histTick(); riskTick(); } } catch (e) { console.error('[desastres]', e); } return r; };
-
-    // ================= 4. todo daño en tus ciudades se avisa (Sofía, 21-dic: «si hubo terremoto o algo, no vi notificación») =================
-    // Algunas catástrofes del juego base dañaban la ciudad sin ventana (el volcán no lleva ciudad; otras iban solo al registro).
-    // Se anota cada daño a una ciudad tuya; si en ese mismo momento no sale ninguna ventana que la nombre, sale una.
-    const pend = [];
-    let flushT = 0;
-    const isMine = (c) => c && !c.dead && G && G.human >= 0 && __cH(c.owner);
-    function covers(ev, p) {
-      if (!ev) return false;
-      if (ev.city != null && ev.city === p.c.id) return true;
-      const s = String(ev.title || '') + ' ' + String(ev.text || '');
-      return s.indexOf(p.c.name) >= 0;
-    }
-    function flush() {
-      flushT = 0;
-      const now = pend.splice(0);
-      for (const p of now) {
-        if (p.seen || !isMine(p.c)) continue;
-        const c = p.c, h = G.human, cost = reliefCost(h), o = p.o || {};
-        const bits = [];
-        if (p.lost && p.lost.length) bits.push(tz('se pierde: ', 'lost: ') + p.lost.join(', '));
-        if (o.size) bits.push(tz('población −', 'population −') + o.size);
-        if (o.food) bits.push(tz('graneros vacíos', 'granaries empty'));
-        if (o.stock) bits.push(tz('se pierde la producción acumulada', 'stored production lost'));
-        const type = o.food && o.stock ? 'volcan' : o.food ? 'hambre' : o.size >= 2 ? 'maremoto' : o.bld >= 2 || (o.bld && o.stock && !o.size) ? 'incendio' : 'terremoto';
-        S().last = G.turn;
-        _ep({ kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, city: c.id, x: c.x, y: c.y,
-          kicker: tz('Catástrofe · ', 'Disaster · ') + dateLabel(), title: tz(`Daños en ${c.name}`, `Damage in ${c.name}`),
-          text: tz(`${c.name} ha sufrido una desgracia`, `${c.name} has been struck by disaster`) + (bits.length ? ': ' + bits.join(' · ') + '.' : '.') +
-            '\n\n' + tz('Las casillas dañadas alrededor de la ciudad rinden menos hasta que un obrero las limpie.', 'The damaged tiles around the city yield less until a worker clears them.'),
-          opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
-            { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
-          fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
-      }
-    }
-    const _dc = damageCity;
-    damageCity = function (c, o) {
-      const r = _dc.apply(this, arguments);
-      try { if (isMine(c) && !G.rand) { pend.push({ c, o, lost: Array.isArray(r) ? r.slice() : [] }); if (!flushT) flushT = setTimeout(flush, 0); } } catch (e) { console.error('[desastres]', e); }
-      return r;
-    };
-    const _ep2 = evPush;
-    evPush = function (ev) {
-      try {
-        if (ev && pend.length) {
-          let hit = null; for (const p of pend) if (!p.seen && covers(ev, p)) { p.seen = 1; hit = hit || p; }
-          // una catástrofe del juego base que nombra una ciudad tuya (p. ej. el volcán, que no lleva ciudad) sale en ventana
-          if (hit && !ev.kicker && BASE[ev.kind] && ev.city == null) ev.city = hit.c.id;   // el apartado 3 la convierte en ventana con socorro
-        }
-      } catch (e) { console.error('[desastres]', e); }
-      return _ep2.apply(this, arguments);
-    };
-
-    // ================= 5. no hay «Ruinas de X» junto a una X que sigue en pie =================
-    const RN = /^(Ruinas de |Ruins of )/;
-    const livingNamed = (nm) => G.cities.some((c) => !c.dead && c.name === nm);
-    const _ra = ruinAdd;
-    ruinAdd = function (x, y, kind, name) {
-      try { if (kind === 'disaster' && RN.test(String(name || '')) && livingNamed(String(name).replace(RN, ''))) return null; } catch (e) { }
-      return _ra.apply(this, arguments);
-    };
-    function cleanRuins() { try { if (G && G.ruins) G.ruins = G.ruins.filter((r) => !(r.kind === 'disaster' && RN.test(String(r.name || '')) && livingNamed(String(r.name).replace(RN, '')))); } catch (e) { } }
-
-    // ================= 6. daños en el terreno pintados (escombros, ceniza, cieno, contaminación), sin la X =================
-    const SPR = {}, SZ = 96;
-    function sprite(kind, v) {
-      const key = kind + v; if (SPR[key]) return SPR[key];
-      const cv = document.createElement('canvas'); cv.width = cv.height = SZ; const g = cv.getContext('2d');
-      let sd = 1 + v * 97 + kind.length * 13; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-      const C = SZ / 2;
-      const base = kind === 'contaminacion' ? [74, 82, 40] : kind === 'ceniza' ? [96, 94, 92] : kind === 'anegado' ? [112, 92, 62] : [118, 98, 74];
-      // mancha orgánica de bordes suaves
-      for (let k = 0; k < 7; k++) {
-        const x = C + (rnd() - .5) * SZ * .4, y = C + (rnd() - .5) * SZ * .34, rx = SZ * (.16 + rnd() * .14), ry = rx * (.55 + rnd() * .3);
-        const gr = g.createRadialGradient(x, y, 0, x, y, rx); gr.addColorStop(0, `rgba(${base},.34)`); gr.addColorStop(1, `rgba(${base},0)`);
-        g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, rx, ry, rnd() * 3, 0, 6.3); g.fill();
-      }
-      if (kind === 'anegado') {
-        for (let k = 0; k < 3; k++) {
-          const x = C + (rnd() - .5) * SZ * .42, y = C + (rnd() - .5) * SZ * .3, rx = SZ * (.07 + rnd() * .07), ry = rx * .45;
-          g.fillStyle = 'rgba(70,64,48,.55)'; g.beginPath(); g.ellipse(x, y + 1.5, rx * 1.08, ry * 1.15, 0, 0, 6.3); g.fill();
-          g.fillStyle = 'rgba(118,138,140,.8)'; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.3); g.fill();
-          g.strokeStyle = 'rgba(214,226,222,.7)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x - rx * .15, y - ry * .2, rx * .55, ry * .35, 0, 3.6, 5.6); g.stroke();
-        }
-      } else if (kind === 'ceniza') {
-        for (let k = 0; k < 70; k++) { const a = rnd() * 6.3, d = Math.sqrt(rnd()) * SZ * .3; g.fillStyle = rnd() < .5 ? 'rgba(52,50,50,.55)' : 'rgba(170,168,164,.55)'; g.fillRect(C + Math.cos(a) * d, C + Math.sin(a) * d * .7, 1.6, 1.6); }
-        for (let k = 0; k < 2; k++) { const x = C + (rnd() - .5) * SZ * .4, y = C + (rnd() - .3) * SZ * .25; g.strokeStyle = 'rgba(38,30,26,.85)'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 3, y - SZ * (.08 + rnd() * .06)); g.stroke(); }
-      } else if (kind === 'contaminacion') {
-        for (let k = 0; k < 3; k++) { const x = C + (rnd() - .5) * SZ * .36, y = C + (rnd() - .5) * SZ * .26, rx = SZ * (.06 + rnd() * .06); g.fillStyle = 'rgba(34,36,24,.6)'; g.beginPath(); g.ellipse(x, y, rx, rx * .5, 0, 0, 6.3); g.fill(); g.strokeStyle = 'rgba(150,120,170,.35)'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, rx * .6, rx * .25, 0, 0, 6.3); g.stroke(); }
-      } else {
-        // escombros: piedras y una viga rota
-        for (let k = 0; k < 9; k++) {
-          const x = C + (rnd() - .5) * SZ * .46, y = C + (rnd() - .5) * SZ * .3, r = SZ * (.025 + rnd() * .035), n = 5, pts = [];
-          for (let j = 0; j < n; j++) { const a = j / n * 6.3 + rnd() * .5, d = r * (.7 + rnd() * .5); pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d * .75]); }
-          g.fillStyle = 'rgba(40,32,24,.4)'; g.beginPath(); pts.forEach((p, j) => j ? g.lineTo(p[0] + 1.5, p[1] + 2) : g.moveTo(p[0] + 1.5, p[1] + 2)); g.fill();
-          const t = 150 + rnd() * 50 | 0; g.fillStyle = `rgb(${t},${t - 10},${t - 28})`; g.beginPath(); pts.forEach((p, j) => j ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill();
-          g.fillStyle = 'rgba(255,248,230,.25)'; g.beginPath(); g.arc(x - r * .25, y - r * .25, r * .35, 0, 6.3); g.fill();
-        }
-        const x = C + (rnd() - .5) * SZ * .2, y = C + (rnd() - .5) * SZ * .15; g.save(); g.translate(x, y); g.rotate((rnd() - .5) * 1.2);
-        g.fillStyle = 'rgba(40,30,20,.35)'; g.fillRect(-SZ * .14 + 1.5, -2 + 2, SZ * .28, 4.5); g.fillStyle = '#6e4e30'; g.fillRect(-SZ * .14, -2, SZ * .28, 4.5); g.fillStyle = '#8a6440'; g.fillRect(-SZ * .14, -2, SZ * .28, 1.5); g.restore();
-      }
-      return (SPR[key] = cv);
-    }
-    const _ddm = drawDamageMarks;
-    drawDamageMarks = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
-      const d = G && G.dmg; if (!d) return _ddm.apply(this, arguments);
-      G.dmg = null; try { _ddm.apply(this, arguments); } finally { G.dmg = d; }   // fronteras y lo demás de la cadena, sin las X
-      if (ts < 6) return;
-      try {
-        const s = ts * 1.25, o = (s - ts) / 2;
-        for (const k in d) { const i = Number(k), x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0 || x > x1 || y < y0 || y > y1 || !G.explored[i]) continue;
-          const v = ((x * 73856093) ^ (y * 19349663)) >>> 0; ctx.drawImage(sprite(d[k] || 'escombros', v % 3), sx(x) - o, sy(y) - o, s, s); }
-      } catch (e) { }
-    };
-    window.__DSA = { HIST, histTick, riskTick, hit, flush, cleanRuins, sprite };
-  } catch (e) { console.error('[desastres]', e); }
-})();
-/* [/desastres] */
 /* [consejo] */
 /* [consejo] Consejo de asesores en mesa redonda (Sofía, 21-dic: «los asesores son pasivos, hazlos activos… que lo hagan en
    mesa redonda»). Cuando hay oro para dos o más propuestas, el Consejo se reúne en UNA sola ventana: cada asesor defiende su
@@ -39410,6 +38289,1250 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
   window.__IA2 = { MS, t: { demand: f => tryDemand(f, true), plan: (f, o, w) => planWar(f, o, w), border: (f, n) => borderWatch(f, n), ally: f => offerAlliance(f, true), np: nearestPair, lr: localRatio, decl: declare, coal: () => { S().coalT = -99; coalition(); }, S }, stats: () => G && G.ia2 ? Object.assign({ armies: Object.keys(G.ia2.arm).length, plans: Object.keys(G.ia2.plan).length }, G.ia2.st) : null, PROF };
 })();
 /* [/ia_desafio] */
+/* [desastres] Catástrofes que se ven y se sienten (Sofía, 21-dic: «no vi ni un evento de terremoto, peste, huracán, volcán… aunque
+   me consta ya estaba en la mecánica»). El Bloque 32 mandaba los terremotos, maremotos, volcanes, pestes, hambres e incendios
+   genéricos solo al registro, y los huracanes no existían.
+   1. Calendario histórico 1495-1649 (huracanes de La Española y de la Flota de 1622, terremotos de Estambul, Lisboa, Shaanxi y
+      Ferrara, Etna, Vesubio y Huaynaputina, hambre de Castilla y de Moscovia, pestes de Londres, Venecia, Milán y Sevilla):
+      ocurre en su fecha y en su lugar, daña de verdad las ciudades y barcos que haya allí, sean de quien sean. Si no hay nada
+      tuyo ni de nadie a la vista, no se cuenta. Fuera de esos lugares, nada.
+   2. Riesgo según la región para tus ciudades (zonas sísmicas, volcanes cercanos, costas de huracanes en su estación, ciudades
+      grandes para pestes e incendios): de vez en cuando (no más de una cada ~14 turnos).
+   3. Toda catástrofe que toca una ciudad tuya abre una ventana (no solo el registro) con una decisión: socorrer (cuesta oro,
+      ánimo +1) o dejar que cada cual se las arregle (ánimo −1). Las de otros reinos con los que tienes contacto salen como
+      crónica del mundo.
+   Estado en G.dsa. Va al final de la cadena (después de [decisiones]). Se añade con aplicar_desastres.js. ES/EN. */
+(function () {
+  'use strict';
+  try {
+    const EN = true;
+    const tz = (es, en) => (EN ? en : es);
+    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
+    const S = () => { const s = G.dsa || (G.dsa = {}); s.done = s.done || {}; if (s.last == null) s.last = -99; return s; };
+    window.dsaState = S;
+    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
+    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
+    const lonOf = (c) => xToLon(c.x), latOf = (c) => yToLat(c.y);
+    const near = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
+    const Qt = (y, q) => PRE_T + 1 + 4 * (y - 1492) + (q || 0);
+    const quarter = () => ((G.turn - PRE_T - 1) % 4 + 4) % 4;   // 0 invierno · 1 primavera · 2 verano · 3 otoño (1492+)
+
+    const IMG = { terremoto: 'ev_terremoto', volcan: 'ev_volcan', huracan: 'ev_tsunami', maremoto: 'ev_tsunami', peste: 'ev2_peste_negra', hambre: 'ev2_hambruna_vecino', incendio: 'ev_incendio' };
+    const KN = { terremoto: ['Terremoto', 'Earthquake'], volcan: ['Erupción', 'Eruption'], huracan: ['Huracán', 'Hurricane'], maremoto: ['Maremoto', 'Tsunami'], peste: ['Peste', 'Plague'], hambre: ['Hambre', 'Famine'], incendio: ['Incendio', 'Fire'] };
+    // daño real según el tipo
+    function hit(type, cs, lon, lat, r) {
+      const out = [];
+      for (const c of cs) {
+        const before = c.size; let lost = [];
+        if (type === 'terremoto' || type === 'maremoto') lost = damageCity(c, { size: 1, bld: 1 });
+        else if (type === 'volcan') lost = damageCity(c, { size: 1, food: 1, stock: 1 });
+        else if (type === 'huracan') lost = damageCity(c, { bld: 1, stock: 1 });
+        else if (type === 'hambre') lost = damageCity(c, { size: 1, food: 1 });
+        else if (type === 'incendio') lost = damageCity(c, { bld: 2, stock: 1 });
+        else if (type === 'peste') { lost = damageCity(c, { size: 1 }); try { if (!c.ill && DISEASES.peste) infect(c, 'peste', false); } catch (e) { } }
+        const bits = []; if (c.size < before) bits.push(tz(`población ${c.size - before}`, `population ${c.size - before}`)); if (lost.length) bits.push(tz('se pierde: ', 'lost: ') + lost.join(', '));
+        if (type === 'hambre' || type === 'volcan') bits.push(tz('graneros vacíos', 'granaries empty'));
+        out.push({ c, txt: `${c.name}: ${bits.length ? bits.join(' · ') : tz('daños menores', 'minor damage')}` });
+      }
+      let ships = 0;
+      if ((type === 'huracan' || type === 'maremoto') && lon != null) {
+        const us = G.units.filter((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
+        for (const u of us) if (G.rng() < 0.5) { try { removeUnit(u); ships++; if (__cH(u.owner)) out.push({ c: null, f: u.owner, txt: tz(`se hunde un ${UNITS[u.type].n}`, `a ${UNITS[u.type].n} sinks`) }); } catch (e) { } }
+      }
+      try { G._rc = null; for (const c of cs) computeCity(c); } catch (e) { }
+      return out;
+    }
+    // oro del socorro, según la economía (como las decisiones)
+    function reliefCost(f) { let n = 0; try { n = factionIncome(f).net; } catch (e) { } return Math.max(30, Math.min(400, Math.round(n * 1.5 / 10) * 10)); }
+    function mood(f, n, t) { try { const d = (window.__DEC && window.__DEC.S) ? window.__DEC.S() : null; if (d) d.mood.push({ f, n, u: G.turn + t }); } catch (e) { } }
+    function humanWindow(type, title, text, dmg, hist, x, y) {
+      const h = G.human, cost = reliefCost(h);
+      const ev = { kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(), title, x, y,
+        text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') + (hist ? '\n\n' + tz('En la historia: ', 'In history: ') + hist : ''),
+        opts: [
+          { n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: tz('Grano, techo y limosnas desde la Corona.', 'Grain, shelter and alms from the Crown.') + `<br><span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
+          { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: tz('El tesoro no se toca; el pueblo lo recordará.', 'The treasury stays untouched; the people will remember.') + `<br><span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` },
+        ],
+        fns: [
+          () => { const fs = G.fac[h]; fs.gold = Math.max(0, fs.gold - cost); mood(h, 1, 6); try { note(h, tz(`Socorres a los damnificados (−${cost} oro).`, `You relieve the victims (−${cost} gold).`)); } catch (e) { } },
+          () => { mood(h, -1, 6); },
+        ] };
+      evPush(ev);
+    }
+    function worldWindow(type, f, title, text, dmg) {
+      const h = G.human;
+      if (h >= 0 && alive(f) && G.contact[h] && G.contact[h][f]) evPush({ kind: IMG[type], img: IMG[type], kicker: tz('Crónica del mundo · ', 'World chronicle · ') + dateLabel(), title: fname(f) + ' · ' + title, text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') });
+      else if (h >= 0) try { note(h, title + ': ' + text.split('.')[0] + '.'); } catch (e) { }
+    }
+
+    // ================= 1. calendario histórico =================
+    // [año, trimestre, lon, lat, radio en grados, tipo, título, texto, en la historia]
+    const HIST = [
+      [1495, 3, -71.1, 19.9, 4, 'huracan', ['El huracán de La Isabela', 'The La Isabela hurricane'], ['Un viento como nunca se ha visto arranca casas y hunde naves en la costa norte de La Española. Los taínos lo llaman «huracán».', 'A wind such as none has ever seen tears down houses and sinks ships on the north coast of Hispaniola. The Taíno call it “hurakan”.'], ['En octubre de 1495 se hundieron en La Isabela varias naves de Colón: el primer huracán que vieron los europeos.', 'In October 1495 several of Columbus\'s ships sank at La Isabela: the first hurricane Europeans saw.']],
+      [1498, 3, 137.5, 34.5, 3, 'maremoto', ['El terremoto de Meiō', 'The Meiō earthquake'], ['La tierra tiembla bajo el mar del Japón y una ola gigantesca barre la costa de Tōkaidō.', 'The earth shakes beneath the sea of Japan and a giant wave sweeps the Tōkaidō coast.'], ['Septiembre de 1498: el maremoto se llevó el templo que cubría el Gran Buda de Kamakura, que desde entonces está al aire libre.', 'September 1498: the tsunami swept away the hall over the Great Buddha of Kamakura, which has stood in the open ever since.']],
+      [1502, 2, -69.9, 18.5, 5, 'huracan', ['La flota del oro se hunde', 'The gold fleet sinks'], ['Un huracán sorprende a la flota que zarpaba de Santo Domingo hacia Castilla: una treintena de naves se van a pique con su oro y sus hombres.', 'A hurricane catches the fleet leaving Santo Domingo for Castile: some thirty ships go down with their gold and their men.'], ['Julio de 1502: Colón avisó de la tormenta y el gobernador Ovando no le hizo caso. Murió Bobadilla y se perdió la mayor pepita de oro hallada hasta entonces.', 'July 1502: Columbus warned of the storm and Governor Ovando ignored him. Bobadilla died and the largest gold nugget yet found was lost.']],
+      [1506, 0, -4.0, 40.4, 4, 'hambre', ['Los años del hambre en Castilla', 'The hunger years in Castile'], ['Tras tres malas cosechas no hay pan en Castilla: el trigo se paga a precio de oro y la peste sigue al hambre.', 'After three bad harvests there is no bread in Castile: wheat costs its weight in gold, and plague follows hunger.'], ['Castilla sufrió hambre y peste entre 1504 y 1507.', 'Castile suffered famine and plague between 1504 and 1507.']],
+      [1509, 3, 28.97, 41.01, 2, 'terremoto', ['El «pequeño Juicio Final»', 'The “Little Day of Judgement”'], ['Un terremoto y un maremoto sacuden Estambul durante semanas: caen murallas, mezquitas y miles de casas.', 'An earthquake and a tsunami shake Istanbul for weeks: walls, mosques and thousands of houses fall.'], ['Septiembre de 1509. Bayezid II mandó reconstruir la ciudad con 80.000 obreros.', 'September 1509. Bayezid II had the city rebuilt with 80,000 workers.']],
+      [1531, 0, -9.14, 38.72, 2, 'terremoto', ['Tiembla Lisboa', 'Lisbon shakes'], ['Un terremoto derriba casas e iglesias en Lisboa y el Tajo se sale de su cauce. Los frailes predican que es castigo por los cristianos nuevos.', 'An earthquake brings down houses and churches in Lisbon and the Tagus bursts its banks. Friars preach it is punishment for the New Christians.'], ['26 de enero de 1531. El poeta Gil Vicente se enfrentó a los frailes de Santarém por culpar a los conversos.', '26 January 1531. The poet Gil Vicente confronted the friars of Santarém for blaming the converts.']],
+      [1536, 1, 15.0, 37.7, 1.5, 'volcan', ['Erupciona el Etna', 'Etna erupts'], ['El Etna escupe lava y ceniza sobre los campos de Catania.', 'Etna spews lava and ash over the fields of Catania.'], ['Erupción de 1536.', 'The 1536 eruption.']],
+      [1556, 0, 108.9, 34.3, 4, 'terremoto', ['El gran terremoto de Shaanxi', 'The great Shaanxi earthquake'], ['La tierra se abre en el valle del Wei: se hunden las casas-cueva excavadas en el loess, con sus familias dentro.', 'The earth opens in the Wei valley: the cave-homes dug into the loess collapse with their families inside.'], ['23 de enero de 1556: el terremoto más mortífero de la historia, unas 830.000 víctimas.', '23 January 1556: the deadliest earthquake in history, some 830,000 dead.']],
+      [1563, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste llega a Londres con las tropas que vuelven de El Havre: las parroquias no dan abasto a enterrar.', 'Plague reaches London with the troops returning from Le Havre: the parishes cannot bury the dead fast enough.'], ['La peste de 1563 mató a cerca de una cuarta parte de los londinenses.', 'The plague of 1563 killed about a quarter of Londoners.']],
+      [1570, 3, 11.62, 44.84, 1.2, 'terremoto', ['Terremoto en Ferrara', 'Earthquake in Ferrara'], ['Meses de temblores agrietan los palacios de Ferrara; la corte de los Este huye al campo.', 'Months of tremors crack the palaces of Ferrara; the Este court flees to the countryside.'], ['Noviembre de 1570. Pirro Ligorio escribió a raíz de él el primer tratado sobre cómo construir contra los terremotos.', 'November 1570. Pirro Ligorio then wrote the first treatise on building against earthquakes.']],
+      [1576, 2, 12.33, 45.44, 3.5, 'peste', ['La peste de San Carlos', 'The plague of Saint Charles'], ['La peste vacía Venecia y Milán: se cierran las puertas y se abren lazaretos en las islas.', 'Plague empties Venice and Milan: the gates are shut and lazarettos opened on the islands.'], ['1575-1577. Venecia perdió a un tercio de sus habitantes y prometió la iglesia del Redentor.', '1575-1577. Venice lost a third of its people and vowed the church of the Redeemer.']],
+      [1599, 1, -5.98, 37.39, 4, 'peste', ['La peste atlántica', 'The Atlantic plague'], ['Una peste llegada por mar desde el norte baja por Castilla hasta Sevilla y Andalucía.', 'A plague arriving by sea from the north spreads through Castile down to Seville and Andalusia.'], ['1596-1602: medio millón de muertos en Castilla.', '1596-1602: half a million dead in Castile.']],
+      [1600, 0, -70.85, -16.6, 3, 'volcan', ['Revienta el Huaynaputina', 'Huaynaputina explodes'], ['Un volcán de los Andes revienta y cubre de ceniza Arequipa y los valles del sur del Perú.', 'An Andean volcano bursts and buries Arequipa and the southern valleys of Peru in ash.'], ['Febrero de 1600: la mayor erupción de la historia de Sudamérica. Su ceniza enfrió el clima del mundo.', 'February 1600: the largest eruption in South American history. Its ash cooled the world\'s climate.']],
+      [1601, 2, 37.6, 55.75, 7, 'hambre', ['El año sin verano en Moscovia', 'The year without a summer in Muscovy'], ['Nieva en pleno verano y las cosechas se pudren en el campo. Moscú se llena de hambrientos.', 'It snows in high summer and the harvests rot in the fields. Moscow fills with the starving.'], ['La gran hambruna de 1601-1603, ligada a la erupción del Huaynaputina, mató a un tercio de los rusos y abrió el Tiempo de las Revueltas.', 'The great famine of 1601-1603, linked to the Huaynaputina eruption, killed a third of Russians and opened the Time of Troubles.']],
+      [1622, 3, -81.5, 24.5, 5, 'huracan', ['El huracán de la Flota de Tierra Firme', 'The hurricane of the Tierra Firme fleet'], ['Un huracán cae sobre la flota que salía de La Habana: los galeones se estrellan en los cayos de Florida con la plata del Perú.', 'A hurricane falls on the fleet leaving Havana: the galleons are wrecked on the Florida Keys with the silver of Peru.'], ['Septiembre de 1622: se hundieron el Nuestra Señora de Atocha y el Santa Margarita.', 'September 1622: the Nuestra Señora de Atocha and the Santa Margarita sank.']],
+      [1625, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste estalla el año de la coronación de Carlos I: el Parlamento huye a Oxford.', 'Plague breaks out in the year of Charles I\'s coronation: Parliament flees to Oxford.'], ['Unos 35.000 muertos en 1625.', 'Some 35,000 dead in 1625.']],
+      [1630, 1, 9.19, 45.46, 4, 'peste', ['La peste de Milán', 'The plague of Milan'], ['Los lansquenetes que bajan a Mantua traen la peste: Milán y Venecia cierran sus puertas, demasiado tarde.', 'The landsknechts marching on Mantua bring the plague: Milan and Venice shut their gates, too late.'], ['1629-1631: murió casi la mitad de Milán. Manzoni la contó en «Los novios».', '1629-1631: almost half of Milan died. Manzoni told it in “The Betrothed”.']],
+      [1631, 3, 14.43, 40.82, 1.5, 'volcan', ['Despierta el Vesubio', 'Vesuvius awakens'], ['Tras siglos dormido, el Vesubio revienta: ríos de lodo y ceniza bajan hasta las puertas de Nápoles.', 'After centuries asleep, Vesuvius bursts: rivers of mud and ash flow down to the gates of Naples.'], ['16 de diciembre de 1631: unas 4.000 víctimas.', '16 December 1631: some 4,000 dead.']],
+      [1649, 1, -5.98, 37.39, 2, 'peste', ['La gran peste de Sevilla', 'The great plague of Seville'], ['La peste entra por el puerto de Sevilla, la ciudad más rica de las Españas: en unos meses muere la mitad.', 'Plague comes in through the port of Seville, the richest city of the Spains: within months half of it dies.'], ['1649: Sevilla perdió cerca de 60.000 habitantes y nunca recuperó su esplendor.', '1649: Seville lost some 60,000 people and never regained its splendour.']],
+    ];
+    function histTick() {
+      if (G.rand || G.turn <= PRE_T) return;
+      const s = S(), h = G.human;
+      HIST.forEach((H, i) => {
+        const [y, q, lon, lat, r, type, ti, tx, hi] = H, t = Qt(y, q), id = 'h' + i;
+        if (s.done[id] || G.turn < t) return;
+        s.done[id] = G.turn;
+        if (G.turn > t + 3 || (G.t0 || 0) > t) return;   // partida empezada después: ya pasó
+        const cs = G.cities.filter((c) => !c.dead && near(c.x, c.y, lon, lat, r));
+        const hasShips = G.units.some((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
+        if (!cs.length && !((type === 'huracan' || type === 'maremoto') && hasShips)) return;   // nada allí: no se cuenta
+        const dmg = hit(type, cs, lon, lat, r);
+        const owners = [...new Set(cs.map((c) => c.owner))];
+        const mineD = dmg.filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
+        const c0 = cs.find((c) => c.owner === h) || cs[0];
+        if (mineD.length) { s.last = G.turn; humanWindow(type, L(ti), L(tx), mineD, L(hi), c0 ? c0.x : lonToX(lon), c0 ? c0.y : latToY(lat)); }
+        else { const f = owners.find((o) => alive(o)); if (f != null) worldWindow(type, f, L(ti), L(tx), dmg.filter((d) => d.c && d.c.owner === f).map((d) => d.txt)); }
+      });
+    }
+
+    // ================= 2. riesgo por región para tus ciudades =================
+    const HUR = [[-100, -55, 8, 32], [80, 100, 8, 24], [105, 145, 8, 40]];
+    const inB = (lo, la, B) => B.some((b) => lo >= b[0] && lo <= b[1] && la >= b[2] && la <= b[3]);
+    const TXT = {
+      terremoto: [(c) => tz(`La tierra tiembla bajo ${c.name}: se agrietan los muros y se derrumban casas.`, `The earth shakes beneath ${c.name}: walls crack and houses collapse.`)],
+      volcan: [(c, v) => tz(`${v[0][0].toUpperCase() + v[0].slice(1)} entra en erupción: la ceniza cae sobre ${c.name} y sus campos.`, `${v[0].replace(/^el |^la /, '')} erupts: ash falls on ${c.name} and its fields.`)],
+      huracan: [(c) => tz(`Un huracán azota ${c.name}: el viento arranca tejados y el mar entra en el puerto.`, `A hurricane lashes ${c.name}: the wind tears off roofs and the sea floods the harbour.`)],
+      peste: [(c) => tz(`La peste ha llegado a ${c.name}: se cierran las puertas y se encienden hogueras en las calles.`, `Plague has come to ${c.name}: the gates are shut and bonfires lit in the streets.`)],
+      incendio: [(c) => tz(`Un gran incendio prende en ${c.name} y salta de tejado en tejado durante tres días.`, `A great fire breaks out in ${c.name} and leaps from roof to roof for three days.`)],
+      hambre: [(c) => tz(`Las cosechas se pierden alrededor de ${c.name}: el pan escasea y sube de precio cada semana.`, `The harvests fail around ${c.name}: bread grows scarce and dearer every week.`)],
+    };
+    function riskTick() {
+      const h = G.human, s = S(); if (h < 0 || !alive(h)) return;
+      if (G.turn - s.last < 14 || G.turn < (G.t0 || 0) + 6) return;
+      if (G.rng() > 0.05) return;
+      const opts = [];
+      for (const c of G.cities) {
+        if (c.dead || c.owner !== h) continue; const lo = lonOf(c), la = latOf(c);
+        if (!G.rand && typeof SEISMIC !== 'undefined' && inBoxes(lo, la, SEISMIC)) opts.push(['terremoto', c, 3]);
+        if (!G.rand && typeof VOLCANOES !== 'undefined') { const v = VOLCANOES.find((v) => Math.abs(v[1] - lo) < 2.5 && Math.abs(v[2] - la) < 2.5); if (v) opts.push(['volcan', c, 2, v]); }
+        if (!G.rand && isCoastal(c.x, c.y) && inB(lo, la, HUR) && (G.turn <= PRE_T || quarter() >= 2)) opts.push(['huracan', c, 4]);
+        if (c.size >= 5) opts.push(['peste', c, 1.2]);
+        if (c.size >= 6) opts.push(['incendio', c, 0.8]);
+        opts.push(['hambre', c, 0.6]);
+      }
+      if (!opts.length) return;
+      const lastT = s.lt; let tot = 0; for (const o of opts) { if (o[0] === lastT) o[2] *= 0.25; tot += o[2]; }
+      let r = G.rng() * tot, pick = opts[0]; for (const o of opts) { r -= o[2]; if (r <= 0) { pick = o; break; } }
+      const [type, c, , v] = pick;
+      const cs = type === 'hambre' ? G.cities.filter((o) => !o.dead && o.owner === h && Math.abs(xToLon(o.x) - lonOf(c)) < 3 && Math.abs(yToLat(o.y) - latOf(c)) < 3).slice(0, 3) : [c];
+      const dmg = hit(type, cs, lonOf(c), latOf(c), 3).filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
+      s.last = G.turn; s.lt = type;
+      humanWindow(type, L(KN[type]) + tz(' en ', ' in ') + c.name, TXT[type][0](c, v), dmg, '', c.x, c.y);
+    }
+
+    // ================= 3. las catástrofes del juego base que tocan una ciudad tuya ya no se quedan en el registro =================
+    const BASE = { ev_terremoto: 'terremoto', ev_tsunami: 'maremoto', ev_volcan: 'volcan', ev_peste: 'peste', ev_hambre: 'hambre', ev_incendio: 'incendio' };
+    const _ep = evPush;
+    evPush = function (ev) {
+      try {
+        if (ev && !ev.kicker && !ev.__dsa && BASE[ev.kind] && G && G.human >= 0) {
+          const c = ev.city != null ? cityById(ev.city) : null;
+          if (c && __cH(c.owner)) {
+            const type = BASE[ev.kind], h = G.human, cost = reliefCost(h); S().last = G.turn;
+            Object.assign(ev, { e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(),
+              opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
+                { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
+              fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
+          }
+        }
+      } catch (e) { console.error('[desastres]', e); }
+      return _ep.apply(this, arguments);
+    };
+
+    const _ct = campTurn;
+    campTurn = function () { const r = _ct.apply(this, arguments); try { cleanRuins(); if (G && G.human >= 0) { histTick(); riskTick(); } } catch (e) { console.error('[desastres]', e); } return r; };
+
+    // ================= 4. todo daño en tus ciudades se avisa (Sofía, 21-dic: «si hubo terremoto o algo, no vi notificación») =================
+    // Algunas catástrofes del juego base dañaban la ciudad sin ventana (el volcán no lleva ciudad; otras iban solo al registro).
+    // Se anota cada daño a una ciudad tuya; si en ese mismo momento no sale ninguna ventana que la nombre, sale una.
+    const pend = [];
+    let flushT = 0;
+    const isMine = (c) => c && !c.dead && G && G.human >= 0 && __cH(c.owner);
+    function covers(ev, p) {
+      if (!ev) return false;
+      if (ev.city != null && ev.city === p.c.id) return true;
+      const s = String(ev.title || '') + ' ' + String(ev.text || '');
+      return s.indexOf(p.c.name) >= 0;
+    }
+    function flush() {
+      flushT = 0;
+      const now = pend.splice(0);
+      for (const p of now) {
+        if (p.seen || !isMine(p.c)) continue;
+        const c = p.c, h = G.human, cost = reliefCost(h), o = p.o || {};
+        const bits = [];
+        if (p.lost && p.lost.length) bits.push(tz('se pierde: ', 'lost: ') + p.lost.join(', '));
+        if (o.size) bits.push(tz('población −', 'population −') + o.size);
+        if (o.food) bits.push(tz('graneros vacíos', 'granaries empty'));
+        if (o.stock) bits.push(tz('se pierde la producción acumulada', 'stored production lost'));
+        const type = o.food && o.stock ? 'volcan' : o.food ? 'hambre' : o.size >= 2 ? 'maremoto' : o.bld >= 2 || (o.bld && o.stock && !o.size) ? 'incendio' : 'terremoto';
+        S().last = G.turn;
+        _ep({ kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, city: c.id, x: c.x, y: c.y,
+          kicker: tz('Catástrofe · ', 'Disaster · ') + dateLabel(), title: tz(`Daños en ${c.name}`, `Damage in ${c.name}`),
+          text: tz(`${c.name} ha sufrido una desgracia`, `${c.name} has been struck by disaster`) + (bits.length ? ': ' + bits.join(' · ') + '.' : '.') +
+            '\n\n' + tz('Las casillas dañadas alrededor de la ciudad rinden menos hasta que un obrero las limpie.', 'The damaged tiles around the city yield less until a worker clears them.'),
+          opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
+            { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
+          fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
+      }
+    }
+    const _dc = damageCity;
+    damageCity = function (c, o) {
+      const r = _dc.apply(this, arguments);
+      try { if (isMine(c) && !G.rand) { pend.push({ c, o, lost: Array.isArray(r) ? r.slice() : [] }); if (!flushT) flushT = setTimeout(flush, 0); } } catch (e) { console.error('[desastres]', e); }
+      return r;
+    };
+    const _ep2 = evPush;
+    evPush = function (ev) {
+      try {
+        if (ev && pend.length) {
+          let hit = null; for (const p of pend) if (!p.seen && covers(ev, p)) { p.seen = 1; hit = hit || p; }
+          // una catástrofe del juego base que nombra una ciudad tuya (p. ej. el volcán, que no lleva ciudad) sale en ventana
+          if (hit && !ev.kicker && BASE[ev.kind] && ev.city == null) ev.city = hit.c.id;   // el apartado 3 la convierte en ventana con socorro
+        }
+      } catch (e) { console.error('[desastres]', e); }
+      return _ep2.apply(this, arguments);
+    };
+
+    // ================= 5. no hay «Ruinas de X» junto a una X que sigue en pie =================
+    const RN = /^(Ruinas de |Ruins of )/;
+    const livingNamed = (nm) => G.cities.some((c) => !c.dead && c.name === nm);
+    const _ra = ruinAdd;
+    ruinAdd = function (x, y, kind, name) {
+      try { if (kind === 'disaster' && RN.test(String(name || '')) && livingNamed(String(name).replace(RN, ''))) return null; } catch (e) { }
+      return _ra.apply(this, arguments);
+    };
+    function cleanRuins() { try { if (G && G.ruins) G.ruins = G.ruins.filter((r) => !(r.kind === 'disaster' && RN.test(String(r.name || '')) && livingNamed(String(r.name).replace(RN, '')))); } catch (e) { } }
+
+    // ================= 6. daños en el terreno con láminas pintadas (Sofía, 21-dic: la X «fea», las manchas «feísimas», «usa chatgpt siempre») =================
+    // arte/dmg_{escombros,ceniza,anegado,contaminacion}.webp, pintadas con ChatGPT, fondo transparente, vista cenital-oblicua como el suelo.
+    // Hasta que carguen no se dibuja nada (nunca la X). Mismas láminas en el mapa y en la vista de campo.
+    const DK = ['escombros', 'ceniza', 'anegado', 'contaminacion'], DIM = {};
+    for (const k of DK) { const im = new Image(); im.onload = () => { DIM[k] = im; try { UI.dirty = true; } catch (e) { } }; im.src = 'arte/dmg_' + k + '.webp'; }
+    const _ddm = drawDamageMarks;
+    drawDamageMarks = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
+      const d = G && G.dmg; if (!d) return _ddm.apply(this, arguments);
+      G.dmg = null; try { _ddm.apply(this, arguments); } finally { G.dmg = d; }   // fronteras y lo demás de la cadena, sin las X
+      if (ts < 6) return;
+      try {
+        const w = ts * .7;
+        for (const k in d) { const i = Number(k), x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0 || x > x1 || y < y0 || y > y1 || !G.explored[i]) continue;
+          const im = DIM[d[k]] || DIM.escombros; if (!im) continue;
+          const v = ((x * 73856093) ^ (y * 19349663)) >>> 0, fl = v & 1;
+          const h = w * im.naturalHeight / im.naturalWidth, cx = sx(x) + ts / 2, by = sy(y) + ts / 2 + w * .3;   // el suelo de la lámina, centrado en la casilla
+          if (fl) { ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.drawImage(im, -w / 2, by - h, w, h); ctx.restore(); }
+          else ctx.drawImage(im, cx - w / 2, by - h, w, h); }
+      } catch (e) { }
+    };
+    window.__DSA = { HIST, histTick, riskTick, hit, flush, cleanRuins, DIM };
+  } catch (e) { console.error('[desastres]', e); }
+})();
+/* [/desastres] */
+/* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
+   Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
+   - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
+     Se ve dónde forma el enemigo y qué ventaja tiene cada choque (▲ / ▼). Pulsa una tropa y luego un frente para moverla.
+   - Barra de turno (como Final Fantasy VII, modo espera): cada tropa llena su barra según su velocidad; cuando se llena,
+     el tiempo se para y eliges qué hace. Las tropas enemigas actúan solas cuando se llena la suya.
+   - Acciones: Atacar (cuerpo a cuerpo al primero de su frente; tiradores y asedio a cualquier frente), Cubrirse,
+     Cambiar de frente, Flanquear (si en su frente no queda enemigo: entra por el costado de otro frente, +35 %) y un golpe propio:
+     piqueros «Erizo de picas» (los jinetes se estrellan), espada «Asalto», tiradores «Lluvia de flechas» / «Descarga cerrada»
+     (a todos los frentes), jinetes «Carga» (doble contra tiradores y asedio), asedio «Andanada» (dos tropas del frente).
+   - Mando: el general no pelea; una vez por batalla lanza su golpe (todas sus tropas listas y +20 % en su siguiente acción).
+     Monjes y médicos tampoco pelean: arengan, convierten (una vez) o curan cuando se llena su barra.
+   - Lámina por tropa: piqueros siempre en cuadro de picas; espadas y hombres de armas con su propia lámina (arte/f_espada_*.webp).
+   El resultado se aplica con stkApply como antes (vida real de cada unidad, retiradas, experiencia, cautivos). */
+(function () {
+  if (typeof stkPlay !== 'function' || typeof stkApply !== 'function') return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const TX = {
+    deploy: L('Despliega tu ejército: pulsa una tropa y luego el frente donde la quieres.', 'Deploy your army: click a troop, then the front where you want it.'),
+    go: L('¡A la batalla!', 'To battle!'), auto: L('Que luchen solas', 'Let them fight'), fast: L('Rápido', 'Fast'), retreat: L('Retirada', 'Retreat'),
+    lanes: L(['Flanco izquierdo', 'Centro', 'Flanco derecho'], ['Left flank', 'Centre', 'Right flank']),
+    attack: L('Atacar', 'Attack'), cover: L('Cubrirse', 'Brace'), move: L('Cambiar de frente', 'Change front'), flank: L('Flanquear', 'Flank'),
+    pick: L('Elige objetivo: pulsa una tropa enemiga que brille (Esc: volver)', 'Choose a target: click a glowing enemy troop (Esc: back)'),
+    miss: L('¡Fallo!', 'Miss!'), wins: L('¡Victoria!', 'Victory!'), loses: L('Derrota', 'Defeat'), retired: L('Retirada', 'Retreat'), cont: L('Continuar', 'Continue'),
+    ready: L('¡Lista!', 'Ready!'), adv: L('Ventaja', 'Advantage'), dis: L('Desventaja', 'Disadvantage'), even: L('Igualado', 'Even'),
+    empty: L('sin enemigo: puede flanquear', 'no enemy: can flank'), wait: L('esperando…', 'waiting…'),
+    lostMine: L('Tus bajas', 'Your losses'), lostFoe: L('Bajas enemigas', 'Enemy losses'), none: L('ninguna', 'none'),
+    gen: L('Golpe del general', 'General\'s stroke'), genD: L('Todas tus tropas quedan listas y golpean un 20 % más fuerte.', 'All your troops are ready and strike 20% harder.'),
+    arenga: L('Arengar', 'Rally'), arengaD: L('La barra de acción de tus tropas sube de golpe y su siguiente golpe es un 15 % más fuerte.', 'Your troops\' action bars jump up and their next strike is 15% harder.'),
+    convert: L('Convertir', 'Convert'), convertD: L('Intenta pasar a tu bando a la vanguardia enemiga de un frente (una vez).', 'Tries to win over an enemy front troop (once).'),
+    heal: L('Curar', 'Heal'), healD: L('Rellena la barra de vida de la tropa más herida (poco antes de las Luces; más con cada época).', 'Refills the life bar of the most wounded troop (little before the Enlightenment; more each era).'),
+    converted: L('¡Se pasa a tu bando!', 'Joins your side!'), deserts: L('¡Deserta al enemigo!', 'Deserts to the enemy!'), noConv: L('No se deja convencer', 'Not convinced'),
+    keys: L('Teclas: 1-6 acción · A que luchen solas · Espacio desplegar', 'Keys: 1-6 action · A auto · Space deploy'),
+    cd: L('recargando', 'recharging'),
+    deploy2: L('Para mover una tropa: púlsala y luego su sitio (cerca del centro = delante; más atrás = a cubierto).', 'To move a troop: click it, then its spot (near the centre = front line; further back = in cover).'),
+    fightMsg: L('Pulsa ⚔/🛡 en cada frente para atacar o aguantar. Si ves ❗, el enemigo va a cargar: ¡aguanta ese frente! Pulsa una tropa y luego otro frente para moverla.', 'Click ⚔/🛡 on each front to attack or hold. If you see ❗ the enemy is about to charge: hold that front! Click a troop, then another front, to move it.'),
+    oAtk: L('Atacar', 'Attack'), oAtkD: L('Todas cargan contra el enemigo: +10 % de ataque.', 'Everyone presses the enemy: +10% attack.'),
+    oDef: L('Aguantar', 'Hold'), oDefD: L('Defensa +30 % y contraataque; las cargas se estrellan. Las de tiro siguen disparando.', 'Defence +30% and counter-attacks; charges crash. Shooters keep firing.'),
+    oSpec: L('Golpe especial', 'Special strike'), oSpecD: L('Cada tropa usa su golpe propio a la vez (erizo, descarga, carga, andanada) y el general arenga.', 'Every troop uses its own strike at once (hedge, volley, charge, barrage) and the general rallies.'),
+    cls: L({ pica: 'picas', melee: 'espadas', jinete: 'jinetes', tiro: 'tiro', asedio: 'asedio' }, { pica: 'pikes', melee: 'swords', jinete: 'riders', tiro: 'shooters', asedio: 'siege' }),
+    legend: L('▲ ventaja · ▼ desventaja · = igualado · ↪ frente libre', '▲ advantage · ▼ disadvantage · = even · ↪ open front'),
+    fm: L([['Según el enemigo', 'Cada tropa frente a la que mejor vence: picas contra jinetes, jinetes contra tiradores.'], ['Muro de picas', 'Picas en el centro, espadas en los flancos, tiro detrás.'], ['Golpe por un flanco', 'Jinetes y espadas juntos arriba para romper ese frente; picas aguantan el centro.']],
+      [['Against the enemy', 'Each troop faces what it beats best: pikes vs riders, riders vs shooters.'], ['Pike wall', 'Pikes in the centre, swords on the flanks, shooters behind.'], ['Flank strike', 'Riders and swords together on top to break that front; pikes hold the centre.']]), shield: L('Cubierta', 'Braced'), hedge: L('Erizo', 'Hedge'),
+  };
+  const SPEC = {
+    pica: e => e >= 4 ? [L('Formar en cuadro', 'Form square'), L('Hasta su próximo turno, los jinetes que la ataquen se estrellan y la defensa sube un 50 %.', 'Until its next turn, riders that attack it crash and its defence rises 50%.')]
+      : [L('Erizo de picas', 'Pike hedge'), L('Hasta su próximo turno, los jinetes que la ataquen se estrellan y la defensa sube un 50 %.', 'Until its next turn, riders that attack it crash and its defence rises 50%.')],
+    melee: e => [L('Asalto', 'Assault'), L('+30 % de ataque; si falla, encaja el doble.', '+30% attack; if it fails it takes double.')],
+    tiro: e => e >= 6 ? [L('Fuego de barrido', 'Sweeping fire'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
+      : e >= 3 ? [L('Descarga cerrada', 'Volley'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
+        : [L('Lluvia de flechas', 'Arrow storm'), L('Dispara a la vanguardia de los tres frentes.', 'Shoots at the front troop of all three fronts.')],
+    jinete: e => e >= 6 ? [L('Avance blindado', 'Armoured thrust'), L('+50 % de ataque, el doble contra tiradores y asedio.', '+50% attack, double against shooters and siege.')]
+      : [L('Carga', 'Charge'), L('+50 % de ataque, el doble contra tiradores y asedio. Contra un erizo de picas, se estrella.', '+50% attack, double against shooters and siege. Against a pike hedge it crashes.')],
+    asedio: e => e >= 3 ? [L('Andanada', 'Barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')]
+      : [L('Lluvia de piedras', 'Stone barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')],
+  };
+  // iconos dibujados (SVG, trazo dorado): el menú de órdenes va con iconos y una sola línea de ayuda
+  const SV = d => `<svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#f1d58a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICON = {
+    attack: SV('<path d="M6 26 L22 10 L26 6 L25 11 L9 27 Z"/><path d="M5 21 L11 27"/><path d="M26 26 L10 10 L6 6 L7 11 L23 27 Z" opacity=".55"/>'),
+    cover: SV('<path d="M16 4 L26 8 V15 C26 22 21 26 16 28 C11 26 6 22 6 15 V8 Z"/><path d="M16 9 V23 M11 14 H21"/>'),
+    up: SV('<path d="M16 26 V7 M8 14 L16 6 L24 14"/>'), down: SV('<path d="M16 6 V25 M8 18 L16 26 L24 18"/>'),
+    up2: SV('<path d="M16 27 V6 M9 12 L16 5 L23 12 M9 19 L16 12 L23 19"/>'), down2: SV('<path d="M16 5 V26 M9 20 L16 27 L23 20 M9 13 L16 20 L23 13"/>'),
+    flank: SV('<path d="M6 26 C6 12 14 8 24 8"/><path d="M19 3 L25 8 L19 13"/>'),
+    pica: SV('<path d="M5 27 L22 6 M10 28 L26 9 M15 28 L28 14"/><path d="M22 6 L24 3 M26 9 L29 7 M28 14 L31 13"/>'),
+    melee: SV('<path d="M7 25 L23 9 L26 6 L25 10 L9 26 Z"/><path d="M5 20 L12 27"/><path d="M20 22 L27 22 M24 19 L27 22 L24 25"/>'),
+    tiro: SV('<path d="M8 4 L14 16 M16 3 L22 15 M24 4 L28 12"/><path d="M11 15 L14 16 L15 13 M19 14 L22 15 L23 12"/><path d="M4 26 H28" opacity=".6"/>'),
+    jinete: SV('<path d="M5 9 L13 16 L5 23 M13 9 L21 16 L13 23 M21 9 L29 16 L21 23"/>'),
+    asedio: SV('<circle cx="15" cy="17" r="6"/><path d="M15 4 V7 M24 8 L22 10 M28 17 H25 M6 8 L8 10 M2 17 H5"/>'),
+    gen: SV('<path d="M5 13 H11 L23 6 V26 L11 19 H5 Z"/><path d="M27 11 C29 14 29 18 27 21"/>'),
+    arenga: SV('<circle cx="16" cy="16" r="5"/><path d="M16 3 V7 M16 25 V29 M3 16 H7 M25 16 H29 M7 7 L10 10 M22 22 L25 25 M25 7 L22 10 M10 22 L7 25"/>'),
+    convert: SV('<path d="M8 12 C8 7 13 5 17 6 C22 7 24 12 22 16"/><path d="M24 20 C24 25 19 27 15 26 C10 25 8 20 10 16"/><path d="M19 13 L22 16 L25 12 M13 19 L10 16 L7 20"/>'),
+    heal: SV('<path d="M13 5 H19 V13 H27 V19 H19 V27 H13 V19 H5 V13 H13 Z"/>'),
+    later: SV('<path d="M11 8 V24 M21 8 V24"/>')
+  };
+
+  // ---------------- tipo de tropa y lámina propia ----------------
+  const eraU = u => { try { return eraOf(u.owner); } catch (e) { return 0; } };
+  function cls(u) {
+    const U = UNITS[u.type] || {}; if (U.leader) return 'lider'; if (U.siege) return 'asedio'; if (U.mounted) return 'jinete'; if (U.antiMounted) return 'pica';
+    const fc = typeof formClass === 'function' ? formClass(u.type) : 0; if (fc === 1) return 'tiro'; if (eraU(u) >= 4) return 'tiro'; return 'melee';
+  }
+  window.__frCls = cls;
+  const EXC = t => EN ? t + '!' : '¡' + t + '!';
+  // láminas: el piquero siempre en cuadro de picas; espadas y hombres de armas de la Edad Media al Renacimiento con lámina propia
+  // cada pueblo con su propia compañía (nada de ejércitos mezclados): reinos cristianos de Europa / mundo islámico del Mediterráneo y Oriente Próximo
+  const SW_P = { '0_ib': 270, '1_eu': 275, '1_is': 275, '2_eu': 265, '2_is': 265 }, SWORD = {};
+  for (const k in SW_P) { const im = new Image(); im.onload = () => { im.__P = SW_P[k]; SWORD[k] = im; }; im.src = 'arte/f_espada_' + k + '.webp'; }
+  const PIKE_EU = new Image(); PIKE_EU.onload = () => { PIKE_EU.__P = 270; PIKE_EU.__ok = 1; }; PIKE_EU.src = 'arte/f_pica_2_eu.webp';   // compañía de picas suelta, para que no se vea apelotonada
+  const SW_IS = { isl: 1, per: 1, mso: 1, egy: 1, car: 1 };
+  const swGroup = owner => { const f = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k = f.key || f.civ; if (SW_IS[k]) return 'is'; return (typeof CIV_REGION !== 'undefined' && CIV_REGION[k] === 'Europa') || k === 'cat' ? 'eu' : null; };
+  if (typeof formImg === 'function') {
+    const _fi = formImg;
+    formImg = function (owner, type) {
+      try {
+        const U = UNITS[type] || {}, fc = typeof formClass === 'function' ? formClass(type) : -1, neu = !!(typeof FACTIONS !== 'undefined' && FACTIONS[owner] && FACTIONS[owner].neutral);
+        /* los neutrales no tienen técnicas (eraOf = 0) y salían con lámina romana: usan la época de la partida */
+        const eo = typeof eraOf === 'function' ? eraOf(owner) : 0, er = neu ? Math.max(eo, (typeof G !== 'undefined' && G.startEra) || 0, typeof G !== 'undefined' && G.fac && G.fac[G.human] && typeof eraOf === 'function' ? eraOf(G.human) - 1 : 0) : eo;
+        const ei = typeof formEraIdx === 'function' ? formEraIdx(er) : 0;
+        if (fc === 0 && U.antiMounted && ei === 2 && PIKE_EU.__ok && swGroup(owner) === 'eu') return PIKE_EU;
+        if (fc === 0 && U.antiMounted && ei <= 3) { const im = (FORM_IMG[2] || [])[0]; if (/piquer|pike/i.test(type) || ei === 2) { if (im && im.complete && im.naturalWidth) return im; } else { const im2 = (FORM_IMG[ei] || [])[0]; if (im2 && im2.complete && im2.naturalWidth) return im2; } }
+        if (fc === 1 && ei >= 2 && /^(arquero|ballestero|arquero_largo)/.test(type)) { const im = (FORM_IMG[1] || [])[1]; if (im && im.complete && im.naturalWidth) return im; }   // arcos y ballestas, no mosquetes
+        if (fc === 0 && ei === 0) { const f0 = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k0 = f0.key || f0.civ; if ((k0 === 'cat' || k0 === 'por') && SWORD['0_ib']) return SWORD['0_ib']; }   // íberos y celtíberos, no hoplitas griegos
+        if (fc === 0 && !U.antiMounted && (ei === 1 || ei === 2)) { const gk = swGroup(owner), im = gk && SWORD[ei + '_' + gk]; if (im) return im; if (ei === 2) { const im2 = (FORM_IMG[1] || [])[0]; if (im2 && im2.complete && im2.naturalWidth) return im2; } }
+        if (neu && fc >= 0) { let set = FORM_IMG[ei]; for (let d = 1; d < 6 && !set; d++) set = FORM_IMG[ei - d] || FORM_IMG[ei + d]; const im = set && set[fc]; if (im && im.complete && im.naturalWidth) return im; }
+      } catch (e) { }
+      return _fi.apply(this, arguments);
+    };
+  }
+
+  // ---------------- sonido (síntesis corta) ----------------
+  function ac() { const M = window.Music; if (!M || (window.UI && UI.muted) || !M.on) return null; if (!M.ctx && !(M.init && M.init())) return null; const c = M.ctx; if (c.state === 'suspended') c.resume(); return c; }
+  function tone(f0, f1, d, v, type, dl) { const c = ac(); if (!c) return; const t = c.currentTime + (dl || 0), o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(Music.master || c.destination); o.start(t); o.stop(t + d + .05); }
+  function hiss(d, fq, v, dl) { const c = ac(); if (!c || !Music.noise) return; const t = c.currentTime + (dl || 0), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = Music.noise; f.type = 'bandpass'; f.frequency.value = fq; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(f); f.connect(g); g.connect(Music.master || c.destination); s.start(t); s.stop(t + d + .05); }
+  // sonidos grabados del juego (sonidos/*.ogg) con la síntesis de antes como reserva
+  const OGG_T = {}; function ogg(name, vol) { try { const now = performance.now(), key = name.replace(/_\d+\.ogg$/, ''), gap = name === 'caballeria.ogg' ? 3500 : 250; if (OGG_T[key] && now - OGG_T[key] < gap) return true; OGG_T[key] = now; if (typeof sndTry !== 'function' || (window.UI && UI.muted) || (window.Music && Music.on === false)) return false; const a = sndTry(name); if (!a || a.readyState < 2) return false; const c = a.cloneNode(); c.volume = Math.min(1, vol); c.playbackRate = .92 + Math.random() * .16; c.play().catch(() => { }); return true; } catch (e) { return false; } }
+  const pick = (p, n) => p + (1 + (Math.random() * n | 0)) + '.ogg';
+  const SFX0 = {
+    ready() { tone(660, 660, .12, .05, 'triangle'); tone(880, 880, .18, .05, 'triangle', .08); },
+    clash() { hiss(.22, 2400, .14); tone(180, 60, .25, .2); },
+    shot(e) { if (e >= 3) { hiss(.35, 700, .25); tone(90, 40, .3, .25); } else for (let k = 0; k < 4; k++) hiss(.12, 3000, .06, k * .05); },
+    boom() { tone(70, 30, .7, .4); hiss(.6, 300, .3); },
+    hurt() { tone(140, 70, .2, .12, 'sawtooth'); },
+    horn() { tone(147, 147, .8, .08, 'sawtooth'); tone(220, 220, .9, .08, 'sawtooth', .5); },
+    holy() { [523, 659, 784].forEach((f, i) => tone(f, f, .6, .04, 'sine', i * .08)); },
+    win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .7, .06, 'triangle', i * .1)); },
+    lose() { [220, 207, 175].forEach((f, i) => tone(f, f * .99, .8, .06, 'sawtooth', i * .4)); },
+  };
+  const SFX = Object.assign({}, SFX0, {
+    clash() { if (!ogg(Math.random() < .5 ? pick('espada_', 10) : pick('choque_', 10), .55)) SFX0.clash(); },
+    shot(e) { if (e >= 3) { if (!ogg('mosquetes.ogg', .6)) SFX0.shot(e); } else if (!ogg(Math.random() < .3 ? 'bow.ogg' : pick('flecha_', 8), .5)) SFX0.shot(e); },
+    boom() { if (!ogg('canon.ogg', .7)) SFX0.boom(); },
+    horn() { if (!ogg('cuerno.ogg', .55)) SFX0.horn(); },
+    charge() { ogg('caballeria.ogg', .5); },
+    hurt() { if (!ogg(pick('tajo_', 6), .4)) SFX0.hurt(); }
+  });
+  // tambores de guerra y rumor de las tropas mientras dura la batalla
+  function startAmb(ov) {
+    const c = ac(); if (!c || !Music.noise) return null; const out = c.createGain(); out.gain.value = .0001; out.connect(Music.master || c.destination); out.gain.setTargetAtTime(.6, c.currentTime, 1.2);
+    const s = c.createBufferSource(); s.buffer = Music.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 340; const rg = c.createGain(); rg.gain.value = .05; s.connect(f); f.connect(rg); rg.connect(out); s.start();
+    let next = c.currentTime + .4, beat = 0;
+    const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); try { out.gain.setTargetAtTime(.0001, c.currentTime, .4); s.stop(c.currentTime + 2); } catch (e) { } return; }
+      while (next < c.currentTime + .3) { const low = beat % 4 === 0, v = low ? .32 : beat % 2 ? .1 : .18, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(low ? 64 : 96, next); o.frequency.exponentialRampToValueAtTime(low ? 38 : 58, next + .3); g.gain.setValueAtTime(.0001, next); g.gain.exponentialRampToValueAtTime(v, next + .01); g.gain.exponentialRampToValueAtTime(.0001, next + (low ? .45 : .22)); o.connect(g); g.connect(out); o.start(next); o.stop(next + .5); beat++; next += 60 / 92 / 2; } }, 100);
+    return iv;
+  }
+
+  // ---------------- reglas ----------------
+  const FIGHT = new Set(['melee', 'pica', 'jinete', 'tiro', 'asedio']);
+  const RANGED = c => c === 'tiro' || c === 'asedio';
+  function speed(f) { const U = UNITS[f.u.type] || {}, mp = U.mp || 36; let s = .17 * Math.pow(clamp(mp / 36, .5, 2.2), .5); if (f.c === 'asedio') s *= .72; if (f.c === 'tiro') s *= .92; return s * (.94 + ((f.u.id || 0) % 7) * .02); }
+  function match(a, b) {   // ventaja de la tropa a contra b (para despliegue y avisos)
+    let s = 0; if (a === 'pica' && b === 'jinete') s += 1; if (a === 'jinete' && (b === 'tiro' || b === 'asedio')) s += 1; if (a === 'jinete' && b === 'pica') s -= 1;
+    if (a === 'melee' && (b === 'tiro' || b === 'asedio')) s += .5; if (a === 'tiro' && (b === 'melee' || b === 'pica')) s += .5; if ((a === 'tiro' || a === 'asedio') && b === 'jinete') s -= .5; return s;
+  }
+
+  function frBattle(B, done) {
+    const h = G.human, hs = B.a.owner === h ? 'a' : 'd', fs = hs === 'a' ? 'd' : 'a';
+    const ter = G.terrain[gi(B.x, B.y)];
+    const F = [];   // tropas que pelean
+    const SUP = [];   // mando y apoyo: general, monjes, médicos (no pelean)
+    for (const side of ['a', 'd']) {
+      for (const e of B[side].units) { const c = cls(e.u); if (c === 'lider') { if (SUP.some(q => q.side === side && q.k === 'gen')) continue;   /* un solo general por bando */ SUP.push({ side, e, u: e.u, k: 'gen', bar: 0, used: false }); continue; } F.push({ side, e, u: e.u, c, lane: 1, bar: .45 + Math.random() * .35, cd: 0, st: {}, buff: 0, seed: (e.u.id || 0) % 97, act: 0, flash: 0, alpha: 1, lx: 0, dead: false }); }
+      const tile = side === 'a' ? [B.a.units[0] ? B.a.units[0].u.x : B.x, B.a.units[0] ? B.a.units[0].u.y : B.y] : [B.x, B.y];
+      try { for (const v of unitsAt(gi(tile[0], tile[1]))) if (v.owner === B[side].owner && !v.dead && v.hp > 0 && UNITS[v.type] && (UNITS[v.type].monk || UNITS[v.type].healer)) SUP.push({ side, u: v, k: UNITS[v.type].monk ? 'monk' : 'medic', bar: Math.random() * .3, used: false, conv: false }); } catch (e) { }
+    }
+    for (const f of F) { f.spd = speed(f); f.rear = RANGED(f.c); }
+    for (const s of SUP) s.spd = s.k === 'gen' ? .085 : .13;
+    const hasGen = side => SUP.some(s => s.side === side && s.k === 'gen' && !s.u.dead) || !!(B[side] && B[side].lead && B[side].lead.hp > 0);
+    const alive = side => F.filter(f => f.side === side && !f.dead);
+    const inLane = (side, lane) => alive(side).filter(f => f.lane === lane).sort((p, q) => ((p.rear ? 1 : 0) - (q.rear ? 1 : 0)) || (p.order - q.order));
+    const frontOf = (side, lane) => inLane(side, lane)[0] || null;
+    const foeOf = side => side === 'a' ? 'd' : 'a';
+    // despliegue automático (el enemigo y la propuesta inicial del jugador)
+    function autoDeploy(side, vs) {
+      const mine = alive(side).slice().sort((p, q) => (RANGED(p.c) - RANGED(q.c)) || (q.u.hp - p.u.hp));
+      const melee = mine.filter(f => !RANGED(f.c)), back = mine.filter(f => RANGED(f.c)), used = new Set();
+      const theirFront = [0, 1, 2].map(l => vs ? frontOf(foeOf(side), l) : null);
+      const order = [1, 0, 2];
+      for (const l of order) {
+        if (!melee.length) break; let best = null, bs = -9;
+        for (const f of melee) { if (used.has(f)) continue; const t = theirFront[l]; const sc = t ? match(f.c, t.c) - match(t.c, f.c) : 0; if (sc > bs) { bs = sc; best = f; } }
+        if (best) { best.lane = l; used.add(best); }
+        if (used.size >= melee.length) break;
+      }
+      let k = 0; for (const f of melee) if (!used.has(f)) { f.lane = order[k++ % 3]; }
+      const cnt = [0, 1, 2].map(l => mine.filter(f => f.lane === l && !RANGED(f.c)).length);
+      for (const f of back) { let bl = 1, bc = 99; for (const l of order) { const n = mine.filter(q => q.lane === l && RANGED(q.c)).length * 2 - cnt[l]; if (n < bc) { bc = n; bl = l; } } f.lane = bl; }
+      mine.forEach((f, i) => f.order = i);
+      if (melee.length + back.length === 1) mine[0].lane = 1;
+    }
+    autoDeploy(hs, false); autoDeploy(fs, true); autoDeploy(hs, true);
+    /* sin general no hay orden: cada tropa se lanza por un frente al azar y los tiradores no se quedan detrás */
+    function disorder(side) { const m = alive(side); for (let i = m.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [m[i], m[j]] = [m[j], m[i]]; } const ln = [1, 0, 2][Math.random() * 3 | 0]; m.forEach((f, i) => { f.lane = (ln + i) % 3; f.rear = false; f.order = i + Math.random() * .5; }); }
+    for (const sd of ['a', 'd']) if (!hasGen(sd)) disorder(sd);
+    const noOrd = () => !hasGen(hs);
+    function formation(id) {   // 0 según el enemigo, 1 muro de picas, 2 golpe por un flanco
+      const mine = alive(hs); for (const f of mine) f.rear = RANGED(f.c);
+      if (id === 0) { autoDeploy(hs, true); return; }
+      const by = c => mine.filter(f => f.c === c).sort((p, q) => q.u.hp - p.u.hp);
+      const put = (list, lanes) => list.forEach((f, i) => { f.lane = lanes[i % lanes.length]; });
+      if (id === 1) { put(by('pica'), [1]); put(by('melee'), [0, 2]); put(by('jinete'), [2, 0]); put(by('tiro'), [1, 0, 2]); put(by('asedio'), [1]); }
+      else { put(by('jinete'), [0]); const m = by('melee'); put(m.slice(0, Math.ceil(m.length / 2)), [0]); put(m.slice(Math.ceil(m.length / 2)), [2]); put(by('pica'), [1]); put(by('tiro'), [1, 0]); put(by('asedio'), [1]); }
+      mine.forEach((f, i) => f.order = (f.lane === 0 && f.c === 'jinete' ? -1 : 0) + i * .01);
+      if (!mine.some(f => f.lane === 1 && !f.rear) && mine.length > 1) { const f = mine.find(f => !f.rear); if (f) f.lane = 1; }
+    }
+    let curForm = 0, stance = 'atk', specE = 0, specN = 0, selMove = null; const laneSt = ['atk', 'atk', 'atk'];   /* orden de cada frente: atacar o aguantar */
+    const stOf = f => laneSt[f.lane] || 'atk';
+
+    // ---------------- pantalla ----------------
+    if (BT.el) { BT.el.remove(); BT.el = null; }
+    const cssW = window.innerWidth - 16, cssH = window.innerHeight - 64, LH = 600, LW = Math.round(LH * cssW / cssH), dpr = Math.min(2, window.devicePixelRatio || 1), K = cssW / LW;
+    const ov = document.createElement('div'); ov.id = 'bt-ov'; ov.className = 'frx';
+    ov.style.cssText = `position:fixed;left:8px;top:56px;width:${cssW}px;height:${cssH}px;z-index:60;box-shadow:0 0 0 3px #121418,0 0 0 4px #d9a93f,0 14px 50px rgba(0,0,0,.75);border:1px solid #8f7b45;background:#06080c;overflow:hidden`;
+    const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; ov.appendChild(cv);
+    const hud = document.createElement('div'); hud.className = 'frx-hud'; ov.appendChild(hud);
+    document.body.appendChild(ov); BT.el = ov; COMBAT.cur = { ctrl: { fr: true }, stack: true };
+    try { Music.combatStart && Music.combatStart(B.ev); } catch (e) { }
+    const g = cv.getContext('2d');
+    const fa = FACTIONS[B.a.owner], fd = FACTIONS[B.d.owner], col = s => (s === 'a' ? fa : fd).color || '#999';
+    // fondo pintado
+    const FKEY = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' };
+    let bgIm = null; const bk = FKEY[ter] || 'llanura';
+    try { const FI = window.__btxFondos || {}; bgIm = FI[bk]; if (!bgIm) { bgIm = new Image(); bgIm.src = 'batalla-' + bk + '.jpg'; FI[bk] = bgIm; } } catch (e) { }
+    let bgFallback = null; try { if (window.__btxField) bgFallback = __btxField(LW, LH, ter, false, typeof seasonOf === 'function' ? seasonOf() : '', B.x * 31 + B.y * 17); } catch (e) { }
+    /* frentes: lejano, centro, cercano. El lejano nunca por encima del suelo del fondo pintado:
+       HOR = fracción de la lámina (3:2) donde empieza el suelo; se pasa a la pantalla con el mismo recorte que draw() */
+    const HOR = { bosque: .43, jungla: .46, nieve: .35, montana: .39, colinas: .35, pradera: .34, llanura: .33, desierto: .3 };
+    const LY = (() => { const iw = 1280, ih = 853, sc = Math.max(LW / iw, LH / ih), hh = ih * sc, hor = (LH - hh) * .35 + (HOR[bk] || .35) * hh, top = Math.max(LH * .44, hor + LH * .085), bot = LH * .86; return [top, top + (bot - top) * .5, bot]; })(), LK = [.76, .86, .96];
+    const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
+    const laneName = l => TX.lanes[l];
+    /* frente como icono: tres franjas, la suya encendida */
+    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px"><title>${TX.lanes[l]}</title>${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
+    const yOfLane = l => LY[laneScreen(l)], kOfLane = l => LK[laneScreen(l)];
+    const dirOf = side => side === hs ? 1 : -1;   // el jugador siempre a la izquierda, mirando a la derecha
+    const cx = LW / 2;
+    let phase = 'deploy', paused = false, auto = false, fast = false, selDeploy = null, menuFor = null, pickMode = null, overInfo = null, t0 = performance.now(), last = t0;
+    const FX = [];   // textos flotantes, proyectiles, polvo
+    const queue = [];
+    /* fila de un frente desde el centro, cada tropa según su ancho */
+    const layLane = (list, k, fit) => { let off = 0, prevR = false; const xs = []; list.forEach((q, j) => { const w = (q.wb || q.ww || 150 * k) * .86 * fit; if (j === 0) off = (q.rear ? 175 : 110) * k + w / 2; else { off += xs[j - 1].w / 2 + w / 2 + (q.rear && !prevR ? 34 : 14) * k; if (q.rear && !prevR) off = Math.max(off, 175 * k + w / 2); } prevR = !!q.rear; xs.push({ q, off, w }); }); const L = xs[xs.length - 1]; return { xs, ext: L ? L.off + L.w / 2 : 0 }; };
+    /* sitio de cada bando: el borde queda libre solo si ese bando tiene general, monje o médico */
+    const ROOMS = {}; const roomOf = sd => ROOMS[sd] || (ROOMS[sd] = LW / 2 - LW * (SUP.some(x => x.side === sd) ? .15 : .05));
+    /* una sola escala para TODO el campo: si un frente va lleno encogen todas las tropas de los dos bandos por igual, para que las proporciones no cambien de un lado a otro */
+    let gFitT = -1, gFit = 1;
+    function fieldFit(now) {
+      if (now === gFitT) return gFit; gFitT = now; let m = 1;
+      for (const sd of ['a', 'd']) for (let l = 0; l < 3; l++) { const r = layLane(inLane(sd, l), kOfLane(l), 1), R = roomOf(sd); if (r.ext > R) m = Math.min(m, R / r.ext); }
+      gFit = Math.max(.5, m); for (const q of F) q.fit = gFit; return gFit;
+    }
+    function pos(f, now) {   // en fila desde el centro; si no caben, todo el campo encoge un poco (nunca se montan unas sobre otras)
+      const l = f.lane, k = kOfLane(l), d = dirOf(f.side), fit = fieldFit(now), r = layLane(inLane(f.side, l), k, fit);
+      const me = r.xs.find(o => o.q === f); let x = cx - d * (me ? Math.min(me.off, roomOf(f.side) - me.w / 2 + LW * .02) : 150 * k);
+      if (f.lx) x += d * f.lx;
+      return [x, yOfLane(l), k];
+    }
+    // reparto suave: las tropas se deslizan a su sitio
+    for (const f of F) { const [x, y] = pos(f, t0); f.x = x - dirOf(f.side) * 380; f.y = y; }
+
+    // ---------------- interfaz HTML ----------------
+    const css = document.getElementById('frx-css') || document.createElement('style'); css.id = 'frx-css';
+    css.textContent = `.frx-hud{position:absolute;inset:0;pointer-events:none;font-family:Georgia,serif;color:#efe6cf}
+    .frx-top{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:12px}
+    .frx-side{background:rgba(12,13,16,.8);border:1px solid #8f7b45;padding:6px 12px;min-width:230px}
+    .frx-side b{font-size:17px} .frx-side .bar{height:7px;background:rgba(0,0,0,.6);margin-top:5px} .frx-side .bar div{height:100%;background:linear-gradient(90deg,#4f9a4a,#9fd77e)}
+    .frx-msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(12,12,10,.82);border:1px solid rgba(217,169,63,.7);padding:7px 16px;font:italic 14px Georgia,serif;max-width:46%;text-align:center}
+    .frx-cmd{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:flex-end;pointer-events:auto}
+    .frx-card{width:150px;background:linear-gradient(#1f232c,#12141a);border:1px solid #6b5a33;padding:5px 7px;cursor:pointer;position:relative;transition:transform .12s}
+    .frx-card:hover{transform:translateY(-2px)} .frx-card.sel{border-color:#ffd36a;box-shadow:0 0 12px rgba(255,211,106,.6)} .frx-card.ready{border-color:#9fe0a0;box-shadow:0 0 14px rgba(120,230,140,.55);animation:frxp 1s ease-in-out infinite alternate}
+    .frx-card.dead{opacity:.35;filter:grayscale(1)} .frx-card.sup{width:120px;background:linear-gradient(#2a2416,#16130c)}
+    .frx-cmd .frx-card{flex:0 1 150px;min-width:0;width:auto} .frx-cmd .frx-card.sup{flex:0 0 96px} .frx-cmd>:not(.frx-card){flex-shrink:0}   /* con muchas tropas (hasta 15) las fichas se estrechan para caber */
+    @keyframes frxp{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+    .frx-card .n{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .frx-card .l{font-size:10.5px;color:#c9b993}
+    .frx-card .hp,.frx-card .atb{height:5px;background:rgba(0,0,0,.6);margin-top:3px} .frx-card .hp div{height:100%;background:#6fbf5a} .frx-card .atb div{height:100%;background:linear-gradient(90deg,#3f7fd0,#9fd0ff)}
+    .frx-card.ready .atb div{background:linear-gradient(90deg,#ffd36a,#fff2b0)}
+    .frx-btns{margin-left:auto;display:flex;flex-direction:column;gap:5px}
+    .frx-btns button,.frx-menu button,.frx-go{font:600 13px Georgia,serif;color:#f3e7c6;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:6px 12px;cursor:pointer;text-align:left}
+    .frx-btns button.on{border-color:#9fe0a0;color:#c9f5c9} .frx-btns button:hover,.frx-menu button:hover{border-color:#ffd36a}
+    .frx-menu{position:absolute;bottom:82px;pointer-events:auto;background:rgba(14,16,22,.9);border:2px solid #d9a93f;padding:6px 7px;max-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.7)} .frx-menu .row{display:flex;gap:5px;flex-wrap:wrap}
+    .frx-menu h4{margin:0 0 5px;font-size:13px;color:#ffe9a8} .frx-menu button{position:relative;width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center} .frx-menu button svg{display:block}
+    .frx-menu button i{font-style:normal;width:16px;text-align:center} .frx-menu button small{display:none} .frx-menu .dsc{font:11.5px Georgia,serif;color:#cdbf98;margin-top:5px;line-height:1.3;max-width:286px} .frx-menu .dsc b{color:#ffe9a8;font-weight:600}
+    .frx-menu button[disabled]{opacity:.4;cursor:default} .frx-menu kbd{position:absolute;right:2px;bottom:1px;font:9px monospace;color:#9a8f72}
+    .frx-go{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);pointer-events:auto;font-size:18px;padding:9px 28px;border-color:#ffd36a;box-shadow:0 0 16px rgba(255,211,106,.4)}
+    .frx-end{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:auto;background:rgba(14,14,12,.94);border:2px solid #d9a93f;padding:16px 26px;text-align:center;min-width:320px}
+    .frx-end h2{margin:0 0 8px;font-size:30px;color:#ffe9a8} .frx-end p{margin:5px 0;font-size:14px} .frx-end button{margin-top:10px}
+    .frx-form,.frx-ord{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:8px;align-items:stretch;pointer-events:auto}
+    .frx-form .fm{width:190px;background:rgba(14,16,22,.9);border:1px solid #8f7b45;padding:6px 9px;cursor:pointer;color:#efe6cf;text-align:left;font:12px Georgia,serif}
+    .frx-form .fm b{display:block;font-size:14px;color:#ffe9a8;margin-bottom:2px} .frx-form .fm.on{border:2px solid #ffd36a;box-shadow:0 0 14px rgba(255,211,106,.5)} .frx-form .fm:hover{border-color:#ffd36a}
+    .frx-form .fm svg{display:block;margin:4px 0 3px} .frx-form .fm span{color:#cdbf98;line-height:1.25}
+    .frx-form .go{position:static;transform:none;font-size:18px;align-self:center}
+    .frx-leg{position:absolute;left:50%;top:140px;transform:translateX(-50%);font:12px Georgia,serif;color:#efe6cf;background:rgba(12,12,10,.72);padding:4px 12px;white-space:nowrap;text-align:center;line-height:1.5} .frx-leg i{color:#e8dcb8}
+    .frx-ord button{width:150px;font:700 15px Georgia,serif;color:#f3e7c6;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:7px 10px;cursor:pointer;text-align:left;position:relative;overflow:hidden}
+    .frx-ord button small{display:block;font:11px Georgia,serif;color:#cdbf98;margin-top:2px;white-space:normal;line-height:1.2}
+    .frx-ord button.on{border:2px solid #ffd36a;box-shadow:0 0 12px rgba(255,211,106,.45)} .frx-ord button[disabled]{opacity:.55;cursor:default}
+    .frx-ord button .fill{position:absolute;left:0;bottom:0;height:4px;background:linear-gradient(90deg,#d9a93f,#fff2b0)}
+    .frx-ord button.full{border-color:#fff2b0;animation:frxg 0.8s ease-in-out infinite alternate} @keyframes frxg{from{box-shadow:0 0 6px rgba(255,220,120,.4)}to{box-shadow:0 0 22px rgba(255,220,120,.9)}}
+    .frx-keys{display:none;position:absolute;right:14px;bottom:122px;font:italic 11px Georgia,serif;color:#cfc4a5;text-shadow:0 1px 2px #000}`;
+    document.head.appendChild(css);
+    const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; };
+    const top = el('div', 'frx-top'); hud.appendChild(top);
+    const sideBox = s => { const b = el('div', 'frx-side'); b.style.borderLeft = s === hs ? `5px solid ${col(s)}` : ''; b.style.borderRight = s !== hs ? `5px solid ${col(s)}` : ''; b.style.textAlign = s !== hs ? 'right' : 'left'; top.appendChild(b); return b; };
+    const boxA = sideBox(hs); top.appendChild(el('div', '', '')); const boxD = sideBox(fs);
+    const msg = el('div', 'frx-msg', TX.deploy2); hud.appendChild(msg);
+    const keys = el('div', 'frx-keys', TX.keys); hud.appendChild(keys);
+    const cmd = el('div', 'frx-cmd'); hud.appendChild(cmd);
+    const formBox = el('div', 'frx-form'); hud.appendChild(formBox);
+    const CLR = { pica: '#f1d58a', melee: '#e0705a', jinete: '#7fb2ff', tiro: '#9fe0a0', asedio: '#cfc4a5' };
+    const legend = el('div', 'frx-leg', Object.keys(CLR).filter(c => alive(hs).some(f => f.c === c)).map(c => `<span style="color:${CLR[c]}">●</span> ${TX.cls[c]}`).join(' &nbsp; ') + ' &nbsp;·&nbsp; ' + TX.legend + '<br><i>' + TX.deploy2 + '</i>'); hud.appendChild(legend); msg.style.display = 'none';
+    function formSvg(id) {   // dibujo de la formación con tus tropas reales: una fila por frente, delante y detrás
+      const keep = alive(hs).map(f => [f, f.lane, f.rear, f.order]); formation(id);
+      let sv = '<svg width="170" height="40" viewBox="0 0 170 40">';
+      for (let l = 0; l < 3; l++) { const y = 7 + l * 13; sv += `<line x1="4" y1="${y}" x2="166" y2="${y}" stroke="rgba(255,255,255,.12)" stroke-width="9" stroke-linecap="round"/>`; inLane(hs, l).forEach((f, i) => { const x = 160 - i * 13 - (f.rear ? 8 : 0); if (x > 4) sv += `<circle cx="${x}" cy="${y}" r="4.6" fill="${CLR[f.c] || '#ccc'}"/>`; }); }
+      keep.forEach(([f, l, r, o]) => { f.lane = l; f.rear = r; f.order = o; }); return sv + '</svg>';
+    }
+    const fmBtns = TX.fm.map((t, i) => { const b = el('button', 'fm' + (i === curForm ? ' on' : ''), `<b>${t[0]}</b>${formSvg(i)}<span>${t[1]}</span>`); b.onclick = () => { curForm = i; formation(i); fmBtns.forEach((x, j) => x.classList.toggle('on', j === i)); try { sfx('move'); } catch (e) { } refreshHud(); }; formBox.appendChild(b); return b; });
+    const goBtn = el('button', 'frx-go go', TX.go); formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
+    if (noOrd()) { fmBtns.forEach(b => b.remove()); legend.innerHTML = '<b>' + L('Sin general: tus tropas luchan todas a la vez, pero sin orden.', 'No general: your troops all fight at once, but without order.') + '</b><br><i>' + L('Cada una se lanza por un frente al azar y los tiradores no se quedan detrás. Con un general eliges la formación y das órdenes en plena batalla.', 'Each one charges down a random front and the archers do not stay behind. With a general you choose the formation and give orders mid-battle.') + '</i>'; }
+    const ordBox = el('div', 'frx-ord'); ordBox.style.display = 'none'; hud.appendChild(ordBox);
+    const oB = (ic, n, d) => el('button', '', `${ic} ${n}<small>${d}</small>`);
+    const bAtk = oB('⚔', TX.oAtk, TX.oAtkD), bDef = oB('🛡', TX.oDef, TX.oDefD), bSpec = oB('★', TX.oSpec, TX.oSpecD); bSpec.style.width = '190px';
+    const specFill = el('div', 'fill'); bSpec.appendChild(specFill);
+    [bAtk, bDef, bSpec].forEach(b => ordBox.appendChild(b)); bAtk.classList.add('on');
+    const setStance = st => { stance = st; laneSt.fill(st); bAtk.classList.toggle('on', st === 'atk'); bDef.classList.toggle('on', st === 'def'); try { sfx('click'); } catch (e) { } try { st === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } FX.push({ k: 'banner', s: EXC(st === 'atk' ? TX.oAtk : TX.oDef), side: hs, t: performance.now() }); };
+    bAtk.onclick = () => setStance('atk'); bDef.onclick = () => setStance('def');
+    bSpec.onclick = () => doSpecial();
+    function doSpecial() {
+      if (phase !== 'fight' || specE < 1) return; specE = 0; specN++; const now = performance.now();
+      const gs = SUP.find(s => s.side === hs && s.k === 'gen' && !s.used && !s.u.dead); if (gs) supAct(gs, 'gen', now); else FX.push({ k: 'banner', s: EXC(TX.oSpec), side: hs, t: now });
+      for (const f of alive(hs)) { f.forceSpec = true; f.cd = 0; f.bar = 1; if (!f.ready) { f.ready = true; queue.push(f); } else if (!queue.includes(f)) queue.push(f); }
+      try { SFX.horn(); } catch (e) { } refreshHud();
+    }
+    const menu = el('div', 'frx-menu'); menu.style.display = 'none'; hud.appendChild(menu);
+    const btns = el('div', 'frx-btns');
+    const bAuto = el('button', '', '⏩ ' + TX.auto), bFast = el('button', '', '» ' + TX.fast), bRet = el('button', '', '🏳 ' + TX.retreat);
+    bAuto.onclick = () => { auto = !auto; bAuto.classList.toggle('on', auto); if (auto) { closeMenu(); paused = false; if (phase === 'fight') msg.style.display = 'none'; for (const f of F) if (f.side === hs && f.ready && !f.dead && !queue.includes(f)) queue.push(f); if (phase === 'deploy') startFight(); } };
+    bFast.onclick = () => { fast = !fast; bFast.classList.toggle('on', fast); };
+    bRet.onclick = () => { if (phase === 'end') return; B.retreated = true; finishBattle(); };
+    btns.appendChild(bFast); if (hs === 'a') btns.appendChild(bRet);
+    const myF = F.filter(f => f.side === hs), mySup = SUP.filter(s => s.side === hs);
+    const cards = new Map();
+    for (const f of myF) { const c = el('div', 'frx-card'); c.onclick = () => onCard(f); cards.set(f, c); cmd.appendChild(c); }
+    for (const s of mySup) { const c = el('div', 'frx-card sup'); c.onclick = () => onSup(s); cards.set(s, c); cmd.appendChild(c); }
+    cmd.appendChild(btns);
+    const totHp = s => B[s].units.filter(e => !stkLead(e.u)).reduce((t, e) => t + Math.max(0, e.u.hp), 0), hp0 = { a: Math.max(1, totHp('a')), d: Math.max(1, totHp('d')) };
+    function refreshHud() {
+      if (phase === 'fight' && noOrd() && ordBox.style.display !== 'none') { ordBox.style.display = 'none'; laneSt.fill('atk'); selMove = null; FX.push({ k: 'banner', s: L('Tu general ha caído: se acabaron las órdenes', 'Your general has fallen: no more orders'), side: hs, t: performance.now() }); }
+      specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight');
+      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s).length, lead = B[s].lead; b.innerHTML = `<b>${(s === hs ? '' : '')}${n} / ${N} ${L('tropas', 'troops')}</b><div style="font-size:12px;color:#cfc4a5">${(s === 'a' ? fa : fd).name}</div><div style="font-size:12.5px;color:${hasGen(s) ? '#ffd36a' : '#cfc4a5'};font-weight:700">${hasGen(s) ? '★ ' + L('General: ejército de hasta ', 'General: army of up to ') + armyCap(B[s].owner, B[s].lead) : L('Sin general: luchan sin orden', 'No general: they fight without order')}</div><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`; }
+      for (const [o, c] of cards) {
+        if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); c.className = 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : '');
+          c.innerHTML = `<div class="n">${o.k === 'gen' ? '★ ' : ''}${nm}</div><div class="l">${o.k === 'gen' ? TX.gen : o.k === 'monk' ? TX.arenga + ' · ' + TX.convert : TX.heal}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`; continue; }
+        const f = o; c.className = 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f || selMove === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : '');
+        const st = f.st.hedge ? ' · ' + TX.hedge : f.st.cover ? ' · ' + TX.shield : '';
+        c.innerHTML = `<div class="n">${UNITS[f.u.type].n}${f.u.lvl ? ' ' + '★'.repeat(f.u.lvl) : ''}</div><div class="l">${laneIco(f.lane)}${st}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div>`;
+      }
+    }
+    // ---------------- despliegue ----------------
+    function onCard(f) {
+      if (noOrd()) return;
+      if (phase === 'deploy') { selDeploy = selDeploy === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
+      if (phase === 'fight' && !f.dead) { selMove = selMove === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
+    }
+    function laneAt(y) { let best = 0, bd = 1e9; for (let l = 0; l < 3; l++) { const d = Math.abs(yOfLane(l) - 40 * kOfLane(l) - y); if (d < bd) { bd = d; best = l; } } return best; }
+    function toLogical(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * LW, (ev.clientY - r.top) / r.height * LH]; }
+    function figAt(x, y) { let best = null, bd = 1e9; for (const f of F) { if (f.dead) continue; const hh = f.hh || 120; if (x > f.x - f.ww / 2 - 10 && x < f.x + f.ww / 2 + 10 && y > f.y - hh && y < f.y + 12) { const d = Math.abs(f.y - y) + Math.abs(f.x - x) * .2; if (d < bd) { bd = d; best = f; } } } return best; }
+    cv.addEventListener('click', ev => {
+      const [x, y] = toLogical(ev);
+      if (noOrd() && !pickMode && (phase === 'deploy' || phase === 'fight')) return;   /* sin general no hay órdenes */
+      if (phase === 'deploy') {
+        const f = figAt(x, y); if (f && f.side === hs) { selDeploy = selDeploy === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; }
+        if (selDeploy && x < cx) { selDeploy.lane = laneAt(y); selDeploy.rear = (cx - x) > LW * .2; selDeploy.order = -1 + Math.random() * .1; selDeploy = null; fmBtns.forEach(b => b.classList.remove('on')); try { sfx('move'); } catch (e) { } refreshHud(); }
+        return;
+      }
+      if (phase === 'fight') { for (let l = 0; l < 3; l++) { const k = kOfLane(l), yy = yOfLane(l) - 8 * k, r = 13 * k + 7; if (Math.hypot(x - cx, y - yy) < r + 6) { laneSt[l] = laneSt[l] === 'atk' ? 'def' : 'atk'; bAtk.classList.toggle('on', laneSt.every(v => v === 'atk')); bDef.classList.toggle('on', laneSt.every(v => v === 'def')); try { sfx('click'); laneSt[l] === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } return; } } }
+      if (phase === 'fight' && !pickMode) { const f = figAt(x, y); if (f && f.side === hs) { selMove = selMove === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; } if (selMove && !selMove.dead && x < cx) { const l = laneAt(y); if (l !== selMove.lane) { selMove.lane = l; selMove.order = -1; selMove.rear = (cx - x) > LW * .2; selMove.bar = Math.min(selMove.bar, .35); try { sfx('move'); } catch (e) { } } selMove = null; refreshHud(); return; } }
+      if (phase === 'fight' && pickMode) { const f = figAt(x, y); if (f && pickMode.ok.includes(f)) { const pm = pickMode; pickMode = null; pm.go(f); } return; }
+      if (phase === 'fight' && !auto) { const f = figAt(x, y); if (f && f.side === hs && f.ready) openMenu(f); }
+    });
+    cv.addEventListener('mousemove', ev => { const [x, y] = toLogical(ev); const f = figAt(x, y); cv.style.cursor = (phase === 'deploy' && (f && f.side === hs || selDeploy)) || (pickMode && f && pickMode.ok.includes(f)) || (phase === 'fight' && f && f.side === hs && f.ready) ? 'pointer' : 'default'; hoverF = f; hoverY = y; hoverX = x; });
+    let hoverF = null, hoverY = 0, hoverX = 0;
+    function startFight() {
+      try { if (!ov.__amb) ov.__amb = startAmb(ov) || 1; } catch (e) { }
+      if (phase !== 'deploy') return; phase = 'fight'; auto = true; formBox.remove(); legend.remove(); ordBox.style.display = noOrd() ? 'none' : ''; ordBox.style.top = '80px'; selDeploy = null; keys.textContent = L('Teclas: 1-6 acción · A que luchen solas · R rápido', 'Keys: 1-6 action · A auto · R fast');
+      msg.textContent = noOrd() ? L('Sin general tus tropas luchan solas y sin orden. Asciende una unidad de élite a general para dar órdenes.', 'Without a general your troops fight alone and without order. Promote an elite unit to general to give orders.') : TX.fightMsg; setTimeout(() => { if (hasGen(hs)) FX.push({ k: 'banner', s: L('★ Tu general manda: tu ejército lucha unido', '★ Your general commands: your army fights together'), side: hs, t: performance.now() }); else FX.push({ k: 'banner', s: L('Sin general: tus tropas luchan sin orden', 'No general: your troops fight without order'), side: hs, t: performance.now() }); }, 600);
+      msg.style.display = ''; setTimeout(() => { if (phase === 'fight') msg.style.display = 'none'; }, 10000);
+      try { SFX.horn(); } catch (e) { }
+      refreshHud();
+    }
+    // ---------------- acciones ----------------
+    const role = f => f.side;   // atacante usa ataque, defensor usa defensa
+    function pw(f, vs) { try { return Math.max(.1, f.side === 'a' ? attackStrength(f.u, vs.u, B.x, B.y) * (1 + .15 * (f.u.lvl || 0)) : defenseStrength(f.u, vs.u, B.x, B.y) * (1 + .15 * (f.u.lvl || 0))); } catch (e) { return 1; } }
+    function reach(f) {   // objetivos posibles para atacar
+      if (RANGED(f.c)) return [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
+      const t = frontOf(foeOf(f.side), f.lane); return t ? [t] : [];
+    }
+    function flankTargets(f) {
+      if (RANGED(f.c) || frontOf(foeOf(f.side), f.lane)) return [];
+      const ls = f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1]; return ls.filter(l => l >= 0 && l <= 2 && l !== f.lane).map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
+    }
+    function dmg(f, n, now) {
+      f.u.hp -= n; f.flash = now; f.e.fought = true;
+      FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120) * .8, s: '−' + n, c: '#ff8a6a', t: now });
+      if (f.u.hp <= 0) { f.u.hp = 0; f.dead = true; f.deadT = now; try { SFX.hurt(); } catch (e) { } }
+    }
+    const genB = f => hasGen(f.side) && !(f.u.gen) ? 1.15 : 1;   /* mando del general: +15 % al ataque y la defensa */
+    function roll(f, t, mult, now, counterK) {
+      let P = pw(f, t) * mult * (1 + f.buff), Q = pw(t, f);
+      if (f.side === hs && stOf(f) === 'atk') P *= 1.1; if (t.side === hs && stOf(t) === 'def') Q *= 1.3;
+      if (t.st.cover) Q *= 1.5;
+      if (t.st.hedge) { Q *= 1.5; if (f.c === 'jinete') Q *= 1.6; }
+      P *= 1 + Math.max(0, match(f.c, t.c)) * .25; Q *= 1 + Math.max(0, match(t.c, f.c)) * .25;
+      const p = clamp(P / (P + Q), .08, .92), hit = G.rng() < p; f.buff = 0; f.e.fought = true; t.e.fought = true;
+      B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1));
+      if (hit) dmg(t, HIT_DMG, now);
+      else { FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '✕', c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const hold = t.side === hs && stOf(t) === 'def' ? 1.5 : 1, n = HIT_DMG * (counterK || 1) * hold * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); if (hold > 1) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '🛡', c: '#cfe3ff', t: now + 60 }); } }
+      return hit;
+    }
+    /* andar, cabalgar y rodar: la lámina se parte en franjas (grupos de soldados) y cada una sigue su paso con su propio desfase.
+       Infantería: paso de marcha (sube y baja, se mece). Jinetes: galope (cabeceo y rebote). Asedio con ruedas: traqueteo sin rebote. */
+    const NSG = 12, hs2 = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    function gait(g, im, ww, hh, fo, now, c) {
+      const iw = im.naturalWidth, ih = im.naturalHeight, sd = (fo.seed || 0) * 1.7 + (fo.side === 'a' ? 0 : 5), m = clamp(fo.act || 0, 0, 1), hit = !!fo.flash, dying = fo.alpha < 1;
+      const cav = c === 'jinete', whl = c === 'asedio', per = cav ? 330 : whl ? 260 : 560;
+      for (let i = 0; i < NSG; i++) {
+        const u = i / NSG, uc = u + .5 / NSG, sx = u * iw, sw = iw / NSG + 1, dx0 = -ww / 2 + u * ww, dw = ww / NSG + .8, ph = now / per * Math.PI * 2 + hs2(i + sd) * 6.28 + sd;
+        let dx = Math.sin(now / 1300 + sd * 2 + uc * 3.1) * .7, dy = Math.sin(now / 900 + sd + uc * 5.3) * 1.1, rot = 0;   /* en reposo respiran */
+        if (cav) dy -= Math.max(0, Math.sin(now / 600 + sd + uc * 9)) * 1.2;
+        if (m > 0) {
+          if (cav) { dy -= (Math.abs(Math.sin(ph)) * 8 + 1.5) * m; rot += Math.sin(ph + .9) * .055 * m; dx += Math.sin(ph * .5) * 2 * m; }
+          else if (whl) { dy += (Math.sin(ph * 2.3) * .9 + (hs2(Math.floor(now / 90) + i) - .5) * 1.2) * m; rot += Math.sin(ph) * .012 * m; }
+          else { const st = Math.sin(ph); dy -= Math.abs(st) * 3.6 * m; dx += st * 1.6 * m; rot += Math.sin(ph + 1.2) * .022 * m; }
+        }
+        if (hit) { const k = Math.sin(now / 45 + uc * 8 + sd); dx -= 5 + k * 3; rot -= .025 + k * .012; }
+        if (dying) { const q = 1 - fo.alpha, h = .55 + hs2(i + sd) * .9, t = clamp(q * 1.6 * h, 0, 1); rot += -.9 * t * (.6 + .4 * Math.sin(uc * 6 + sd)); dy += t * 6; }
+        g.save(); g.translate(dx0 + dw / 2 + dx, dy); if (rot) g.rotate(rot); g.drawImage(im, sx, 0, sw, ih, -dw / 2, -hh, dw, hh); g.restore();
+      }
+    }
+    const ease = q => q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;   /* acelera y frena suave */
+    const hitMs = f => Math.round((f.lungeD || 1100) * .45 / (fast ? 2.2 : 1));
+    function lunge(f, t, now) { f.act = now; f.lungeTo = t ? Math.max(40, Math.min(300, Math.abs(t.x - f.x) - 70)) : 80; f.lungeD = (f.c === 'jinete' ? 1250 : 1150) + f.lungeTo * 1.2; f.lungeS = fast ? 2.2 : 1; emitDust(f, f.lungeD * .55 / f.lungeS); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { } if (t) setTimeout(() => { if (!t.dead) emitClash((f.x + t.x) / 2, t.y - (t.hh || 110) * rnd(.35, .6)); }, hitMs(f) - 40); }
+    // ---------------- efectos pintados (humo, polvo, chispas, luz): partículas con manchas suaves, mismo tono de óleo ----------------
+    const PS = [], EM = [], PUFF = {};
+    function puffImg(rgb) {
+      const key = rgb + ((Math.random() * 4) | 0); if (PUFF[key]) return PUFF[key]; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      for (let i = 0; i < 22; i++) { const r = 5 + Math.random() * 11, px = 32 + (Math.random() - .5) * 30, py = 32 + (Math.random() - .5) * 26, gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${rgb},.5)`); gr.addColorStop(.6, `rgba(${rgb},.22)`); gr.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = gr; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
+      return (PUFF[key] = c);
+    }
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    function addP(o) { o.t0 = performance.now(); o.rot = rnd(0, 6.28); o.vr = rnd(-.4, .4); PS.push(o); if (PS.length > 420) PS.splice(0, PS.length - 420); }
+    function emitMusket(f) {   // descarga: fogonazos y humo blanco que avanza, sube y se queda flotando
+      const d = dirOf(f.side), ww = f.ww || 150, hh = f.hh || 110;
+      for (let n = 0; n < 8; n++) { const x0 = f.x + d * rnd(ww * .05, ww * .42), y0 = f.y - hh * rnd(.38, .6);
+        addP({ k: 'flash', x: x0 + d * 8, y: y0, r: rnd(7, 11), life: .12 + rnd(0, .08) });
+        for (let m = 0; m < 6; m++) addP({ k: 'puff', rgb: m % 3 ? '216,212,204' : '178,172,164', x: x0 + d * rnd(2, 34), y: y0 + rnd(-6, 6), vx: d * rnd(20, 90), vy: rnd(-16, -2), drag: 1.7, r: rnd(5, 9), gr: rnd(10, 20), a0: rnd(.45, .65), sx: rnd(1.3, 1.8), life: rnd(2.4, 3.8) }); }
+    }
+    function emitCannon(f) {
+      const d = dirOf(f.side), ww = f.ww || 150, hh = f.hh || 110, x0 = f.x + d * ww * .38, y0 = f.y - hh * .32;
+      addP({ k: 'flash', x: x0 + d * 16, y: y0, r: 26, life: .18 });
+      for (let m = 0; m < 30; m++) { const sp = rnd(0, 1); addP({ k: 'puff', rgb: m % 3 ? '204,198,190' : '146,140,132', x: x0 + d * rnd(0, 26), y: y0 + rnd(-8, 8), vx: d * (30 + sp * 170), vy: rnd(-30, 4) * (1 - sp * .5), drag: 1.5, r: rnd(7, 13) * (1.2 - sp * .5), gr: rnd(14, 30), a0: rnd(.5, .75), sx: rnd(1.2, 1.7), life: rnd(2.8, 4.4) }); }
+    }
+    function emitImpact(x, y, big) {   // tierra levantada donde cae la bala o la piedra
+      for (let m = 0; m < (big ? 9 : 4); m++) addP({ k: 'puff', rgb: '128,104,72', x: x + rnd(-20, 20), y: y + rnd(-6, 6), vx: rnd(-30, 30), vy: rnd(-40, -10), drag: 2, r: rnd(8, 12), gr: rnd(14, 26), a0: rnd(.5, .7), life: rnd(1, 1.8) });
+      if (big) for (let m = 0; m < 12; m++) addP({ k: 'clod', x, y, vx: rnd(-110, 110), vy: rnd(-260, -120), g: 620, r: rnd(1.5, 3.2), life: rnd(.6, .9), floor: y + rnd(0, 14) });
+    }
+    function emitClash(x, y) { for (let m = 0; m < 14; m++) { const a = rnd(-3.1, 0), v = rnd(90, 240); addP({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 380, life: rnd(.18, .38) }); } }
+    function emitDust(f, dur) { EM.push({ f, t0: performance.now(), dur: dur || 650 }); }   // polvo bajo los pies o los cascos mientras cargan
+    function emitMotes(x, y, w, rgb, n) { for (let m = 0; m < n; m++) addP({ k: 'mote', rgb, x: x + rnd(-w, w), y: y + rnd(-10, 20), vx: rnd(-8, 8), vy: rnd(-55, -25), r: rnd(1.6, 3.2), life: rnd(1.1, 1.9) }); }
+    function emitGlow(x, y, r, rgb) { addP({ k: 'glow', rgb, x, y, r, life: 1.1 }); }
+    function stepFx(now, dt) {
+      for (let i = EM.length - 1; i >= 0; i--) { const e = EM[i], a = now - e.t0; if (a > e.dur || e.f.dead) { EM.splice(i, 1); continue; } const f = e.f, d = dirOf(f.side), cav = f.c === 'jinete', ww = f.ww || 150;
+        if (Math.random() < (cav ? .9 : .55)) addP({ k: 'puff', rgb: ter === T.SNOW || ter === T.TUNDRA ? '238,240,244' : ter === T.GRASS ? '150,140,105' : '150,124,88', x: f.x - d * rnd(0, ww * .5), y: f.y + rnd(-6, 4), vx: -d * rnd(10, 40), vy: rnd(-22, -6), drag: 1.8, r: rnd(7, 11), gr: rnd(12, cav ? 26 : 16), a0: rnd(.35, cav ? .6 : .4), life: rnd(.9, 1.6) }); }
+      for (let i = PS.length - 1; i >= 0; i--) { const o = PS[i], a = (now - o.t0) / 1000; if (a > o.life) { PS.splice(i, 1); continue; }
+        if (o.drag) { const k = Math.exp(-o.drag * dt); o.vx *= k; o.vy = o.vy * k - 3 * dt; } if (o.g) o.vy += o.g * dt;
+        o.x += (o.vx || 0) * dt; o.y += (o.vy || 0) * dt; o.rot += o.vr * dt; if (o.k === 'clod' && o.y > o.floor) { o.y = o.floor; o.vx *= .5; o.vy = 0; o.g = 0; } }
+    }
+    function drawFx(now) {
+      for (const o of PS) { const a = Math.max(0, (now - o.t0) / 1000), q = Math.min(1, a / o.life); if (!isFinite(o.x) || !isFinite(o.y) || !isFinite(q)) continue; try {
+        if (o.k === 'puff') { const r = o.r + o.gr * Math.sqrt(q) * 1.6, al = o.a0 * (q < .08 ? q / .08 : 1) * (1 - q) * (1 - q * .2); g.save(); g.globalAlpha = al; g.translate(o.x, o.y); if (o.sx) g.scale(o.sx, 1); g.rotate(o.rot); g.drawImage(o.img || (o.img = puffImg(o.rgb)), -r, -r, r * 2, r * 2); g.restore(); }
+        else if (o.k === 'flash') { const al = 1 - q, r = o.r * (1 + q * .6); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r); gr.addColorStop(0, `rgba(255,246,210,${al})`); gr.addColorStop(.35, `rgba(255,190,90,${al * .8})`); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fill(); g.restore(); }
+        else if (o.k === 'spark') { g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(255,${200 + 40 * (1 - q) | 0},120,${1 - q})`; g.lineWidth = 1.6; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * .025, o.y - o.vy * .025); g.stroke(); g.restore(); }
+        else if (o.k === 'clod') { g.fillStyle = `rgba(62,46,28,${1 - q * .6})`; g.beginPath(); g.arc(o.x, o.y, o.r, 0, 7); g.fill(); }
+        else if (o.k === 'mote') { const al = Math.sin(Math.min(1, q) * Math.PI); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * 3); gr.addColorStop(0, `rgba(${o.rgb},${al})`); gr.addColorStop(1, `rgba(${o.rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, o.r * 3, 0, 7); g.fill(); g.restore(); }
+        else if (o.k === 'glow') { const al = Math.sin(Math.min(1, q) * Math.PI) * .55, r = o.r * (.7 + q * .5); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, r); gr.addColorStop(0, `rgba(${o.rgb},${al})`); gr.addColorStop(1, `rgba(${o.rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fill(); g.restore(); }
+      } catch (e) { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+      }
+    }
+    /* el sonido y el proyectil van por tipo de tropa, no por época: un arquero maya dispara flechas aunque sea 1492 */
+    const GUN = /mosquet|arcabu|fusil|tirador|ametrall|infanter|francotir|rifle|granader|dragon|musket|marine|paracaid|comando|mecaniz/i, STONE = /catapult|trabuc|balist|onagro|ariete|mangonel/i;
+    function shoot(f, t, now) { const nm = f.u.type + ' ' + ((UNITS[f.u.type] || {}).n || ''), gun = f.c === 'asedio' ? !STONE.test(nm) && eraU(f.u) >= 3 : GUN.test(nm) && !/arquer|ballest|honder|arco|bow|sling|cross/i.test(nm), e = gun ? Math.max(3, eraU(f.u)) : Math.min(2, eraU(f.u)); FX.push({ k: f.c === 'asedio' ? 'ball' : e >= 3 ? 'tracer' : 'arrow', x0: f.x + dirOf(f.side) * 40, y0: f.y - (f.hh || 100) * .55, x1: t.x, y1: t.y - (t.hh || 100) * .45, ty: t.y, t: now, d: f.c === 'asedio' ? 700 : 420 }); if (f.c === 'asedio' && e >= 3) emitCannon(f); else if (e >= 3) emitMusket(f); try { f.c === 'asedio' ? (gun ? SFX.boom() : SFX.clash()) : SFX.shot(e); } catch (e2) { } }
+    function doAct(f, id, tgt, now) {
+      f.ready = false; f.bar = 0; f.st = {}; if (f.cd > 0) f.cd--;
+      const e = eraU(f.u);
+      if (id === 'cover') { f.st.cover = 1; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '🛡', c: '#cfe3ff', t: now }); return after(now); }
+      if (id === 'move') { f.lane = tgt; f.order = -1; return after(now); }
+      if (id === 'spec' && f.c === 'pica') { f.st.hedge = 1; f.cd = 2; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '★', c: '#ffe9a8', t: now }); try { SFX.clash(); } catch (e2) { } return after(now); }
+      if (id === 'spec') f.cd = 2;
+      if (id === 'flank') { f.lane = tgt.lane; f.order = -1; lunge(f, tgt, now); setTimeout(() => { roll(f, tgt, 1.35, performance.now()); try { SFX.clash(); } catch (e2) { } after(performance.now()); }, hitMs(f)); FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '↪', c: '#ffe9a8', t: now }); return; }
+      if (id === 'spec' && f.c === 'tiro') { const ts = [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean); ts.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .62, performance.now()); if (i === ts.length - 1) after(performance.now()); }, 380); }, i * 140)); if (!ts.length) after(now); return; }
+      if (id === 'spec' && f.c === 'asedio') { const t0 = tgt || reach(f)[0]; if (!t0) return after(now); const two = inLane(t0.side, t0.lane).slice(0, 2); two.forEach((t, i) => setTimeout(() => { shoot(f, t, performance.now()); setTimeout(() => { if (!t.dead) roll(f, t, .9, performance.now()); if (i === two.length - 1) after(performance.now()); }, 650); }, i * 200)); return; }
+      const t = tgt || reach(f)[0]; if (!t) return after(now);
+      let mult = 1, ck = 1;
+      if (id === 'spec' && f.c === 'melee') { mult = 1.3; ck = 2; }
+      if (id === 'spec' && f.c === 'jinete') { mult = (t.c === 'tiro' || t.c === 'asedio') ? 2 : t.st.hedge ? .6 : 1.5; }
+      if (id === 'spec' && t && t.side === hs && stOf(t) === 'def' && (f.c === 'jinete' || f.c === 'melee')) { mult *= .5; ck = 2; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '🛡', c: '#cfe3ff', t: now }); }
+      if (RANGED(f.c)) { shoot(f, t, now); setTimeout(() => { if (!t.dead) roll(f, t, mult, performance.now(), ck); after(performance.now()); }, f.c === 'asedio' ? 650 : 380); return; }
+      lunge(f, t, now); setTimeout(() => { if (!t.dead && !f.dead) { roll(f, t, mult, performance.now(), ck); try { SFX.clash(); } catch (e2) { } } after(performance.now()); }, hitMs(f));
+      if (id === 'spec') FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s: '★', c: '#ffe9a8', t: now });
+    }
+    function supAct(s, id, now) {
+      s.bar = 0; const mine = alive(s.side);
+      if (s.k === 'gen') { s.used = true; for (const f of mine) { f.bar = 1; f.buff = Math.max(f.buff, .2); emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150) * .7, '255,210,120'); } FX.push({ k: 'banner', s: EXC(TX.gen), side: s.side, t: now }); try { SFX.horn(); } catch (e) { } }
+      else if (id === 'arenga') { for (const f of mine) { f.buff = Math.max(f.buff, .15); if (!f.ready) f.bar = Math.min(.99, f.bar + .4); emitMotes(f.x, f.y - (f.hh || 110) * .4, (f.ww || 150) * .4, '255,226,150', 10); } FX.push({ k: 'banner', s: EXC(TX.arenga), side: s.side, t: now }); try { SFX.holy(); } catch (e) { } }
+      else if (id === 'convert') {
+        s.conv = true; const opts = [0, 1, 2].map(l => frontOf(foeOf(s.side), l)).filter(t => t && !RANGED(t.c) || t); const t = opts.sort((p, q) => p.u.hp - q.u.hp)[0];
+        if (t && !G.cmap.has(gi(B.x, B.y)) && G.rng() < .22 + .35 * (1 - t.u.hp / HP_MAX)) {
+          // pasa al otro bando: deja la batalla y se une al ejército del monje al terminar
+          emitGlow(t.x, t.y - (t.hh || 110) * .5, (t.ww || 150) * .8, '255,250,225'); emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '255,246,210', 16); t.dead = true; t.conv = true; t.deadT = now; t.e.gone = 'conv'; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: s.side === hs ? TX.converted : TX.deserts, c: '#fff3b0', t: now }); B.__conv = B.__conv || []; B.__conv.push({ u: t.u, to: B[s.side].owner });
+        } else if (t) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '✕', c: '#e8e2cf', t: now });
+        try { SFX.holy(); } catch (e) { }
+      } else if (id === 'heal') { const t = mine.filter(f => f.u.hp < HP_MAX).sort((p, q) => p.u.hp - q.u.hp)[0]; if (t) { const ee = typeof eraOf === 'function' ? eraOf(s.u.owner) : 3, n = Math.min(HP_MAX - t.u.hp, ee >= 4 ? 2 + (ee >= 5) + (ee >= 6) : (typeof hasTech === 'function' && hasTech(s.u.owner, 'medicina')) ? 2 : 1);   /* antes de las Luces cura poco; luego cura de verdad y mejora con la época */ t.u.hp += n; emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '170,240,170', 14); FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .8, s: '+' + n, c: '#9fe0a0', t: now }); } try { SFX.holy(); } catch (e) { } }
+      after(now);
+    }
+    function after(now) { if (phase !== 'fight') return; checkEnd(now); refreshHud(); }
+    function checkEnd(now) {
+      const A = alive('a').length, D = alive('d').length; if (A && D) return;
+      phase = 'ending'; closeMenu(); setTimeout(() => showEnd(), 1100);
+    }
+    // IA: decide por una tropa
+    function aiPick(f) {
+      const R = reach(f), FL = flankTargets(f), e = eraU(f.u);
+      if (f.forceSpec) { f.forceSpec = false; const bt = R.slice().sort((p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp))[0];
+        if (f.c === 'pica' || f.c === 'tiro') return ['spec']; if (bt) return ['spec', bt]; if (FL.length) return ['flank', FL[0]]; }
+      if (f.side === hs && stOf(f) === 'def' && !RANGED(f.c)) { if (f.c === 'pica' && f.cd === 0 && alive(foeOf(f.side)).some(q => q.c === 'jinete')) return ['spec']; return ['cover']; }
+      if (!RANGED(f.c) && f.rear && frontOf(f.side, f.lane) !== f && !FL.length) return ['cover'];   // reserva: espera detrás hasta que caiga la vanguardia
+      if (!R.length && FL.length) return ['flank', FL.sort((p, q) => match(f.c, q.c) - match(f.c, p.c) || p.u.hp - q.u.hp)[0]];
+      if (!R.length) { const ls = [f.lane - 1, f.lane + 1].filter(l => l >= 0 && l <= 2 && frontOf(foeOf(f.side), l)); return ls.length ? ['move', ls[0]] : ['cover']; }
+      const best = R.slice().sort((p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp))[0];
+      if (f.cd === 0) {
+        if (f.c === 'pica' && alive(foeOf(f.side)).some(q => q.c === 'jinete' && (q.lane === f.lane || q.c === 'jinete'))) return ['spec'];
+        if (f.c === 'tiro' && R.length >= 2) return ['spec'];
+        if (f.c === 'jinete' && (best.c === 'tiro' || best.c === 'asedio' || (best.c !== 'pica' && !best.st.hedge))) return ['spec', best];
+        if (f.c === 'asedio' && inLane(best.side, best.lane).length >= 2) return ['spec', best];
+        if (f.c === 'melee' && f.u.hp >= 6 && G.rng() < .5) return ['spec', best];
+      }
+      if (f.u.hp <= 3 && G.rng() < .3 && !(f.side === hs && stOf(f) === 'atk')) return ['cover'];
+      return ['attack', best];
+    }
+    function aiSup(s) { if (s.k === 'gen') return alive(s.side).length >= 1 ? 'gen' : null; if (s.k === 'monk') return !s.conv && G.rng() < .4 ? 'convert' : 'arenga'; return alive(s.side).some(f => f.u.hp < HP_MAX - 2) ? 'heal' : null; }
+    // menú de una tropa propia
+    function openMenu(f) {
+      if (menuFor && menuFor !== f) closeMenu(); menuFor = f; paused = true; msg.style.display = 'none';
+      const e = eraU(f.u), R = reach(f), FL = flankTargets(f), sp = SPEC[f.c] ? SPEC[f.c](e) : null;
+      const it = [];
+      it.push({ id: 'attack', ic: ICON.attack, n: TX.attack, d: R.length ? (RANGED(f.c) ? L('Pulsa un objetivo de cualquier frente.', 'Pick a target on any front.') : L('Contra la vanguardia de su frente: ', 'Against the front troop of its front: ') + UNITS[R[0].u.type].n) : TX.empty, off: !R.length });
+      if (sp) it.push({ id: 'spec', ic: ICON[f.c] || ICON.melee, n: sp[0], d: f.cd > 0 ? TX.cd + ' (' + f.cd + ')' : sp[1], off: f.cd > 0 || (f.c !== 'pica' && f.c !== 'tiro' && !R.length) });
+      if (FL.length) it.push({ id: 'flank', ic: ICON.flank, n: TX.flank, d: L('Entra por el costado de otro frente: +35 %.', 'Hit another front from the side: +35%.') });
+      it.push({ id: 'cover', ic: ICON.cover, n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.') });
+      for (const l of (f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1])) if (l >= 0 && l <= 2 && l !== f.lane) it.push({ id: 'move', arg: l, ic: l < f.lane ? (f.lane - l > 1 ? ICON.up2 : ICON.up) : (l - f.lane > 1 ? ICON.down2 : ICON.down), n: TX.move + ': ' + laneName(l), d: L('Pasa a ese frente.', 'Moves to that front.') });
+      menu.innerHTML = `<h4>${UNITS[f.u.type].n} · ${laneName(f.lane)}</h4>`;
+      const row = el('div', 'row'); menu.appendChild(row); it.forEach((o, i) => { const b = el('button', '', `${o.ic}<kbd>${i + 1}</kbd>`); b.setAttribute('aria-label', o.n); if (o.off) b.disabled = true; b.onclick = () => choose(f, o); row.appendChild(b); });
+      addDsc(it);
+      menu.__items = it; menu.style.display = 'block';
+      const c = cards.get(f); if (c) { const r = c.getBoundingClientRect(), R2 = ov.getBoundingClientRect(); menu.style.left = clamp(r.left - R2.left, 140, R2.width - 310) + 'px'; }
+      refreshHud();
+    }
+    function addDsc(it) { const d = el('div', 'dsc', ''); menu.appendChild(d); const show = i => { const o = it[i]; if (o) d.innerHTML = `<b>${o.n}</b> · ${o.d}`; }; show(it.findIndex(o => !o.off)); menu.querySelectorAll('button').forEach((b, i) => { b.onmouseenter = () => show(i); b.onfocus = () => show(i); }); }
+    function closeMenu() { menu.style.display = 'none'; menuFor = null; pickMode = null; }
+    function choose(f, o) {
+      if (o.off) return; try { sfx('click'); } catch (e) { }
+      const now = performance.now();
+      const needPick = (o.id === 'attack' && RANGED(f.c) && reach(f).length > 1) || (o.id === 'spec' && f.c === 'asedio' && reach(f).length > 1) || (o.id === 'flank' && flankTargets(f).length > 1) || ((o.id === 'attack' || o.id === 'spec') && f.c === 'jinete' && false);
+      if (needPick) { const ok = o.id === 'flank' ? flankTargets(f) : reach(f); menu.style.display = 'none'; msg.style.display = ''; msg.textContent = TX.pick; pickMode = { ok, go: t => { msg.style.display = 'none'; finishChoice(f, o, t); } }; return; }
+      finishChoice(f, o, o.id === 'move' ? o.arg : o.id === 'flank' ? flankTargets(f)[0] : null);
+    }
+    function finishChoice(f, o, t) { closeMenu(); const qi = queue.indexOf(f); if (qi >= 0) queue.splice(qi, 1); doAct(f, o.id, t, performance.now()); paused = false; refreshHud(); }
+    function onSup(s) {
+      if (phase !== 'fight' || auto || s.bar < 1 || (s.k === 'gen' && s.used)) return;
+      closeMenu(); menuFor = s; paused = true;
+      const it = s.k === 'gen' ? [{ id: 'gen', ic: ICON.gen, n: TX.gen, d: TX.genD }] : s.k === 'monk' ? [{ id: 'arenga', ic: ICON.arenga, n: TX.arenga, d: TX.arengaD }, { id: 'convert', ic: ICON.convert, n: TX.convert, d: TX.convertD, off: s.conv }] : [{ id: 'heal', ic: ICON.heal, n: TX.heal, d: TX.healD }];
+      it.push({ id: 'later', ic: ICON.later, n: L('Más tarde', 'Later'), d: L('Guarda la acción para otro momento.', 'Keep it for later.') });
+      menu.innerHTML = `<h4>${UNITS[s.u.type].n}</h4>`;
+      const row = el('div', 'row'); menu.appendChild(row); it.forEach((o, i) => { const b = el('button', '', `${o.ic}<kbd>${i + 1}</kbd>`); b.setAttribute('aria-label', o.n); row.appendChild(b); if (o.off) b.disabled = true; b.onclick = () => { if (o.off) return; closeMenu(); paused = false; if (o.id !== 'later') supAct(s, o.id, performance.now()); refreshHud(); }; });
+      addDsc(it);
+      menu.__items = it; menu.style.display = 'block'; const c = cards.get(s); if (c) { const r = c.getBoundingClientRect(), R2 = ov.getBoundingClientRect(); menu.style.left = clamp(r.left - R2.left, 140, R2.width - 310) + 'px'; }
+    }
+    const onKey = ev => {
+      if (BT.el !== ov) { window.removeEventListener('keydown', onKey, true); return; }
+      const k = ev.key.toLowerCase();
+      if (phase === 'deploy' && (k === ' ' || k === 'enter')) { ev.preventDefault(); ev.stopPropagation(); startFight(); return; }
+      if (k === 'escape' && pickMode && menuFor) { ev.preventDefault(); ev.stopPropagation(); const f = menuFor; pickMode = null; msg.style.display = 'none'; openMenu(f); return; }
+      if (phase === 'fight' && !noOrd() && (k === '1' || k === '2' || k === '3' || k === ' ')) { ev.preventDefault(); ev.stopPropagation(); (k === '1' ? bAtk : k === '2' ? bDef : bSpec).click(); return; }
+      if (k === 'r') { ev.preventDefault(); ev.stopPropagation(); bFast.click(); return; }
+      if (/^[1-9]$/.test(k) && menu.style.display !== 'none' && menu.__items) { ev.preventDefault(); ev.stopPropagation(); const b = menu.querySelectorAll('button')[+k - 1]; if (b) b.click(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+
+    // ---------------- final ----------------
+    function showEnd() {
+      phase = 'end'; closeMenu();
+      const win = alive(hs).length > 0 && !alive(fs).length;
+      try { win ? SFX.win() : SFX.lose(); } catch (e) { }
+      const lostN = side => F.filter(f => f.side === side && f.dead && !f.conv).map(f => UNITS[f.u.type].n);
+      const ls = a => a.length ? a.join(', ') : TX.none;
+      overInfo = el('div', 'frx-end', `<h2>${win ? TX.wins : TX.loses}</h2><p>${TX.lostFoe}: ${ls(lostN(fs))}</p><p>${TX.lostMine}: ${ls(lostN(hs))}</p>`);
+      const b = el('button', 'frx-go', TX.cont); b.style.cssText = 'position:static;transform:none;margin-top:12px'; b.onclick = finishBattle; overInfo.appendChild(b); hud.appendChild(overInfo);
+      cmd.style.opacity = '.5';
+    }
+    let finished = false;
+    function finishBattle() {
+      if (finished) return; finished = true; phase = 'end'; window.removeEventListener('keydown', onKey, true);
+      const acted = B.seq.length > 0;
+      // convertidos: se quitan de la batalla y cambian de bando
+      const conv = B.__conv || [];
+      B.over = true;
+      if (B.retreated && !acted) { close(); if (done) done(B); return; }
+      // general sin tropas: se retira
+      for (const side of ['a', 'd']) { const S = B[side]; if (S.lead && !alive(side).length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (side === 'd' && !(typeof __genGuard === 'function' && __genGuard(B, S))) S.lead.hp = 0; /* el general atacante se queda en su casilla */ } } }
+      // apoyo de un ejército barrido: cae con él
+      for (const s of SUP) if (s.k !== 'gen' && !alive(s.side).length && s.side === 'd' && !B.retreated) { try { if (!s.u.dead) killUnit(s.u); } catch (e) { } }
+      for (const c of conv) { const e = B.a.units.concat(B.d.units).find(q => q.u === c.u); if (e) e.gone = 'conv'; }
+      try { B.snaps.push(stkSnap(B, null)); } catch (e) { }
+      try { stkApply(B); } catch (e) { console.error('frentes stkApply', e); }
+      for (const c of conv) { const u = c.u; if (u && !u.dead && u.hp > 0) { u.owner = c.to; u.hp = Math.max(2, u.hp); u.mp = 0; u.order = null; u.fort = false; try { note(u.owner, EN ? `Your monk converts an enemy ${UNITS[u.type].n}: it joins your ranks.` : `El monje convierte a ${UNITS[u.type].n} enemigo: se une a tus filas.`, u.x, u.y); } catch (e) { } } }
+      try { if (conv.length) { updateVisibility(); UI.dirty = true; } } catch (e) { }
+      try { Music.combatEnd(B.ev); } catch (e) { }
+      close(); if (done) done(B);
+    }
+    function close() { if (BT.el === ov) { ov.remove(); BT.el = null; } COMBAT.cur = null; try { if (typeof updateSideArt === 'function') updateSideArt(); } catch (e) { } }
+
+    // ---------------- bucle ----------------
+    function frame(now) {
+      if (BT.el !== ov || !ov.isConnected) return;
+      const dt = Math.min(.05, (now - last) / 1000) * (fast ? 2.2 : 1) * (auto ? 1 : 1); last = now;
+      if (phase === 'fight' && !paused) {
+        if (specE < 1) { specE = Math.min(1, specE + dt / (specN ? 24 : 14)); if (specE >= 1) { try { SFX.ready(); } catch (e) { } refreshHud(); } }
+        for (const f of F) {
+          if (f.tele) { if (f.dead) f.tele = null; else if (now >= f.tele.at) { const tl = f.tele; f.tele = null; const tt = tl.id === 'flank' ? flankTargets(f)[0] : tl.t && !tl.t.dead ? tl.t : reach(f)[0]; if (tt || tl.id === 'spec') doAct(f, tl.id === 'flank' && !tt ? 'attack' : tl.id, tt, now); else doAct(f, 'cover', null, now); } continue; }
+          if (f.dead || f.ready) continue; f.bar += dt * f.spd;
+          if (f.bar >= 1) { f.bar = 1; f.ready = true; if (f.side === hs && !auto) { queue.push(f); try { SFX.ready(); } catch (e) { } } else { const [id, t] = aiPick(f); if (f.side !== hs && (id === 'spec' || id === 'flank') && (f.c === 'jinete' || f.c === 'melee')) { f.tele = { id, t, at: now + (fast ? 900 : 1600) }; try { SFX.ready(); } catch (e) { } } else doAct(f, id, t, now); } }
+        }
+        for (const s of SUP) { if ((s.k === 'gen' && s.used) || s.u.dead) continue; if (s.bar < 1) { s.bar = Math.min(1, s.bar + dt * s.spd); if (s.bar >= 1 && s.side === hs && !auto) try { SFX.ready(); } catch (e) { } } if (s.bar >= 1 && (s.side !== hs || (auto && s.k !== 'gen'))) { const id = aiSup(s); if (id) supAct(s, id, now); } }
+        if (!auto && queue.length && !menuFor && !pickMode) { const f = queue.find(q => !q.dead && q.ready); if (f) openMenu(f); else queue.length = 0; }
+        if (auto) for (const f of queue.splice(0)) if (!f.dead && f.ready) { const [id, t] = aiPick(f); doAct(f, id, t, now); }
+        if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) refreshHud();
+      }
+      if (phase === 'fight' && menuFor && menuFor.dead) { closeMenu(); paused = false; }
+      try { stepFx(now, Math.min(.05, dt)); } catch (e) { }
+      try { draw(now); } catch (e) { if (!frame.__err) { frame.__err = 1; console.warn('[frentes] draw', e); } }
+      requestAnimationFrame(frame);
+    }
+    function draw(now) {
+      for (let i = 0; i < 40; i++) g.restore();   /* vacía la pila por si algo quedó sin restaurar */ g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.shadowBlur = 0; g.shadowColor = 'transparent'; g.setLineDash([]);
+      g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
+      // fondo
+      const im = bgIm && bgIm.complete && bgIm.naturalWidth ? bgIm : null;
+      if (im) { const sc = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * sc, hh = im.naturalHeight * sc; g.drawImage(im, (LW - w) / 2, (LH - hh) * .35, w, hh); }
+      else if (bgFallback) g.drawImage(bgFallback, 0, 0, LW, LH); else { g.fillStyle = '#6b7a4a'; g.fillRect(0, 0, LW, LH); }
+      // frentes: franjas en el suelo
+      for (let l = 0; l < 3; l++) {
+        const y = yOfLane(l), k = kOfLane(l), hl = phase === 'deploy' && selDeploy && laneAt(hoverY) === l;
+        g.save(); g.globalAlpha = phase === 'deploy' ? (hl ? .32 : .14) : .07; g.fillStyle = hl ? '#ffd36a' : '#000'; g.beginPath(); g.ellipse(cx, y - 6 * k, LW * .46, 30 * k, 0, 0, 7); g.fill(); g.restore();
+        {
+          const m = frontOf(hs, l), t = frontOf(fs, l); let lab2 = '', c2 = '#e8e2cf';
+          if (phase === 'deploy') { if (m && t) { const sc = match(m.c, t.c) - match(t.c, m.c); lab2 = sc > 0 ? '▲ ' + TX.adv : sc < 0 ? '▼ ' + TX.dis : '= ' + TX.even; c2 = sc > 0 ? '#9fe0a0' : sc < 0 ? '#ff9a7a' : '#e8e2cf'; } else if (m && !t) { lab2 = '↪ ' + TX.empty; c2 = '#ffe9a8'; } }
+          if (phase === 'fight' && !noOrd()) { const def = laneSt[l] === 'def', r = 13 * k + 5, yy = y - 8 * k, cc = def ? '#9fc8ff' : '#ffd36a'; g.save(); g.fillStyle = 'rgba(12,12,10,.78)'; g.strokeStyle = cc; g.lineWidth = 2.5; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = cc; g.font = `${Math.round(r * 1.05)}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(def ? '🛡' : '⚔', cx, yy + 1); g.restore(); }
+          if (phase === 'deploy' && lab2) {   // solo un icono redondo en el centro del frente: ventaja, desventaja, igualado o frente libre
+            const ic = lab2.split(' ')[0], r = 13 * k + 3, yy = y - 8 * k; g.save(); g.fillStyle = 'rgba(12,12,10,.72)'; g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke();
+            g.fillStyle = c2; g.font = `700 ${Math.round(r * 1.15)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, cx, yy + 1); g.restore();
+          }
+        }
+      }
+      if (phase === 'fight') for (const f of F) if (f.tele && !f.dead) { const p = .6 + .4 * Math.sin(now / 90); g.save(); g.globalAlpha = p; g.fillStyle = '#ff5a3a'; g.strokeStyle = '#2a0a04'; g.lineWidth = 4; g.font = '700 34px Georgia,serif'; g.textAlign = 'center'; g.strokeText('!', f.x, f.y - (f.hh || 110) - 14); g.fillText('!', f.x, f.y - (f.hh || 110) - 14); g.restore(); }
+      // tropas
+      const items = [];
+      for (const f of F) {
+        const [tx, ty, k] = pos(f, now);
+        if (f.dead && f.deadT && now - f.deadT > 1400) continue;
+        const dd = Math.min(.05, Math.max(0, (now - (f.__t || now)) / 1000)) * (fast ? 2 : 1); f.__t = now;
+        const gx = tx - f.x; f.x += gx * (1 - Math.exp(-dd * 2.6)); f.y += (ty - f.y) * (1 - Math.exp(-dd * 3.2)); f.dk = k; f.walk = Math.abs(gx) > 10;   /* se desliza a su sitio sin saltos */
+        let lx = 0; f.mv = f.walk ? .8 : 0; const D = (f.lungeD || 1100) / (f.lungeS || 1);
+        if (f.act && now - f.act < D) { const q = (now - f.act) / D, L = f.lungeTo || 80;
+          f.mv = q < .45 ? 1 : q < .6 ? .35 : .85; lx = q < .45 ? ease(q / .45) * L : q < .6 ? L + Math.sin((q - .45) / .15 * Math.PI * 2) * 5 : L * (1 - ease((q - .6) / .4)); }   /* avanza, choca y vuelve, con aceleración suave */
+        if (f.flash && now - f.flash < 380) lx -= Math.sin((now - f.flash) / 380 * Math.PI) * 12;   /* retrocede un poco al encajar el golpe */
+        items.push({ f, x: f.x + dirOf(f.side) * lx, y: f.y, k });
+      }
+      for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8 * (typeof fieldFit === 'function' ? fieldFit(now) : 1), d = dirOf(side);   /* monjes, médicos y general a la misma escala que las tropas */ const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
+      items.sort((p, q) => p.y - q.y);
+      for (const it of items) {
+        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
+        const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
+        let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; if (f.c === 'asedio' && hh > 118 * it.k) { ww *= 118 * it.k / hh; hh = 118 * it.k; }   /* catapultas y trabuquetes: máquinas grandes pero no gigantes */ f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
+        const sel = (selDeploy === f) || (menuFor === f) || (selMove === f), tg = pickMode && pickMode.ok.includes(f), hov = hoverF === f;
+        // sombra y anillo
+        g.save(); g.globalAlpha = .28 * (f.dead ? .5 : 1); g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .42, 14 * it.k, 0, 0, 7); g.fill(); g.restore();
+        if (sel || tg || (f.ready && f.side === hs && phase === 'fight' && !auto)) { g.save(); g.strokeStyle = tg ? (hov ? '#ff7a5a' : 'rgba(255,122,90,.75)') : sel ? '#ffd36a' : 'rgba(159,224,160,.9)'; g.lineWidth = 3; g.setLineDash(tg && !hov ? [8, 6] : []); g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .46, 17 * it.k, 0, 0, 7); g.stroke(); g.restore(); }
+        const fobj = { type: f.u.type, side: f.side, seed: f.seed, act: f.mv || 0, alpha: f.dead ? clamp(1 - (now - f.deadT) / 1400, 0, 1) : 1, rot: 0, flash: f.flash && now - f.flash < 260 };
+        g.save(); g.translate(it.x, it.y); if (f.dead) g.globalAlpha = fobj.alpha;
+        if (fim) { if (dirOf(f.side) < 0) g.scale(-1, 1); if (fobj.flash) g.filter = 'brightness(1.3) sepia(.35) saturate(1.5)'; const veh = /tanque|blindad|mecaniz|infanteria_mec|autopropuls|helic|carro_comb|apc/i.test(f.u.type) || ((f.c === 'jinete' || f.c === 'asedio') && eraU(f.u) >= 6);   /* vehículos: de una pieza (las franjas animadas los partían) */ if (veh) { const m = fobj.act || 0, bob = Math.sin(now / 900 + f.seed) * .8 + (m ? (Math.sin(now / 37 + f.seed) * .9 + Math.sin(now / 61) * .6) * m : 0); g.save(); g.rotate(m * .012 * Math.sin(now / 210 + f.seed)); g.drawImage(fim, -ww / 2, -hh + bob, ww, hh); g.restore(); } else gait(g, fim, ww, hh, fobj, now, f.c); g.filter = 'none'; }
+        else { g.translate(-it.x, -it.y); try { drawRot(g, f.u.type, dirOf(f.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 2.2 * it.k, fobj.alpha, fobj.flash ? 'rgba(255,60,40,.55)' : null, 0); } catch (e) { } }
+        g.restore();
+        // estado y barra encima
+        if (!f.dead) {
+          const by = it.y - hh - 6, bw = Math.max(46, ww * .32);
+          g.save(); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 9, bw, 4); g.fillStyle = f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(it.x - bw / 2, by - 9, bw * f.u.hp / HP_MAX, 4);
+          if (phase === 'fight') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 3, bw, 3); g.fillStyle = f.ready ? '#ffd36a' : '#7fb8ff'; g.fillRect(it.x - bw / 2, by - 3, bw * clamp(f.bar, 0, 1), 3); }
+          g.fillStyle = col(f.side); g.fillRect(it.x - bw / 2 - 7, by - 9, 4, 9);
+          if (f.st.hedge || f.st.cover) { g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.fillText(f.st.hedge ? '⟰' : '🛡', it.x + bw / 2 + 10, by - 2); }
+          if (hov || sel) { g.font = '600 12px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(UNITS[f.u.type].n, it.x, by - 14); }
+          g.restore();
+        }
+      }
+      // efectos
+      try { drawFx(now); } catch (e) { }
+      for (let i = FX.length - 1; i >= 0; i--) {
+        const x = FX[i], a = now - x.t;
+        if (x.k === 'txt') { if (a > 1200) { FX.splice(i, 1); continue; } if (a < 0) continue; g.save(); g.globalAlpha = 1 - a / 1200; g.font = '700 22px Georgia,serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.8)'; const yy = x.y - a * .04; g.strokeText(x.s, x.x, yy); g.fillStyle = x.c; g.fillText(x.s, x.x, yy); g.restore(); }
+        else if (x.k === 'arrow' || x.k === 'tracer' || x.k === 'ball') {
+          if (a > x.d) { FX.splice(i, 1); if (x.k === 'ball') emitImpact(x.x1 + rnd(-30, 30), x.ty || x.y1 + 40, true); continue; } const q = a / x.d, X = x.x0 + (x.x1 - x.x0) * q, arc = x.k === 'tracer' ? 0 : Math.sin(q * Math.PI) * (x.k === 'ball' ? 120 : 70), Y = x.y0 + (x.y1 - x.y0) * q - arc;
+          g.save(); if (x.k === 'arrow') { g.strokeStyle = '#2a1c0c'; g.lineWidth = 1.5; for (let n = 0; n < 6; n++) { const ox = (n % 3 - 1) * 14, oy = (n - 2.5) * 6; const ang = Math.atan2((x.y1 - x.y0) - Math.cos(q * Math.PI) * Math.PI * 70 * 0, x.x1 - x.x0) + (q - .5) * (x.x1 > x.x0 ? 1 : -1) * 1.1; g.beginPath(); g.moveTo(X + ox, Y + oy); g.lineTo(X + ox - Math.cos(ang) * 16, Y + oy - Math.sin(ang) * 16); g.stroke(); } }
+          else if (x.k === 'tracer') { g.strokeStyle = 'rgba(255,240,190,.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - (x.x1 - x.x0) * .08, Y - (x.y1 - x.y0) * .08); g.stroke(); }
+          else { g.fillStyle = '#1b1b1b'; g.beginPath(); g.arc(X, Y, 5, 0, 7); g.fill(); }
+          g.restore();
+        } else if (x.k === 'smoke' || x.k === 'dust') { const D = x.k === 'dust' ? 900 : 1100; if (a > D) { FX.splice(i, 1); continue; } const q = a / D; g.save(); g.globalAlpha = (1 - q) * (x.k === 'dust' ? .6 : .5); g.fillStyle = x.k === 'dust' ? '#8a7350' : '#eae6dc'; for (let n = 0; n < 6; n++) { g.beginPath(); g.arc(x.x + Math.cos(n * 1.7) * 18 * (1 + q), x.y - q * 30 + Math.sin(n * 2.3) * 10, 10 + q * 22, 0, 7); g.fill(); } g.restore(); }
+        else if (x.k === 'banner') { if (a > 2400) { FX.splice(i, 1); continue; } const q = a / 2400, y = LH * .3; g.save(); g.globalAlpha = q < .12 ? q / .12 : q > .8 ? (1 - q) / .2 : 1; g.font = '700 26px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(x.s).width + 70, sc = .9 + .1 * Math.min(1, q / .12); g.translate(LW / 2, y); g.scale(sc, sc); g.fillStyle = 'rgba(40,18,6,.82)'; g.beginPath(); g.moveTo(-w / 2 - 14, 0); g.lineTo(-w / 2, -22); g.lineTo(w / 2, -22); g.lineTo(w / 2 + 14, 0); g.lineTo(w / 2, 22); g.lineTo(-w / 2, 22); g.closePath(); g.fill(); g.strokeStyle = '#d9a93f'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#ffe9a8'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(x.s, 0, 1); g.restore(); }
+      }
+      // fichas de despliegue de tropas enemigas: nombre encima al pasar
+    }
+    refreshHud();
+    requestAnimationFrame(frame);
+    // prueba: acceso desde la consola
+    window.__fr = { B, F, SUP, start: startFight, act: (f, id, t) => doAct(f, id, t, performance.now()), set auto(v) { auto = v; }, get phase() { return phase; }, finish: finishBattle, open: openMenu };
+  }
+
+  // la batalla dirigida de tierra pasa a ser por frentes
+  const _sp = stkPlay;
+  stkPlay = function (B, human, mode, done) {
+    try {
+      if (human && mode !== 'auto' && !window.__frOff && B && B.a && B.d) {
+        const ter = G.terrain[gi(B.x, B.y)], sea = isWaterT(ter) || B.a.units.concat(B.d.units).some(e => UNITS[e.u.type].kind === 'sea');
+        if (!sea) return frBattle(B, done);
+      }
+    } catch (e) { console.error('batalla por frentes', e); }
+    return _sp.apply(this, arguments);
+  };
+})();
+/* apoyo por épocas (Sofía, 20-dic): el religioso arenga y acelera la barra de acción, el sanador rellena la de vida.
+   Religioso desde la Antigüedad (sacerdote; druida entre celtas e íberos; chamán en América) y monje desde la Edad Media.
+   Sanador desde la Antigüedad (médico de campaña), cirujano barbero en la Edad Media y médico de verdad desde las Luces. */
+(function () {
+  if (typeof UNITS === 'undefined' || !UNITS.monje || !UNITS.medico || UNITS.monje.__apoyo) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  UNITS.monje.tech = 'filosofia'; UNITS.medico.tech = 'escritura'; delete UNITS.medico.req;   /* el sanador ya no exige Hospital (Sofía no podía formarlo tras estudiar Medicina) */
+  const who = () => { try { const f = FACTIONS[G.human] || {}; return { e: typeof eraOf === 'function' ? eraOf(G.human) : 3, k: f.key || f.civ || '' }; } catch (e) { return { e: 3, k: '' }; } };
+  const DRUID = { cat: 1, por: 1, fra: 1, ing: 1 }, SHAMAN = { mes: 1, may: 1, inc: 1, inca: 1, maya: 1 };
+  const nm0 = { monje: UNITS.monje.n, medico: UNITS.medico.n };
+  try {
+    Object.defineProperty(UNITS.monje, 'n', { configurable: true, get() { if (typeof G === 'undefined' || !G || !G.fac) return nm0.monje; const w = who(); if (w.e >= 2) return nm0.monje; return DRUID[w.k] ? L('Druida', 'Druid') : SHAMAN[w.k] ? L('Chamán', 'Shaman') : L('Sacerdote', 'Priest'); }, set(v) { nm0.monje = v; } });
+    Object.defineProperty(UNITS.medico, 'n', { configurable: true, get() { if (typeof G === 'undefined' || !G || !G.fac) return nm0.medico; const w = who(); return (w.e >= 4 || (typeof hasTech === 'function' && hasTech(G.human, 'medicina'))) ? nm0.medico : w.e >= 2 ? L('Cirujano barbero', 'Barber surgeon') : L('Médico de campaña', 'Camp healer'); }, set(v) { nm0.medico = v; } });
+  } catch (e) { }
+  UNITS.monje.__apoyo = 1;
+})();
+/* ascender a general desde la ficha de la unidad de élite (Sofía no encontraba el botón: solo salía en el panel de la ciudad) */
+(function () {
+  if (typeof renderUnitPanel !== 'function' || typeof leaderBtns !== 'function' || renderUnitPanel.__asc) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const _r = renderUnitPanel;
+  renderUnitPanel = function (p, u) {
+    const r = _r.apply(this, arguments);
+    try {
+      const U = UNITS[u.type];
+      if (__cH(u.owner) && !u.dead && (u.lvl || 0) >= 2 && U && !U.leader && U.a > 0 && (U.kind === 'land' || U.kind === 'sea')) {
+        const c = G.cities.find(c => c.x === u.x && c.y === u.y && c.owner === u.owner), need = U.kind === 'land' ? 'cuartel' : 'astillero';
+        const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'margin-top:6px';
+        if (c && c.bld[need]) { const row = document.createElement('div'); row.className = 'acts ibrow'; leaderBtns(c, row); [...row.children].forEach(b => { if ((U.kind === 'land') !== !/almirante|admiral/i.test(b.title)) b.remove(); }); if (row.children.length) { box.appendChild(Object.assign(document.createElement('div'), { className: 'dim', textContent: L('Unidad de élite en ' + c.name + ': puedes ascenderla a mando.', 'Elite unit in ' + c.name + ': you can promote it to commander.') })); box.appendChild(row); } }
+        else box.appendChild(Object.assign(document.createElement('div'), { className: 'dim', textContent: U.kind === 'land' ? L('Élite: llévala a una ciudad tuya con Cuartel para ascenderla a general.', 'Elite: take it to one of your cities with Barracks to promote it to general.') : L('Élite: llévala a una ciudad tuya con Astillero para ascenderla a almirante.', 'Elite: take it to one of your cities with a Shipyard to promote it to admiral.') }));
+        if (box.children.length) (p.querySelector('.card.unit') || p).appendChild(box);
+      }
+    } catch (e) { }
+    return r;
+  };
+  renderUnitPanel.__asc = 1;
+})();
+/* el monje en el mapa (Sofía, 21-dic): al moverlo contra una ciudad o una unidad ajena predica. Sube la fe de tu religión
+   en esa ciudad y puede hacer que se pase a tu civilización; contra una unidad, puede convertirla. Cuanta más fe tuya, más probable. */
+(function () {
+  if (typeof moveUnit !== 'function' || moveUnit.__monje) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const share = (c, id) => { const f = c.fth || {}, t = Object.values(f).reduce((a, b) => a + b, 0) || 1; return (f[id] || 0) / t; };
+  function flipCity(c, to) {
+    const ci = gi(c.x, c.y), old = c.owner;
+    for (const v of unitsAt(ci).filter(v => v.owner === old && !v.dead)) { let best = null; for (let r = 1; r <= 4 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r && !best; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const xx = nrmX(c.x + dx), yy = c.y + dy; if (!inB(xx, yy)) continue; const j = gi(xx, yy), sea = UNITS[v.type].kind === 'sea'; if (sea !== isWaterT(G.terrain[j]) || G.cmap.has(j) || unitsAt(j).some(w => w.owner !== v.owner)) continue; best = [xx, yy]; } if (best) { relocate(v, best[0], best[1]); v.order = null; } else removeUnit(v); }
+    c.owner = to; c.build = null; c.stock = 0; try { computeTerritory(); } catch (e) { } G._rc = null; G.terrV = (G.terrV || 0) + 1; UI.dirty = true;
+    return old;
+  }
+  const _mv = moveUnit;
+  moveUnit = function (u, x, y) {
+    try {
+      const U = UNITS[u.type];
+      if (U && U.monk && __cH(u.owner) && u.mp > 0 && cheb(u.x, u.y, x, y) === 1 && inB(x, y)) {
+        const i1 = gi(x, y), c = G.cmap.get(i1), foes = unitsAt(i1).filter(v => v.owner !== u.owner && !v.dead);
+        if ((c && c.owner !== u.owner) || foes.length) {
+          if (!G.rel && typeof relInit === 'function') relInit();
+          const S = G.rel && G.rel.state[u.owner]; if (!S) return _mv.apply(this, arguments);
+          const mp0 = u.mp; u.mp = 0; u.moved = true; u.fort = false; u.sleep = false;
+          if (c && c.owner !== u.owner) {
+            const other = isNeutral(c.owner) ? (c.rel || '') !== S : G.rel.state[c.owner] !== S;
+            if (!other) { u.mp = mp0; note(u.owner, L(`${c.name} ya comparte tu fe: aquí no hay nadie a quien convertir.`, `${c.name} already shares your faith: there is no one to convert here.`), c.x, c.y); try { sfx('error'); } catch (e) { } return 'blocked'; }
+            c.fth = c.fth || {}; for (const k in c.fth) if (k !== S) c.fth[k] = Math.max(0, c.fth[k] - 6); c.fth[S] = Math.min(100, (c.fth[S] || 0) + 12 + (hasTech(u.owner, 'teologia') ? 6 : 0) + (c.rel === S ? 4 : 0));
+            const sh = share(c, S), capital = !isNeutral(c.owner) && typeof capitalOf === 'function' && capitalOf(c.owner) === c, guard = unitsAt(i1).some(v => v.owner === c.owner && UNITS[v.type] && UNITS[v.type].a > 0 && UNITS[v.type].kind === 'land' && !UNITS[v.type].worker && !UNITS[v.type].settler);
+            const last = !isNeutral(c.owner) && G.cities.filter(q => q.owner === c.owner).length <= 1;
+            const ch = sh < .5 || capital || last ? 0 : (sh - .4) * .5 * (guard ? .4 : 1);
+            if (ch > 0 && G.rng() < ch) {
+              c.rel = S; const old = flipCity(c, u.owner); const txt = L(`${c.name} abraza tu fe y se pasa a ${FACTIONS[u.owner].name}.`, `${c.name} embraces your faith and joins ${FACTIONS[u.owner].name}.`);
+              note(u.owner, '¡' + txt, c.x, c.y); if (!isNeutral(old)) note(old, txt, c.x, c.y); try { sfx('found'); } catch (e) { }
+            } else { if (sh > .5 && !c.rel) c.rel = S; note(u.owner, L(`Tu ${U.n.toLowerCase()} predica en ${c.name}: tu fe llega al ${Math.round(sh * 100)} %` + (ch > 0 ? ` (${Math.round(ch * 100)} % de que se pase a ti).` : capital ? ' (una capital no cambia de bando).' : sh < .5 ? ' (desde el 50 % puede pasarse a ti).' : '.'), `Your ${U.n.toLowerCase()} preaches in ${c.name}: your faith reaches ${Math.round(sh * 100)}%` + (ch > 0 ? ` (${Math.round(ch * 100)}% chance it joins you).` : capital ? ' (a capital never changes sides).' : sh < .5 ? ' (from 50% it may join you).' : '.')), c.x, c.y); try { sfx('click'); } catch (e) { } }
+          } else {
+            const t = foes.filter(v => UNITS[v.type] && !UNITS[v.type].leader && UNITS[v.type].kind === 'land' && (isNeutral(v.owner) || atWar(u.owner, v.owner))).sort((a, b) => a.hp - b.hp)[0];
+            if (!t) { u.mp = mp0; note(u.owner, L('Solo puedes convertir tropas de un enemigo con el que estés en guerra.', 'You can only convert troops of an enemy you are at war with.'), x, y); try { sfx('error'); } catch (e) { } return 'blocked'; }
+            let near = null, bd = 1e9; for (const q of G.cities) { const d = cheb(q.x, q.y, x, y); if (d < bd && d <= 8) { bd = d; near = q; } }
+            const sh = near ? share(near, S) : 0, ch = t ? Math.min(.75, .1 + .35 * sh + .3 * (1 - t.hp / HP_MAX)) : 0;
+            if (t && G.rng() < ch) { const nm = UNITS[t.type].n; t.owner = u.owner; t.mp = 0; t.order = null; t.fort = false; t.gen = null; note(u.owner, L(`¡Tu ${U.n.toLowerCase()} convence a un ${nm.toLowerCase()} enemigo: se une a tus filas!`, `Your ${U.n.toLowerCase()} wins over an enemy ${nm.toLowerCase()}: it joins your ranks!`), x, y); try { sfx('found'); } catch (e) { } UI.dirty = true; }
+            else note(u.owner, t ? L(`Tu ${U.n.toLowerCase()} predica, pero el ${UNITS[t.type].n.toLowerCase()} no se deja convencer (${Math.round(ch * 100)} %: más fácil si está herido o si tu fe es fuerte en la zona).`, `Your ${U.n.toLowerCase()} preaches, but the ${UNITS[t.type].n.toLowerCase()} is not convinced (${Math.round(ch * 100)}%: easier if it is wounded or your faith is strong nearby).`) : L('Aquí no hay nadie a quien convertir.', 'There is no one to convert here.'), x, y);
+          }
+          if (typeof refreshPanel === 'function') try { refreshPanel(); } catch (e) { }
+          return 'blocked';
+        }
+      }
+    } catch (e) { console.warn('[monje]', e); }
+    return _mv.apply(this, arguments);
+  };
+  moveUnit.__monje = 1;
+})();
+/* el general (Sofía, 21-dic, 2.ª versión): sin general la pila lucha entera, pero SIN ORDEN (frentes al azar, tiradores
+   mezclados delante, sin formación ni órdenes); con general se elige formación y se dan órdenes. Mismo tope de tropas. El tope vale también al unir unidades a su estandarte en el mapa. */
+/* Mando del general (Sofía 21-dic 16:23-16:30): hay generales desde la Antigüedad. Empieza mandando 3 tropas y cada
+   investigación de mando suma una: hasta 9 en 1492 y 12 en la Edad Moderna; la Radiotelegrafía suma 2 más.
+   Además, +1 por cada nivel del general (nivel 1, 2 y 3 al ganar 2, 5 y 9 batallas al mando). Tope de 15 tropas.
+   El monje y el médico no cuentan. Radio de reclutamiento: 1 casilla, +1 con la Radiotelegrafía y +1 en nivel 3. */
+window.GEN_TECH = [['escritura', 1, 'Escritura', 'Writing'], ['equitacion', 1, 'Equitación', 'Horseback riding'], ['feudalismo', 1, 'Feudalismo', 'Feudalism'], ['cartografia', 1, 'Cartografía', 'Cartography'],
+  ['imprenta', 1, 'Imprenta', 'Printing press'], ['polvora', 1, 'Pólvora', 'Gunpowder'], ['bayoneta', 1, 'Bayoneta y línea de fusil', 'Bayonet'], ['ferrocarril', 1, 'Ferrocarril', 'Railway'],
+  ['telegrafo', 1, 'Telégrafo', 'Telegraph'], ['radio', 2, 'Radiotelegrafía', 'Radio']];
+try { if (typeof TECHS !== 'undefined') for (const [t, k] of GEN_TECH) { const T0 = TECHS[t]; if (!T0 || T0.__gen) continue; T0.__gen = 1; const add = window.IMP_LANG === 'en' ? `General: +${k} troop${k > 1 ? 's' : ''} in command${t === 'radio' ? ' and +1 gathering radius' : ''}.` : `General: +${k} tropa${k > 1 ? 's' : ''} al mando${t === 'radio' ? ' y +1 de radio de reclutamiento' : ''}.`; T0.fx = T0.fx ? T0.fx.replace(/\.?\s*$/, '. ') + add : add; } } catch (e) { }
+window.genLvl = g => { const x = (g && g.gxp) || 0; return x >= 9 ? 3 : x >= 5 ? 2 : x >= 2 ? 1 : 0; };
+const __gTech = (f, t) => { try { return typeof hasTech === 'function' && hasTech(f, t); } catch (e) { return false; } };
+window.armyCap = function (f, g) { let n = 3; for (const [t, k] of GEN_TECH) if (__gTech(f, t)) n += k; return Math.min(15, n + genLvl(g)); };
+window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (genLvl(g) >= 3 ? 1 : 0); };
+(function () {
+  if (typeof stkSide !== 'function' || stkSide.__cap) return;
+  const _ss = stkSide;
+  stkSide = function (owner, x, y, kind, first, role) {
+    const S = _ss.apply(this, arguments);
+    try {
+      const fight = e => !stkLead(e.u) && UNITS[e.u.type] && UNITS[e.u.type].a > 0;
+      const fighters = S.units.filter(fight), others = S.units.filter(e => !fight(e));
+      let keep;
+      if (!S.lead || S.lead.hp <= 0) keep = fighters.slice(0, armyCap(owner, null));   /* sin general luchan todas a la vez, pero sin orden (Sofía 21-dic 13:08) */
+      else { const id = S.lead.id; keep = fighters.slice().sort((p, q) => ((q.u.gen === id) - (p.u.gen === id)) || (fighters.indexOf(p) - fighters.indexOf(q))).slice(0, armyCap(owner, S.lead)); }
+      if (keep.length < fighters.length) S.units = S.units.filter(e => others.includes(e) || keep.includes(e));
+    } catch (e) { }
+    return S;
+  };
+  stkSide.__cap = 1;
+  if (typeof cmdArmy === 'function') {
+    /* Formar ejército (Sofía 21-dic 16:23): el general reúne a su alrededor (su casilla y las de alrededor, según su radio de mando) las 9 tropas más
+       equilibradas (picas/espadas delante, tiradores, jinetes y hasta dos cañones o piezas de asedio) y, si los hay ya creados
+       alrededor, un monje y un médico, que no cuentan en las 9. Las de casillas vecinas acuden a la del general y gastan su movimiento. */
+    const _ca = cmdArmy, EN = () => window.IMP_LANG === 'en';
+    const kls = v => { const U = UNITS[v.type] || {}; if (U.monk) return 'monk'; if (U.healer) return 'medic'; let c = 'melee'; try { c = window.__frCls ? window.__frCls(v) : c; } catch (e) { } return (c === 'pica' || c === 'melee') ? 'front' : c; };
+    const free = (v, g) => { if (!v.gen || v.gen === g.id) return true; const o = G.units.find(w => w.id === v.gen); return !o || o.dead || o.x !== v.x || o.y !== v.y; };
+    const score = (v, g) => (v.x === g.x && v.y === g.y ? 1000 : 0) + (v.lvl || 0) * 40 + (v.hp || 0) / ((UNITS[v.type] && UNITS[v.type].hp) || 100) * 30 + ((UNITS[v.type] && UNITS[v.type].a) || 0);
+    cmdArmy = function (g) {
+      if (!g || g.type !== 'general' || armyOf(g).length) return _ca.apply(this, arguments);   /* disolver, o almirante: como siempre */
+      const cap = armyCap(g.owner, g), R = armyRad(g.owner, g), pool = [];
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const y = g.y + dy; if (y < 0 || y >= MAP_H) continue; const x = nrmX(g.x + dx);
+        for (const v of unitsAt(gi(x, y))) {
+          const U = UNITS[v.type]; if (!U || v === g || v.dead || v.owner !== g.owner || U.kind !== 'land' || U.leader || v.type === 'general' || !free(v, g)) continue;
+          if ((x !== g.x || y !== g.y) && !(v.mp > 0)) continue;   /* de las vecinas solo acuden las que aún pueden moverse */
+          const k = kls(v); if (k !== 'monk' && k !== 'medic' && !(U.a > 0)) continue; pool.push({ v, k, s: score(v, g) });
+        }
+      }
+      const by = k => pool.filter(o => o.k === k && !o.t).sort((p, q) => q.s - p.s);
+      const pick = [], take = o => { o.t = 1; pick.push(o); };
+      const want = { front: 3, tiro: 2, jinete: 2, asedio: 2 };   /* Sofía: también recluta cañones */
+      for (const k of ['front', 'tiro', 'jinete', 'asedio']) by(k).slice(0, want[k]).forEach(take);
+      const rest = pool.filter(o => !o.t && o.k !== 'monk' && o.k !== 'medic' && !(o.k === 'asedio' && pick.filter(p => p.k === 'asedio').length >= 2)).sort((p, q) => q.s - p.s);
+      while (pick.length < cap && rest.length) { const o = rest.shift(); if (o.k === 'asedio' && pick.filter(p => p.k === 'asedio').length >= 2) continue; take(o); }
+      const arm = pick.slice(0, cap); if (!arm.length) { if (typeof setStatus === 'function') setStatus(EN() ? 'There are no combat units around the general to form an army.' : 'No hay unidades de combate alrededor del general para formar un ejército.'); return; }
+      const sup = ['monk', 'medic'].map(k => by(k)[0]).filter(Boolean);
+      for (const o of arm.concat(sup)) { const v = o.v; if (v.x !== g.x || v.y !== g.y) { relocate(v, g.x, g.y); v.mp = 0; } v.gen = g.id; v.fort = false; v.sleep = false; v.order = null; }
+      const nm = k => sup.some(o => o.k === k); const ex = [nm('monk') ? (EN() ? 'a monk' : 'un monje') : '', nm('medic') ? (EN() ? 'a medic' : 'un médico') : ''].filter(Boolean);
+      note(g.owner, EN() ? `${arm.length} troops rally to the general's standard${ex.length ? ' with ' + ex.join(' and ') : ''}: they form an army.` : `${arm.length} tropas acuden al estandarte del general${ex.length ? ' con ' + ex.join(' y ') : ''}: forman un ejército.`, g.x, g.y);
+    };
+  }
+})();
+/* experiencia del general: cada batalla ganada al mando suma; al subir de nivel manda una tropa más (genLvl, armyCap) */
+(function () {
+  if (typeof stkApply !== 'function' || stkApply.__gxp) return;
+  const EN = () => window.IMP_LANG === 'en';
+  const _ap = stkApply;
+  stkApply = function (B) {
+    const W = B && (B.aWin ? B.a : B.d), g = W && W.lead, l0 = g ? genLvl(g) : 0;
+    const r = _ap.apply(this, arguments);
+    try {
+      if (g && !g.dead && g.hp > 0) { g.gxp = (g.gxp || 0) + 1; const l1 = genLvl(g);
+        if (l1 > l0) note(g.owner, EN() ? `Your general rises to command level ${l1}: now leads up to ${armyCap(g.owner, g)} troops (radius ${armyRad(g.owner, g)}).` : `Tu general sube a nivel de mando ${l1}: ahora manda hasta ${armyCap(g.owner, g)} tropas (radio ${armyRad(g.owner, g)}).`, g.x, g.y); }
+    } catch (e) { }
+    return r;
+  };
+  stkApply.__gxp = 1;
+  if (typeof renderUnitPanel === 'function' && !renderUnitPanel.__gmando) {
+    const _r = renderUnitPanel;
+    renderUnitPanel = function (p, u) {
+      const r = _r.apply(this, arguments);
+      try {
+        if (u && u.type === 'general' && !u.dead) {
+          const l = genLvl(u), nx = [2, 5, 9][l], x = u.gxp || 0, en = EN();
+          const d = document.createElement('div'); d.className = 'dim'; d.style.cssText = 'margin-top:6px;font-size:12.5px';
+          d.textContent = (en ? `★ Command level ${l}: up to ${armyCap(u.owner, u)} troops + a monk and a medic · gathers within ${armyRad(u.owner, u)} tile(s)` : `★ Nivel de mando ${l}: hasta ${armyCap(u.owner, u)} tropas + un monje y un médico · recluta a ${armyRad(u.owner, u)} casilla(s)`)
+            + (nx ? (en ? ` · next level: ${nx - x} more victories` : ` · siguiente nivel: ${nx - x} victorias más`) : '')
+            + (() => { const nx = GEN_TECH.find(([t]) => !__gTech(u.owner, t)); return nx ? (en ? `. Next research that widens command: ${nx[3]}.` : `. Próxima investigación que amplía el mando: ${nx[2]}.`) : ''; })();
+          (p.querySelector('.card.unit') || p).appendChild(d);
+        }
+      } catch (e) { }
+      return r;
+    };
+    renderUnitPanel.__gmando = 1;
+  }
+})();
+/* [/frentes] */
+/* [conquista] La ventana «¿Qué haces con la ciudad?» sale al conquistar, nunca turnos después (Sofía, 21-dic: «me salió el
+   evento de conquista de Fez varios turnos después de haberla conquistado»), y sin la opción «Conservarla y renombrarla»
+   («esta opción es inútil»).
+   - Al conquistar, la ventana pasa la primera de la cola y se abre en cuanto se cierra lo que haya abierto (p. ej. la batalla).
+   - Si aun así no se ha abierto en el mismo turno, o la ciudad ya no es tuya, no sale: la ciudad se queda como está y se anota. */
+(function () {
+  try {
+    const EN = true;
+    const tz = (es, en) => (EN ? en : es);
+    const _ce = conquestEvent;
+    conquestEvent = function (c, old) {
+      const n0 = G.advice ? G.advice.length : 0;
+      const r = _ce.apply(this, arguments);
+      try {
+        const i = G.advice.findIndex((a, k) => k >= n0 && a.event && a.event.city === c.id && a.event.opts);
+        if (i >= 0) {
+          const a = G.advice.splice(i, 1)[0], ev = a.event;
+          ev.__conq = G.turn; ev.e32 = 'p0';
+          // fuera «Conservarla y renombrarla»
+          const k = ev.opts.findIndex((o) => /renombr|rename/i.test(String(o.n || '')));
+          if (k >= 0) { ev.opts.splice(k, 1); if (ev.fns) ev.fns.splice(k, 1); }
+          G.advice.unshift(a);
+          setTimeout(() => { try { if (!UI.modal && G && !G.__et) showAdvice(); } catch (e) { } }, 0);
+        }
+      } catch (e) { console.error('[conquista]', e); }
+      return r;
+    };
+    const _oe = openEvent;
+    openEvent = function (a) {
+      try {
+        const ev = a && a.event;
+        if (ev && ev.__conq != null) {
+          const c = cityById(ev.city);
+          if (G.turn !== ev.__conq || !c || c.dead || !__cH(c.owner)) {
+            if (c && !c.dead && __cH(c.owner)) { try { note(G.human, tz(`${c.name} queda en tu reino.`, `${c.name} stays in your realm.`), c.x, c.y); } catch (e) { } }
+            setTimeout(() => { try { if (!UI.modal) showAdvice(); } catch (e) { } }, 0);
+            return;
+          }
+        }
+      } catch (e) { console.error('[conquista]', e); }
+      return _oe.apply(this, arguments);
+    };
+    // al cerrarse una ventana (la batalla, por ejemplo), si espera una conquista de este turno, sale ya
+    const _cm = closeModal;
+    closeModal = function () {
+      const r = _cm.apply(this, arguments);
+      try { if (G && G.advice && G.advice.some((a) => a.event && a.event.__conq === G.turn)) setTimeout(() => { try { if (!UI.modal && !G.__et) showAdvice(); } catch (e) { } }, 60); } catch (e) { }
+      return r;
+    };
+  } catch (e) { console.error('[conquista]', e); }
+})();
+/* [/conquista] */
 /* [coop] Multijugador cooperativo (prototipo 2 jugadores, 21-dic). El navegador del anfitrión hace de servidor por
    WebRTC (PeerJS + su servidor público de señalización); el otro entra con un código de sala o el enlace ?sala=CODIGO.
    Turnos simultáneos: cada uno juega su civilización en su copia; al pulsar los dos «Fin de turno», el invitado manda su
