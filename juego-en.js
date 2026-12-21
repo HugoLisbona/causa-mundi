@@ -19447,7 +19447,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l20";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l21";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -35365,5 +35365,26 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
     Object.defineProperty(UNITS.medico, 'n', { configurable: true, get() { if (typeof G === 'undefined' || !G || !G.fac) return nm0.medico; const w = who(); return (w.e >= 4 || (typeof hasTech === 'function' && hasTech(G.human, 'medicina'))) ? nm0.medico : w.e >= 2 ? L('Cirujano barbero', 'Barber surgeon') : L('Médico de campaña', 'Camp healer'); }, set(v) { nm0.medico = v; } });
   } catch (e) { }
   UNITS.monje.__apoyo = 1;
+})();
+/* ascender a general desde la ficha de la unidad de élite (Sofía no encontraba el botón: solo salía en el panel de la ciudad) */
+(function () {
+  if (typeof renderUnitPanel !== 'function' || typeof leaderBtns !== 'function' || renderUnitPanel.__asc) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const _r = renderUnitPanel;
+  renderUnitPanel = function (p, u) {
+    const r = _r.apply(this, arguments);
+    try {
+      const U = UNITS[u.type];
+      if (u.owner === G.human && !u.dead && (u.lvl || 0) >= 2 && U && !U.leader && U.a > 0 && (U.kind === 'land' || U.kind === 'sea')) {
+        const c = G.cities.find(c => c.x === u.x && c.y === u.y && c.owner === u.owner), need = U.kind === 'land' ? 'cuartel' : 'astillero';
+        const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'margin-top:6px';
+        if (c && c.bld[need]) { const row = document.createElement('div'); row.className = 'acts ibrow'; leaderBtns(c, row); [...row.children].forEach(b => { if ((U.kind === 'land') !== !/almirante|admiral/i.test(b.title)) b.remove(); }); if (row.children.length) { box.appendChild(Object.assign(document.createElement('div'), { className: 'dim', textContent: L('Unidad de élite en ' + c.name + ': puedes ascenderla a mando.', 'Elite unit in ' + c.name + ': you can promote it to commander.') })); box.appendChild(row); } }
+        else box.appendChild(Object.assign(document.createElement('div'), { className: 'dim', textContent: U.kind === 'land' ? L('Élite: llévala a una ciudad tuya con Cuartel para ascenderla a general.', 'Elite: take it to one of your cities with Barracks to promote it to general.') : L('Élite: llévala a una ciudad tuya con Astillero para ascenderla a almirante.', 'Elite: take it to one of your cities with a Shipyard to promote it to admiral.') }));
+        if (box.children.length) (p.querySelector('.card.unit') || p).appendChild(box);
+      }
+    } catch (e) { }
+    return r;
+  };
+  renderUnitPanel.__asc = 1;
 })();
 /* [/frentes] */
