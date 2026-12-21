@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l40";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l41";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -25427,6 +25427,8 @@ function vcResFormas(g, cut, k, B, W, H) {
   'use strict';
   const EN = true;
   const tz = (es, en) => (EN ? en : es);
+  const YP = (y) => Y(y).replace(/\.$/, '') + '.';
+  const Y = (y) => (y < 0 ? (EN ? `${-y} BC` : `${-y} a. C.`) : String(y));
   const KEYI = {}; FACTIONS.forEach((F, i) => { KEYI[F.key] = i; });
   const FK = (k) => (KEYI[k] == null ? -1 : KEYI[k]);
   const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
@@ -25456,7 +25458,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     ing: { rutas: .8, fe: .5, paga: .3, guerra: .6 }, ned: { rutas: .95, fe: .6, paga: .5, guerra: .4 }, pro: { rutas: .3, fe: .7, paga: .4, guerra: .6 }, fra: { rutas: .5, fe: .5, paga: .4, guerra: .7 } };
   const chr = (f, k) => { const c = CHAR[FACTIONS[f].key]; return c ? c[k] : 0.5; };
   const ADVN = () => ({ mil: tz('Guerra', 'War'), eco: tz('Hacienda', 'Treasury'), nav: tz('Comercio y ultramar', 'Trade and overseas'), obr: tz('Obras', 'Works'), fe: tz('Culto', 'Faith'), cie: tz('Ciencia', 'Science'), dip: tz('Diplomacia', 'Diplomacy') });
-  const advName = (f, k) => { try { const a = advisorOf(f, k); return a && a.name ? a.name : ADVN()[k]; } catch (e) { return ADVN()[k]; } };
+  const advName = (f, k) => { try { const a = advisorOf(f, k); if (a && a.name) { const m = String(a.years || '').match(/(\d{2,4})/); const by = m ? (+m[1]) * (/a\. ?C\.|BC/.test(a.years) ? -1 : 1) : null; if (by == null || Math.abs(yr() - by) <= 250) return a.name; } return tz('El consejero', 'The counsellor'); } catch (e) { return tz('El consejero', 'The counsellor'); } };
   const bestSea = (f) => ['galeon', 'carabela', 'coca', 'trirreme'].find((k) => UNITS[k] && (!UNITS[k].tech || hasTech(f, UNITS[k].tech))) || 'carabela';
   const okU = (f, k) => UNITS[k] && (!UNITS[k].tech || hasTech(f, UNITS[k].tech)) && (typeof window.unitAllowed !== 'function' || window.unitAllowed(f, k) !== false);
   const bestLand = (f) => ['mosquetero', 'hombre_armas', 'ballestero', 'piquero', 'lancero'].find((k) => okU(f, k)) || 'lancero';
@@ -25742,6 +25744,11 @@ function vcResFormas(g, cut, k, B, W, H) {
   function bump(id, f, n) { const z = S(); const k = key(id, f); z.m[k] = Math.max(0, Math.min(99, (z.m[k] || 0) + n)); }
   function calm(id, f, cid, n) { S().calm[id + ':' + cid + ':' + f] = G.turn + n; }
   function hist() { return S().modo !== 'libre'; }
+  function czMul() { return G.turn <= PRE_T ? 4 : 1; }
+  function czProt(F, f) { if (!F.nueva || !F.unico || !F.prota || !hist() || FACTIONS[f].key === F.prota) return 1; const p = FK(F.prota); let ok = false; try { ok = alive(p) && F.llave(p); } catch (e) { } return ok ? 0.6 : 1; }
+  const ERAY = () => ERA_START_TURN.map((t) => turnYear(t));
+  function czEra(y) { const L = ERAY(); let e = 0; for (let i = 0; i < L.length; i++) if (y >= L[i]) e = i; return e; }
+  const enEra = (F) => czEra(F.real) === czEra(yr());
   function logPage(id, f, txt) { S().log.push({ t: G.turn, id, f, txt }); if (S().log.length > 200) S().log.shift(); }
   window.czState = S;
 
@@ -25758,8 +25765,9 @@ function vcResFormas(g, cut, k, B, W, H) {
 
   // ---------- un turno del motor ----------
   function czTurn() {
-    const z = S(); if (G.turn <= PRE_T) return;
+    const z = S(); if (G.turn < 2) return; /*cz-eras*/
     if (!z.init) czInit();
+    try { if (window.CZ && CZ.tick) CZ.tick(z); } catch (e) { console.error('[causas_eras]', e); }
     if (!z.modo && G.human >= 0 && !z.askedModo) { z.askedModo = 1; askModo(); }
     for (const F of FICHAS) {
       if (!abierta(F)) { if (enVentana(F) === false && yr() > F.y1 && !z.cerr[F.id] && !z.done[F.id]) { z.cerr[F.id] = 1; logPage(F.id, -1, tz('La ventana se cierra: en tu mundo no llegó a ocurrir.', 'The window closes: in your world it never happened.')); } continue; }
@@ -25770,7 +25778,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         let ok = false; try { ok = F.llave(f); } catch (e) { ok = false; }
         if (!ok) { if (z.m[k]) z.m[k] = Math.max(0, z.m[k] - 1); continue; }
         const { p, vals } = presion(F, f); z.p[k] = { p, v: vals };
-        let m = z.m[k] || 0; m += 3.4 * (p - 45) / 55; m += (z.pushq[k] || 0); z.pushq[k] = 0;
+        let m = z.m[k] || 0; m += 3.4 * (p - 45) / 55 * czMul() * czProt(F, f); m += (z.pushq[k] || 0); z.pushq[k] = 0;
         m = Math.max(0, Math.min(100, m)); z.m[k] = m; cand.push([f, m]);
       }
       // la IA reacciona: Venecia/otomanos bajan el peaje si alguien se acerca a la ruta del Cabo
@@ -25793,7 +25801,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     // (se suman en factionIncome; aquí solo los corsos: botín mientras dure la guerra)
     if (z.corso) for (const pk in z.corso) { const [a, b] = pk.split('_').map(Number); if (alive(a) && alive(b) && atWar(a, b)) { G.fac[a].gold += 8; G.fac[b].gold = Math.max(0, G.fac[b].gold - 6); } }
     // el libro compara al llegar a 1650
-    if (!z.resumen && yr() >= 1650 && G.human >= 0 && z.init) { z.resumen = 1; resumenFinal(); }
+    if (z.init && G.human >= 0) { const ce = czEra(yr()); if (z.resEra == null) z.resEra = z.resumen ? Math.max(ce, 4) : czEra(turnYear(z.init)); if (ce > z.resEra) { const e = z.resEra; z.resEra = ce; if (e === 3) z.resumen = 1; resumenFinal(e); } }
   }
   // la IA también provoca las causas: expediciones a América (Cortés, Pizarro). En modo histórico las lanza el protagonista
   // real si lo maneja la IA; en el libre, la potencia atlántica más fuerte que pueda. Una vez por partida cada una.
@@ -25822,14 +25830,14 @@ function vcResFormas(g, cut, k, B, W, H) {
     for (const F of FICHAS) if (F.real < y0 - 1) { z.done[F.id] = { f: F.prota ? FK(F.prota) : -1, t: G.turn, hist: 1 }; if (F.unico === false && F.prota) z.done[key(F.id, FK(F.prota))] = z.done[F.id]; }
     if (G.rel && G.rel.founded && G.rel.founded.protestantismo && !z.done.reforma) z.done.reforma = { f: FK('pro'), t: G.turn, hist: 1 };
     // comunidades judías de 1492 en las ciudades grandes de la cristiandad latina (Sefarad, Italia, Provenza, el Imperio)
-    if (y0 <= 1492 && G.rel) for (const c of G.cities) { if (c.dead || isNeutral(c.owner) || c.size < 4 || stateRel(c.owner) !== 'catolicismo') continue; const lo = lonOf(c), la = latOf(c); const iber = lo > -10 && lo < 4 && la > 35 && la < 44, ital = lo > 6 && lo < 19 && la > 36 && la < 47, emp = lo > 6 && lo < 25 && la >= 47 && la < 55; if (iber || ital || emp) { c.fth = c.fth || {}; c.fth.judaismo = Math.max(c.fth.judaismo || 0, iber ? 16 : 10); } }
+    if (y0 <= 1492 && y0 >= 1480 && G.rel) for (const c of G.cities) { if (c.dead || isNeutral(c.owner) || c.size < 4 || stateRel(c.owner) !== 'catolicismo') continue; const lo = lonOf(c), la = latOf(c); const iber = lo > -10 && lo < 4 && la > 35 && la < 44, ital = lo > 6 && lo < 19 && la > 36 && la < 47, emp = lo > 6 && lo < 25 && la >= 47 && la < 55; if (iber || ital || emp) { c.fth = c.fth || {}; c.fth.judaismo = Math.max(c.fth.judaismo || 0, iber ? 16 : 10); } }
     // ventaja inicial en modo histórico: el protagonista empieza con camino recorrido
-    for (const F of FICHAS) if (F.prota && !z.done[F.id]) { const f = FK(F.prota); if (alive(f)) z.m[key(F.id, f)] = Math.max(z.m[key(F.id, f)] || 0, Math.max(0, 40 - Math.max(0, F.real - y0) * 1.2)); }
+    for (const F of FICHAS) if (F.prota && !z.done[F.id]) { const f = FK(F.prota); if (alive(f)) z.m[key(F.id, f)] = Math.max(z.m[key(F.id, f)] || 0, Math.max(0, 40 - Math.max(0, F.real - y0) * (y0 < 1480 ? 0.1 : 1.2))); }
   }
   function askModo() {
     evPush({ kind: 'ev_concilio', img: IMGK('ev2_mundo_grande'), e32: 'p0', kicker: tz('La Crónica', 'The Chronicle'), title: tz('¿Revivir la historia o cambiarla?', 'Relive history or change it?'),
-      text: tz('Desde 1492 los grandes hechos (la ruta del Cabo, la Reforma, la plata de Potosí, Lepanto, la rebelión de Flandes…) ya no tienen fecha fija: ocurren cuando se reúnen sus causas, a quien las reúna, seas tú o la IA. Tus asesores te avisarán cuando una esté a medio camino, y en el Libro de la Crónica (botón 📖 arriba) verás las barras de cada causa.\n\nEn el modo histórico, quien lo vivió de verdad parte con ventaja y la historia tiende a repetirse si no haces nada. En el modo libre, todos parten igual.',
-        'From 1492 the great events (the Cape route, the Reformation, the silver of Potosí, Lepanto, the Dutch Revolt…) have no fixed date: they happen when their causes come together, to whoever gathers them, you or the AI. Your advisors will warn you when one is halfway there, and in the Book of the Chronicle (📖 button above) you will see each cause\'s bar.\n\nIn historical mode, those who really lived it start ahead and history tends to repeat itself if you do nothing. In free mode, everyone starts equal.'),
+      text: (() => { const L = FICHAS.filter(enEra).filter((F) => !S().done[F.id]).slice(0, 5).map((F) => F.n.charAt(0).toLowerCase() + F.n.slice(1)); const ej = L.length ? ' (' + L.join(', ') + '…)' : ''; return tz(`Los grandes hechos de esta época${ej} no tienen fecha fija: ocurren cuando se reúnen sus causas, a quien las reúna, seas tú o la IA. Tus asesores te avisarán cuando uno esté a medio camino, y en el Libro de la Crónica (botón 📖 arriba) verás las barras de cada causa.\n\nEn el modo histórico, quien lo vivió de verdad parte con ventaja y la historia tiende a repetirse si no haces nada. En el modo libre, todos parten igual.`,
+        `The great events of this age${ej} have no fixed date: they happen when their causes come together, to whoever gathers them, you or the AI. Your advisors will warn you when one is halfway there, and in the Book of the Chronicle (📖 button above) you will see each cause's bar.\n\nIn historical mode, those who really lived it start ahead and history tends to repeat itself if you do nothing. In free mode, everyone starts equal.`); })(),
       opts: [{ n: tz('Modo histórico', 'Historical mode'), d: tz('Los protagonistas reales tienen ventaja', 'The real protagonists have an edge') }, { n: tz('Modo libre', 'Free mode'), d: tz('Todos parten igual', 'Everyone starts equal') }],
       fns: [() => { S().modo = 'hist'; }, () => { S().modo = 'libre'; }] });
   }
@@ -25849,7 +25857,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   // un rival madura una ficha que te apunta a ti: tu asesor te avisa y puedes desactivarla
   function defensaAvisos(F, f, m) {
     const h = G.human; if (h < 0 || !G.fac[h] || !G.fac[h].alive) return; if (!F.defensa) return;
-    const target = F.id === 'corsarios' ? plataRival(f) : F.id === 'tenoch' ? (cityNamed('Tenochtitlán') || {}).owner : -1;
+    const target = F.target ? (() => { try { return F.target(f); } catch (e) { return -1; } })() : F.id === 'corsarios' ? plataRival(f) : F.id === 'tenoch' ? (cityNamed('Tenochtitlán') || {}).owner : -1;
     if (target !== h || m < 50) return; const z = S(), k = 'def:' + key(F.id, f); if (z.seen[k]) return; z.seen[k] = 1;
     if (!G.contact[h][f] && F.id !== 'tenoch') return;
     const adv = advName(h, F.adv);
@@ -25861,17 +25869,19 @@ function vcResFormas(g, cut, k, B, W, H) {
     const no = F.no ? { n: F.no, d: F.noD } : { n: tz('Ahora no', 'Not now'), d: tz('La ocasión puede volver o pasar a otro', 'The chance may return or pass to someone else') };
     const c = cityFor(F, f);
     evPush({ kind: F.img, img: F.img, e32: 'p0', kicker: tz('La Crónica · decides tú', 'The Chronicle · your decision') + ' · ' + dateLabel(), title: F.n, x: c ? c.x : undefined, y: c ? c.y : undefined,
-      text: F.pregunta + (() => { const L = causeLine(F, f); return L.length ? tz(`\n\nLo han empujado: ${L.join(', ')}.`, `\n\nWhat pushed it: ${L.join(', ')}.`) : ''; })() + tz(`\n\nLas causas están maduras (100 %). En la historia real ocurrió en ${F.real}.`, `\n\nThe causes are ripe (100%). In real history it happened in ${F.real}.`),
+      text: F.pregunta + (() => { const L = causeLine(F, f); return L.length ? tz(`\n\nLo han empujado: ${L.join(', ')}.`, `\n\nWhat pushed it: ${L.join(', ')}.`) : ''; })() + tz(`\n\nLas causas están maduras (100 %). En la historia real ocurrió en ${YP(F.real)}`, `\n\nThe causes are ripe (100%). In real history it happened in ${YP(F.real)}`),
       opts: [{ n: F.si, d: F.siD }, no],
       fns: [() => { if (F.cuesta && G.fac[f].gold < F.cuesta) { note(f, tz('No hay oro suficiente: la ocasión espera.', 'Not enough gold: the chance waits.')); S().m[key(F.id, f)] = 90; return; } if (F.cuesta) G.fac[f].gold -= F.cuesta; ocurre(F, f, false); },
         () => { if (F.fxNo) { const r = F.fxNo(f); logPage(F.id, f, r); if (!F.noCierra) { const z0 = S(), k0 = key(F.id, f); z0.done[k0] = { f, t: G.turn, no: 1 }; z0.m[k0] = 0; } else ocurre(F, f, false, true); } else S().m[key(F.id, f)] = 60; }] });
   }
   function aiDecide(F, f) {
-    const ch = { cabo: 'rutas', indico: 'guerra', lepanto: 'fe', corsarios: 'guerra', sefardies: 'fe', potosi: 'rutas' }[F.id] || 'guerra';
+    const ch = F.ch || { cabo: 'rutas', indico: 'guerra', lepanto: 'fe', corsarios: 'guerra', sefardies: 'fe', potosi: 'rutas' }[F.id] || 'guerra';
     let p = 0.25 + 0.6 * chr(f, ch);
     if (F.id === 'sefardies') { const P = { cat: 0.85, por: 0.6 }[FACTIONS[f].key]; p = P != null ? (hist() ? P : 0.4) : (hist() ? 0.1 : 0.3); }
     if (F.cuesta && G.fac[f].gold < F.cuesta) return false; if (F.cuesta) G.fac[f].gold -= F.cuesta;
     if (F.id === 'indico' || F.id === 'corsarios') { const r = F.id === 'indico' ? indicoRival(f) : plataRival(f); if (r < 0) return false; if (strengthOf(f) < strengthOf(r) * 0.5) p *= 0.4; }
+    if (F.rival) { let r = -1; try { r = F.rival(f); } catch (e) { r = -1; } if (r < 0) return false; if (strengthOf(f) < strengthOf(r) * 0.5) p *= 0.4; }
+    if (F.aiP) { try { p = F.aiP(f, p); } catch (e) { } }
     if (G.rng() < p) return true;
     if (F.fxNo && (F.id === 'potosi' || !F.unico)) { ocurre(F, f, false, true); return false; }
     return false;
@@ -25881,12 +25891,12 @@ function vcResFormas(g, cut, k, B, W, H) {
     const z = S(), k = key(F.id, f); if (F.unico && z.done[F.id]) return; if (z.done[k]) return;
     let txt = '';
     try { txt = noAlt ? (F.fxNo(f) || '') : (F.fx(f, lead) || ''); } catch (e) { console.error('[causas]', F.id, e); }
-    z.done[k] = { f, t: G.turn }; if (!z.done[F.id]) z.done[F.id] = { f, t: G.turn }; z.m[k] = 100;
+    z.done[k] = noAlt && F.nueva ? { f, t: G.turn, no: 1 } : { f, t: G.turn }; if (!z.done[F.id] && !(noAlt && F.nueva)) z.done[F.id] = { f, t: G.turn }; z.m[k] = 100;
     logPage(F.id, f, txt);
     const h = G.human; if (h < 0) return;
     const c = cityFor(F, f);
     const known = f === h || (G.contact[h] && G.contact[h][f]);
-    const cmp = yr() === F.real ? tz(`Como en la historia, en ${F.real}.`, `As in history, in ${F.real}.`) : tz(`En la historia ocurrió en ${F.real}${F.prota && FACTIONS[f].key !== F.prota ? ' y lo vivió ' + FACTIONS[FK(F.prota)].name : ''}; en tu mundo, en ${yr()}.`, `In history it happened in ${F.real}${F.prota && FACTIONS[f].key !== F.prota ? ' to ' + FACTIONS[FK(F.prota)].name : ''}; in your world, in ${yr()}.`);
+    const cmp = yr() === F.real ? tz(`Como en la historia, en ${YP(F.real)}`, `As in history, in ${YP(F.real)}`) : tz(`En la historia ocurrió en ${Y(F.real)}${F.prota && FACTIONS[f].key !== F.prota ? ' y lo vivió ' + FACTIONS[FK(F.prota)].name : ''}; en tu mundo, en ${YP(yr())}`, `In history it happened in ${Y(F.real)}${F.prota && FACTIONS[f].key !== F.prota ? ' to ' + FACTIONS[FK(F.prota)].name : ''}; in your world, in ${YP(yr())}`);
     evPush({ kind: F.img, img: F.img, e32: f === h || (known && (F.unico || (z.done[F.id].f === f && z.done[F.id].t === G.turn))) ? 'p0' : 'log', kicker: tz('La Crónica · ', 'The Chronicle · ') + dateLabel(), title: f === h ? F.n : (known ? fname(f) : tz('Un pueblo lejano', 'A distant people')) + ' · ' + F.n, x: c ? c.x : undefined, y: c ? c.y : undefined, text: (txt || F.n) + '\n\n' + cmp });
     if (F.unico) for (let g = 0; g < G.fac.length; g++) if (g !== f && z.m[key(F.id, g)] >= 50 && g === h) note(h, tz(`${fname(f)} se te ha adelantado: ${F.n}.`, `${fname(f)} got there first: ${F.n}.`));
   }
@@ -25983,6 +25993,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   // ---------- ciudad y sello de cada ficha ----------
   function cityFor(F, f) {
     const cs = citiesOf(f); if (!cs.length) return null;
+    if (F.city) { try { const c = F.city(f, cs); if (c) return c; } catch (e) { } }
     switch (F.id) {
       case 'cabo': return cs.filter((c) => inBox(c, REG.atl) && isCoastal(c.x, c.y)).sort((a, b) => b.size - a.size)[0] || cs[0];
       case 'reforma': return cs.slice().sort((a, b) => ((b.bld.biblioteca || b.bld.universidad ? 3 : 0) + b.size) - ((a.bld.biblioteca || a.bld.universidad ? 3 : 0) + a.size))[0];
@@ -26107,29 +26118,29 @@ function vcResFormas(g, cut, k, B, W, H) {
     const myDone = z.done[mk];
     let mundo = '';
     if (st.done && st.hist) mundo = tz(`Ya había ocurrido antes de empezar tu partida, como en la historia.`, `It had already happened before your game began, as in history.`);
-    else if (myDone) mundo = tz(`Lo viviste tú, en ${turnYear(myDone.t)}.`, `You lived it, in ${turnYear(myDone.t)}.`);
-    else if (st.done) mundo = tz(`Lo vivió ${verRival(h, st.f) || (G.contact[h] && G.contact[h][st.f]) ? fname(st.f) : 'un pueblo lejano'} en ${turnYear(st.t)}.`, `${verRival(h, st.f) || (G.contact[h] && G.contact[h][st.f]) ? fname(st.f) : 'A distant people'} lived it in ${turnYear(st.t)}.`) + (F.unico ? '' : tz(' Aún puede ocurrirte a ti.', ' It can still happen to you.'));
+    else if (myDone) mundo = tz(`Lo viviste tú, en ${YP(turnYear(myDone.t))}`, `You lived it, in ${YP(turnYear(myDone.t))}`);
+    else if (st.done) mundo = tz(`Lo vivió ${verRival(h, st.f) || (G.contact[h] && G.contact[h][st.f]) ? fname(st.f) : 'un pueblo lejano'} en ${YP(turnYear(st.t))}`, `${verRival(h, st.f) || (G.contact[h] && G.contact[h][st.f]) ? fname(st.f) : 'A distant people'} lived it in ${YP(turnYear(st.t))}`) + (F.unico ? '' : tz(' Aún puede ocurrirte a ti.', ' It can still happen to you.'));
     else if (st.cerrada) mundo = tz('No llegó a ocurrir: la ventana se cerró.', 'It never happened: the window closed.');
-    else if (st.futura) mundo = tz(`Aún no ha llegado su tiempo (desde ${F.y0}).`, `Its time has not come yet (from ${F.y0}).`);
+    else if (st.futura) mundo = tz(`Aún no ha llegado su tiempo (desde ${Y(F.y0)}).`, `Its time has not come yet (from ${Y(F.y0)}).`);
     else mundo = llave ? tz(`Madura en tu reino: ${nPct(m)} %. Al 50 % te avisa tu asesor; al 100 % ${F.tipo === 'haces' ? 'decides tú' : 'ocurre'}.`, `Ripening in your realm: ${nPct(m)}%. At 50% your advisor warns you; at 100% ${F.tipo === 'haces' ? 'you decide' : 'it happens'}.`) : tz(`No tienes la llave: ${F.llaveT.toLowerCase()}.`, `You lack the key: ${F.llaveT.toLowerCase()}.`);
     const causes = (llave && !myDone && (st.abierta || (st.done && !F.unico))) ? `<div class="cz-causes">${F.c.map((c) => `<div class="cz-cr"><span class="cz-cn">${c.n}<br><span class="dim">${ADVN()[c.adv]}${(() => { try { const d = c.d(h); return d ? ' · ' + d : ''; } catch (e) { return ''; } })()}</span></span><span class="cz-bar"><i style="width:${pv[c.id] || 0}%"></i></span><b>${pv[c.id] || 0}</b></div>`).join('')}</div>` : '';
     const rivals = []; for (let f = 0; f < G.fac.length; f++) { if (f === h || !alive(f)) continue; const mm = z.m[key(F.id, f)] || 0; if (mm < 10 || z.done[key(F.id, f)]) continue; if (!verRival(h, f)) continue; rivals.push([f, mm]); }
     rivals.sort((a, b) => b[1] - a[1]);
     const rv = rivals.length ? `<div class="cz-riv"><b>${tz('En otros reinos', 'In other realms')}</b> <span class="dim">${tz('(los que conoces con embajada o alianza)', '(those you know through an embassy or alliance)')}</span>${rivals.slice(0, 5).map(([f, mm]) => `<div class="cz-cr"><span class="cz-cn"><span class="dot" style="background:${FACTIONS[f].color}"></span> ${fname(f)}</span><span class="cz-bar riv"><i style="width:${nPct(mm)}%"></i></span><b>${nPct(mm)}</b></div>`).join('')}</div>` : '';
-    const lg = z.log.filter((e) => e.id === F.id && (e.f === h || e.f === -1 || verRival(h, e.f) || (G.contact[h] && G.contact[h][e.f]))).slice(-5).map((e) => `<li><span>${turnYear(e.t)}</span> ${e.txt}</li>`).join('');
-    return `<div class="cz-page"><div class="cz-img" id="cz-img"></div><div class="cz-txt"><div class="evt-k">${F.tipo === 'haces' ? tz('Hecho que haces', 'Event you make') : tz('Hecho que te pasa', 'Event that happens to you')} · ${tz('ventana', 'window')} ${F.y0}-${F.y1}</div><h2>${F.n}</h2>
-      <div class="cz-cols"><div><h4>${tz('Lo que pasó de verdad', 'What really happened')} (${F.real})</h4><p>${F.verdad}</p></div><div><h4>${tz('Lo que pasa en tu mundo', 'What is happening in your world')}</h4><p>${mundo}</p>${lg ? `<ul class="cz-log">${lg}</ul>` : ''}</div></div>${causes ? `<h4 class="cz-h">${tz('Las causas en tu reino', 'The causes in your realm')}</h4>` + causes : ''}${rv}
+    const lg = z.log.filter((e) => e.id === F.id && (e.f === h || e.f === -1 || verRival(h, e.f) || (G.contact[h] && G.contact[h][e.f]))).slice(-5).map((e) => `<li><span>${Y(turnYear(e.t))}</span> ${e.txt}</li>`).join('');
+    return `<div class="cz-page"><div class="cz-img" id="cz-img"></div><div class="cz-txt"><div class="evt-k">${F.tipo === 'haces' ? tz('Hecho que haces', 'Event you make') : tz('Hecho que te pasa', 'Event that happens to you')} · ${tz('ventana', 'window')} ${Y(F.y0)}-${Y(F.y1)}</div><h2>${F.n}</h2>
+      <div class="cz-cols"><div><h4>${tz('Lo que pasó de verdad', 'What really happened')} (${Y(F.real)})</h4><p>${F.verdad}</p></div><div><h4>${tz('Lo que pasa en tu mundo', 'What is happening in your world')}</h4><p>${mundo}</p>${lg ? `<ul class="cz-log">${lg}</ul>` : ''}</div></div>${causes ? `<h4 class="cz-h">${tz('Las causas en tu reino', 'The causes in your realm')}</h4>` + causes : ''}${rv}
       <p class="dim tiny"><b>${tz('Llave', 'Key')}:</b> ${F.llaveT}.</p></div></div>`;
   }
   function showCronica(sel) {
-    if (!G || G.human < 0) return; S(); if (!S().init && G.turn > PRE_T) czInit();
+    if (!G || G.human < 0) return; S(); if (!S().init && G.turn > 1) czInit();
     const z = S(), h = G.human;
-    const order = FICHAS.slice().sort((a, b) => { const sa = estado(a), sb = estado(b); const ra = sa.abierta ? 0 : sa.done ? 1 : 2, rb = sb.abierta ? 0 : sb.done ? 1 : 2; if (ra !== rb) return ra - rb; return (z.m[key(b.id, h)] || 0) - (z.m[key(a.id, h)] || 0); });
+    const order = (FICHAS.filter(enEra).length ? FICHAS.filter(enEra) : FICHAS.slice()).sort((a, b) => { const sa = estado(a), sb = estado(b); const ra = sa.abierta ? 0 : sa.done ? 1 : 2, rb = sb.abierta ? 0 : sb.done ? 1 : 2; if (ra !== rb) return ra - rb; return (z.m[key(b.id, h)] || 0) - (z.m[key(a.id, h)] || 0); });
     let cur = sel && FICHA[sel] ? sel : (UI.czSel && FICHA[UI.czSel] ? UI.czSel : order[0].id);
-    const tab = (F) => { const st = estado(F), m = z.m[key(F.id, h)] || 0; const mark = st.done ? '✓' : st.cerrada ? '—' : st.futura ? tz(`desde ${F.y0}`, `from ${F.y0}`) : `${nPct(m)} %`; return `<button class="cz-tab ${F.id === cur ? 'on' : ''} ${st.done ? 'done' : ''}" data-cz="${F.id}"><span>${F.n}</span><b class="${st.futura ? 'fut' : ''}">${mark}</b></button>`; };
+    const tab = (F) => { const st = estado(F), m = z.m[key(F.id, h)] || 0; const mark = st.done ? '✓' : st.cerrada ? '—' : st.futura ? tz(`desde ${Y(F.y0)}`, `from ${Y(F.y0)}`) : `${nPct(m)} %`; return `<button class="cz-tab ${F.id === cur ? 'on' : ''} ${st.done ? 'done' : ''}" data-cz="${F.id}"><span>${F.n}</span><b class="${st.futura ? 'fut' : ''}">${mark}</b></button>`; };
     const render = () => {
       UI.czSel = cur; const F = FICHA[cur];
-      _sm(`<div class="cz-book"><div class="cz-head"><h2>📖 ${tz('Libro de la Crónica', 'Book of the Chronicle')}</h2><span class="dim">${tz('Los hechos no tienen fecha: ocurren cuando se reúnen sus causas, a quien las reúna.', 'Events have no date: they happen when their causes come together, to whoever gathers them.')}</span>
+      _sm(`<div class="cz-book"><div class="cz-head"><h2>📖 ${tz('Libro de la Crónica', 'Book of the Chronicle')}</h2><span class="dim">${tz(`Hechos de ${Y(ERAY()[czEra(yr())])} a ${Y(ERAY()[czEra(yr()) + 1] || 2050)}. No tienen fecha: ocurren cuando se reúnen sus causas, a quien las reúna.`, `Events from ${Y(ERAY()[czEra(yr())])} to ${Y(ERAY()[czEra(yr()) + 1] || 2050)}. They have no date: they happen when their causes come together, to whoever gathers them.`)}</span>
         <span class="cz-modo">${window.openLibro ? `<button class="btn sm" data-crlib="1">✒ ${tz('Capítulos', 'Chapters')}</button><span style="width:12px"></span>` : ''}${tz('Modo', 'Mode')}: <button class="btn sm ${hist() ? 'primary' : ''}" data-modo="hist">${tz('Histórico', 'Historical')}</button><button class="btn sm ${!hist() ? 'primary' : ''}" data-modo="libre">${tz('Libre', 'Free')}</button></span></div>
         <div class="cz-body"><div class="cz-tabs">${order.map(tab).join('')}</div>${pageHTML(F)}</div><div class="mrow"><button class="btn primary" id="cz-close">${tz('Cerrar', 'Close')}</button></div></div>`, () => {
         $('cz-close').onclick = closeModal;
@@ -26142,11 +26153,11 @@ function vcResFormas(g, cut, k, B, W, H) {
     render();
   }
   window.showCronica = showCronica;
-  function resumenFinal() {
-    const z = S(), h = G.human; const lines = [];
-    for (const F of FICHAS) { const d = z.done[F.id]; let w; if (d && d.hist) continue; if (!d) w = tz('no ocurrió', 'did not happen'); else w = (d.f === h ? tz('lo viviste tú', 'you lived it') : fname(d.f)) + tz(` en ${turnYear(d.t)}`, ` in ${turnYear(d.t)}`); lines.push(`• ${F.n}: ${tz('en la historia', 'in history')} ${F.real}${F.prota ? ' (' + FACTIONS[FK(F.prota)].name + ')' : ''}; ${tz('en tu mundo', 'in your world')}, ${w}.`); }
+  function resumenFinal(era) {
+    const z = S(), h = G.human; const lines = []; const L = ERAY(); const ya = L[era], yb = L[era + 1] || yr();
+    for (const F of FICHAS) { if (czEra(F.real) !== era) continue; const d = z.done[F.id]; let w; if (d && d.hist) continue; if (!d) w = tz('no ocurrió', 'did not happen'); else w = (d.f === h ? tz('lo viviste tú', 'you lived it') : fname(d.f)) + tz(` en ${Y(turnYear(d.t))}`, ` in ${Y(turnYear(d.t))}`); lines.push(`• ${F.n}: ${tz('en la historia', 'in history')} ${Y(F.real)}${F.prota ? ' (' + FACTIONS[FK(F.prota)].name + ')' : ''}; ${tz('en tu mundo', 'in your world')}, ${w}.`); }
     if (!lines.length) return;
-    evPush({ kind: 'ev_olimpiadas', img: IMGK('ev2_logro'), e32: 'p0', kicker: tz('La Crónica · 1650', 'The Chronicle · 1650'), title: tz('Tu historia frente a la historia', 'Your history against history'), text: tz('Así quedó el mundo de 1492 a 1650:\n\n', 'This is how the world turned out from 1492 to 1650:\n\n') + lines.join('\n') });
+    evPush({ kind: 'ev_olimpiadas', img: IMGK('ev2_logro'), e32: 'p0', kicker: tz('La Crónica · ', 'The Chronicle · ') + Y(yb), title: tz('Tu historia frente a la historia', 'Your history against history'), text: tz(`Así quedó el mundo de ${Y(ya)} a ${Y(yb)}:\n\n`, `This is how the world turned out from ${Y(ya)} to ${Y(yb)}:\n\n`) + lines.join('\n') });
   }
 
   // ---------- botón en la barra de arriba ----------
@@ -26176,8 +26187,786 @@ function vcResFormas(g, cut, k, B, W, H) {
   document.head.appendChild(css);
   const tryBtn = () => { try { addBtn(); } catch (e) { } };
   tryBtn(); setInterval(tryBtn, 1500);
-  window.CZ = { FICHAS, FICHA, S, presion, czTurn, ocurre, showCronica, sellos };
+  window.CZ = { FICHAS, FICHA, S, presion, czTurn, ocurre, showCronica, sellos, czEra, enEra, H: { FK, clamp, alive, citiesOf, fname, stateRel, unitsOf, isMilLand, isSea, inBox, lonOf, latOf, cityNamed, coastIn, seaNear, addIng, push, bump, logPage, spawn, okU, bestSea, capital, unhappyShare, hist, key, warWith, Y } };
 })();
+/* [causas_eras] Las Crónicas en todas las épocas · 24l37
+   Amplía el motor de causas ([causas], 1492-1650) a todas las campañas: de la Antigüedad a la Era Contemporánea.
+   Cada época tiene sus hechos (fichas) con llave, causas medidas con datos de la partida, ventana de años y madurez.
+   Ocurren cuando se reúnen sus causas, a quien las reúna (tú o la IA); el Libro de la Crónica muestra los de la época
+   en curso. También: las independencias de Estados Unidos y Brasil ya no llegan por fecha, sino por sus causas. */
+(function () {
+  'use strict';
+  if (!window.CZ || !CZ.H) return;
+  const EN = true;
+  const tz = (es, en) => (EN ? en : es);
+  const H = CZ.H, S = CZ.S, FICHAS = CZ.FICHAS, FICHA = CZ.FICHA;
+  const { FK, clamp, alive, citiesOf, fname, stateRel, unitsOf, isMilLand, isSea, inBox, lonOf, latOf, cityNamed, coastIn, seaNear, addIng, push, bump, logPage, spawn, okU, bestSea, capital, unhappyShare, hist, key, warWith, Y } = H;
+  const LAM = []; // láminas propias cz_<id>.webp ya subidas al repo
+  const nC = (f) => citiesOf(f).length;
+  const land = (f) => unitsOf(f, isMilLand).length;
+  const navy = (f) => unitsOf(f, isSea).length;
+  const gold = (f) => Math.round(G.fac[f].gold || 0);
+  const tax = (f) => (G.fac[f].tax == null ? 5 : G.fac[f].tax);
+  const yr = () => turnYear();
+  const mul = () => (G.turn <= PRE_T ? 4 : 1);
+  const has = (f, id) => !!(TECHS[id] && hasTech(f, id));
+  const contacts = (f) => { let n = 0; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f] && G.contact[f][g]) n++; return n; };
+  const dealsOf = (f) => (G.deals || []).filter((d) => d.a === f || d.b === f).length;
+  const bldN = (f, b) => citiesOf(f).filter((c) => c.bld && c.bld[b]).length;
+  const topSize = (f) => { const s = citiesOf(f).map((c) => c.size).sort((a, b) => b - a).slice(0, 3); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : 0; };
+  const fervor = (f) => { const s = stateRel(f); const cs = citiesOf(f); if (!cs.length || !s) return 0; let t = 0; for (const c of cs) t += ((c.fth || {})[s] || 0); return t / cs.length; };
+  const faithShare = (f, r) => { const cs = citiesOf(f); if (!cs.length) return 0; return cs.filter((c) => c.rel === r || ((c.fth || {})[r] || 0) >= 25).length / cs.length; };
+  const resN = (f, ks) => ks.filter((k) => RES[k] && hasRes(f, k)).length;
+  const atWarAny = (f) => { for (let o = 0; o < G.fac.length; o++) if (o !== f && alive(o) && atWar(f, o)) return o; return -1; };
+  const warScore = (f) => { if (atWarAny(f) >= 0) return 100; let v = 15; const rec = Math.round(24 / mul()); for (let o = 0; o < G.fac.length; o++) { if (o === f || !alive(o)) continue; const p = G.peaceSince && G.peaceSince[f] && G.peaceSince[f][o]; if (p > 0 && G.turn - p < rec) v = Math.max(v, 65); } return v; };
+  const capDist = (f, g) => { const a = capital(f), b = capital(g); return a && b ? Math.hypot(lonOf(a) - lonOf(b), latOf(a) - latOf(b)) : 999; };
+  const _md = { t: -1, m: new Map() };
+  const minDist = (f, g) => { if (_md.t !== G.turn) { _md.t = G.turn; _md.m.clear(); } const k = f < g ? f * 64 + g : g * 64 + f; let v = _md.m.get(k); if (v == null) { v = minDist0(f, g); _md.m.set(k, v); } return v; };
+  const minDist0 = (f, g) => { let bd = 1e9; for (const a of citiesOf(f)) for (const b of citiesOf(g)) { const d = cheb(a.x, a.y, b.x, b.y); if (d < bd) bd = d; } return bd; };
+  // vecinos ordenados por cercanía (por ciudades), con filtro
+  function vecinos(f, pred, maxD) { const out = []; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || (pred && !pred(g))) continue; const d = minDist(f, g); if (d <= (maxD || KS(45))) out.push([g, d]); } return out.sort((a, b) => a[1] - b[1]).map((x) => x[0]); }
+  const farShare = (f) => { const c0 = capital(f); const cs = citiesOf(f); if (!c0 || cs.length < 2) return 0; return cs.filter((c) => cheb(c.x, c.y, c0.x, c0.y) > KS(30)).length / cs.length; };
+  const inAm = (c) => lonOf(c) < -30;
+  const AF = [-18, 52, -35, 36], EU = [-12, 45, 35, 72], MW = [-6, 16, 30, 45], STEP = [45, 125, 38, 56], FERT = [34, 50, 29, 38];
+  const isEuro = (f) => { const c = capital(f); return !!c && inBox(c, EU); };
+  const christ = (f) => { const s = stateRel(f); return s === 'catolicismo' || s === 'protestantismo' || s === 'ortodoxia' || s === 'cristianismo'; };
+
+  // ---------- fábrica de causas ----------
+  const K = {
+    ciud: (need, o = {}) => ({ id: o.id || 'ciud', adv: o.adv || 'obr', w: o.w || 1, n: o.n || tz('Un reino extenso', 'A wide realm'), v: (f) => clamp(nC(f) / need * 100), d: (f) => tz(`${nC(f)} ciudades (con ${need} llega al máximo)`, `${nC(f)} cities (${need} is the maximum)`) }),
+    ejer: (need, o = {}) => ({ id: o.id || 'ejer', adv: 'mil', w: o.w || 1, n: o.n || tz('Un ejército en pie', 'A standing army'), v: (f) => clamp(land(f) / need * 100), d: (f) => tz(`${land(f)} ${land(f) === 1 ? 'unidad' : 'unidades'} de tierra`, `${land(f)} land unit${land(f) === 1 ? '' : 's'}`) }),
+    flota: (need, o = {}) => ({ id: o.id || 'flota', adv: 'nav', w: o.w || 1, n: o.n || tz('Barcos y marinos', 'Ships and sailors'), v: (f) => clamp(navy(f) / need * 100), d: (f) => tz(`${navy(f)} ${navy(f) === 1 ? 'barco' : 'barcos'} de guerra`, `${navy(f)} warship${navy(f) === 1 ? '' : 's'}`) }),
+    oro: (need, o = {}) => ({ id: o.id || 'oro', adv: 'eco', w: o.w || 0.8, n: o.n || tz('Oro en el tesoro', 'Gold in the treasury'), v: (f) => clamp(gold(f) / need * 100), d: (f) => tz(`${gold(f)} de oro`, `${gold(f)} gold`) }),
+    pobre: (o = {}) => ({ id: o.id || 'pobre', adv: 'eco', w: o.w || 0.9, n: o.n || tz('Un tesoro vacío', 'An empty treasury'), v: (f) => clamp((220 - gold(f)) / 2.2), d: (f) => tz(`${gold(f)} de oro`, `${gold(f)} gold`) }),
+    guerra: (o = {}) => ({ id: o.id || 'guerra', adv: 'mil', w: o.w || 1, n: o.n || tz('Guerra o guerra reciente', 'War or recent war'), v: (f) => warScore(f), d: (f) => { const g = atWarAny(f); return g >= 0 ? tz(`En guerra con ${fname(g)}`, `At war with ${fname(g)}`) : ''; } }),
+    paz: (o = {}) => ({ id: o.id || 'paz', adv: 'dip', w: o.w || 0.8, n: o.n || tz('Paz en las fronteras', 'Peace on the borders'), v: (f) => 100 - warScore(f) + 15, d: () => '' }),
+    malestar: (o = {}) => ({ id: o.id || 'malestar', adv: 'eco', w: o.w || 1, n: o.n || tz('Descontento en las ciudades', 'Unrest in the cities'), v: (f) => clamp(unhappyShare(f) * 160 + (tax(f) - 5) * 8), d: (f) => tz(`${Math.round(unhappyShare(f) * 100)} % de ciudades descontentas · impuestos al ${tax(f) * 10} %`, `${Math.round(unhappyShare(f) * 100)}% of cities unhappy · taxes at ${tax(f) * 10}%`) }),
+    calma: (o = {}) => ({ id: o.id || 'calma', adv: 'eco', w: o.w || 0.8, n: o.n || tz('Ciudades contentas', 'Contented cities'), v: (f) => clamp(100 - unhappyShare(f) * 180), d: () => '' }),
+    impuestos: (o = {}) => ({ id: o.id || 'impuestos', adv: 'eco', w: o.w || 1, n: o.n || tz('Impuestos altos', 'High taxes'), v: (f) => clamp(tax(f) * 11), d: (f) => tz(`Impuestos al ${tax(f) * 10} %`, `Taxes at ${tax(f) * 10}%`) }),
+    tecn: (ids, o = {}) => ({ id: o.id || 'tecn', adv: 'cie', w: o.w || 1, n: o.n || tz('Saberes', 'Knowledge'), v: (f) => { const L = ids.filter((t) => TECHS[t]); return L.length ? clamp(L.filter((t) => has(f, t)).length / L.length * 100) : 0; }, d: (f) => ids.filter((t) => TECHS[t]).map((t) => (has(f, t) ? '✓ ' : '· ') + TECHS[t].n).join(', ') }),
+    rec: (ks, o = {}) => ({ id: o.id || 'rec', adv: o.adv || 'eco', w: o.w || 1, n: o.n || tz('Recursos', 'Resources'), v: (f) => clamp(resN(f, ks) / Math.min(ks.length, o.need || ks.length) * 100), d: (f) => ks.filter((k) => RES[k]).map((k) => (hasRes(f, k) ? '✓ ' : '· ') + RES[k].n).join(', ') }),
+    edif: (b, need, o = {}) => ({ id: o.id || 'edif_' + b, adv: o.adv || 'obr', w: o.w || 1, n: o.n || ((BUILDINGS[b] && BUILDINGS[b].n) || b), v: (f) => clamp(bldN(f, b) / need * 100), d: (f) => tz(`${bldN(f, b)} de ${need}`, `${bldN(f, b)} of ${need}`) }),
+    tam: (need, o = {}) => ({ id: o.id || 'tam', adv: o.adv || 'obr', w: o.w || 1, n: o.n || tz('Grandes ciudades', 'Great cities'), v: (f) => clamp(topSize(f) / need * 100), d: (f) => tz(`Tamaño medio de tus 3 mayores: ${topSize(f).toFixed(1)}`, `Average size of your 3 largest: ${topSize(f).toFixed(1)}`) }),
+    costa: (need, o = {}) => ({ id: o.id || 'costa', adv: 'nav', w: o.w || 1, n: o.n || tz('Puertos', 'Ports'), v: (f) => clamp(citiesOf(f).filter((c) => isCoastal(c.x, c.y)).length / need * 100), d: (f) => tz(`${citiesOf(f).filter((c) => isCoastal(c.x, c.y)).length} ciudades en la costa`, `${citiesOf(f).filter((c) => isCoastal(c.x, c.y)).length} coastal cities`) }),
+    contacto: (need, o = {}) => ({ id: o.id || 'contacto', adv: 'dip', w: o.w || 1, n: o.n || tz('Pueblos conocidos', 'Known peoples'), v: (f) => clamp(contacts(f) / need * 100), d: (f) => tz(`${contacts(f)} ${contacts(f) === 1 ? 'pueblo conocido' : 'pueblos conocidos'}`, `${contacts(f)} known ${contacts(f) === 1 ? 'people' : 'peoples'}`) }),
+    comercio: (need, o = {}) => ({ id: o.id || 'comercio', adv: 'nav', w: o.w || 1, n: o.n || tz('Tratos comerciales', 'Trade deals'), v: (f) => clamp(dealsOf(f) / need * 100), d: (f) => tz(`${dealsOf(f)} ${dealsOf(f) === 1 ? 'trato' : 'tratos'} en marcha`, `${dealsOf(f)} deal${dealsOf(f) === 1 ? '' : 's'} in force`) }),
+    fe: (o = {}) => ({ id: o.id || 'fe', adv: 'fe', w: o.w || 1, n: o.n || tz('Fervor de la fe de Estado', 'Fervour of the state faith'), v: (f) => clamp(fervor(f) * 1.3), d: (f) => { const s = stateRel(f); return s ? relName(s) : ''; } }),
+    lejos: (o = {}) => ({ id: o.id || 'lejos', adv: 'dip', w: o.w || 1, n: o.n || tz('Provincias lejanas', 'Distant provinces'), v: (f) => clamp(farShare(f) * 150), d: (f) => tz(`${Math.round(farShare(f) * 100)} % de tus ciudades lejos de la capital`, `${Math.round(farShare(f) * 100)}% of your cities far from the capital`) }),
+    rival: (fn, o = {}) => ({ id: o.id || 'rival', adv: o.adv || 'mil', w: o.w || 1, n: o.n, v: (f) => { const g = fn(f); if (g < 0) return 0; return clamp(o.v ? o.v(f, g) : 100 * strengthOf(g) / Math.max(1, strengthOf(f) + strengthOf(g)) * 1.6); }, d: (f) => { const g = fn(f); return g >= 0 ? fname(g) : ''; } }),
+    fn: (id, adv, w, n, v, d) => ({ id, adv, w, n, v, d: d || (() => '') }),
+  };
+
+  // ---------- efectos ----------
+  const E = {
+    grow: (f, k, n) => { const cs = citiesOf(f).sort((a, b) => b.size - a.size).slice(0, k); for (const c of cs) c.size = Math.min(30, c.size + n); return cs.map((c) => c.name); },
+    shrink: (f, n, min) => { let k = 0; for (const c of citiesOf(f)) { if (c.size >= (min || 4)) { c.size = Math.max(1, c.size - n); k++; } } return k; },
+    tech: (f, id) => { if (!TECHS[id] || hasTech(f, id)) return ''; try { techReceive(f, id); } catch (e) { G.fac[f].tech[id] = 1; } return TECHS[id].n; },
+    att: (f, pred, n) => { for (let o = 0; o < G.fac.length; o++) if (o !== f && alive(o) && (!pred || pred(o))) { G.attitude[o][f] = Math.max(-100, Math.min(100, G.attitude[o][f] + n)); } },
+    faith: (f, r, n) => { for (const c of citiesOf(f)) { c.fth = c.fth || {}; c.fth[r] = Math.max(0, Math.min(100, (c.fth[r] || 0) + n)); } },
+    army: (f, n, at, types) => { const c = at || capital(f); if (!c) return 0; const t = (types || []).find((k) => okU(f, k)) || bestLandAny(f); return spawn(f, t, lonOf(c), latOf(c), false, n); },
+    peace: (a, b) => { try { if (atWar(a, b)) makePeace(a, b); } catch (e) { } },
+    // ciudades que se pasan a otro dueño (las de menos guarnición primero); nunca la capital ni la última
+    flip: (cs, to) => { const took = []; for (const c of cs) { const o = c.owner; if (c.dead || o === to) continue; if (citiesOf(o).length <= 1) continue; const cap = capital(o); if (cap && cap.id === c.id) continue; for (const u of unitsAt(gi(c.x, c.y)).slice()) if (u.owner !== to) { const back = citiesOf(o).find((q) => q.id !== c.id && !cs.includes(q)); if (back) { try { relocate(u, back.x, back.y); } catch (e) { } } else { try { removeUnit(u); } catch (e) { } } } c.owner = to; c.build = null; c.stock = 0; if (G.rel && G.rel.state) c.rel = G.rel.state[to] || c.rel; took.push(c.name); } if (took.length) { try { computeTerritory(); } catch (e) { } G._rc = null; G.terrV = (G.terrV || 0) + 1; UI.dirty = true; try { if (G.human >= 0) updateVisibility(); } catch (e) { } } return took; },
+    neutral: () => G.fac.findIndex((x, i) => FACTIONS[i] && FACTIONS[i].key === 'neu'),
+  };
+  function bestLandAny(f) { return ['infanteria_mec', 'fusilero', 'granadero', 'mosquetero', 'hombre_armas', 'legionario', 'piquero', 'espadachin', 'lancero', 'arquero'].find((k) => okU(f, k)) || 'lancero'; }
+  const garrison = (c) => unitsAt(gi(c.x, c.y)).filter((u) => u.owner === c.owner && isMilLand(u)).length;
+  function emerge(key, cs) { // hace nacer una civ dormida (Estados Unidos, Brasil…) y le pasa ciudades
+    const n = FK(key); if (n < 0) return { n: -1, took: [] }; const fs = G.fac[n]; let took = [];
+    try { if (!fs.alive && typeof DORMANT !== 'undefined' && DORMANT[key]) { const D = DORMANT[key], oy = D.year; D.year = -9999; emergeCiv(n); D.year = oy; } } catch (e) { console.error('[causas_eras]', e); }
+    const extra = (cs || []).filter((c) => !c.dead && c.owner !== n && garrison(c) < 2);
+    took = E.flip(extra, n); if (took.length) fs.alive = true;
+    return { n: fs.alive ? n : -1, took };
+  }
+
+  // ---------- las fichas por época ----------
+  // era: 0 Antigüedad, 1 Clásica, 2 Edad Media, (3 Descubrimientos: [causas]), 4 Luces, 5 Industrial, 6 Moderna, 7 Contemporánea
+  const L = [];
+  const add = (F) => { L.push(F); };
+
+  // ===== Antigüedad =====
+  add({ id: 'acad', y0: -2700, y1: -1900, real: -2334, prota: 'mso', tipo: 'haces', unico: true, img: 'prj_zigurat_ur', adv: 'mil', ch: 'guerra',
+    n: tz('El primer imperio', 'The first empire'),
+    llaveT: tz('Al menos 4 ciudades y un ejército', 'At least 4 cities and an army'),
+    llave: (f) => nC(f) >= 4 && land(f) >= 2,
+    verdad: tz('Hacia 2334 a. C. Sargón, copero del rey de Kish, se hace con el poder y somete una a una a las ciudades sumerias. Acad une Mesopotamia desde el golfo Pérsico hasta Siria con gobernadores, un ejército permanente y una sola lengua para la administración. Su hija Enheduanna, sacerdotisa en Ur, es la primera autora de nombre conocido de la historia.',
+      'Around 2334 BC Sargon, cupbearer to the king of Kish, seized power and subdued the Sumerian cities one by one. Akkad united Mesopotamia from the Persian Gulf to Syria with governors, a standing army and one language of government. His daughter Enheduanna, priestess at Ur, is the first author known by name in history.'),
+    c: [K.ciud(7, { n: tz('Ciudades que unir bajo un rey', 'Cities to unite under one king') }), K.ejer(6), K.guerra({ n: tz('Guerras entre ciudades vecinas', 'Wars between neighbouring cities') }), K.tecn(['escritura', 'bronce'], { n: tz('Escritura y bronce', 'Writing and bronze') })],
+    pregunta: tz('Tus generales proponen someter a las ciudades vecinas y gobernarlas desde tu capital, con gobernadores y un ejército permanente.', 'Your generals propose to subdue the neighbouring cities and rule them from your capital, with governors and a standing army.'),
+    si: tz('Fundar el imperio', 'Found the empire'), siD: tz('+4 de oro por turno, tus 3 mayores ciudades crecen y 2 unidades más; los vecinos te temen', '+4 gold per turn, your 3 largest cities grow and 2 more units; your neighbours fear you'),
+    no: tz('Seguir siendo una ciudad entre iguales', 'Remain a city among equals'), noD: tz('+40 de oro y mejor relación con los vecinos', '+40 gold and better relations with neighbours'),
+    fx: (f) => { addIng(f, 4); const g = E.grow(f, 3, 1); const k = E.army(f, 2); E.att(f, (o) => minDist(f, o) < KS(30), -10); return tz(`${fname(f)} funda el primer imperio: un solo rey, gobernadores en ${g.join(', ')} y un ejército permanente (${k} unidades nuevas).`, `${fname(f)} founds the first empire: one king, governors in ${g.join(', ')} and a standing army (${k} new units).`); },
+    fxNo: (f) => { G.fac[f].gold += 40; E.att(f, null, 5); return tz('Las ciudades siguen siendo iguales: más comercio y menos miedo.', 'The cities remain equals: more trade and less fear.'); } });
+
+  add({ id: 'leyes', y0: -2200, y1: -1300, real: -1754, prota: 'mso', tipo: 'haces', unico: false, img: 'ev_concilio', adv: 'eco', ch: 'rutas',
+    n: tz('La ley escrita', 'The written law'),
+    llaveT: tz('Escritura y al menos 5 ciudades', 'Writing and at least 5 cities'),
+    llave: (f) => has(f, 'escritura') && nC(f) >= 5,
+    verdad: tz('Hacia 1754 a. C. Hammurabi de Babilonia manda grabar en estelas de piedra 282 leyes, a la vista de todos, sobre comercio, salarios, herencias, deudas y castigos. No es el primer código (Ur-Nammu lo precede), pero sí el más completo: el rey ya no juzga a capricho, la ley está escrita y vale en todo el reino.',
+      'Around 1754 BC Hammurabi of Babylon had 282 laws carved on stone stelae for all to see, covering trade, wages, inheritance, debts and punishments. It was not the first code (Ur-Nammu came before), but it was the most complete: the king no longer judged on a whim; the law was written and held across the realm.'),
+    c: [K.malestar({ n: tz('Pleitos y descontento', 'Lawsuits and unrest') }), K.ciud(8, { n: tz('Un reino grande que gobernar', 'A large realm to govern') }), K.comercio(2, { n: tz('Comercio y deudas', 'Trade and debts') }), K.tecn(['escritura', 'matematicas'], { n: tz('Escribas y cuentas', 'Scribes and accounts') })],
+    pregunta: tz('Los escribas proponen grabar las leyes en piedra para que valgan igual en todo el reino. Los jueces locales perderían poder.', 'The scribes propose carving the laws in stone so they hold equally across the realm. Local judges would lose power.'),
+    si: tz('Grabar las leyes en piedra', 'Carve the laws in stone'), siD: tz('+3 de oro por turno y tus ciudades se calman (la causa del descontento cede 60 turnos)', '+3 gold per turn and your cities calm down (the unrest cause eases for 60 turns)'),
+    no: tz('Que cada ciudad juzgue a su manera', 'Let each city judge in its own way'), noD: tz('Los nobles locales te lo agradecen: +30 de oro', 'Local nobles thank you: +30 gold'),
+    fx: (f) => { addIng(f, 3); for (const F of L) S().calm[F.id + ':malestar:' + f] = G.turn + 60; return tz(`${fname(f)} graba sus leyes en piedra: la misma ley para todo el reino.`, `${fname(f)} carves its laws in stone: one law for the whole realm.`); },
+    fxNo: (f) => { G.fac[f].gold += 30; return tz('Cada ciudad sigue con sus jueces y costumbres.', 'Each city keeps its judges and customs.'); } });
+
+  add({ id: 'kadesh', y0: -1500, y1: -1000, real: -1259, prota: 'egy', tipo: 'haces', unico: true, img: 'prj_karnak', adv: 'dip', ch: 'paga',
+    n: tz('La primera paz escrita', 'The first written peace'),
+    llaveT: tz('Estar en guerra con un vecino de fuerza parecida', 'Being at war with a neighbour of similar strength'),
+    llave: (f) => { const g = atWarAny(f); return g >= 0 && strengthOf(g) > strengthOf(f) * 0.5 && strengthOf(g) < strengthOf(f) * 2; },
+    verdad: tz('En 1274 a. C. el Egipto de Ramsés II y el reino hitita de Muwatalli chocan en Kadesh, en Siria: ninguno vence. Tras años de guerra sin salida, Ramsés y Hattusili III firman hacia 1259 a. C. el tratado de paz más antiguo conservado, con ayuda mutua y devolución de refugiados; una copia en tablilla de arcilla está hoy en Estambul y otra en los muros de Karnak.',
+      'In 1274 BC Ramesses II\'s Egypt and Muwatalli\'s Hittite kingdom clashed at Kadesh, in Syria: neither won. After years of deadlocked war, Ramesses and Hattusili III signed around 1259 BC the oldest peace treaty that survives, with mutual aid and the return of refugees; one clay copy is in Istanbul today and another on the walls of Karnak.'),
+    c: [K.guerra({ n: tz('Una guerra larga y sin salida', 'A long, deadlocked war'), w: 1.2 }), K.pobre({ n: tz('El tesoro agotado por la guerra', 'A treasury drained by war') }), K.malestar({ n: tz('Cansancio del pueblo', 'War weariness') }), K.tecn(['escritura'], { n: tz('Escribas para redactarlo', 'Scribes to draft it'), adv: 'dip' })],
+    pregunta: tz('Los escribas de los dos reinos ofrecen un tratado: paz para siempre, ayuda mutua y devolver a los fugitivos.', 'The scribes of both realms offer a treaty: peace forever, mutual aid and the return of fugitives.'),
+    si: tz('Firmar la paz', 'Sign the peace'), siD: tz('Paz con tu enemigo, gran mejora de la relación y +3 de oro por turno para los dos', 'Peace with your enemy, much better relations and +3 gold per turn for both'),
+    no: tz('Seguir luchando', 'Keep fighting'), noD: tz('Dos unidades más para ganar la guerra', 'Two more units to win the war'),
+    fx: (f) => { const g = atWarAny(f); if (g < 0) return ''; E.peace(f, g); G.attitude[f][g] = Math.min(100, G.attitude[f][g] + 40); G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 40); addIng(f, 3); addIng(g, 3); return tz(`${fname(f)} y ${fname(g)} firman la paz por escrito: ayuda mutua y fronteras fijas.`, `${fname(f)} and ${fname(g)} sign a written peace: mutual aid and fixed borders.`); },
+    fxNo: (f) => { E.army(f, 2); return tz('La guerra sigue: llegan refuerzos.', 'The war goes on: reinforcements arrive.'); } });
+
+  add({ id: 'colapso', y0: -1350, y1: -900, real: -1177, prota: null, tipo: 'pasa', unico: false, img: 'ev_hambre', adv: 'eco',
+    n: tz('El colapso de la Edad del Bronce', 'The Bronze Age collapse'),
+    llaveT: tz('Bronce y un reino de al menos 5 ciudades', 'Bronze and a realm of at least 5 cities'),
+    llave: (f) => has(f, 'bronce') && nC(f) >= 5,
+    verdad: tz('Hacia 1177 a. C. el mundo del Mediterráneo oriental se hunde en pocas décadas: sequías, terremotos, hambre y los llamados Pueblos del Mar. Caen el reino hitita, Micenas y Ugarit; Egipto resiste a duras penas. El bronce necesitaba estaño de muy lejos: cuando se cortan las rutas, todo un sistema de palacios y comercio se derrumba.',
+      'Around 1177 BC the eastern Mediterranean world collapsed in a few decades: droughts, earthquakes, famine and the so-called Sea Peoples. The Hittite kingdom, Mycenae and Ugarit fell; Egypt barely held on. Bronze needed tin from far away: when the routes were cut, a whole system of palaces and trade came down.'),
+    c: [K.comercio(3, { n: tz('Dependencia del comercio lejano', 'Dependence on distant trade'), w: 1.1 }), K.malestar({ n: tz('Hambre y descontento', 'Hunger and unrest') }), K.guerra({ n: tz('Invasores en las costas', 'Raiders on the coasts') }), K.ciud(10, { n: tz('Un sistema de palacios demasiado grande', 'A palace system grown too big') })],
+    aviso: [
+      { n: tz('Llenar los graneros (60 de oro)', 'Fill the granaries (60 gold)'), d: tz('El hambre cede: la presión baja mucho', 'Hunger eases: pressure drops sharply'), cost: 60, fn: (f) => { bump('colapso', f, -35); S().calm['colapso:malestar:' + f] = G.turn + 40; } },
+      { n: tz('Fortificar las costas (2 unidades, 80 de oro)', 'Fortify the coasts (2 units, 80 gold)'), d: tz('Menos invasores', 'Fewer raiders'), cost: 80, fn: (f) => { E.army(f, 2); S().calm['colapso:guerra:' + f] = G.turn + 40; } },
+      { n: tz('Confiar en los dioses', 'Trust in the gods'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const k = E.shrink(f, 2, 4); addIng(f, -3); G.fac[f].gold = Math.round(G.fac[f].gold * 0.6); const g = vecinos(f, (o) => !atWar(f, o))[0]; if (g != null && G.rng() < 0.6) warWith(g, f, 'colapso'); return tz(`El mundo de ${fname(f)} se derrumba: ${k} ciudades pierden población, el tesoro se vacía (−3 de oro por turno)${g != null && atWar(f, g) ? ' y ' + fname(g) + ' aprovecha para atacar' : ''}.`, `${fname(f)}'s world collapses: ${k} cities lose population, the treasury empties (−3 gold per turn)${g != null && atWar(f, g) ? ' and ' + fname(g) + ' seizes the moment to attack' : ''}.`); } });
+
+  add({ id: 'alfabeto', y0: -1400, y1: -800, real: -1050, prota: 'car', tipo: 'haces', unico: true, img: 'prj_periplo', adv: 'cie', ch: 'rutas',
+    n: tz('El alfabeto', 'The alphabet'),
+    llaveT: tz('Escritura y puertos en la costa', 'Writing and coastal ports'),
+    llave: (f) => has(f, 'escritura') && citiesOf(f).some((c) => isCoastal(c.x, c.y)),
+    verdad: tz('Hacia 1050 a. C. los mercaderes fenicios de Biblos y Tiro escriben con solo 22 signos, uno por sonido, en vez de cientos de signos como los escribas de Egipto o Babilonia. Cualquiera puede aprenderlo en semanas. Viaja con sus barcos por todo el Mediterráneo: de él salen el griego, el latino, el arameo, el hebreo y el árabe.',
+      'Around 1050 BC the Phoenician merchants of Byblos and Tyre wrote with just 22 signs, one per sound, instead of the hundreds of signs used by the scribes of Egypt or Babylon. Anyone could learn it in weeks. It travelled with their ships across the Mediterranean: Greek, Latin, Aramaic, Hebrew and Arabic all came from it.'),
+    c: [K.costa(4, { n: tz('Puertos de mercaderes', 'Merchant ports') }), K.comercio(2), K.contacto(4, { n: tz('Pueblos con los que tratar', 'Peoples to deal with') }), K.flota(3, { w: 0.8 })],
+    pregunta: tz('Tus mercaderes llevan las cuentas con unos pocos signos, uno por sonido. ¿Lo enseñas en todas tus escuelas, aunque los escribas pierdan su privilegio?', 'Your merchants keep accounts with a few signs, one per sound. Will you teach it in all your schools, though the scribes lose their privilege?'),
+    si: tz('Enseñar el alfabeto', 'Teach the alphabet'), siD: tz('+3 de oro por turno, aprendes Comercio y los pueblos que conoces te aprecian más', '+3 gold per turn, you learn Trade and the peoples you know like you more'),
+    no: tz('Mantener a los escribas', 'Keep the scribes'), noD: tz('+30 de oro de los templos', '+30 gold from the temples'),
+    fx: (f) => { addIng(f, 3); const t = E.tech(f, 'comercio'); E.att(f, (o) => G.contact[o] && G.contact[o][f], 8); return tz(`${fname(f)} escribe con un alfabeto de pocos signos${t ? ' y aprende ' + t : ''}: sus barcos lo llevan a todo el mar.`, `${fname(f)} writes with an alphabet of few signs${t ? ' and learns ' + t : ''}: its ships carry it across the sea.`); },
+    fxNo: (f) => { G.fac[f].gold += 30; return tz('La escritura sigue en manos de los escribas.', 'Writing stays in the hands of the scribes.'); } });
+
+  add({ id: 'mandato', max: 2, y0: -1300, y1: -800, real: -1046, prota: 'bud', tipo: 'pasa', unico: false, img: 'ev_cometa', adv: 'fe',
+    n: tz('El Mandato del Cielo', 'The Mandate of Heaven'),
+    llaveT: tz('Un reino de Asia oriental con al menos 5 ciudades', 'An East Asian realm of at least 5 cities'),
+    llave: (f) => nC(f) >= 5 && (() => { const c = capital(f); return !!c && inBox(c, [92, 146, 12, 50]); })(),
+    verdad: tz('Hacia 1046 a. C. el rey Wu de Zhou derrota en Muye al último rey Shang. Para justificarlo, los Zhou dicen que el Cielo retira su mandato al soberano injusto que oprime al pueblo: si hay hambre, desastres y revueltas, la dinastía lo ha perdido y otra puede ocupar su lugar. La idea gobernará China tres mil años.',
+      'Around 1046 BC King Wu of Zhou defeated the last Shang king at Muye. To justify it, the Zhou said that Heaven withdraws its mandate from an unjust ruler who oppresses the people: famine, disasters and revolts show the dynasty has lost it and another may take its place. The idea would govern China for three thousand years.'),
+    c: [K.malestar({ n: tz('Un pueblo oprimido', 'An oppressed people'), w: 1.3 }), K.impuestos(), K.guerra({ n: tz('Guerras y derrotas', 'Wars and defeats'), w: 0.8 }), K.fn('presagios', 'fe', 0.6, tz('Malos presagios', 'Bad omens'), (f) => clamp(100 - fervor(f) * 1.2))],
+    aviso: [
+      { n: tz('Bajar los tributos', 'Lower the tribute'), d: tz('La causa de los impuestos cede 40 turnos', 'The tax cause eases for 40 turns'), fn: (f) => { if (G.fac[f].tax > 3) G.fac[f].tax -= 2; S().calm['mandato:impuestos:' + f] = G.turn + 40; } },
+      { n: tz('Repartir grano (60 de oro)', 'Hand out grain (60 gold)'), d: tz('La presión baja mucho', 'Pressure drops sharply'), cost: 60, fn: (f) => bump('mandato', f, -35) },
+      { n: tz('Gobernar con mano dura', 'Rule with an iron fist'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const k = E.shrink(f, 1, 5); G.fac[f].gold = Math.round(G.fac[f].gold * 0.5); const g = vecinos(f)[0]; let took = []; if (g != null) { warWith(g, f, 'mandato'); const cs = citiesOf(f).filter((c) => garrison(c) < 1).sort((a, b) => minDist(g, b.owner) - 0).slice(0, 1); took = E.flip(cs, g); } return tz(`El Cielo retira su mandato a ${fname(f)}: revueltas, hambre y la mitad del tesoro perdida${g != null ? '. ' + fname(g) + ' se alza contra la dinastía' + (took.length ? ' y toma ' + took.join(', ') : '') : ''}.`, `Heaven withdraws its mandate from ${fname(f)}: revolts, famine and half the treasury lost${g != null ? '. ' + fname(g) + ' rises against the dynasty' + (took.length ? ' and takes ' + took.join(', ') : '') : ''}.`); } });
+
+  // ===== Época Clásica =====
+  add({ id: 'democracia', y0: -650, y1: -300, real: -508, prota: 'gre', tipo: 'haces', unico: false, img: 'aristoteles', adv: 'dip', ch: 'paga',
+    n: tz('El gobierno del pueblo', 'Rule by the people'),
+    llaveT: tz('Una ciudad de tamaño 5 o más y Escritura', 'A city of size 5 or more and Writing'),
+    llave: (f) => has(f, 'escritura') && topSize(f) >= 5,
+    verdad: tz('En 508 a. C. Clístenes reparte a los atenienses en diez tribus mezcladas y da a la asamblea de ciudadanos el poder de votar leyes, guerras y destierros. Las mujeres, los esclavos y los extranjeros quedan fuera, pero por primera vez gobierna el pueblo, no un rey ni unos pocos nobles. Roma, con su república de 509 a. C., ensaya algo parecido.',
+      'In 508 BC Cleisthenes divided the Athenians into ten mixed tribes and gave the citizens\' assembly the power to vote on laws, wars and exile. Women, slaves and foreigners were left out, but for the first time the people ruled, not a king or a few nobles. Rome, with its republic of 509 BC, tried something similar.'),
+    c: [K.comercio(2, { n: tz('Mercaderes y artesanos ricos', 'Wealthy merchants and craftsmen') }), K.malestar({ n: tz('Hartazgo de los tiranos', 'Weariness with tyrants') }), K.tam(6, { n: tz('Una gran ciudad con su ágora', 'A great city with its agora') }), K.tecn(['filosofia', 'escritura'], { n: tz('Filosofía y leyes escritas', 'Philosophy and written laws') })],
+    pregunta: tz('Los ciudadanos piden votar en asamblea las leyes y las guerras. Los nobles perderían su poder.', 'The citizens demand to vote on laws and wars in assembly. The nobles would lose their power.'),
+    si: tz('Dar el poder a la asamblea', 'Give power to the assembly'), siD: tz('+2 de oro por turno, ciudades más contentas (60 turnos), aprendes Filosofía; tus 2 mayores ciudades crecen', '+2 gold per turn, happier cities (60 turns), you learn Philosophy; your 2 largest cities grow'),
+    no: tz('Mantener el gobierno de unos pocos', 'Keep the rule of the few'), noD: tz('Los nobles pagan: +40 de oro', 'The nobles pay: +40 gold'),
+    fx: (f) => { addIng(f, 2); const t = E.tech(f, 'filosofia'); E.grow(f, 2, 1); for (const F of L) S().calm[F.id + ':malestar:' + f] = G.turn + 60; return tz(`${fname(f)} da el poder a la asamblea de sus ciudadanos${t ? ' y aprende ' + t : ''}.`, `${fname(f)} hands power to its citizens' assembly${t ? ' and learns ' + t : ''}.`); },
+    fxNo: (f) => { G.fac[f].gold += 40; return tz('Gobiernan los de siempre.', 'The same few keep ruling.'); } });
+
+  const invTarget = (f) => { const L2 = vecinos(f, (g) => strengthOf(g) < strengthOf(f) * 0.8 && citiesOf(g).some((c) => isCoastal(c.x, c.y)), KS(60)); return L2.length ? L2[0] : -1; };
+  add({ id: 'medicas', y0: -560, y1: -400, real: -490, prota: 'per', tipo: 'haces', unico: false, img: 'prj_mausoleo', adv: 'mil', ch: 'guerra', rival: invTarget,
+    n: tz('La gran invasión', 'The great invasion'),
+    llaveT: tz('Un imperio de al menos 8 ciudades con un vecino más débil al otro lado del mar o la frontera', 'An empire of at least 8 cities with a weaker neighbour across the sea or border'),
+    llave: (f) => nC(f) >= 6 && invTarget(f) >= 0,
+    verdad: tz('Las ciudades griegas de Jonia se rebelan contra Persia con ayuda de Atenas. Darío I envía en 490 a. C. un ejército que cae en Maratón; su hijo Jerjes vuelve en 480 a. C. con el mayor ejército visto, gana en las Termópilas y quema Atenas, pero su flota se hunde en Salamina. Las ciudades griegas, divididas, se unen por una vez ante el invasor.',
+      'The Greek cities of Ionia rebelled against Persia with Athenian help. Darius I sent an army in 490 BC that was beaten at Marathon; his son Xerxes returned in 480 BC with the largest army yet seen, won at Thermopylae and burned Athens, but his fleet sank at Salamis. The divided Greek cities united, for once, against the invader.'),
+    c: [K.rival(invTarget, { n: tz('Un vecino rico y más débil', 'A rich, weaker neighbour'), v: (f, g) => clamp(100 - 60 * strengthOf(g) / Math.max(1, strengthOf(f)) + gold(g) / 6) }), K.ejer(12), K.oro(300), K.fn('afrenta', 'dip', 0.8, tz('Afrentas y rebeldes que apoya', 'Insults and rebels it backs'), (f) => { const g = invTarget(f); return g < 0 ? 0 : clamp(40 - G.attitude[f][g] * 0.8); })],
+    pregunta: tz('Tus sátrapas dicen que el vecino apoya a los rebeldes de tus costas. ¿Lanzas una gran expedición para castigarlo?', 'Your satraps say the neighbour backs the rebels on your coasts. Will you launch a great expedition to punish it?'),
+    si: tz('Lanzar la invasión (90 de oro)', 'Launch the invasion (90 gold)'), siD: tz('Guerra al vecino con 4 unidades junto a su frontera', 'War on the neighbour with 4 units on its border'), cuesta: 90,
+    no: tz('Tratar con él', 'Deal with it'), noD: tz('Mejor relación con el vecino', 'Better relations with the neighbour'),
+    fx: (f) => { const g = invTarget(f); if (g < 0) return ''; const c = citiesOf(f).sort((a, b) => { const pa = citiesOf(g)[0]; return pa ? cheb(a.x, a.y, pa.x, pa.y) - cheb(b.x, b.y, pa.x, pa.y) : 0; })[0]; const k = E.army(f, 4, c); warWith(f, g, 'medicas'); E.att(g, (o) => o !== f && minDist(o, g) < KS(30), 10); return tz(`${fname(f)} invade ${fname(g)} con ${k} unidades: sus vecinos se unen ante el invasor.`, `${fname(f)} invades ${fname(g)} with ${k} units: its neighbours rally against the invader.`); },
+    fxNo: (f) => { const g = invTarget(f); if (g >= 0) { G.attitude[f][g] = Math.min(100, G.attitude[f][g] + 15); G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 15); } return tz('Se impone la diplomacia.', 'Diplomacy prevails.'); } });
+
+  const granImperio = (f) => { let best = -1, bv = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || nC(g) < 6) continue; if (minDist(f, g) > KS(50)) continue; const v = nC(g) * 10 + gold(g) / 10; if (v > bv) { bv = v; best = g; } } return best; };
+  add({ id: 'alejandro', y0: -400, y1: -250, real: -334, prota: 'gre', tipo: 'haces', unico: true, img: 'prj_faro', adv: 'mil', ch: 'guerra', rival: granImperio,
+    n: tz('La conquista de Oriente', 'The conquest of the East'),
+    llaveT: tz('Un ejército de al menos 6 unidades y un gran imperio vecino', 'An army of at least 6 units and a great empire next door'),
+    llave: (f) => land(f) >= 6 && granImperio(f) >= 0,
+    verdad: tz('En 334 a. C. Alejandro de Macedonia cruza a Asia con unos 40 000 hombres. En diez años derrota a Darío III en el Gránico, Issos y Gaugamela, toma Egipto, Babilonia y Persépolis y llega al Indo. Muere en Babilonia en 323 a. C. con 32 años; sus generales se reparten el imperio, pero la lengua griega queda de Alejandría a Afganistán.',
+      'In 334 BC Alexander of Macedon crossed into Asia with some 40,000 men. In ten years he beat Darius III at the Granicus, Issus and Gaugamela, took Egypt, Babylon and Persepolis and reached the Indus. He died in Babylon in 323 BC aged 32; his generals split the empire, but Greek stayed the common tongue from Alexandria to Afghanistan.'),
+    c: [K.ejer(10, { n: tz('Una falange veterana', 'A veteran phalanx'), w: 1.2 }), K.rival(granImperio, { n: tz('Un imperio rico y cansado', 'A rich, tired empire'), v: (f, g) => clamp(gold(g) / 4 + unhappyShare(g) * 100 + (atWarAny(g) >= 0 ? 30 : 0)) }), K.guerra({ n: tz('Victorias recientes', 'Recent victories'), w: 0.7 }), K.tecn(['equitacion', 'metalurgia'], { n: tz('Caballería y hierro', 'Cavalry and iron') })],
+    pregunta: tz('Tus soldados están listos y el gran imperio vecino parece débil. ¿Cruzas la frontera para conquistarlo?', 'Your soldiers are ready and the great empire next door looks weak. Will you cross the border to conquer it?'),
+    si: tz('Cruzar la frontera', 'Cross the border'), siD: tz('Guerra con 4 unidades de élite junto a su frontera; tus 2 mayores ciudades crecen', 'War with 4 elite units on its border; your 2 largest cities grow'),
+    no: tz('Consolidar lo que tienes', 'Consolidate what you hold'), noD: tz('+60 de oro', '+60 gold'),
+    fx: (f) => { const g = granImperio(f); if (g < 0) return ''; const tg = citiesOf(g)[0]; const c = tg ? citiesOf(f).sort((a, b) => cheb(a.x, a.y, tg.x, tg.y) - cheb(b.x, b.y, tg.x, tg.y))[0] : null; const k = E.army(f, 4, c, ['caballero', 'legionario', 'piquero']); E.grow(f, 2, 1); warWith(f, g, 'alejandro'); return tz(`${fname(f)} cruza la frontera de ${fname(g)} con ${k} unidades de élite.`, `${fname(f)} crosses ${fname(g)}'s border with ${k} elite units.`); },
+    fxNo: (f) => { G.fac[f].gold += 60; return tz('El reino se consolida.', 'The realm consolidates.'); } });
+
+  add({ id: 'qin', y0: -320, y1: -150, real: -221, prota: 'bud', tipo: 'haces', unico: true, img: 'prj_muralla', adv: 'mil', ch: 'guerra',
+    n: tz('La unificación del imperio', 'The unification of the empire'),
+    llaveT: tz('Al menos 6 ciudades y un vecino en guerra o recién vencido', 'At least 6 cities and a neighbour at war or recently beaten'),
+    llave: (f) => nC(f) >= 6,
+    verdad: tz('En 221 a. C., tras dos siglos de «Reinos Combatientes», Qin vence al último rival y su rey se proclama Qin Shi Huang, primer emperador. Unifica la escritura, las monedas, las medidas y hasta el ancho de los ejes de los carros; une las murallas del norte y construye caminos. Su dinastía dura solo 15 años, pero China ya no volverá a ser siete reinos.',
+      'In 221 BC, after two centuries of "Warring States", Qin beat its last rival and its king proclaimed himself Qin Shi Huang, the first emperor. He unified the script, coins, measures and even the width of cart axles; he joined the northern walls and built roads. His dynasty lasted only 15 years, but China would never again be seven kingdoms.'),
+    c: [K.guerra({ n: tz('Siglos de guerras entre reinos', 'Centuries of war between kingdoms'), w: 1.1 }), K.ciud(10), K.ejer(10), K.tecn(['escritura', 'construccion', 'metalurgia'], { n: tz('Leyes, caminos y hierro', 'Laws, roads and iron') })],
+    pregunta: tz('Tus consejeros proponen un solo imperio: una escritura, una moneda, unas medidas y caminos por todo el país. Será duro para el pueblo.', 'Your advisers propose one empire: one script, one coin, one set of measures and roads across the land. It will be hard on the people.'),
+    si: tz('Unificarlo todo', 'Unify everything'), siD: tz('+5 de oro por turno y aprendes Construcción; los impuestos y el malestar suben', '+5 gold per turn and you learn Construction; taxes and unrest rise'),
+    no: tz('Gobernar con suavidad', 'Rule gently'), noD: tz('Ciudades más contentas: +30 de oro', 'Happier cities: +30 gold'),
+    fx: (f) => { addIng(f, 5); const t = E.tech(f, 'construccion'); if (tax(f) < 9) G.fac[f].tax = tax(f) + 1; return tz(`${fname(f)} unifica escritura, moneda y medidas${t ? ' y aprende ' + t : ''}: nace un imperio de verdad.`, `${fname(f)} unifies script, coinage and measures${t ? ' and learns ' + t : ''}: a true empire is born.`); },
+    fxNo: (f) => { G.fac[f].gold += 30; return tz('Cada provincia conserva sus costumbres.', 'Each province keeps its customs.'); } });
+
+  const punRival = (f) => { if (!citiesOf(f).some((c) => inBox(c, MW) && isCoastal(c.x, c.y))) return -1; let best = -1, bv = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g)) continue; const n = citiesOf(g).filter((c) => inBox(c, MW) && isCoastal(c.x, c.y)).length; if (n > bv) { bv = n; best = g; } } return bv >= 2 ? best : -1; };
+  add({ id: 'punicas', y0: -320, y1: -140, real: -264, prota: 'ita', tipo: 'pasa', unico: true, img: 'prj_puerto_cartago', adv: 'nav', rival: punRival,
+    n: tz('La guerra por el Mediterráneo', 'The war for the Mediterranean'),
+    llaveT: tz('Puertos en el Mediterráneo occidental y otra potencia con al menos 2', 'Ports in the western Mediterranean and another power with at least 2'),
+    llave: (f) => punRival(f) >= 0 && nC(f) >= nC(punRival(f)) * 0.6,
+    verdad: tz('En 264 a. C. Roma y Cartago chocan por Sicilia: es la primera guerra púnica, que Roma gana construyendo una flota de la nada. En la segunda, Aníbal cruza los Alpes con elefantes (218 a. C.) y vence en Cannas, pero Escipión lo derrota en Zama (202 a. C.). En 146 a. C. Roma arrasa Cartago y el Mediterráneo pasa a ser «nuestro mar».',
+      'In 264 BC Rome and Carthage clashed over Sicily: it was the First Punic War, which Rome won by building a fleet from nothing. In the second, Hannibal crossed the Alps with elephants (218 BC) and won at Cannae, but Scipio beat him at Zama (202 BC). In 146 BC Rome razed Carthage and the Mediterranean became "our sea".'),
+    c: [K.rival(punRival, { n: tz('Una potencia rival en el mismo mar', 'A rival power on the same sea'), adv: 'nav', v: (f, g) => clamp(30 + citiesOf(g).filter((c) => inBox(c, MW)).length * 15) }), K.flota(4), K.fn('islas', 'mil', 1, tz('Islas y puertos en disputa', 'Islands and ports in dispute'), (f) => { const g = punRival(f); if (g < 0) return 0; return clamp(110 - minDist(f, g) * 3); }), K.oro(250)],
+    fx: (f) => { const g = punRival(f); if (g < 0) return ''; warWith(f, g, 'punicas'); spawn(f, bestSea(f), 13.5, 37.5, true, 1); spawn(g, bestSea(g), 11, 37.5, true, 1); return tz(`${fname(f)} y ${fname(g)} entran en guerra por el dominio del Mediterráneo occidental: quien gane mandará en el mar.`, `${fname(f)} and ${fname(g)} go to war for the western Mediterranean: the winner will rule the sea.`); } });
+
+  const sedaPartner = (f) => { let best = -1, bd = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || !(G.contact[f] && G.contact[f][g])) continue; const d = capDist(f, g); if (d > bd && d < 200) { bd = d; best = g; } } if (bd >= 35) return best; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || isNeutral(g)) continue; const d = capDist(f, g); if (d > bd && d < 120) { bd = d; best = g; } } return bd >= 35 ? best : -1; };
+  add({ id: 'seda', y0: -250, y1: 200, real: -130, prota: 'bud', tipo: 'haces', unico: false, img: 'prj_marco_polo', adv: 'nav', ch: 'rutas', rival: sedaPartner,
+    n: tz('La Ruta de la Seda', 'The Silk Road'),
+    llaveT: tz('Caballos y un pueblo muy lejano con el que comerciar', 'Horses and a very distant people to trade with'),
+    llave: (f) => has(f, 'equitacion') && sedaPartner(f) >= 0,
+    verdad: tz('Hacia 138 a. C. el emperador Han Wu envía a Zhang Qian a buscar aliados en Asia central. Vuelve trece años después con noticias de reinos que desean la seda china y tienen caballos «que sudan sangre». Hacia 130 a. C. las caravanas unen Chang\'an con Persia y, desde allí, con Roma: viajan seda, especias, vidrio, ideas y religiones como el budismo.',
+      'Around 138 BC Emperor Wu of Han sent Zhang Qian to look for allies in Central Asia. He returned thirteen years later with news of kingdoms that wanted Chinese silk and had horses "that sweat blood". By around 130 BC caravans linked Chang\'an to Persia and, from there, to Rome: silk, spices, glass, ideas and religions such as Buddhism travelled along it.'),
+    c: [K.rec(['seda', 'especias', 'incienso', 'porcelana', 'caballos'], { n: tz('Mercancías que el otro desea', 'Goods the other side wants'), need: 2 }), K.contacto(6), K.oro(200), K.paz({ n: tz('Caminos en paz', 'Peaceful roads') })],
+    pregunta: tz('Un enviado vuelve de tierras lejanas: allí pagan en oro por tus mercancías. ¿Abres una ruta de caravanas permanente?', 'An envoy returns from distant lands: they pay in gold for your goods. Will you open a permanent caravan route?'),
+    si: tz('Abrir la ruta (80 de oro)', 'Open the route (80 gold)'), siD: tz('+4 de oro por turno para ti y +3 para el otro extremo; los dos os apreciáis más', '+4 gold per turn for you and +3 for the far end; you both like each other more'), cuesta: 80,
+    no: tz('Cerrar las fronteras', 'Close the borders'), noD: tz('Más seguridad: una unidad más', 'More security: one more unit'),
+    fx: (f) => { const g = sedaPartner(f); addIng(f, 4); if (g >= 0) { try { if (!(G.contact[f] && G.contact[f][g])) contactBetween(f, g); } catch (e) { } addIng(g, 3); G.attitude[f][g] = Math.min(100, G.attitude[f][g] + 15); G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 15); } return tz(`${fname(f)} abre una ruta de caravanas${g >= 0 ? ' hasta ' + fname(g) : ''}: seda, especias e ideas cruzan medio mundo.`, `${fname(f)} opens a caravan route${g >= 0 ? ' to ' + fname(g) : ''}: silk, spices and ideas cross half the world.`); },
+    fxNo: (f) => { E.army(f, 1); return tz('Las fronteras se cierran.', 'The borders close.'); } });
+
+  add({ id: 'fe_estado', y0: 200, y1: 500, real: 380, prota: 'ita', tipo: 'haces', unico: false, img: 'prj_santa_sofia', adv: 'fe', ch: 'fe',
+    n: tz('Una nueva fe para el imperio', 'A new faith for the empire'),
+    llaveT: tz('El cristianismo ya fundado y presente en al menos un cuarto de tus ciudades', 'Christianity already founded and present in at least a quarter of your cities'),
+    llave: (f) => G.rel && G.rel.founded && G.rel.founded.cristianismo && stateRel(f) !== 'cristianismo' && faithShare(f, 'cristianismo') >= 0.25,
+    verdad: tz('El cristianismo crece durante tres siglos entre esclavos, mujeres y artesanos de las ciudades del Imperio romano, pese a las persecuciones. Constantino lo legaliza en 313 y en 380 Teodosio lo convierte en la religión oficial: los templos antiguos se cierran y los obispos pasan a ser señores de las ciudades.',
+      'Christianity grew for three centuries among slaves, women and craftsmen in the cities of the Roman Empire, despite persecution. Constantine legalised it in 313 and in 380 Theodosius made it the official religion: the old temples closed and bishops became lords of the cities.'),
+    c: [K.fn('fieles', 'fe', 1.3, tz('Cristianos en tus ciudades', 'Christians in your cities'), (f) => clamp(faithShare(f, 'cristianismo') * 140), (f) => tz(`${Math.round(faithShare(f, 'cristianismo') * 100)} % de tus ciudades`, `${Math.round(faithShare(f, 'cristianismo') * 100)}% of your cities`)), K.malestar({ n: tz('Un imperio en crisis', 'An empire in crisis') }), K.guerra({ w: 0.6, n: tz('Guerras civiles y fronteras en peligro', 'Civil wars and threatened borders') }), K.ciud(12, { n: tz('Un imperio que necesita unidad', 'An empire in need of unity'), w: 0.7 })],
+    pregunta: tz('Los cristianos son ya muchos en tus ciudades. ¿Haces de su fe la religión del Estado?', 'Christians are already many in your cities. Will you make their faith the state religion?'),
+    si: tz('Adoptar el cristianismo', 'Adopt Christianity'), siD: tz('Nueva fe de Estado, fervor en todas tus ciudades y los reinos cristianos te aprecian', 'New state faith, fervour in all your cities and Christian realms like you'),
+    no: tz('Mantener los dioses antiguos', 'Keep the old gods'), noD: tz('Los templos antiguos pagan: +40 de oro; los cristianos se agitan', 'The old temples pay: +40 gold; Christians grow restless'),
+    fx: (f) => { try { relAdopt(f, 'cristianismo', true); } catch (e) { } E.faith(f, 'cristianismo', 20); E.att(f, (o) => christ(o), 10); return tz(`${fname(f)} hace del cristianismo su fe de Estado.`, `${fname(f)} makes Christianity its state faith.`); },
+    fxNo: (f) => { G.fac[f].gold += 40; return tz('Los dioses antiguos siguen en sus templos.', 'The old gods stay in their temples.'); } });
+
+  add({ id: 'caida', y0: 350, y1: 520, real: 476, prota: 'ita', tipo: 'pasa', unico: true, img: 'prj_coliseo', adv: 'mil',
+    n: tz('La caída del imperio de Occidente', 'The fall of the Western empire'),
+    llaveT: tz('Un imperio de al menos 10 ciudades', 'An empire of at least 10 cities'),
+    llave: (f) => nC(f) >= 10,
+    verdad: tz('El Imperio romano de Occidente se desangra durante el siglo V: guerras civiles, impuestos que hunden a los campesinos, ejércitos de mercenarios germanos y pueblos que cruzan el Rin y el Danubio huyendo de los hunos. Los visigodos saquean Roma en 410 y los vándalos en 455. En 476 el general Odoacro depone al último emperador, Rómulo Augústulo, y envía las insignias a Constantinopla.',
+      'The Western Roman Empire bled out during the 5th century: civil wars, taxes that crushed the peasants, armies of Germanic mercenaries and peoples crossing the Rhine and Danube as they fled the Huns. The Visigoths sacked Rome in 410 and the Vandals in 455. In 476 the general Odoacer deposed the last emperor, Romulus Augustulus, and sent the insignia to Constantinople.'),
+    c: [K.lejos({ n: tz('Fronteras demasiado largas', 'Borders stretched too far'), w: 1.2 }), K.malestar({ n: tz('Impuestos y crisis', 'Taxes and crisis') }), K.guerra({ n: tz('Pueblos que cruzan la frontera', 'Peoples crossing the border') }), K.pobre({ n: tz('Un tesoro sin oro para las legiones', 'A treasury without gold for the legions') })],
+    aviso: [
+      { n: tz('Pagar a los pueblos de la frontera (120 de oro)', 'Pay the border peoples (120 gold)'), d: tz('La presión baja mucho', 'Pressure drops sharply'), cost: 120, fn: (f) => bump('caida', f, -40) },
+      { n: tz('Abandonar las provincias lejanas', 'Abandon the distant provinces'), d: tz('Pierdes tus 2 ciudades más lejanas, pero salvas el resto', 'You lose your 2 most distant cities, but save the rest'), fn: (f) => { const c0 = capital(f); const cs = citiesOf(f).filter((c) => c0 && c.id !== c0.id).sort((a, b) => cheb(b.x, b.y, c0.x, c0.y) - cheb(a.x, a.y, c0.x, c0.y)).slice(0, 2); const nu = E.neutral(); if (nu >= 0) E.flip(cs, nu); bump('caida', f, -60); } },
+      { n: tz('Resistir', 'Hold on'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const c0 = capital(f); const far = citiesOf(f).filter((c) => c0 && c.id !== c0.id).sort((a, b) => cheb(b.x, b.y, c0.x, c0.y) - cheb(a.x, a.y, c0.x, c0.y)); const n = Math.max(2, Math.round(far.length * 0.35)); const took = []; for (const c of far.slice(0, n)) { const g = vecinos(f, (o) => !isNeutral(o)).find((o) => minDist(o, f) < KS(40)); const to = g != null ? g : E.neutral(); if (to >= 0) took.push(...E.flip([c], to)); } G.fac[f].gold = Math.round(G.fac[f].gold * 0.5); return tz(`El imperio de ${fname(f)} se rompe: ${took.length ? took.join(', ') + (took.length > 1 ? ' quedan en manos de otros pueblos' : ' queda en manos de otros pueblos') : 'pierde sus provincias'} y el tesoro se vacía.`, `${fname(f)}'s empire breaks apart: ${took.length ? took.join(', ') + (took.length > 1 ? ' fall into other peoples\' hands' : ' falls into other peoples\' hands') : 'it loses its provinces'} and the treasury empties.`); } });
+
+  // ===== Edad Media =====
+  const otraFeVecino = (f) => { const s = stateRel(f); const L2 = vecinos(f, (g) => stateRel(g) && stateRel(g) !== s && strengthOf(g) < strengthOf(f) * 1.2, KS(50)); return L2.length ? L2[0] : -1; };
+  add({ id: 'expansion', y0: 610, y1: 800, real: 634, prota: 'isl', tipo: 'haces', unico: false, img: 'prj_casa_sabiduria', adv: 'fe', ch: 'fe', rival: otraFeVecino,
+    n: tz('La gran expansión de la fe', 'The great expansion of the faith'),
+    llaveT: tz('El islam como fe de Estado y un vecino de otra fe', 'Islam as state faith and a neighbour of another faith'),
+    llave: (f) => stateRel(f) === 'islam' && otraFeVecino(f) >= 0,
+    verdad: tz('Muerto Mahoma en 632, los ejércitos de Medina derrotan en pocos años a los dos grandes imperios agotados por sus guerras: Bizancio pierde Siria y Egipto (Yarmuk, 636) y Persia cae entera (Qadisiya, 636). En 711 cruzan a Hispania y llegan al Indo. Muchos pueblos se someten a cambio de un tributo y conservar su fe; la conversión llega despacio.',
+      'After Muhammad died in 632, the armies of Medina beat within a few years the two great empires worn out by their wars: Byzantium lost Syria and Egypt (Yarmouk, 636) and Persia fell entirely (Qadisiyya, 636). In 711 they crossed into Hispania and reached the Indus. Many peoples submitted in exchange for a tribute and kept their faith; conversion came slowly.'),
+    c: [K.fe({ w: 1.2 }), K.rival(otraFeVecino, { n: tz('Vecinos agotados por sus guerras', 'Neighbours exhausted by their wars'), v: (f, g) => clamp((atWarAny(g) >= 0 ? 50 : 0) + unhappyShare(g) * 80 + 40 - 40 * strengthOf(g) / Math.max(1, strengthOf(f))) }), K.rec(['caballos'], { n: tz('Caballos y camellos', 'Horses and camels'), adv: 'mil' }), K.ejer(8)],
+    pregunta: tz('Tus jefes militares, llenos de fervor, piden llevar la fe a las tierras vecinas. Los pueblos que se sometan pagarán tributo y conservarán su fe.', 'Your commanders, full of fervour, ask to carry the faith to neighbouring lands. Peoples who submit will pay tribute and keep their faith.'),
+    si: tz('Lanzar la expansión', 'Launch the expansion'), siD: tz('Guerra al vecino con 3 jinetes, +fervor y +2 de oro por turno de tributo', 'War on the neighbour with 3 riders, +fervour and +2 gold per turn of tribute'),
+    no: tz('Predicar en paz', 'Preach in peace'), noD: tz('La fe crece en tus ciudades y el vecino te aprecia', 'The faith grows in your cities and the neighbour likes you'),
+    fx: (f) => { const g = otraFeVecino(f); if (g < 0) return ''; const tg = citiesOf(g)[0]; const c = tg ? citiesOf(f).sort((a, b) => cheb(a.x, a.y, tg.x, tg.y) - cheb(b.x, b.y, tg.x, tg.y))[0] : null; const k = E.army(f, 3, c, ['jinete_arquero', 'caballero', 'caballero_pesado']); addIng(f, 2); const s = stateRel(f); if (s) E.faith(f, s, 10); warWith(f, g, 'expansion'); return tz(`${fname(f)} lleva su fe más allá de sus fronteras: ${k} jinetes entran en ${fname(g)}.`, `${fname(f)} carries its faith beyond its borders: ${k} riders enter ${fname(g)}.`); },
+    fxNo: (f) => { const s = stateRel(f); if (s) E.faith(f, s, 8); const g = otraFeVecino(f); if (g >= 0) G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 10); return tz('La fe se predica en paz.', 'The faith is preached in peace.'); } });
+
+  const romaOwner = () => { const r = cityNamed('Roma'); return r && !isNeutral(r.owner) ? r.owner : -1; };
+  add({ id: 'coronacion', y0: 700, y1: 1000, real: 800, prota: 'fra', tipo: 'haces', unico: true, img: 'prj_catedral', adv: 'dip', ch: 'fe',
+    n: tz('La corona del imperio', 'The imperial crown'),
+    llaveT: tz('Un reino cristiano de Europa con al menos 6 ciudades', 'A Christian European realm of at least 6 cities'),
+    llave: (f) => (stateRel(f) === 'catolicismo' || stateRel(f) === 'cristianismo') && nC(f) >= 6 && isEuro(f),
+    verdad: tz('El día de Navidad del año 800 el papa León III corona en Roma a Carlomagno, rey de los francos, como emperador de los romanos. Carlomagno ha unido a francos, lombardos y sajones por la guerra, y protege al papa frente a sus enemigos. Nace la idea de un imperio cristiano de Occidente que, como Sacro Imperio, durará hasta 1806.',
+      'On Christmas Day 800 Pope Leo III crowned Charlemagne, king of the Franks, in Rome as emperor of the Romans. Charlemagne had united Franks, Lombards and Saxons by war and protected the pope from his enemies. The idea of a Christian empire of the West was born; as the Holy Roman Empire it would last until 1806.'),
+    c: [K.ciud(14, { n: tz('Pueblos unidos por la espada', 'Peoples united by the sword') }), K.fe(), K.fn('papa', 'dip', 1, tz('Buena relación con quien tiene Roma', 'Good relations with whoever holds Rome'), (f) => { const r = romaOwner(); if (r < 0) return 40; if (r === f) return 100; return clamp(50 + G.attitude[r][f] / 2 + (allied(f, r) ? 30 : 0)); }, (f) => { const r = romaOwner(); return r >= 0 ? fname(r) : ''; }), K.ejer(10, { w: 0.7 })],
+    pregunta: tz('Desde Roma te ofrecen la corona de emperador. Serás el protector de la cristiandad de Occidente, con sus deberes y sus enemigos.', 'Rome offers you the imperial crown. You will be the protector of Western Christendom, with its duties and its enemies.'),
+    si: tz('Aceptar la corona', 'Accept the crown'), siD: tz('+4 de oro por turno, los reinos cristianos te aprecian, tus 3 mayores ciudades crecen; el Islam y Bizancio te miran mal', '+4 gold per turn, Christian realms like you, your 3 largest cities grow; Islam and Byzantium frown'),
+    no: tz('Seguir siendo solo rey', 'Remain only a king'), noD: tz('+40 de oro', '+40 gold'),
+    fx: (f) => { addIng(f, 4); E.grow(f, 3, 1); E.att(f, (o) => christ(o), 12); E.att(f, (o) => !christ(o) && minDist(o, f) < KS(50), -8); return tz(`${fname(f)} recibe en Roma la corona de emperador de Occidente.`, `${fname(f)} receives in Rome the crown of emperor of the West.`); },
+    fxNo: (f) => { G.fac[f].gold += 40; return tz('La corona queda vacante.', 'The crown stays vacant.'); } });
+
+  const tierraSanta = (f) => { const j = cityNamed('Jerusalén'); if (!j || j.dead) return -1; if (isNeutral(j.owner)) return -1; const s = stateRel(j.owner); return s && s !== stateRel(f) && j.owner !== f ? j.owner : -1; };
+  add({ id: 'cruzada', y0: 1050, y1: 1300, real: 1095, prota: 'fra', tipo: 'haces', unico: false, img: 'jerus', adv: 'fe', ch: 'fe', rival: tierraSanta,
+    n: tz('La cruzada', 'The crusade'),
+    llaveT: tz('Fe católica u ortodoxa y Jerusalén en manos de otra fe', 'Catholic or Orthodox faith and Jerusalem in the hands of another faith'),
+    llave: (f) => (stateRel(f) === 'catolicismo' || stateRel(f) === 'ortodoxia') && tierraSanta(f) >= 0,
+    verdad: tz('En 1095, en Clermont, el papa Urbano II llama a los caballeros de Occidente a liberar Jerusalén y ayudar a Bizancio contra los turcos. Miles de nobles segundones, campesinos y aventureros parten; en 1099 toman Jerusalén con una matanza. Las cruzadas duran dos siglos, enriquecen a Venecia y Génova y dejan una herida duradera entre cristianos y musulmanes.',
+      'In 1095, at Clermont, Pope Urban II called on the knights of the West to free Jerusalem and help Byzantium against the Turks. Thousands of younger sons, peasants and adventurers set out; in 1099 they took Jerusalem in a massacre. The crusades lasted two centuries, enriched Venice and Genoa and left a lasting wound between Christians and Muslims.'),
+    c: [K.fe({ w: 1.2 }), K.ejer(10, { n: tz('Caballeros sin tierra ni guerra', 'Knights with no land or war') }), K.fn('peregrinos', 'dip', 0.8, tz('Peregrinos maltratados', 'Mistreated pilgrims'), (f) => { const g = tierraSanta(f); return g < 0 ? 0 : clamp(60 - G.attitude[f][g] * 0.6); }), K.oro(250, { w: 0.7 })],
+    pregunta: tz('Los predicadores llaman a recuperar Jerusalén. Tus caballeros arden por partir.', 'Preachers call for Jerusalem to be retaken. Your knights burn to set out.'),
+    si: tz('Tomar la cruz (100 de oro)', 'Take the cross (100 gold)'), siD: tz('Guerra a quien tiene Jerusalén con 4 unidades desembarcadas cerca; +fervor', 'War on Jerusalem\'s holder with 4 units landed nearby; +fervour'), cuesta: 100,
+    no: tz('Peregrinar en paz', 'Go on pilgrimage in peace'), noD: tz('Mejor relación con el que tiene Jerusalén', 'Better relations with the holder of Jerusalem'),
+    fx: (f) => { const g = tierraSanta(f); if (g < 0) return ''; const k = spawn(f, ['caballero_pesado', 'caballero', 'hombre_armas', 'lancero'].find((t) => okU(f, t)) || 'lancero', 34.6, 32.6, false, 4); const s = stateRel(f); if (s) E.faith(f, s, 10); warWith(f, g, 'cruzada'); return tz(`${fname(f)} toma la cruz: ${k} unidades desembarcan en Tierra Santa contra ${fname(g)}.`, `${fname(f)} takes the cross: ${k} units land in the Holy Land against ${fname(g)}.`); },
+    fxNo: (f) => { const g = tierraSanta(f); if (g >= 0) G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 10); return tz('Los peregrinos viajan en paz.', 'Pilgrims travel in peace.'); } });
+
+  const estepaRica = (f) => { const L2 = vecinos(f, (g) => gold(g) > 60 || nC(g) >= 6, KS(60)); return L2.length ? L2.sort((a, b) => gold(b) + nC(b) * 20 - gold(a) - nC(a) * 20)[0] : -1; };
+  add({ id: 'estepa', y0: 1150, y1: 1350, real: 1206, prota: 'mon', tipo: 'haces', unico: true, img: 'gengis', adv: 'mil', ch: 'guerra', rival: estepaRica,
+    n: tz('El imperio de las estepas', 'The empire of the steppes'),
+    llaveT: tz('Un pueblo de la estepa con caballos y un ejército de al menos 5 unidades', 'A steppe people with horses and an army of at least 5 units'),
+    llave: (f) => hasRes(f, 'caballos') && land(f) >= 5 && estepaRica(f) >= 0 && (() => { const c = capital(f); return !!c && inBox(c, STEP); })(),
+    verdad: tz('En 1206 los clanes de la estepa proclaman a Temuyín Gengis Kan. Con arqueros a caballo, disciplina férrea y espías, sus ejércitos toman el norte de China, Asia central, Persia y Rusia; sus nietos llegan a Bagdad (1258), Hungría y Java. Es el mayor imperio continuo de la historia. Bajo la «paz mongola» viajan por las mismas rutas Marco Polo, la pólvora y, más tarde, la peste.',
+      'In 1206 the steppe clans proclaimed Temüjin as Genghis Khan. With mounted archers, iron discipline and spies, his armies took northern China, Central Asia, Persia and Russia; his grandsons reached Baghdad (1258), Hungary and Java. It was the largest contiguous empire in history. Under the "Mongol peace" Marco Polo, gunpowder and later the plague travelled the same roads.'),
+    c: [K.ejer(10, { n: tz('Jinetes de la estepa', 'Steppe riders'), w: 1.2 }), K.rival(estepaRica, { n: tz('Vecinos ricos y divididos', 'Rich, divided neighbours'), v: (f, g) => clamp(gold(g) / 3 + nC(g) * 6 + unhappyShare(g) * 60) }), K.guerra({ n: tz('Clanes unidos por la guerra', 'Clans united by war') }), K.rec(['caballos'], { n: tz('Caballos', 'Horses'), adv: 'mil' })],
+    pregunta: tz('Los clanes te aclaman como su kan. Al otro lado de la frontera hay ciudades ricas y divididas.', 'The clans hail you as their khan. Across the border lie rich, divided cities.'),
+    si: tz('Lanzar a los jinetes', 'Unleash the riders'), siD: tz('Guerra con 4 jinetes arqueros; +3 de oro por turno de botín y tributo', 'War with 4 horse archers; +3 gold per turn of booty and tribute'),
+    no: tz('Comerciar con ellos', 'Trade with them'), noD: tz('+50 de oro y mejor relación', '+50 gold and better relations'),
+    fx: (f) => { const g = estepaRica(f); if (g < 0) return ''; const tg = citiesOf(g)[0]; const c = tg ? citiesOf(f).sort((a, b) => cheb(a.x, a.y, tg.x, tg.y) - cheb(b.x, b.y, tg.x, tg.y))[0] : null; const k = E.army(f, 4, c, ['jinete_arquero', 'caballero']); addIng(f, 3); warWith(f, g, 'estepa'); return tz(`Los jinetes de ${fname(f)} caen sobre ${fname(g)} (${k} unidades).`, `${fname(f)}'s riders fall upon ${fname(g)} (${k} units).`); },
+    fxNo: (f) => { G.fac[f].gold += 50; const g = estepaRica(f); if (g >= 0) G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 10); return tz('Las caravanas sustituyen a las flechas.', 'Caravans replace arrows.'); } });
+
+  add({ id: 'carta', y0: 1150, y1: 1400, real: 1215, prota: 'ing', tipo: 'pasa', unico: false, img: 'ev2_campesinos', adv: 'eco',
+    n: tz('Los nobles atan al rey', 'The nobles bind the king'),
+    llaveT: tz('Un reino feudal de al menos 5 ciudades', 'A feudal realm of at least 5 cities'),
+    llave: (f) => has(f, 'feudalismo') && nC(f) >= 5,
+    verdad: tz('En 1215 los barones ingleses, hartos de los impuestos y las derrotas de Juan sin Tierra, le obligan en Runnymede a sellar la Carta Magna: el rey no puede cobrar nuevos tributos sin consejo ni encarcelar a un hombre libre sin juicio. Juan la incumple enseguida, pero la Carta se renueva una y otra vez y de ella nace el Parlamento.',
+      'In 1215 the English barons, tired of the taxes and defeats of King John, forced him at Runnymede to seal Magna Carta: the king could not levy new taxes without counsel or imprison a free man without trial. John broke it at once, but the Charter was renewed again and again, and Parliament grew from it.'),
+    c: [K.impuestos({ w: 1.2 }), K.guerra({ n: tz('Guerras caras y perdidas', 'Costly, lost wars') }), K.malestar(), K.ciud(10, { n: tz('Nobles poderosos', 'Powerful nobles'), w: 0.7 })],
+    aviso: [
+      { n: tz('Rebajar los impuestos', 'Lower taxes'), d: tz('La causa de los impuestos cede 40 turnos', 'The tax cause eases for 40 turns'), fn: (f) => { if (G.fac[f].tax > 3) G.fac[f].tax -= 2; S().calm['carta:impuestos:' + f] = G.turn + 40; } },
+      { n: tz('Comprar a los barones (100 de oro)', 'Buy off the barons (100 gold)'), d: tz('La presión baja mucho', 'Pressure drops sharply'), cost: 100, fn: (f) => bump('carta', f, -40) },
+      { n: tz('No ceder', 'Yield nothing'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { if (tax(f) > 4) G.fac[f].tax = 4; addIng(f, -2); for (const F of L) S().calm[F.id + ':malestar:' + f] = G.turn + 50; return tz(`Los nobles de ${fname(f)} obligan al rey a firmar una carta de derechos: los impuestos bajan (−2 de oro por turno), pero las ciudades se calman y nace un consejo del reino.`, `${fname(f)}'s nobles force the king to sign a charter of rights: taxes fall (−2 gold per turn), but the cities calm down and a council of the realm is born.`); } });
+
+  add({ id: 'peregrino', y0: 1250, y1: 1420, real: 1324, prota: 'mal', tipo: 'haces', unico: true, img: 'mansa', adv: 'fe', ch: 'fe',
+    n: tz('La peregrinación del oro', 'The pilgrimage of gold'),
+    llaveT: tz('Oro propio y fe islámica', 'Your own gold and the Islamic faith'),
+    llave: (f) => hasOwnRes(f, 'oro') && stateRel(f) === 'islam',
+    verdad: tz('En 1324 Mansa Musa, rey de Malí, peregrina a La Meca con miles de servidores y camellos cargados de oro. Reparte tanto en El Cairo que el precio del oro cae durante años. Vuelve con sabios, arquitectos y libros: Tombuctú se llena de mezquitas y escuelas, y los mapas de Europa dibujan desde entonces a un rey africano con una pepita de oro.',
+      'In 1324 Mansa Musa, king of Mali, made the pilgrimage to Mecca with thousands of servants and camels laden with gold. He gave away so much in Cairo that the price of gold fell for years. He returned with scholars, architects and books: Timbuktu filled with mosques and schools, and European maps ever after showed an African king holding a gold nugget.'),
+    c: [K.rec(['oro', 'sal', 'marfil'], { n: tz('Oro y sal de las minas', 'Gold and salt from the mines'), need: 1, w: 1.2 }), K.oro(300), K.fe(), K.contacto(5, { n: tz('Reinos de la fe con los que tratar', 'Realms of the faith to deal with') })],
+    pregunta: tz('Quieres peregrinar a las ciudades santas con una caravana cargada de oro. Te verá medio mundo.', 'You wish to make the pilgrimage to the holy cities with a caravan laden with gold. Half the world will see you.'),
+    si: tz('Peregrinar con el oro (120 de oro)', 'Go on pilgrimage with the gold (120 gold)'), siD: tz('Los reinos de tu fe te aprecian mucho, tu capital crece 2 y aprendes Matemáticas o Arquitectura', 'The realms of your faith like you greatly, your capital grows by 2 and you learn Mathematics or Architecture'), cuesta: 120,
+    no: tz('Guardar el oro', 'Keep the gold'), noD: tz('+2 de oro por turno', '+2 gold per turn'),
+    fx: (f) => { E.att(f, (o) => stateRel(o) === stateRel(f), 25); const c = capital(f); if (c) c.size = Math.min(30, c.size + 2); const t = E.tech(f, 'matematicas') || E.tech(f, 'arquitectura'); const cai = cityNamed('El Cairo'); if (cai && !isNeutral(cai.owner) && cai.owner !== f) addIng(cai.owner, -1); return tz(`${fname(f)} peregrina con una caravana de oro: el mundo conoce su riqueza${t ? ' y vuelve con sabios (' + t + ')' : ''}.`, `${fname(f)} makes the pilgrimage with a caravan of gold: the world learns of its wealth${t ? ' and it returns with scholars (' + t + ')' : ''}.`); },
+    fxNo: (f) => { addIng(f, 2); return tz('El oro se queda en el reino.', 'The gold stays in the realm.'); } });
+
+  add({ id: 'peste', y0: 1320, y1: 1420, real: 1347, prota: null, tipo: 'pasa', unico: false, img: 'ev2_peste_negra', adv: 'eco',
+    n: tz('La peste negra', 'The Black Death'),
+    llaveT: tz('Puertos o rutas comerciales con tierras lejanas', 'Ports or trade routes with distant lands'),
+    llave: (f) => dealsOf(f) > 0 || citiesOf(f).some((c) => isCoastal(c.x, c.y) && c.size >= 5),
+    verdad: tz('En 1347 llegan a Mesina barcos genoveses desde Crimea con ratas y pulgas que llevan la peste, venida de Asia central por las rutas mongolas. En cinco años muere entre un tercio y la mitad de Europa, y también Egipto, Siria y el Magreb pierden a millones. Después faltan brazos: los salarios suben y los campesinos supervivientes viven mejor.',
+      'In 1347 Genoese ships from Crimea reached Messina with rats and fleas carrying the plague, which had come from Central Asia along the Mongol roads. In five years between a third and half of Europe died, and Egypt, Syria and the Maghreb also lost millions. Afterwards hands were short: wages rose and the surviving peasants lived better.'),
+    c: [K.comercio(3, { n: tz('Barcos y caravanas de lejos', 'Ships and caravans from afar'), w: 1.2 }), K.tam(8, { n: tz('Ciudades grandes y apiñadas', 'Large, crowded cities') }), K.costa(4, { n: tz('Puertos abiertos', 'Open ports') }), K.guerra({ n: tz('Ejércitos que se mueven', 'Armies on the move'), w: 0.6 })],
+    aviso: [
+      { n: tz('Cuarentena en los puertos (80 de oro)', 'Quarantine the ports (80 gold)'), d: tz('La presión baja mucho, pero el comercio sufre 20 turnos', 'Pressure drops sharply, but trade suffers for 20 turns'), cost: 80, fn: (f) => { bump('peste', f, -45); S().calm['peste:comercio:' + f] = G.turn + 40; } },
+      { n: tz('Rezar y seguir', 'Pray and carry on'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const k = E.shrink(f, 2, 4); addIng(f, -2); for (const d of (G.deals || [])) { const o = d.a === f ? d.b : d.b === f ? d.a : -1; if (o >= 0) push('peste', o, 25); } return tz(`La peste llega a ${fname(f)}: ${k} ciudades pierden población y el comercio se hunde (−2 de oro por turno). Los socios comerciales temen el contagio.`, `The plague reaches ${fname(f)}: ${k} cities lose population and trade collapses (−2 gold per turn). Its trading partners fear contagion.`); } });
+
+  add({ id: 'imprenta_m', y0: 1400, y1: 1500, real: 1450, prota: 'pro', tipo: 'haces', unico: true, img: 'gutenberg', adv: 'cie', ch: 'rutas',
+    n: tz('Los tipos móviles', 'Movable type'),
+    llaveT: tz('Universidades o bibliotecas y Banca', 'Universities or libraries and Banking'),
+    llave: (f) => has(f, 'banca') && (bldN(f, 'universidad') + bldN(f, 'biblioteca')) > 0,
+    verdad: tz('Hacia 1450 Johannes Gutenberg, orfebre de Maguncia, combina tipos de metal fundidos, una tinta al aceite y una prensa de vino. Su Biblia de 1455 abre una revolución: en 1500 hay imprentas en 250 ciudades y ya circulan millones de libros. China y Corea conocían los tipos móviles siglos antes, pero sus miles de caracteres los hacían menos útiles.',
+      'Around 1450 Johannes Gutenberg, a goldsmith in Mainz, combined cast metal type, an oil-based ink and a wine press. His Bible of 1455 opened a revolution: by 1500 there were presses in 250 cities and millions of books in circulation. China and Korea had known movable type for centuries, but their thousands of characters made it less useful.'),
+    c: [K.fn('libros', 'cie', 1.2, tz('Universidades y bibliotecas', 'Universities and libraries'), (f) => clamp((bldN(f, 'universidad') * 2 + bldN(f, 'biblioteca')) * 22)), K.oro(200, { n: tz('Capital para el taller', 'Capital for the workshop') }), K.tam(7, { n: tz('Ciudades con lectores', 'Cities with readers') }), K.rec(['plata', 'hierro'], { n: tz('Metal para los tipos', 'Metal for the type'), need: 1, w: 0.7 })],
+    pregunta: tz('Un orfebre de tu reino imprime libros con letras de metal. ¿Le das el dinero para montar un taller grande?', 'A goldsmith in your realm prints books with metal letters. Will you give him the money for a large workshop?'),
+    si: tz('Financiar la imprenta (100 de oro)', 'Fund the press (100 gold)'), siD: tz('Aprendes Imprenta y +2 de oro por turno', 'You learn Printing and +2 gold per turn'), cuesta: 100,
+    no: tz('Que sigan los copistas', 'Let the copyists carry on'), noD: tz('Los monasterios te lo agradecen: +fervor', 'The monasteries thank you: +fervour'),
+    fx: (f) => { const t = E.tech(f, 'imprenta'); addIng(f, 2); return tz(`${fname(f)} imprime libros con tipos móviles${t ? ' (aprende ' + t + ')' : ''}: el saber se abarata.`, `${fname(f)} prints books with movable type${t ? ' (learns ' + t + ')' : ''}: knowledge becomes cheap.`); },
+    fxNo: (f) => { const s = stateRel(f); if (s) E.faith(f, s, 6); return tz('Los copistas siguen con su oficio.', 'The copyists keep their craft.'); } });
+
+  // ===== Época de las Luces =====
+  add({ id: 'gloriosa', y0: 1650, y1: 1730, real: 1688, prota: 'ing', tipo: 'pasa', unico: false, img: 'prj_westminster', adv: 'dip',
+    n: tz('El rey bajo el parlamento', 'The king under parliament'),
+    llaveT: tz('Juzgado o Banca y al menos 5 ciudades', 'Courthouse or Banking and at least 5 cities'),
+    llave: (f) => (bldN(f, 'juzgado') > 0 || has(f, 'banca')) && nC(f) >= 5,
+    verdad: tz('En 1688 el rey católico Jacobo II de Inglaterra quiere gobernar sin el Parlamento. Los lores invitan a su yerno protestante, Guillermo de Orange, que desembarca casi sin lucha. En 1689 la Declaración de Derechos fija que el rey no puede cobrar impuestos ni tener ejército sin el Parlamento. Con un Estado fiable, Londres pide prestado barato: nace el Banco de Inglaterra (1694).',
+      'In 1688 the Catholic King James II of England wished to rule without Parliament. The lords invited his Protestant son-in-law, William of Orange, who landed almost unopposed. In 1689 the Bill of Rights laid down that the king could not tax or keep an army without Parliament. With a trustworthy state, London borrowed cheaply: the Bank of England was born (1694).'),
+    c: [K.impuestos(), K.fn('division', 'fe', 1, tz('Fe dividida', 'Divided faith'), (f) => { const s = stateRel(f); const cs = citiesOf(f); if (!cs.length || !s) return 0; return clamp(cs.filter((c) => c.rel && c.rel !== s).length / cs.length * 200); }), K.comercio(3, { n: tz('Mercaderes que quieren voz', 'Merchants who want a say') }), K.malestar()],
+    fx: (f) => { addIng(f, 4); if (tax(f) > 5) G.fac[f].tax = 5; const t = E.tech(f, 'capitalismo'); return tz(`En ${fname(f)} el parlamento se impone al rey: impuestos solo con su voto, crédito barato (+4 de oro por turno)${t ? ' y aprende ' + t : ''}.`, `In ${fname(f)} parliament prevails over the king: taxes only by its vote, cheap credit (+4 gold per turn)${t ? ' and it learns ' + t : ''}.`); } });
+
+  add({ id: 'occidente', y0: 1680, y1: 1760, real: 1703, prota: 'rus', tipo: 'haces', unico: false, img: 'prj_san_petersburgo', adv: 'cie', ch: 'rutas',
+    n: tz('Mirar a Occidente', 'Looking to the West'),
+    llaveT: tz('Contacto con reinos con más saberes que tú', 'Contact with realms that know more than you'),
+    llave: (f) => { const mine = Object.keys(G.fac[f].tech || {}).length; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f] && G.contact[f][g] && Object.keys(G.fac[g].tech || {}).length >= mine + 4) return true; return false; },
+    verdad: tz('Pedro I de Rusia viaja de incógnito por Holanda e Inglaterra en 1697 para aprender a construir barcos. A su vuelta corta las barbas de los nobles, crea una flota y un ejército a la europea y, en 1703, funda San Petersburgo sobre los pantanos del Báltico como su «ventana a Europa». El Japón Tokugawa, en cambio, estudia la ciencia europea por libros holandeses sin abrir sus puertos.',
+      'Peter I of Russia travelled incognito through Holland and England in 1697 to learn shipbuilding. On his return he cut the nobles\' beards, created a European-style fleet and army and, in 1703, founded St Petersburg on the Baltic marshes as his "window on Europe". Tokugawa Japan, by contrast, studied European science through Dutch books without opening its ports.'),
+    c: [K.fn('atraso', 'cie', 1.2, tz('Saberes que te faltan', 'Knowledge you lack'), (f) => { const mine = Object.keys(G.fac[f].tech || {}).length; let mx = mine; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f] && G.contact[f][g]) mx = Math.max(mx, Object.keys(G.fac[g].tech || {}).length); return clamp((mx - mine) * 12); }), K.costa(3, { n: tz('Una salida al mar', 'An outlet to the sea') }), K.guerra({ n: tz('Derrotas ante ejércitos modernos', 'Defeats against modern armies'), w: 0.8 }), K.oro(250)],
+    pregunta: tz('Tu corte propone traer maestros, carpinteros de barcos y oficiales extranjeros y fundar una capital nueva junto al mar. Los nobles viejos se resistirán.', 'Your court proposes bringing in foreign masters, shipwrights and officers and founding a new capital by the sea. The old nobles will resist.'),
+    si: tz('Modernizar el reino (150 de oro)', 'Modernise the realm (150 gold)'), siD: tz('Aprendes 2 técnicas de las que te faltan, +2 unidades y +2 de oro por turno; algo de malestar', 'You learn 2 techniques you lack, +2 units and +2 gold per turn; some unrest'), cuesta: 150,
+    no: tz('Guardar las tradiciones', 'Keep the traditions'), noD: tz('La fe y los nobles te lo agradecen: +fervor y +40 de oro', 'The faith and the nobles thank you: +fervour and +40 gold'),
+    fx: (f) => { const got = []; for (const id of TECH_ORDER) { if (got.length >= 2) break; if (hasTech(f, id)) continue; if (typeof techAvailable === 'function' && !techAvailable(f, id)) continue; let known = false; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f][g] && hasTech(g, id)) { known = true; break; } if (known) { const n = E.tech(f, id); if (n) got.push(n); } } E.army(f, 2); addIng(f, 2); return tz(`${fname(f)} mira a Occidente: aprende ${got.join(' y ') || 'nuevos oficios'} y moderniza su ejército.`, `${fname(f)} looks to the West: it learns ${got.join(' and ') || 'new trades'} and modernises its army.`); },
+    fxNo: (f) => { G.fac[f].gold += 40; const s = stateRel(f); if (s) E.faith(f, s, 6); return tz('Las tradiciones se mantienen.', 'Tradition holds.'); } });
+
+  const imperioDebil = (f) => { const L2 = vecinos(f, (g) => gold(g) > 80 && (unhappyShare(g) > 0.25 || strengthOf(g) < strengthOf(f)), KS(60)); return L2.length ? L2[0] : -1; };
+  add({ id: 'saqueo', y0: 1700, y1: 1780, real: 1739, prota: 'per', tipo: 'haces', unico: true, img: 'delhi', adv: 'mil', ch: 'guerra', rival: imperioDebil,
+    n: tz('El saqueo del imperio rico', 'The sack of the rich empire'),
+    llaveT: tz('Un ejército de al menos 6 unidades y un vecino rico en decadencia', 'An army of at least 6 units and a rich, declining neighbour'),
+    llave: (f) => land(f) >= 6 && imperioDebil(f) >= 0,
+    verdad: tz('En 1739 Nader Shah, un jefe afsárida que ha devuelto a Persia su fuerza, cruza el Hindu Kush, derrota al ejército mogol en Karnal y entra en Delhi. Se lleva el trono del Pavo Real y el diamante Koh-i-Noor. El Imperio mogol, roto por sus guerras con los marathas y por sus gobernadores, ya no se recupera: los británicos aprovecharán su vacío.',
+      'In 1739 Nader Shah, an Afsharid chief who had restored Persia\'s strength, crossed the Hindu Kush, beat the Mughal army at Karnal and entered Delhi. He carried off the Peacock Throne and the Koh-i-Noor diamond. The Mughal Empire, broken by its wars with the Marathas and its own governors, never recovered: the British would exploit the vacuum.'),
+    c: [K.ejer(10, { w: 1.1 }), K.rival(imperioDebil, { n: tz('Un vecino rico en decadencia', 'A rich neighbour in decline'), v: (f, g) => clamp(gold(g) / 4 + unhappyShare(g) * 100) }), K.pobre({ n: tz('Un tesoro que llenar', 'A treasury to fill') }), K.guerra({ w: 0.6 })],
+    pregunta: tz('El imperio vecino está rico y dividido. Tus generales proponen una campaña rápida para llevarse su tesoro.', 'The neighbouring empire is rich and divided. Your generals propose a swift campaign to carry off its treasure.'),
+    si: tz('Lanzar la campaña', 'Launch the campaign'), siD: tz('Guerra con 3 unidades; te llevas un tercio de su oro', 'War with 3 units; you take a third of its gold'),
+    no: tz('Dejarlo estar', 'Leave it be'), noD: tz('+40 de oro', '+40 gold'),
+    fx: (f) => { const g = imperioDebil(f); if (g < 0) return ''; const loot = Math.round(gold(g) / 3); G.fac[g].gold -= loot; G.fac[f].gold += loot; const tg = citiesOf(g)[0]; const c = tg ? citiesOf(f).sort((a, b) => cheb(a.x, a.y, tg.x, tg.y) - cheb(b.x, b.y, tg.x, tg.y))[0] : null; E.army(f, 3, c); warWith(f, g, 'saqueo'); return tz(`${fname(f)} invade ${fname(g)} y se lleva ${loot} de oro de su tesoro.`, `${fname(f)} invades ${fname(g)} and carries off ${loot} gold from its treasury.`); },
+    fxNo: (f) => { G.fac[f].gold += 40; return tz('El tesoro ajeno sigue donde estaba.', 'The other treasury stays where it was.'); } });
+
+  add({ id: 'enciclopedia', y0: 1720, y1: 1790, real: 1751, prota: 'fra', tipo: 'haces', unico: false, img: 'prj_versalles', adv: 'cie', ch: 'rutas',
+    n: tz('La razón en un libro', 'Reason in a book'),
+    llaveT: tz('Imprenta y al menos una universidad', 'Printing and at least one university'),
+    llave: (f) => has(f, 'imprenta') && bldN(f, 'universidad') > 0,
+    verdad: tz('En 1751 Diderot y D\'Alembert publican en París el primer tomo de la Enciclopedia: 72 000 artículos sobre ciencias, oficios y máquinas, escritos con la razón y no con la autoridad. La censura la prohíbe dos veces, pero se vende en toda Europa. Voltaire, Rousseau y Montesquieu siembran ideas sobre tolerancia, soberanía del pueblo y división de poderes.',
+      'In 1751 Diderot and D\'Alembert published in Paris the first volume of the Encyclopédie: 72,000 articles on sciences, trades and machines, written by reason rather than authority. The censors banned it twice, but it sold across Europe. Voltaire, Rousseau and Montesquieu sowed ideas of tolerance, popular sovereignty and the separation of powers.'),
+    c: [K.edif('universidad', 3, { adv: 'cie', n: tz('Universidades y academias', 'Universities and academies') }), K.tecn(['imprenta', 'ilustracion', 'metodo'], { n: tz('Imprenta, método y razón', 'Printing, method and reason') }), K.tam(10, { n: tz('Salones y cafés en las grandes ciudades', 'Salons and cafés in the great cities') }), K.malestar({ w: 0.7, n: tz('Críticas al poder', 'Criticism of power') })],
+    pregunta: tz('Unos filósofos quieren publicar todo el saber del mundo, explicado con la razón. La Iglesia y la corte piden prohibirlo.', 'Some philosophers wish to publish all the world\'s knowledge, explained by reason. The Church and the court ask you to ban it.'),
+    si: tz('Permitir la obra', 'Allow the work'), siD: tz('Aprendes Ilustración o Método científico, +3 de oro por turno; crece el espíritu crítico', 'You learn Enlightenment or Scientific method, +3 gold per turn; critical spirit grows'),
+    no: tz('Prohibirla', 'Ban it'), noD: tz('La Iglesia te apoya: +fervor', 'The Church backs you: +fervour'),
+    fx: (f) => { const t = E.tech(f, 'ilustracion') || E.tech(f, 'metodo'); addIng(f, 3); push('revolucion', f, 15); return tz(`${fname(f)} deja publicar la Enciclopedia${t ? ' y aprende ' + t : ''}: la razón entra en los salones.`, `${fname(f)} lets the Encyclopédie be published${t ? ' and learns ' + t : ''}: reason enters the salons.`); },
+    fxNo: (f) => { const s = stateRel(f); if (s) E.faith(f, s, 8); return tz('La obra circula a escondidas.', 'The work circulates in secret.'); } });
+
+  const colRival = (f) => { const mineA = citiesOf(f).filter(inAm); if (!mineA.length) return -1; let best = -1, bv = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g)) continue; const th = citiesOf(g).filter(inAm); if (th.length < 2) continue; const v = th.length * 10 - minDist(f, g); if (v > bv) { bv = v; best = g; } } return best; };
+  add({ id: 'siete', y0: 1740, y1: 1790, real: 1756, prota: 'ing', tipo: 'pasa', unico: true, img: 'prj_greenwich', adv: 'nav', rival: colRival,
+    n: tz('La guerra por las colonias', 'The war for the colonies'),
+    llaveT: tz('Colonias en América y una potencia rival con colonias cerca', 'Colonies in America and a rival power with colonies nearby'),
+    llave: (f) => !isEuro(f) ? false : colRival(f) >= 0,
+    verdad: tz('En 1756 estalla la guerra de los Siete Años: Gran Bretaña y Prusia contra Francia, Austria, Rusia y luego España. Se lucha en Europa, en el valle del Ohio, en el Caribe, en la India y en Filipinas: es la primera guerra mundial. En 1763 Francia pierde Canadá y casi toda su India; Gran Bretaña gana un imperio, y una deuda que querrá cobrar a sus colonos.',
+      'In 1756 the Seven Years\' War broke out: Britain and Prussia against France, Austria, Russia and later Spain. It was fought in Europe, the Ohio valley, the Caribbean, India and the Philippines: the first world war. In 1763 France lost Canada and almost all its India; Britain won an empire, and a debt it would try to make its colonists pay.'),
+    c: [K.rival(colRival, { n: tz('Colonias rivales junto a las tuyas', 'Rival colonies next to yours'), adv: 'nav', v: (f, g) => clamp(30 + citiesOf(g).filter(inAm).length * 10 + (100 - minDist(f, g) * 2)) }), K.flota(6), K.comercio(4, { n: tz('Comercio en disputa', 'Trade in dispute') }), K.oro(300, { w: 0.6 })],
+    fx: (f) => { const g = colRival(f); if (g < 0) return ''; warWith(f, g, 'siete'); for (const a of (typeof alliesOf === 'function' ? alliesOf(g) : [])) if (a !== f && !atWar(a, f)) warWith(a, f, 'siete'); return tz(`${fname(f)} y ${fname(g)} van a la guerra por las colonias, en Europa, América y Asia a la vez.`, `${fname(f)} and ${fname(g)} go to war over the colonies, in Europe, America and Asia at once.`); } });
+
+  const colEu = (f) => isEuro(f) && citiesOf(f).filter(inAm).length >= 3;
+  add({ id: 'trece', y0: 1750, y1: 1830, real: 1776, prota: null, tipo: 'pasa', unico: true, img: 'prj_libertad', adv: 'dip',
+    n: tz('Las colonias se independizan', 'The colonies break away'),
+    llaveT: tz('Al menos 3 ciudades en Norteamérica gobernadas desde Europa', 'At least 3 cities in North America ruled from Europe'),
+    llave: (f) => isEuro(f) && citiesOf(f).filter((c) => inAm(c) && latOf(c) > 24).length >= 3 && FK('usa') >= 0 && !G.fac[FK('usa')].alive,
+    verdad: tz('Tras la guerra de los Siete Años, Londres cobra nuevos impuestos a sus trece colonias sin que tengan diputados: «no hay impuestos sin representación». En 1773 tiran el té al puerto de Boston; en 1776 declaran la independencia. Con ayuda de Francia y España ganan en Yorktown (1781) y en 1783 nacen los Estados Unidos, una república sin rey.',
+      'After the Seven Years\' War, London levied new taxes on its thirteen colonies, which had no members of Parliament: "no taxation without representation". In 1773 they tipped the tea into Boston harbour; in 1776 they declared independence. With French and Spanish help they won at Yorktown (1781) and in 1783 the United States was born, a republic without a king.'),
+    c: [K.impuestos({ w: 1.2 }), K.fn('lejania', 'dip', 1, tz('Un océano de distancia', 'An ocean away'), (f) => clamp(citiesOf(f).filter(inAm).length * 18)), K.fn('colonos', 'obr', 1, tz('Colonias grandes y prósperas', 'Large, prosperous colonies'), (f) => { const cs = citiesOf(f).filter(inAm); return cs.length ? clamp(cs.reduce((a, c) => a + c.size, 0) / cs.length * 14) : 0; }), K.guerra({ n: tz('Deudas de guerra', 'War debts'), w: 0.8 })],
+    aviso: [
+      { n: tz('Dar diputados a las colonias', 'Give the colonies representatives'), d: tz('Los impuestos dejan de pesar (calma 80 turnos); −2 de oro por turno', 'Taxes stop weighing (calm for 80 turns); −2 gold per turn'), fn: (f) => { S().calm['trece:impuestos:' + f] = G.turn + 80; addIng(f, -2); bump('trece', f, -20); } },
+      { n: tz('Enviar tropas (120 de oro)', 'Send troops (120 gold)'), d: tz('Dos unidades en tus colonias', 'Two units in your colonies'), cost: 120, fn: (f) => { const c = citiesOf(f).filter(inAm).sort((a, b) => b.size - a.size)[0]; if (c) E.army(f, 2, c); } },
+      { n: tz('No ceder', 'Yield nothing'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const cs = citiesOf(f).filter((c) => inAm(c) && latOf(c) > 24 && lonOf(c) > -125); const r = emerge('usa', cs); if (r.n < 0) return ''; try { contactBetween(r.n, f); } catch (e) { } warWith(r.n, f, 'trece'); return tz(`Las colonias de ${fname(f)} en Norteamérica proclaman su independencia${r.took.length ? ': ' + r.took.join(', ') + (took.length > 1 ? ' se unen a la nueva república' : ' se une a la nueva república') : ''}. Nace ${fname(r.n)}.`, `${fname(f)}'s North American colonies declare independence${r.took.length ? ': ' + r.took.join(', ') + (took.length > 1 ? ' join the new republic' : ' joins the new republic') : ''}. ${fname(r.n)} is born.`); } });
+
+  // ===== Era Industrial =====
+  add({ id: 'revolucion', y0: 1770, y1: 1850, real: 1789, prota: 'fra', tipo: 'pasa', unico: false, img: 'prj_versalles', adv: 'eco',
+    n: tz('La revolución', 'The revolution'),
+    llaveT: tz('Ilustración o imprenta y un reino de al menos 6 ciudades', 'Enlightenment or printing and a realm of at least 6 cities'),
+    llave: (f) => (has(f, 'ilustracion') || has(f, 'imprenta')) && nC(f) >= 6,
+    verdad: tz('En 1789 Francia está en bancarrota tras sus guerras, el pan es caro y la nobleza no paga impuestos. Luis XVI convoca los Estados Generales; el pueblo toma la Bastilla el 14 de julio y la Asamblea proclama los Derechos del Hombre y del Ciudadano. En 1793 el rey es guillotinado y las monarquías de Europa se alían contra la república. Las mujeres de la Revolución, como Olympe de Gouges, piden también sus derechos.',
+      'In 1789 France was bankrupt after its wars, bread was dear and the nobility paid no taxes. Louis XVI summoned the Estates General; the people stormed the Bastille on 14 July and the Assembly proclaimed the Rights of Man and of the Citizen. In 1793 the king was guillotined and the monarchies of Europe allied against the republic. Women of the Revolution such as Olympe de Gouges demanded their rights too.'),
+    c: [K.pobre({ n: tz('Bancarrota del Estado', 'State bankruptcy'), w: 1.1 }), K.malestar({ n: tz('Pan caro y hambre', 'Dear bread and hunger'), w: 1.2 }), K.tecn(['ilustracion', 'imprenta'], { n: tz('Ideas de libertad', 'Ideas of freedom') }), K.impuestos()],
+    aviso: [
+      { n: tz('Reformas: que paguen los nobles', 'Reforms: make the nobles pay'), d: tz('La presión baja mucho; +2 de oro por turno', 'Pressure drops sharply; +2 gold per turn'), fn: (f) => { bump('revolucion', f, -40); addIng(f, 2); } },
+      { n: tz('Pan barato (100 de oro)', 'Cheap bread (100 gold)'), d: tz('El hambre cede 40 turnos', 'Hunger eases for 40 turns'), cost: 100, fn: (f) => { S().calm['revolucion:malestar:' + f] = G.turn + 40; } },
+      { n: tz('Llamar al ejército', 'Call in the army'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const c = capital(f); if (c) c.riot = true; G.fac[f].gold = Math.round(G.fac[f].gold * 0.4); if (tax(f) > 4) G.fac[f].tax = 4; addIng(f, 3); const t = E.tech(f, 'ilustracion'); const kings = vecinos(f, (o) => isEuro(o) && strengthOf(o) > strengthOf(f) * 0.4, KS(40)).slice(0, 2); for (const g of kings) warWith(g, f, 'revolucion'); return tz(`Estalla la revolución en ${fname(f)}: el pueblo toma el poder, los privilegios caen (+3 de oro por turno${t ? ', ' + t : ''}) y el tesoro se hunde.${kings.length ? ' ' + kings.map(fname).join(' y ') + ' declaran la guerra para frenarla.' : ''}`, `Revolution breaks out in ${fname(f)}: the people take power, privileges fall (+3 gold per turn${t ? ', ' + t : ''}) and the treasury sinks.${kings.length ? ' ' + kings.map(fname).join(' and ') + ' declare war to stop it.' : ''}`); } });
+
+  add({ id: 'industria', y0: 1760, y1: 1860, real: 1785, prota: 'ing', tipo: 'haces', unico: false, img: 'plq_industrial', adv: 'obr', ch: 'rutas',
+    n: tz('La máquina de vapor', 'The steam engine'),
+    llaveT: tz('Carbón y hierro y al menos un taller', 'Coal and iron and at least one workshop'),
+    llave: (f) => hasRes(f, 'carbon') && hasRes(f, 'hierro') && bldN(f, 'taller') > 0,
+    verdad: tz('En 1769 James Watt mejora la máquina de vapor y en 1785 ya mueve las hilaturas de algodón de Nottingham. En las ciudades inglesas, con carbón barato, hierro, capital y algodón de las colonias y de las plantaciones esclavistas, nacen las fábricas. Manchester pasa de pueblo a ciudad de 300 000 personas; niños y mujeres trabajan catorce horas en los telares.',
+      'In 1769 James Watt improved the steam engine and by 1785 it was driving the cotton mills of Nottingham. In English towns, with cheap coal, iron, capital and cotton from the colonies and slave plantations, factories were born. Manchester grew from a town to a city of 300,000; children and women worked fourteen-hour days at the looms.'),
+    c: [K.rec(['carbon', 'hierro', 'algodon'], { n: tz('Carbón, hierro y algodón', 'Coal, iron and cotton'), adv: 'obr', w: 1.2 }), K.edif('taller', 4, { n: tz('Talleres y manufacturas', 'Workshops and manufactories') }), K.oro(300, { n: tz('Capital para invertir', 'Capital to invest') }), K.comercio(3, { n: tz('Mercados para vender', 'Markets to sell in') })],
+    pregunta: tz('Un ingeniero ofrece una máquina que trabaja con carbón por cien hombres. ¿Financias las primeras fábricas?', 'An engineer offers a coal-fired machine that does the work of a hundred men. Will you fund the first factories?'),
+    si: tz('Financiar las fábricas (150 de oro)', 'Fund the factories (150 gold)'), siD: tz('Aprendes Vapor y Siderurgia, +5 de oro por turno; tus ciudades industriales crecen y se agitan', 'You learn Steam and Iron-working, +5 gold per turn; your industrial cities grow and grow restless'), cuesta: 150,
+    no: tz('Proteger a los artesanos', 'Protect the craftsmen'), noD: tz('Ciudades tranquilas: +40 de oro', 'Calm cities: +40 gold'),
+    fx: (f) => { const t = [E.tech(f, 'vapor'), E.tech(f, 'siderurgia')].filter(Boolean); addIng(f, 5); E.grow(f, 3, 1); push('revolucion', f, 10); return tz(`${fname(f)} llena sus ciudades de fábricas de vapor${t.length ? ' (aprende ' + t.join(' y ') + ')' : ''}.`, `${fname(f)} fills its cities with steam factories${t.length ? ' (learns ' + t.join(' and ') + ')' : ''}.`); },
+    fxNo: (f) => { G.fac[f].gold += 40; return tz('Los artesanos siguen con sus telares.', 'The craftsmen keep their looms.'); } });
+
+  const metAm = (f) => isEuro(f) && citiesOf(f).filter((c) => inAm(c) && latOf(c) < 30).length >= 3;
+  add({ id: 'independencias', y0: 1790, y1: 1880, real: 1810, prota: 'cat', tipo: 'pasa', unico: false, img: 'prj_cristo_redentor', adv: 'dip',
+    n: tz('Las independencias de Iberoamérica', 'The independence of Latin America'),
+    llaveT: tz('Al menos 3 ciudades en Centro y Sudamérica gobernadas desde Europa', 'At least 3 cities in Central and South America ruled from Europe'),
+    llave: (f) => metAm(f),
+    verdad: tz('En 1808 Napoleón invade España y Portugal: el rey español queda preso y el portugués huye a Río. En las ciudades americanas los criollos forman juntas, primero en nombre del rey y luego por su cuenta. Hidalgo en México (1810), Bolívar, San Martín, Sucre y Manuela Sáenz en el sur, Juana Azurduy en el Alto Perú: en 1825 casi toda Hispanoamérica es libre, y Brasil se proclama imperio en 1822.',
+      'In 1808 Napoleon invaded Spain and Portugal: the Spanish king was held captive and the Portuguese one fled to Rio. In the American cities the Creoles formed juntas, first in the king\'s name and then on their own. Hidalgo in Mexico (1810), Bolívar, San Martín, Sucre and Manuela Sáenz in the south, Juana Azurduy in Upper Peru: by 1825 almost all of Spanish America was free, and Brazil proclaimed itself an empire in 1822.'),
+    c: [K.guerra({ n: tz('La metrópoli en guerra o invadida', 'The mother country at war or invaded'), w: 1.2 }), K.impuestos(), K.fn('criollos', 'obr', 1, tz('Ciudades criollas grandes', 'Large Creole cities'), (f) => { const cs = citiesOf(f).filter((c) => inAm(c) && latOf(c) < 30); return cs.length ? clamp(cs.reduce((a, c) => a + c.size, 0) / cs.length * 13) : 0; }), K.tecn(['ilustracion'], { n: tz('Ideas de libertad', 'Ideas of freedom') })],
+    aviso: [
+      { n: tz('Dar autonomía a los virreinatos', 'Grant autonomy to the viceroyalties'), d: tz('La presión baja mucho; −3 de oro por turno', 'Pressure drops sharply; −3 gold per turn'), fn: (f) => { bump('independencias', f, -45); addIng(f, -3); } },
+      { n: tz('Enviar un ejército (150 de oro)', 'Send an army (150 gold)'), d: tz('Tres unidades en América', 'Three units in America'), cost: 150, fn: (f) => { const c = citiesOf(f).filter((c) => inAm(c) && latOf(c) < 30).sort((a, b) => b.size - a.size)[0]; if (c) E.army(f, 3, c); } },
+      { n: tz('No ceder', 'Yield nothing'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const cs = citiesOf(f).filter((c) => inAm(c) && latOf(c) < 30); const br = cs.filter((c) => lonOf(c) > -60 && latOf(c) < 5); let out = []; if (br.length && FK('bra') >= 0 && !G.fac[FK('bra')].alive) { const r = emerge('bra', br); if (r.n >= 0) { out.push(fname(r.n)); warWith(r.n, f, 'independencias'); } } const rest = cs.filter((c) => c.owner === f && garrison(c) < 2); const to = [FK('mes'), FK('inc'), FK('may')].find((g) => g >= 0 && alive(g) && g !== f); let took = []; if (to != null) { took = E.flip(rest, to); if (took.length) { out.push(fname(to)); warWith(to, f, 'independencias'); } } else { const nu = E.neutral(); if (nu >= 0) took = E.flip(rest, nu); } return tz(`Los criollos de las colonias de ${fname(f)} se alzan y proclaman repúblicas libres${took.length ? ': ' + took.join(', ') : ''}${out.length ? ' (' + out.join(', ') + ')' : ''}.`, `The Creoles of ${fname(f)}'s colonies rise and proclaim free republics${took.length ? ': ' + took.join(', ') : ''}${out.length ? ' (' + out.join(', ') + ')' : ''}.`); } });
+
+  add({ id: 'abolicion', y0: 1780, y1: 1890, real: 1833, prota: 'ing', tipo: 'haces', unico: false, img: 'ev2_esclavos', adv: 'fe', ch: 'paga',
+    n: tz('El fin de la esclavitud', 'The end of slavery'),
+    llaveT: tz('Ilustración y esclavos o plantaciones (azúcar, algodón, café, tabaco) en tu reino', 'Enlightenment and slaves or plantations (sugar, cotton, coffee, tobacco) in your realm'),
+    llave: (f) => has(f, 'ilustracion') && (unitsOf(f, (u) => u.type === 'esclavo').length > 0 || resN(f, ['azucar', 'algodon', 'cafe', 'tabaco']) > 0),
+    verdad: tz('La revolución de los esclavos de Haití (1791-1804), guiada por Toussaint Louverture, crea la primera república negra libre. En Gran Bretaña, cuáqueros y antiguos esclavos como Olaudah Equiano consiguen prohibir la trata en 1807 y la esclavitud en 1833. Siguen Francia (1848), Estados Unidos tras una guerra civil (1865), Cuba (1886) y Brasil, el último de América, en 1888.',
+      'The Haitian slave revolution (1791-1804), led by Toussaint Louverture, created the first free black republic. In Britain, Quakers and former slaves such as Olaudah Equiano won a ban on the trade in 1807 and on slavery itself in 1833. France followed (1848), the United States after a civil war (1865), Cuba (1886) and Brazil, the last in the Americas, in 1888.'),
+    c: [K.tecn(['ilustracion', 'imprenta'], { n: tz('Ideas de libertad y periódicos', 'Ideas of freedom and newspapers') }), K.fe({ n: tz('Predicadores contra la esclavitud', 'Preachers against slavery') }), K.fn('revueltas', 'mil', 1, tz('Revueltas de esclavos', 'Slave revolts'), (f) => clamp(unitsOf(f, (u) => u.type === 'esclavo').length * 20 + unhappyShare(f) * 60)), K.fn('presion', 'dip', 0.8, tz('Reinos que ya la han abolido', 'Realms that have already abolished it'), (f) => { let n = 0; for (const k in S().done) if (k.startsWith('abolicion:') && !S().done[k].no) n++; return clamp(n * 30); })],
+    pregunta: tz('Abolicionistas, antiguos esclavos y predicadores piden acabar con la esclavitud. Los dueños de plantaciones amenazan con arruinarse.', 'Abolitionists, former slaves and preachers demand an end to slavery. Plantation owners threaten ruin.'),
+    si: tz('Abolir la esclavitud', 'Abolish slavery'), siD: tz('Los esclavos quedan libres, −3 de oro por turno, ciudades más contentas y el mundo te aprecia', 'The slaves go free, −3 gold per turn, happier cities and the world likes you'),
+    no: tz('Mantenerla', 'Keep it'), noD: tz('Las plantaciones siguen: +3 de oro por turno, pero la presión volverá', 'The plantations carry on: +3 gold per turn, but the pressure will return'), noCierra: false,
+    fx: (f) => { let k = 0; for (const u of unitsOf(f, (u) => u.type === 'esclavo')) { try { removeUnit(u); k++; } catch (e) { } } addIng(f, -3); E.att(f, null, 8); for (const F of L) S().calm[F.id + ':malestar:' + f] = G.turn + 60; return tz(`${fname(f)} abole la esclavitud${k ? ': ' + k + ' personas esclavizadas quedan libres' : ''}.`, `${fname(f)} abolishes slavery${k ? ': ' + k + ' enslaved people go free' : ''}.`); },
+    fxNo: (f) => { addIng(f, 3); return tz('La esclavitud continúa en las plantaciones.', 'Slavery continues on the plantations.'); } });
+
+  const chinaRica = (f) => { const b = FK('bud'); if (b < 0 || b === f || !alive(b) || !(G.contact[f] && G.contact[f][b])) return -1; return b; };
+  add({ id: 'opio', y0: 1800, y1: 1880, real: 1839, prota: 'ing', tipo: 'haces', unico: true, img: 'c_pekin', adv: 'nav', ch: 'guerra', rival: chinaRica,
+    n: tz('La guerra del opio', 'The opium war'),
+    llaveT: tz('Barcos de vapor o fragatas y contacto con China', 'Steamships or frigates and contact with China'),
+    llave: (f) => (has(f, 'buque_vapor') || has(f, 'navio')) && navy(f) >= 2 && chinaRica(f) >= 0,
+    verdad: tz('Gran Bretaña compra a China té, seda y porcelana y paga en plata, que se le acaba. Desde la India vende opio de contrabando; cuando el comisario Lin Zexu lo quema en Cantón (1839), los barcos de vapor británicos bombardean la costa. El tratado de Nankín (1842) entrega Hong Kong y abre puertos: empieza para China el «siglo de la humillación».',
+      'Britain bought tea, silk and porcelain from China and paid in silver, which was running out. From India it smuggled opium; when Commissioner Lin Zexu burned it at Canton (1839), British steamships shelled the coast. The Treaty of Nanking (1842) handed over Hong Kong and opened ports: China\'s "century of humiliation" began.'),
+    c: [K.fn('deficit', 'eco', 1.2, tz('Pagas en plata el té, la seda y la porcelana', 'You pay in silver for tea, silk and porcelain'), (f) => clamp(resN(f, ['te', 'seda', 'porcelana']) * 30 + (gold(f) < 150 ? 30 : 0))), K.flota(6, { n: tz('Barcos de vapor', 'Steamships') }), K.rec(['tabaco', 'algodon', 'especias'], { n: tz('Mercancías de contrabando', 'Contraband goods'), need: 1, w: 0.7 }), K.oro(250, { w: 0.6 })],
+    pregunta: tz('China no quiere tus productos y te cobra en plata. Tus mercaderes venden opio de contrabando; China lo ha quemado. ¿Envías la flota?', 'China wants none of your goods and charges you in silver. Your merchants smuggle opium; China has burned it. Do you send the fleet?'),
+    si: tz('Enviar la flota', 'Send the fleet'), siD: tz('Guerra con China, 2 barcos en su costa y +5 de oro por turno de puertos abiertos', 'War with China, 2 ships on its coast and +5 gold per turn from opened ports'),
+    no: tz('Respetar sus leyes', 'Respect its laws'), noD: tz('China te aprecia; −20 de oro', 'China likes you; −20 gold'),
+    fx: (f) => { const b = chinaRica(f); if (b < 0) return ''; spawn(f, bestSea(f), 114, 21.5, true, 2); addIng(f, 5); addIng(b, -3); warWith(f, b, 'opio'); return tz(`${fname(f)} envía su flota a la costa de ${fname(b)} para abrir sus puertos a la fuerza.`, `${fname(f)} sends its fleet to ${fname(b)}'s coast to force its ports open.`); },
+    fxNo: (f) => { const b = chinaRica(f); G.fac[f].gold -= 20; if (b >= 0) G.attitude[b][f] = Math.min(100, G.attitude[b][f] + 15); return tz('El contrabando se detiene.', 'The smuggling stops.'); } });
+
+  const pequenos = (f) => { const c0 = capital(f); if (!c0) return []; return G.cities.filter((c) => !c.dead && c.owner !== f && (isNeutral(c.owner) || nC(c.owner) <= 3) && c.owner !== G.human && cheb(c.x, c.y, c0.x, c0.y) <= KS(11)); };
+  add({ id: 'unificacion', y0: 1840, y1: 1890, real: 1871, prota: 'pro', tipo: 'haces', unico: false, img: 'prj_schonbrunn', adv: 'dip', ch: 'guerra',
+    n: tz('La unificación de la nación', 'The unification of the nation'),
+    llaveT: tz('Ferrocarril y pequeños Estados o ciudades libres cerca de tu capital', 'Railways and small states or free cities near your capital'),
+    llave: (f) => has(f, 'ferrocarril') && pequenos(f).length > 0,
+    verdad: tz('En 1861 Piamonte, con Cavour y los voluntarios de Garibaldi, une casi toda Italia; Roma llega en 1870. En Alemania, Bismarck une los Estados alemanes en torno a Prusia con «sangre y hierro»: tres guerras en siete años y, en 1871, el Imperio alemán se proclama en el palacio de Versalles. El ferrocarril y una lengua común hacen las naciones.',
+      'In 1861 Piedmont, with Cavour and Garibaldi\'s volunteers, united almost all of Italy; Rome came in 1870. In Germany, Bismarck united the German states around Prussia with "blood and iron": three wars in seven years and, in 1871, the German Empire was proclaimed in the palace of Versailles. Railways and a common language made nations.'),
+    c: [K.fn('hermanos', 'dip', 1.2, tz('Pueblos hermanos divididos', 'Kindred peoples divided'), (f) => clamp(pequenos(f).length * 30)), K.tecn(['ferrocarril', 'industrializacion'], { n: tz('Ferrocarril e industria', 'Railways and industry') }), K.ejer(10), K.guerra({ n: tz('Guerras victoriosas', 'Victorious wars'), w: 0.7 })],
+    pregunta: tz('Los Estados pequeños y ciudades libres de tu lengua piden unirse a ti. Algunos vecinos no lo permitirán.', 'The small states and free cities of your tongue ask to join you. Some neighbours will not allow it.'),
+    si: tz('Unificar la nación', 'Unify the nation'), siD: tz('Hasta 3 de esas ciudades pasan a ser tuyas; un vecino fuerte puede declararte la guerra', 'Up to 3 of those cities become yours; a strong neighbour may declare war'),
+    no: tz('Una confederación de iguales', 'A confederation of equals'), noD: tz('+3 de oro por turno de comercio', '+3 gold per turn from trade'),
+    fx: (f) => { const cs = pequenos(f).sort((a, b) => b.size - a.size).slice(0, 3); const took = E.flip(cs, f); const g = vecinos(f, (o) => strengthOf(o) > strengthOf(f) * 0.6 && isEuro(o))[0]; if (g != null && G.rng() < 0.5) warWith(g, f, 'unificacion'); return tz(`${fname(f)} unifica la nación${took.length ? ': ' + took.join(', ') + (took.length > 1 ? ' se le unen' : ' se le une') : ''}.`, `${fname(f)} unifies the nation${took.length ? ': ' + took.join(', ') + (took.length > 1 ? ' join it' : ' joins it') : ''}.`); },
+    fxNo: (f) => { addIng(f, 3); return tz('Nace una confederación de iguales.', 'A confederation of equals is born.'); } });
+
+  add({ id: 'meiji', y0: 1850, y1: 1900, real: 1868, prota: 'jap', tipo: 'haces', unico: false, img: 'prj_himeji', adv: 'cie', ch: 'rutas',
+    n: tz('Abrirse o resistir', 'Open up or resist'),
+    llaveT: tz('Barcos extranjeros más avanzados ante tus costas', 'More advanced foreign ships off your coasts'),
+    llave: (f) => { if (isEuro(f)) return false; const mine = Object.keys(G.fac[f].tech || {}).length; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f] && G.contact[f][g] && isEuro(g) && Object.keys(G.fac[g].tech || {}).length >= mine + 5) return true; return false; },
+    verdad: tz('En 1853 los «barcos negros» del comodoro Perry fuerzan a Japón a abrir sus puertos. En 1868 jóvenes samuráis devuelven el poder al emperador Meiji y, en una generación, Japón copia lo mejor de cada país: ejército de Prusia, marina británica, escuelas, ferrocarril y fábricas. En 1905 derrota a Rusia. China y el Imperio otomano intentan reformas parecidas con menos fortuna.',
+      'In 1853 Commodore Perry\'s "black ships" forced Japan to open its ports. In 1868 young samurai restored power to the Meiji emperor and, within a generation, Japan copied the best of each country: a Prussian army, a British navy, schools, railways and factories. In 1905 it beat Russia. China and the Ottoman Empire tried similar reforms with less success.'),
+    c: [K.fn('atraso', 'cie', 1.2, tz('Saberes que te faltan', 'Knowledge you lack'), (f) => { const mine = Object.keys(G.fac[f].tech || {}).length; let mx = mine; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f] && G.contact[f][g]) mx = Math.max(mx, Object.keys(G.fac[g].tech || {}).length); return clamp((mx - mine) * 10); }), K.fn('barcos', 'nav', 1, tz('Barcos extranjeros en tus aguas', 'Foreign ships in your waters'), (f) => { let n = 0; const cs = citiesOf(f); for (const u of G.units) { if (u.dead || u.owner === f || !isSea(u)) continue; if (cs.some((c) => cheb(c.x, c.y, u.x, u.y) <= KS(8))) n++; } return clamp(n * 25); }), K.malestar({ w: 0.8 }), K.oro(200)],
+    pregunta: tz('Barcos de vapor extranjeros exigen abrir tus puertos. Unos jóvenes reformistas proponen aprender de ellos todo lo que haga falta para no ser colonia.', 'Foreign steamships demand your ports be opened. Young reformers propose learning from them all it takes not to become a colony.'),
+    si: tz('Modernizar el país (150 de oro)', 'Modernise the country (150 gold)'), siD: tz('Aprendes hasta 3 técnicas que conocen tus contactos, +2 unidades y +3 de oro por turno', 'You learn up to 3 techniques your contacts know, +2 units and +3 gold per turn'), cuesta: 150,
+    no: tz('Cerrar los puertos', 'Close the ports'), noD: tz('+fervor y una unidad; los extranjeros se irritan', '+fervour and one unit; the foreigners are irritated'),
+    fx: (f) => { const got = []; for (const id of TECH_ORDER) { if (got.length >= 3) break; if (hasTech(f, id)) continue; if (typeof techAvailable === 'function' && !techAvailable(f, id)) continue; let known = false; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && G.contact[f][g] && hasTech(g, id)) { known = true; break; } if (known) { const n = E.tech(f, id); if (n) got.push(n); } } E.army(f, 2); addIng(f, 3); return tz(`${fname(f)} se moderniza a toda prisa: aprende ${got.join(', ') || 'nuevos oficios'}.`, `${fname(f)} modernises at full speed: it learns ${got.join(', ') || 'new trades'}.`); },
+    fxNo: (f) => { const s = stateRel(f); if (s) E.faith(f, s, 6); E.army(f, 1); E.att(f, (o) => isEuro(o), -8); return tz('Los puertos siguen cerrados.', 'The ports stay closed.'); } });
+
+  // ===== Época Moderna =====
+  const africaLibre = (f) => G.cities.filter((c) => !c.dead && inBox(c, AF) && (isNeutral(c.owner) || nC(c.owner) <= 4) && c.owner !== f && c.owner !== G.human);
+  add({ id: 'reparto', y0: 1870, y1: 1920, real: 1884, prota: 'fra', tipo: 'haces', unico: false, img: 'kilwa', adv: 'nav', ch: 'rutas',
+    n: tz('El reparto de África', 'The scramble for Africa'),
+    llaveT: tz('Barcos de vapor o ferrocarril, capital en Europa y reinos pequeños en África', 'Steamships or railways, a capital in Europe and small realms in Africa'),
+    llave: (f) => isEuro(f) && (has(f, 'buque_vapor') || has(f, 'ferrocarril')) && africaLibre(f).length > 0,
+    verdad: tz('En 1884-1885 catorce potencias se reúnen en Berlín para repartirse África sin invitar a un solo africano. Con quinina, ametralladoras y vapores fluviales, en treinta años casi todo el continente es colonia. Etiopía, con Menelik II y la emperatriz Taytu, vence a Italia en Adua (1896) y sigue libre. En el Congo de Leopoldo II mueren millones por el caucho.',
+      'In 1884-1885 fourteen powers met in Berlin to divide Africa without inviting a single African. With quinine, machine guns and river steamers, within thirty years almost the whole continent was colonised. Ethiopia, under Menelik II and Empress Taytu, beat Italy at Adwa (1896) and stayed free. In Leopold II\'s Congo millions died for rubber.'),
+    c: [K.fn('rivales', 'dip', 1.1, tz('Otras potencias ya se reparten tierras', 'Other powers already dividing the land'), (f) => { let n = 0; for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g) && isEuro(g) && citiesOf(g).some((c) => inBox(c, AF))) n++; return clamp(n * 30 + 10); }), K.flota(5), K.tecn(['buque_vapor', 'ferrocarril', 'sanidad'], { n: tz('Vapor, ferrocarril y quinina', 'Steam, railways and quinine') }), K.oro(250, { w: 0.6 })],
+    pregunta: tz('Las potencias se reúnen para repartirse los reinos de África. ¿Reclamas tu parte?', 'The powers meet to divide the realms of Africa among themselves. Will you claim your share?'),
+    si: tz('Reclamar territorios', 'Claim territories'), siD: tz('Hasta 2 ciudades africanas pasan a ti, +3 de oro por turno; los pueblos africanos te odian', 'Up to 2 African cities pass to you, +3 gold per turn; African peoples hate you'),
+    no: tz('No participar', 'Stay out'), noD: tz('Los reinos africanos te aprecian', 'African realms like you'),
+    fx: (f) => { const c0 = capital(f); const cs = africaLibre(f).sort((a, b) => cheb(a.x, a.y, c0.x, c0.y) - cheb(b.x, b.y, c0.x, c0.y)).slice(0, 2); const took = E.flip(cs, f); addIng(f, 3); E.att(f, (o) => { const c = capital(o); return c && inBox(c, AF); }, -25); return tz(`${fname(f)} reclama su parte de África${took.length ? ': ' + took.join(', ') : ''}.`, `${fname(f)} claims its share of Africa${took.length ? ': ' + took.join(', ') : ''}.`); },
+    fxNo: (f) => { E.att(f, (o) => { const c = capital(o); return c && inBox(c, AF); }, 15); return tz('Se queda fuera del reparto.', 'It stays out of the scramble.'); } });
+
+  const bloqueRival = (f) => { let best = -1, bv = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || allied(f, g) || !isEuro(g)) continue; if (minDist(f, g) > KS(40)) continue; const v = strengthOf(g) - G.attitude[f][g] * 2; if (v > bv) { bv = v; best = g; } } return best; };
+  add({ id: 'granguerra', y0: 1895, y1: 1925, real: 1914, prota: 'pro', tipo: 'pasa', unico: true, img: 'ev2_guerra', adv: 'mil', rival: bloqueRival,
+    n: tz('La Gran Guerra', 'The Great War'),
+    llaveT: tz('Industria, alianzas y una potencia rival en tu frontera', 'Industry, alliances and a rival power on your border'),
+    llave: (f) => isEuro(f) && has(f, 'industrializacion') && bloqueRival(f) >= 0,
+    verdad: tz('Hacia 1914 Europa está dividida en dos bloques de alianzas, con ejércitos enormes y planes de movilización por ferrocarril. El 28 de junio un nacionalista serbio mata en Sarajevo al heredero de Austria-Hungría: en un mes, las alianzas arrastran a Alemania, Rusia, Francia y Gran Bretaña. Cuatro años de trincheras dejan casi veinte millones de muertos y caen cuatro imperios.',
+      'By 1914 Europe was split into two alliance blocs, with huge armies and railway mobilisation plans. On 28 June a Serbian nationalist killed the heir to Austria-Hungary in Sarajevo: within a month the alliances dragged in Germany, Russia, France and Britain. Four years of trenches left almost twenty million dead and four empires fell.'),
+    c: [K.rival(bloqueRival, { n: tz('Una potencia rival en tu frontera', 'A rival power on your border'), v: (f, g) => clamp(50 - G.attitude[f][g] * 0.6 + 100 * strengthOf(g) / Math.max(1, strengthOf(f) + strengthOf(g))) }), K.ejer(16, { n: tz('Carrera de armamentos', 'Arms race') }), K.fn('alianzas', 'dip', 1, tz('Alianzas que arrastran', 'Alliances that drag you in'), (f) => clamp((typeof alliesOf === 'function' ? alliesOf(f).length : 0) * 35 + 20)), K.malestar({ n: tz('Nacionalismos', 'Nationalisms'), w: 0.7 })],
+    aviso: [
+      { n: tz('Conferencia de paz', 'Peace conference'), d: tz('Mejor relación con el rival; la presión baja', 'Better relations with the rival; pressure falls'), fn: (f) => { const g = bloqueRival(f); if (g >= 0) { G.attitude[f][g] = Math.min(100, G.attitude[f][g] + 30); G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 30); } bump('granguerra', f, -30); } },
+      { n: tz('Movilizar (150 de oro)', 'Mobilise (150 gold)'), d: tz('Cuatro unidades más', 'Four more units'), cost: 150, fn: (f) => E.army(f, 4) },
+      { n: tz('Esperar', 'Wait'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const g = bloqueRival(f); if (g < 0) return ''; warWith(f, g, 'granguerra'); const joined = []; for (const a of (typeof alliesOf === 'function' ? alliesOf(f) : [])) if (a !== g && !atWar(a, g) && warWith(a, g, 'granguerra')) joined.push(fname(a)); for (const a of (typeof alliesOf === 'function' ? alliesOf(g) : [])) if (a !== f && !atWar(a, f) && warWith(a, f, 'granguerra')) joined.push(fname(a)); return tz(`Estalla la Gran Guerra entre ${fname(f)} y ${fname(g)}${joined.length ? '; las alianzas arrastran a ' + joined.join(', ') : ''}.`, `The Great War breaks out between ${fname(f)} and ${fname(g)}${joined.length ? '; the alliances drag in ' + joined.join(', ') : ''}.`); } });
+
+  add({ id: 'revrusa', y0: 1900, y1: 1935, real: 1917, prota: 'rus', tipo: 'pasa', unico: false, img: 'moscu', adv: 'eco',
+    n: tz('La revolución obrera', 'The workers\' revolution'),
+    llaveT: tz('Fábricas y una guerra larga o perdida', 'Factories and a long or lost war'),
+    llave: (f) => bldN(f, 'fabrica') > 0 && warScore(f) >= 65,
+    verdad: tz('En febrero de 1917, con Rusia desangrada por la guerra y sin pan, las obreras de Petrogrado salen a la calle el Día de la Mujer; los soldados se unen y el zar abdica. En octubre los bolcheviques de Lenin toman el poder, firman la paz con Alemania y reparten la tierra. Sigue una guerra civil y, en 1922, nace la Unión Soviética.',
+      'In February 1917, with Russia bled white by war and without bread, the women workers of Petrograd took to the streets on Women\'s Day; the soldiers joined them and the tsar abdicated. In October Lenin\'s Bolsheviks seized power, made peace with Germany and shared out the land. A civil war followed and, in 1922, the Soviet Union was born.'),
+    c: [K.guerra({ n: tz('Una guerra que se pierde', 'A war being lost'), w: 1.2 }), K.malestar({ n: tz('Hambre y huelgas', 'Hunger and strikes'), w: 1.2 }), K.edif('fabrica', 3, { n: tz('Obreros en las fábricas', 'Workers in the factories') }), K.impuestos({ w: 0.7 })],
+    aviso: [
+      { n: tz('Pedir la paz', 'Sue for peace'), d: tz('Paz con tus enemigos; la presión baja mucho', 'Peace with your enemies; pressure drops sharply'), fn: (f) => { for (let o = 0; o < G.fac.length; o++) if (o !== f && alive(o) && atWar(f, o)) E.peace(f, o); bump('revrusa', f, -40); } },
+      { n: tz('Pan y tierra (120 de oro)', 'Bread and land (120 gold)'), d: tz('El hambre cede 40 turnos', 'Hunger eases for 40 turns'), cost: 120, fn: (f) => { S().calm['revrusa:malestar:' + f] = G.turn + 40; } },
+      { n: tz('Resistir', 'Hold firm'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { for (let o = 0; o < G.fac.length; o++) if (o !== f && alive(o) && atWar(f, o)) E.peace(f, o); G.fac[f].gold = Math.round(G.fac[f].gold * 0.3); const k = E.shrink(f, 1, 6); addIng(f, 2); return tz(`Revolución en ${fname(f)}: los obreros y soldados toman el poder, se firma la paz, se reparte la tierra y el tesoro se hunde (${k} ciudades pierden población).`, `Revolution in ${fname(f)}: workers and soldiers take power, peace is signed, the land is shared out and the treasury sinks (${k} cities lose population).`); } });
+
+  add({ id: 'gripe', y0: 1910, y1: 1925, real: 1918, prota: null, tipo: 'pasa', unico: false, img: 'ev2_gripe1918', adv: 'eco',
+    n: tz('La gran gripe', 'The great flu'),
+    llaveT: tz('Ejércitos en guerra o puertos con mucho tráfico', 'Armies at war or busy ports'),
+    llave: (f) => warScore(f) >= 65 || dealsOf(f) >= 3,
+    verdad: tz('En 1918, en los campamentos y trincheras de la guerra, un virus de gripe se vuelve mortal para jóvenes sanos. Los barcos de tropas lo llevan a todos los continentes: mata a entre 25 y 50 millones de personas en dos años, más que la guerra. Como España era neutral y su prensa no tenía censura, el mundo la llamó «gripe española».',
+      'In 1918, in the camps and trenches of the war, a flu virus turned deadly for healthy young people. Troopships carried it to every continent: it killed between 25 and 50 million people in two years, more than the war. Because Spain was neutral and its press uncensored, the world called it the "Spanish flu".'),
+    c: [K.guerra({ n: tz('Tropas que van y vienen', 'Troops coming and going'), w: 1.2 }), K.comercio(4, { n: tz('Puertos con mucho tráfico', 'Busy ports') }), K.tam(12, { n: tz('Ciudades abarrotadas', 'Crowded cities') }), K.fn('sinsanidad', 'cie', 0.8, tz('Pocos hospitales', 'Few hospitals'), (f) => clamp(100 - bldN(f, 'hospital') * 25))],
+    aviso: [
+      { n: tz('Cerrar escuelas y teatros (60 de oro)', 'Close schools and theatres (60 gold)'), d: tz('La presión baja mucho', 'Pressure drops sharply'), cost: 60, fn: (f) => bump('gripe', f, -45) },
+      { n: tz('Seguir como siempre', 'Carry on as usual'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const k = E.shrink(f, 1, 5); for (const d of (G.deals || [])) { const o = d.a === f ? d.b : d.b === f ? d.a : -1; if (o >= 0) push('gripe', o, 20); } return tz(`La gripe llega a ${fname(f)}: ${k} ciudades pierden población.`, `The flu reaches ${fname(f)}: ${k} cities lose population.`); } });
+
+  add({ id: 'crack', y0: 1920, y1: 1940, real: 1929, prota: 'usa', tipo: 'pasa', unico: false, img: 'prj_empire_state', adv: 'eco',
+    n: tz('El crac de la bolsa', 'The stock market crash'),
+    llaveT: tz('Una bolsa o un banco y industria', 'A stock exchange or a bank and industry'),
+    llave: (f) => (bldN(f, 'bolsa') + bldN(f, 'banco')) > 0 && has(f, 'industrializacion'),
+    verdad: tz('En los «felices años veinte» los estadounidenses compran acciones a crédito, convencidos de que siempre subirán. El 24 de octubre de 1929, el «jueves negro», la bolsa de Nueva York se hunde; quiebran miles de bancos y en 1932 una cuarta parte de los trabajadores está en paro. La crisis viaja con el comercio y los préstamos a Alemania, Europa y América Latina, y empuja a muchos hacia los extremismos.',
+      'In the "Roaring Twenties" Americans bought shares on credit, convinced they would always rise. On 24 October 1929, "Black Thursday", the New York stock exchange collapsed; thousands of banks failed and by 1932 a quarter of workers were unemployed. The crisis travelled with trade and loans to Germany, Europe and Latin America, and pushed many towards extremism.'),
+    c: [K.oro(800, { n: tz('Dinero que sobra para especular', 'Money to spare for speculation'), w: 1.1 }), K.fn('bolsa', 'eco', 1, tz('Bancos y bolsa', 'Banks and stock exchange'), (f) => clamp((bldN(f, 'bolsa') * 2 + bldN(f, 'banco')) * 15)), K.comercio(4, { n: tz('Préstamos y comercio por todo el mundo', 'Loans and trade worldwide') }), K.paz({ n: tz('Años de euforia', 'Years of euphoria') })],
+    aviso: [
+      { n: tz('Vigilar a los bancos', 'Regulate the banks'), d: tz('La presión baja mucho; −2 de oro por turno', 'Pressure drops sharply; −2 gold per turn'), fn: (f) => { bump('crack', f, -45); addIng(f, -2); } },
+      { n: tz('Dejar hacer al mercado', 'Let the market be'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const lost = Math.round(G.fac[f].gold * 0.6); G.fac[f].gold -= lost; addIng(f, -4); for (const d of (G.deals || [])) { const o = d.a === f ? d.b : d.b === f ? d.a : -1; if (o >= 0) push('crack', o, 30); } for (const F of L) if (F.id === 'crack') { } return tz(`La bolsa de ${fname(f)} se hunde: se pierden ${lost} de oro, quiebran bancos y el paro crece (−4 de oro por turno). La crisis viaja a sus socios.`, `${fname(f)}'s stock market crashes: ${lost} gold is lost, banks fail and unemployment rises (−4 gold per turn). The crisis travels to its partners.`); } });
+
+  add({ id: 'sal', y0: 1910, y1: 1950, real: 1930, prota: 'ind', tipo: 'haces', unico: false, img: 'delhi', adv: 'dip', ch: 'paga',
+    n: tz('La desobediencia civil', 'Civil disobedience'),
+    llaveT: tz('Ciudades propias gobernadas por un imperio extranjero cerca, o un vecino colonial', 'Your own cities near a foreign empire\'s colonies, or a colonial neighbour'),
+    llave: (f) => !isEuro(f) && vecinos(f, (g) => isEuro(g), KS(25)).length > 0,
+    verdad: tz('En 1930 Mohandas Gandhi camina 390 kilómetros hasta el mar, en Dandi, para recoger sal sin pagar el impuesto británico. Miles le siguen; 60 000 personas van a la cárcel sin usar la violencia. La desobediencia civil, con mujeres como Sarojini Naidu al frente, desgasta al imperio: la India es independiente en 1947. Martin Luther King y Nelson Mandela aprenderán de ella.',
+      'In 1930 Mohandas Gandhi walked 390 kilometres to the sea at Dandi to gather salt without paying the British tax. Thousands followed; 60,000 people went to prison without using violence. Civil disobedience, with women such as Sarojini Naidu at the front, wore the empire down: India was independent in 1947. Martin Luther King and Nelson Mandela would learn from it.'),
+    c: [K.fn('imperio', 'dip', 1.2, tz('Un imperio extranjero a tus puertas', 'A foreign empire at your door'), (f) => clamp(vecinos(f, (g) => isEuro(g), KS(25)).length * 40 + 20)), K.malestar({ n: tz('Impuestos injustos', 'Unjust taxes') }), K.tam(10, { n: tz('Un pueblo numeroso', 'A numerous people') }), K.fe({ w: 0.7, n: tz('Fuerza moral', 'Moral strength') })],
+    pregunta: tz('Un líder propone resistir sin violencia: no pagar impuestos injustos, no comprar sus telas, llenar sus cárceles. Es lento, pero el mundo mirará.', 'A leader proposes resisting without violence: no unjust taxes, no buying their cloth, filling their jails. It is slow, but the world will watch.'),
+    si: tz('Resistir sin violencia', 'Resist without violence'), siD: tz('El imperio vecino pierde 3 de oro por turno, tú ganas 2; el mundo te aprecia mucho', 'The neighbouring empire loses 3 gold per turn, you gain 2; the world likes you greatly'),
+    no: tz('Tomar las armas', 'Take up arms'), noD: tz('3 unidades y guerra con el imperio vecino', '3 units and war with the neighbouring empire'),
+    fx: (f) => { const g = vecinos(f, (o) => isEuro(o), KS(25))[0]; if (g != null) addIng(g, -3); addIng(f, 2); E.att(f, null, 15); return tz(`${fname(f)} resiste sin violencia${g != null ? ' frente a ' + fname(g) : ''}: el mundo entero mira.`, `${fname(f)} resists without violence${g != null ? ' against ' + fname(g) : ''}: the whole world is watching.`); },
+    fxNo: (f) => { const g = vecinos(f, (o) => isEuro(o), KS(25))[0]; E.army(f, 3); if (g != null) warWith(f, g, 'sal'); return tz('Se eligen las armas.', 'Arms are chosen.'); } });
+
+  // ===== Era Contemporánea =====
+  add({ id: 'guerracivil', y0: 1930, y1: 1960, real: 1936, prota: 'cat', tipo: 'pasa', unico: false, img: 'ev2_secesion', adv: 'eco',
+    n: tz('La guerra civil', 'The civil war'),
+    llaveT: tz('Un país de al menos 6 ciudades con mucho descontento', 'A country of at least 6 cities with deep unrest'),
+    llave: (f) => nC(f) >= 6 && unhappyShare(f) >= 0.2,
+    verdad: tz('En julio de 1936 parte del ejército español se subleva contra el gobierno de la República. El golpe fracasa en Madrid, Barcelona y Valencia, y empieza una guerra civil de tres años que divide familias y pueblos; Alemania e Italia ayudan a los sublevados y la URSS a la República. Termina en 1939 con unos 500 000 muertos, medio millón de exiliados y una dictadura de casi cuarenta años.',
+      'In July 1936 part of the Spanish army rose against the government of the Republic. The coup failed in Madrid, Barcelona and Valencia, and a three-year civil war began that split families and villages; Germany and Italy helped the rebels and the USSR the Republic. It ended in 1939 with some 500,000 dead, half a million exiles and a dictatorship lasting almost forty years.'),
+    c: [K.malestar({ w: 1.3, n: tz('Un país dividido', 'A divided country') }), K.pobre({ n: tz('Crisis económica', 'Economic crisis') }), K.ejer(8, { n: tz('Un ejército con poder propio', 'An army with power of its own'), w: 0.8 }), K.fn('fe_div', 'fe', 0.8, tz('Fe y política enfrentadas', 'Faith and politics at odds'), (f) => clamp(100 - fervor(f)))],
+    aviso: [
+      { n: tz('Pacto de reconciliación (100 de oro)', 'Reconciliation pact (100 gold)'), d: tz('La presión baja mucho', 'Pressure drops sharply'), cost: 100, fn: (f) => bump('guerracivil', f, -45) },
+      { n: tz('Reformas sociales', 'Social reforms'), d: tz('El descontento cede 40 turnos; −2 de oro por turno', 'Unrest eases for 40 turns; −2 gold per turn'), fn: (f) => { S().calm['guerracivil:malestar:' + f] = G.turn + 40; addIng(f, -2); } },
+      { n: tz('Esperar', 'Wait'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const c0 = capital(f); const cs = citiesOf(f).filter((c) => !c0 || c.id !== c0.id).sort((a, b) => garrison(a) - garrison(b)).slice(0, Math.max(1, Math.floor(nC(f) / 3))); const nu = E.neutral(); let took = []; if (nu >= 0) took = E.flip(cs, nu); for (const c of took.length ? cs : []) { try { const p = okU(nu, 'partisano') ? 'partisano' : bestLandAny(nu); spawn(nu, p, lonOf(c), latOf(c), false, 1); } catch (e) { } } G.fac[f].gold = Math.round(G.fac[f].gold * 0.5); return tz(`Guerra civil en ${fname(f)}: ${took.length ? took.join(', ') + (took.length > 1 ? ' quedan en manos de los sublevados' : ' queda en manos de los sublevados') : 'el país se parte en dos'}. Habrá que recuperar${took.length > 1 ? 'las' : 'la'}.`, `Civil war in ${fname(f)}: ${took.length ? took.join(', ') + (took.length > 1 ? ' fall to the rebels' : ' falls to the rebels') : 'the country splits in two'}. They will have to be won back.`); } });
+
+  const revancha = (f) => { let best = -1, bv = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g) || allied(f, g)) continue; if (minDist(f, g) > KS(35)) continue; const v = 60 - G.attitude[f][g] + (strengthOf(g) < strengthOf(f) ? 40 : 0); if (v > bv) { bv = v; best = g; } } return best; };
+  add({ id: 'mundial', y0: 1935, y1: 1950, real: 1939, prota: 'pro', tipo: 'pasa', unico: true, img: 'ev2_alerta_militar', adv: 'mil', rival: revancha,
+    n: tz('La guerra mundial', 'The world war'),
+    llaveT: tz('Blindados o aviación y un vecino al que odias', 'Tanks or aircraft and a neighbour you hate'),
+    llave: (f) => (has(f, 'blindados') || has(f, 'aviacion')) && revancha(f) >= 0,
+    verdad: tz('La crisis de 1929 lleva al poder en Alemania a Hitler, que promete revancha por la derrota de 1918 y «espacio vital» en el este; Italia y Japón buscan también imperios. El 1 de septiembre de 1939 Alemania invade Polonia; Francia y Gran Bretaña le declaran la guerra. Hasta 1945 mueren más de 60 millones de personas, entre ellas seis millones de judíos asesinados en el Holocausto.',
+      'The 1929 crisis brought Hitler to power in Germany, promising revenge for the defeat of 1918 and "living space" in the east; Italy and Japan also sought empires. On 1 September 1939 Germany invaded Poland; France and Britain declared war. By 1945 over 60 million people had died, among them six million Jews murdered in the Holocaust.'),
+    c: [K.rival(revancha, { n: tz('Un vecino al que odias', 'A neighbour you hate'), v: (f, g) => clamp(50 - G.attitude[f][g] * 0.8) }), K.ejer(18, { n: tz('Un ejército rearmado', 'A rearmed army') }), K.pobre({ n: tz('Crisis y paro', 'Crisis and unemployment') }), K.malestar({ n: tz('Extremismos', 'Extremisms') })],
+    aviso: [
+      { n: tz('Tratado de no agresión', 'Non-aggression treaty'), d: tz('Mejor relación con el vecino; la presión baja', 'Better relations with the neighbour; pressure falls'), fn: (f) => { const g = revancha(f); if (g >= 0) { G.attitude[f][g] = Math.min(100, G.attitude[f][g] + 35); G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 35); } bump('mundial', f, -35); } },
+      { n: tz('Rearmarse (200 de oro)', 'Rearm (200 gold)'), d: tz('Cuatro unidades más', 'Four more units'), cost: 200, fn: (f) => E.army(f, 4) },
+      { n: tz('Esperar', 'Wait'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const g = revancha(f); if (g < 0) return ''; warWith(f, g, 'mundial'); const joined = []; for (const a of (typeof alliesOf === 'function' ? alliesOf(g) : [])) if (a !== f && !atWar(a, f) && warWith(a, f, 'mundial')) joined.push(fname(a)); return tz(`${fname(f)} invade ${fname(g)}: empieza una guerra mundial${joined.length ? '; ' + joined.join(', ') + ' le declaran la guerra' : ''}.`, `${fname(f)} invades ${fname(g)}: a world war begins${joined.length ? '; ' + joined.join(', ') + ' declare war on it' : ''}.`); } });
+
+  add({ id: 'atomo', y0: 1940, y1: 1975, real: 1945, prota: 'usa', tipo: 'haces', unico: false, img: 'prj_cern', adv: 'cie', ch: 'guerra',
+    n: tz('La bomba atómica', 'The atomic bomb'),
+    llaveT: tz('Física moderna y uranio', 'Modern physics and uranium'),
+    llave: (f) => has(f, 'fisica') && hasRes(f, 'uranio'),
+    verdad: tz('En 1939 Lise Meitner y Otto Frisch explican la fisión del uranio; Einstein avisa a Roosevelt de que Alemania podría hacer una bomba. El Proyecto Manhattan reúne a miles de científicos y en julio de 1945 estalla la primera bomba en Nuevo México. En agosto, dos bombas destruyen Hiroshima y Nagasaki. La URSS tiene la suya en 1949: empieza la era del miedo nuclear.',
+      'In 1939 Lise Meitner and Otto Frisch explained uranium fission; Einstein warned Roosevelt that Germany might build a bomb. The Manhattan Project gathered thousands of scientists and in July 1945 the first bomb exploded in New Mexico. In August two bombs destroyed Hiroshima and Nagasaki. The USSR had its own in 1949: the age of nuclear fear began.'),
+    c: [K.edif('universidad', 5, { adv: 'cie', n: tz('Universidades y laboratorios', 'Universities and laboratories') }), K.oro(600, { n: tz('Un presupuesto enorme', 'A huge budget') }), K.guerra({ n: tz('Miedo a que el enemigo la tenga antes', 'Fear the enemy gets it first') }), K.rec(['uranio'], { n: tz('Uranio', 'Uranium') })],
+    pregunta: tz('Tus físicos creen posible una bomba capaz de destruir una ciudad entera. ¿Financias el proyecto secreto?', 'Your physicists believe a bomb able to destroy a whole city is possible. Will you fund the secret project?'),
+    si: tz('Financiar el proyecto (300 de oro)', 'Fund the project (300 gold)'), siD: tz('Aprendes Energía nuclear; todos te temen (−15 de actitud) y tus rivales aceleran el suyo', 'You learn Nuclear energy; everyone fears you (−15 attitude) and your rivals speed up theirs'), cuesta: 300,
+    no: tz('Renunciar a la bomba', 'Renounce the bomb'), noD: tz('El mundo te aprecia y ganas ciencia civil: +3 de oro por turno', 'The world likes you and you gain civilian science: +3 gold per turn'),
+    fx: (f) => { const t = E.tech(f, 'nuclear'); E.att(f, null, -15); for (let g = 0; g < G.fac.length; g++) if (g !== f && alive(g)) push('atomo', g, 20); return tz(`${fname(f)} tiene la bomba atómica${t ? ' (' + t + ')' : ''}: el mundo entra en la era del miedo nuclear.`, `${fname(f)} has the atomic bomb${t ? ' (' + t + ')' : ''}: the world enters the age of nuclear fear.`); },
+    fxNo: (f) => { E.att(f, null, 10); addIng(f, 3); return tz('Renuncia a la bomba.', 'It renounces the bomb.'); } });
+
+  const colLejanas = (f) => { const c0 = capital(f); if (!c0) return []; return citiesOf(f).filter((c) => cheb(c.x, c.y, c0.x, c0.y) > KS(45)); };
+  add({ id: 'descolonizacion', y0: 1940, y1: 1980, real: 1960, prota: null, tipo: 'pasa', unico: false, img: 'ev2_nace_civ', adv: 'dip',
+    n: tz('El fin de los imperios coloniales', 'The end of the colonial empires'),
+    llaveT: tz('Ciudades lejanas de tu capital, en otro continente', 'Cities far from your capital, on another continent'),
+    llave: (f) => colLejanas(f).length >= 2,
+    verdad: tz('Tras la Segunda Guerra Mundial, los imperios europeos están arruinados y sus colonias han luchado por ellos. India y Pakistán se independizan en 1947, Indonesia en 1949; en 1960, el «año de África», nacen 17 Estados africanos. Algunas independencias llegan negociadas y otras tras guerras largas, como en Argelia (1954-1962) o Angola y Mozambique.',
+      'After the Second World War the European empires were ruined and their colonies had fought for them. India and Pakistan became independent in 1947, Indonesia in 1949; in 1960, the "Year of Africa", 17 African states were born. Some independences were negotiated and others came after long wars, as in Algeria (1954-1962) or Angola and Mozambique.'),
+    c: [K.fn('lejanas', 'dip', 1.2, tz('Colonias lejanas', 'Distant colonies'), (f) => clamp(colLejanas(f).length * 22)), K.pobre({ n: tz('Una metrópoli arruinada', 'A ruined mother country') }), K.malestar({ n: tz('Movimientos de liberación', 'Liberation movements') }), K.fn('ejemplo', 'dip', 0.8, tz('Otras colonias ya libres', 'Other colonies already free'), (f) => { let n = 0; for (const k in S().done) if (k.startsWith('descolonizacion:')) n++; return clamp(n * 25 + 10); })],
+    aviso: [
+      { n: tz('Negociar la independencia', 'Negotiate independence'), d: tz('Las colonias se van en paz y te siguen apreciando; +2 de oro por turno de comercio', 'The colonies leave in peace and still like you; +2 gold per turn from trade'), fn: (f) => { const cs = colLejanas(f); const nu = E.neutral(); if (nu >= 0) E.flip(cs.slice(0, Math.ceil(cs.length / 2)), nu); addIng(f, 2); bump('descolonizacion', f, -100); } },
+      { n: tz('Enviar tropas (150 de oro)', 'Send troops (150 gold)'), d: tz('Tres unidades en tus colonias', 'Three units in your colonies'), cost: 150, fn: (f) => { const c = colLejanas(f)[0]; if (c) E.army(f, 3, c); } },
+      { n: tz('No ceder', 'Yield nothing'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const cs = colLejanas(f).filter((c) => garrison(c) < 2); const nu = E.neutral(); const took = nu >= 0 ? E.flip(cs, nu) : []; return tz(`Las colonias de ${fname(f)} se independizan${took.length ? ': ' + took.join(', ') + (took.length > 1 ? ' son ahora Estados libres' : ' es ahora un Estado libre') : ''}.`, `${fname(f)}'s colonies win independence${took.length ? ': ' + took.join(', ') + (took.length > 1 ? ' are now free states' : ' is now a free state') : ''}.`); } });
+
+  const rivalFrio = (f) => { let best = -1, bv = 0; for (let g = 0; g < G.fac.length; g++) { if (g === f || !alive(g)) continue; const v = strengthOf(g) - G.attitude[f][g]; if (v > bv && strengthOf(g) > strengthOf(f) * 0.5) { bv = v; best = g; } } return best; };
+  add({ id: 'espacio', y0: 1950, y1: 1990, real: 1957, prota: 'rus', tipo: 'haces', unico: true, img: 'prj_centro_espacial', adv: 'cie', ch: 'rutas', rival: rivalFrio,
+    n: tz('La carrera espacial', 'The space race'),
+    llaveT: tz('Cohetes', 'Rockets'),
+    llave: (f) => has(f, 'cohetes'),
+    verdad: tz('El 4 de octubre de 1957 la URSS pone en órbita el Sputnik y en 1961 Yuri Gagarin es el primer ser humano en el espacio; en 1963 vuela Valentina Tereshkova. Estados Unidos responde con la NASA y, el 20 de julio de 1969, Neil Armstrong pisa la Luna. La carrera es también una guerra fría de prestigio: los mismos cohetes llevan bombas.',
+      'On 4 October 1957 the USSR put Sputnik into orbit and in 1961 Yuri Gagarin became the first human in space; in 1963 Valentina Tereshkova flew. The United States answered with NASA and, on 20 July 1969, Neil Armstrong set foot on the Moon. The race was also a cold war of prestige: the same rockets carried bombs.'),
+    c: [K.rival(rivalFrio, { n: tz('Un rival al que superar', 'A rival to outdo'), adv: 'dip', v: (f, g) => clamp(50 - G.attitude[f][g] * 0.6 + 30) }), K.edif('universidad', 6, { adv: 'cie', n: tz('Universidades e ingenieros', 'Universities and engineers') }), K.oro(700, { n: tz('Un presupuesto enorme', 'A huge budget') }), K.tecn(['cohetes', 'computacion', 'electronica'], { n: tz('Cohetes y ordenadores', 'Rockets and computers') })],
+    pregunta: tz('Tus ingenieros pueden poner un satélite en órbita antes que nadie. Costará una fortuna, pero el mundo entero mirará al cielo.', 'Your engineers can put a satellite into orbit before anyone else. It will cost a fortune, but the whole world will look to the sky.'),
+    si: tz('Lanzar el satélite (300 de oro)', 'Launch the satellite (300 gold)'), siD: tz('Aprendes Satélites, el mundo te admira y tu rival se apresura', 'You learn Satellites, the world admires you and your rival hurries'), cuesta: 300,
+    no: tz('Gastar en la Tierra', 'Spend on Earth'), noD: tz('+4 de oro por turno', '+4 gold per turn'),
+    fx: (f) => { const t = E.tech(f, 'satelites'); E.att(f, null, 8); const g = rivalFrio(f); if (g >= 0) push('espacio', g, 30); return tz(`${fname(f)} pone el primer satélite en órbita${t ? ' (' + t + ')' : ''}: empieza la carrera espacial.`, `${fname(f)} puts the first satellite into orbit${t ? ' (' + t + ')' : ''}: the space race begins.`); },
+    fxNo: (f) => { addIng(f, 4); return tz('El dinero se queda en la Tierra.', 'The money stays on Earth.'); } });
+
+  add({ id: 'muro', y0: 1975, y1: 2010, real: 1989, prota: 'rus', tipo: 'pasa', unico: false, img: 'prj_eurotunel', adv: 'dip',
+    n: tz('Cae el telón de acero', 'The iron curtain falls'),
+    llaveT: tz('Una potencia que lleva décadas en guerra o tensión con un gran rival', 'A power that has spent decades at war or in tension with a great rival'),
+    llave: (f) => rivalFrio(f) >= 0 && nC(f) >= 8,
+    verdad: tz('En los años ochenta la economía soviética no puede pagar la carrera de armamentos. Gorbachov abre la mano (glásnost, perestroika) y en 1989 Polonia celebra elecciones libres, Hungría abre su frontera y el 9 de noviembre los berlineses derriban el Muro. En 1991 la Unión Soviética se disuelve en quince repúblicas y termina la Guerra Fría.',
+      'In the 1980s the Soviet economy could not pay for the arms race. Gorbachev loosened his grip (glasnost, perestroika) and in 1989 Poland held free elections, Hungary opened its border and on 9 November Berliners tore down the Wall. In 1991 the Soviet Union dissolved into fifteen republics and the Cold War ended.'),
+    c: [K.pobre({ n: tz('Una economía que no da más', 'An economy at breaking point'), w: 1.2 }), K.ejer(20, { n: tz('Un ejército demasiado caro', 'An army too costly to keep') }), K.malestar({ n: tz('Ganas de libertad', 'Longing for freedom') }), K.lejos({ n: tz('Pueblos que quieren irse', 'Peoples who want to leave') })],
+    aviso: [
+      { n: tz('Reformas y apertura', 'Reforms and openness'), d: tz('La presión baja; +2 de oro por turno', 'Pressure falls; +2 gold per turn'), fn: (f) => { bump('muro', f, -30); addIng(f, 2); } },
+      { n: tz('Mano dura', 'Iron fist'), d: '', fn: () => { } },
+    ],
+    fx: (f) => { const g = rivalFrio(f); if (g >= 0) { E.peace(f, g); G.attitude[f][g] = Math.min(100, G.attitude[f][g] + 40); G.attitude[g][f] = Math.min(100, G.attitude[g][f] + 40); } const c0 = capital(f); const cs = citiesOf(f).filter((c) => c0 && cheb(c.x, c.y, c0.x, c0.y) > KS(25)).slice(0, 3); const nu = E.neutral(); const took = nu >= 0 ? E.flip(cs, nu) : []; return tz(`Cae el telón de acero en ${fname(f)}: acaba la rivalidad${g >= 0 ? ' con ' + fname(g) : ''}${took.length ? ' y ' + took.join(', ') + (took.length > 1 ? ' se independizan' : ' se independiza') : ''}.`, `The iron curtain falls in ${fname(f)}: the rivalry${g >= 0 ? ' with ' + fname(g) : ''} ends${took.length ? ' and ' + took.join(', ') + (took.length > 1 ? ' become independent' : ' becomes independent') : ''}.`); } });
+
+  add({ id: 'red', y0: 1980, y1: 2030, real: 1991, prota: 'usa', tipo: 'haces', unico: false, img: 'prj_burj', adv: 'cie', ch: 'rutas',
+    n: tz('La red mundial', 'The world wide web'),
+    llaveT: tz('Computación', 'Computing'),
+    llave: (f) => has(f, 'computacion'),
+    verdad: tz('ARPANET une ordenadores de universidades estadounidenses desde 1969. En 1989-1991, en el CERN de Ginebra, Tim Berners-Lee inventa la World Wide Web y la deja libre, sin patente. En veinte años la usan miles de millones de personas: el comercio, la ciencia, la política y la amistad pasan por la red, y con ellos los bulos y la vigilancia.',
+      'ARPANET linked computers at American universities from 1969. In 1989-1991, at CERN in Geneva, Tim Berners-Lee invented the World Wide Web and left it free, unpatented. Within twenty years billions of people used it: trade, science, politics and friendship passed through the web, and with them hoaxes and surveillance.'),
+    c: [K.edif('universidad', 6, { adv: 'cie' }), K.comercio(5, { n: tz('Comercio con todo el mundo', 'Trade with the whole world') }), K.tecn(['computacion', 'electronica', 'satelites'], { n: tz('Ordenadores y satélites', 'Computers and satellites') }), K.paz()],
+    pregunta: tz('Tus científicos proponen unir todos los ordenadores del mundo en una red abierta, sin dueño. Cualquiera podrá publicar.', 'Your scientists propose linking every computer in the world in an open network with no owner. Anyone will be able to publish.'),
+    si: tz('Red abierta y libre', 'An open, free web'), siD: tz('Aprendes Internet, +5 de oro por turno y el mundo te aprecia', 'You learn Internet, +5 gold per turn and the world likes you'),
+    no: tz('Red cerrada y vigilada', 'A closed, watched network'), noD: tz('Aprendes Internet y +3 de oro por turno; tus ciudades se calman', 'You learn Internet and +3 gold per turn; your cities calm down'),
+    fx: (f) => { const t = E.tech(f, 'internet'); addIng(f, 5); E.att(f, null, 8); return tz(`${fname(f)} abre una red mundial y libre${t ? ' (' + t + ')' : ''}.`, `${fname(f)} opens a free, worldwide web${t ? ' (' + t + ')' : ''}.`); },
+    fxNo: (f) => { E.tech(f, 'internet'); addIng(f, 3); for (const F of L) S().calm[F.id + ':malestar:' + f] = G.turn + 40; return tz('La red queda cerrada y vigilada.', 'The network stays closed and watched.'); }, noCierra: true });
+
+  // ---------- registro en el motor ----------
+  for (const F of L) {
+    F.nueva = 1;
+    // antes de 1492 cada turno son ~12 años: la ventana tiene que durar al menos unos 25 turnos
+    if (F.real < 1492) { F.y0 = Math.min(F.y0, F.real - 180); F.y1 = Math.max(F.y1, F.real + 220); }
+    // un hecho que puede repetirse (no único) ocurre como mucho a 3 pueblos: si no, cansa
+    if (!F.unico) { const lv = F.llave, mx = F.max || 3; F.llave = (f) => { const z = S(); let n = 0; for (const k in z.done) if (k.startsWith(F.id + ':') && !z.done[k].no && !z.done[k].hist) n++; if (n >= mx && !z.done[key(F.id, f)]) return false; return lv(f); }; }
+    const cz = 'cz_' + F.id; if (LAM.includes(cz) && typeof HIST_IMG !== 'undefined') { HIST_IMG[cz] = 'arte/' + cz + '.webp'; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add(cz); F.img = cz; }
+    else if (typeof HIST_IMG !== 'undefined' && !HIST_IMG[F.img]) F.img = 'ev2_guerra';
+    if (FICHA[F.id]) continue; FICHAS.push(F); FICHA[F.id] = F;
+  }
+
+  // ---------- las independencias de Estados Unidos y Brasil llegan por sus causas ----------
+  const HOLD_EM = { usa: ['trece', 1830], bra: ['independencias', 1880] };
+  if (typeof emergenceTurn === 'function' && typeof DORMANT !== 'undefined') {
+    const _et = emergenceTurn;
+    emergenceTurn = function () {
+      const z = S(), keep = [];
+      try { for (const k in HOLD_EM) { const D = DORMANT[k]; if (!D) continue; const [id, cap] = HOLD_EM[k]; const anyDone = Object.keys(z.done || {}).some((q) => q === id || q.startsWith(id + ':')); if (z.init && !anyDone && yr() <= cap) { keep.push([D, D.year]); D.year = 1e9; } } } catch (e) { }
+      try { return _et.apply(this, arguments); } finally { for (const [D, y] of keep) D.year = y; }
+    };
+  }
+
+  // ---------- cada turno: lo que el motor de 1492 hacía solo al empezar ----------
+  CZ.tick = function (z) {
+    // al abrirse la ventana, en modo histórico quien lo vivió de verdad ya lleva camino andado
+    z.op = z.op || {};
+    for (const F of L) { if (z.op[F.id] || yr() < F.y0 || z.done[F.id]) continue; z.op[F.id] = 1; if (!hist() || !F.prota) continue; const f = FK(F.prota); if (alive(f)) { const k = key(F.id, f); z.m[k] = Math.max(z.m[k] || 0, G.turn <= PRE_T ? 30 : 20); } }
+    // las comunidades judías de la cristiandad latina aparecen al llegar a 1480 aunque la partida empezara antes
+    if (!z.jud && yr() >= 1480 && yr() <= 1500 && G.rel) { z.jud = 1; for (const c of G.cities) { if (c.dead || isNeutral(c.owner) || c.size < 4 || stateRel(c.owner) !== 'catolicismo') continue; const lo = lonOf(c), la = latOf(c); const iber = lo > -10 && lo < 4 && la > 35 && la < 44, ital = lo > 6 && lo < 19 && la > 36 && la < 47, emp = lo > 6 && lo < 25 && la >= 47 && la < 55; if (iber || ital || emp) { c.fth = c.fth || {}; c.fth.judaismo = Math.max(c.fth.judaismo || 0, iber ? 16 : 10); } } }
+  };
+})();
+
 
 /* [arreglos 24l1] Feedback de Sofía tras jugar 1492 (19-dic): un solo saldo en Hacienda, Granada una sola vez,
    máximo dos ventanas informativas por turno (las demás esperan a los turnos siguientes) y cronistas menos frecuentes
@@ -37417,3 +38206,23 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   } catch (e) { }
 })();
 /* [/avisos_historial] */
+
+/* [encuadre_unidad] */
+(function () {
+  if (typeof updateSideArt !== 'function') return;
+  const st = document.createElement('style');
+  st.textContent = '#sideart[data-kind="unit"] canvas{object-position:50% 8%}';
+  document.head.appendChild(st);
+  const _usa = updateSideArt;
+  updateSideArt = function () {
+    const r = _usa.apply(this, arguments);
+    try {
+      const box = document.getElementById('sideart'); if (!box) return r;
+      let k = '';
+      if (box.dataset.key && box.dataset.key !== 'combat') { const tg = (typeof sideArtTarget === 'function') ? sideArtTarget() : null; k = tg ? tg.kind || '' : ''; }
+      if (box.dataset.kind !== k) box.dataset.kind = k;
+    } catch (e) { console.error('[encuadre_unidad]', e); }
+    return r;
+  };
+})();
+/* [/encuadre_unidad] */
