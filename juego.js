@@ -19407,7 +19407,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l49";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l50";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -22070,7 +22070,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const offer = sw ? (sw.gold ? `${sw.off.gold} <i class="ic ic-oro"></i>` : RES[sw.off.res[0]].n) : '';
       const verdict = sw ? (sw.r >= 1 ? `<b style="color:#81c784">${L('aceptarían', 'they would accept')}</b>` : sw.r > .8 ? `<b style="color:#ffd54f">${L('casi', 'almost')}</b>` : `<b style="color:#ffb74d">${L('piden más', 'they want more')}</b>`) : '';
       return { score, h: `<tr><td><span class="dot" style="background:${F.color}"></span><b>${F.name}</b>${war ? ` <span class="warn">${L('en guerra', 'at war')}</span>` : ''}<div class="dim">${info ? L('espías o embajada', 'spies or embassy') : L('solo lo visto en el mapa', 'only what you have seen on the map')}</div></td>
-        <td>${they.length ? they.map(k => { const w = resSupply(o, h, k); return w ? `<span class="cm-chip off" title="${w}">${resIco(k, 16)}${RES[k].n}</span>` : chips([k]); }).join('') + (() => { const off = they.filter(k => resSupply(o, h, k)); if (!off.length) return ''; const mk = off.filter(k => /Mercado|Market/i.test(resSupply(o, h, k))), rt = off.filter(k => !mk.includes(k)), nm = a => a.map(k => RES[k].n).join(', '); return `<div class="dim">${mk.length ? L(`${nm(mk)}: les falta un Mercado en la ciudad que lo produce.`, `${nm(mk)}: they need a Market in the city that produces it.`) : ''}${mk.length && rt.length ? '<br>' : ''}${rt.length ? L(`${nm(rt)}: no hay ruta hasta ti (carretera, río, o Puerto en los dos lados).`, `${nm(rt)}: no route to you (road, river, or a Port on both sides).`) : ''}</div>`; })() /*ia_activa_res*/ : `<span class="dim">${kr.length ? L('nada que te falte', 'nothing you lack') : L('sin informe: explora sus tierras o envía espías', 'no report: explore their lands or send spies')}</span>`}</td>
+        <td>${they.length ? they.map(k => { const w = resSupply(o, h, k); return w ? `<span class="cm-chip off" title="${w}">${resIco(k, 16)}${RES[k].n}</span>` : chips([k]); }).join('') + (() => { const off = they.filter(k => resSupply(o, h, k)); if (!off.length) return ''; const mk = off.filter(k => /Mercado|Market/i.test(resSupply(o, h, k))), rt = off.filter(k => !mk.includes(k)), nm = a => a.map(k => RES[k].n).join(', '); return `<div class="dim">${mk.length ? L(`${nm(mk)}: les falta un Mercado en la ciudad que lo produce.`, `${nm(mk)}: they need a Market in the city that produces it.`) : ''}${mk.length && rt.length ? '<br>' : ''}${rt.length ? (window.__rutaTxt ? window.__rutaTxt(o, h, rt, nm) : L(`${nm(rt)}: no hay ruta hasta ti (carretera, río, o Puerto en los dos lados).`, `${nm(rt)}: no route to you (road, river, or a Port on both sides).`)) : ''}</div>`; })() /*ia_activa_res*/ : `<span class="dim">${kr.length ? L('nada que te falte', 'nothing you lack') : L('sin informe: explora sus tierras o envía espías', 'no report: explore their lands or send spies')}</span>`}</td>
         <td>${lack == null ? (war || envoyOf(h, o) || needEnv ? `<span class="dim">${L('¿? envía un diplomático', '? send a diplomat')}</span>` : envQ ? `<span class="dim">${L('Diplomático en camino', 'Diplomat on the way')}: ${envQ.t} ${L('turnos', 'turns')}</span>` : `<button class="btn sm primary" data-cenv="${o}">${L('Enviar diplomático', 'Send diplomat')} · ${envoyCost(h, o)} <i class="ic ic-oro"></i></button>${G.fac[h].gold < envoyCost(h, o) ? `<div class="dim">${L(`Te faltan ${envoyCost(h, o) - (G.fac[h].gold | 0)} de oro.`, `You are ${envoyCost(h, o) - (G.fac[h].gold | 0)} gold short.`)}</div>` : ''}<div class="dim">${L('Con él sabrás qué le falta y podrás negociar lujos.', 'With one you will see what they lack and can trade luxuries.')}</div>`) /*[dipcom]*/ : lack.length ? chips(lack) : `<span class="dim">${L('nada', 'nothing')}</span>`}</td>
         <td>${sw ? `<div>${L('Tu', 'Your')} ${offer} ${L('por su', 'for their')} <b>${RES[sw.ask.res[0]].n}</b> · ${verdict}</div><button class="btn sm primary" data-cneg="${o}" data-cofr="${sw.gold ? 'g' + sw.off.gold : sw.off.res[0]}" data-cask="${sw.ask.res[0]}">${L('Negociar', 'Negotiate')}</button>` : war ? '' : needEnv ? `<div class="dim">${L(`Para su ${RES[blk.want].n} hace falta un diplomático allí.`, `Their ${RES[blk.want].n} needs a diplomat there.`)}</div>${envQ ? `<span class="dim">${L('Diplomático en camino', 'Diplomat on the way')}</span>` : `<button class="btn sm primary" data-cenv="${o}">${L('Enviar diplomático', 'Send diplomat')} · ${envoyCost(h, o)} <i class="ic ic-oro"></i></button>`}` : `${blk ? `<div class="dim">${blk.err}</div>` : ''}<button class="btn sm" data-cneg="${o}">${L('Negociar', 'Negotiate')}</button>`}</td></tr>` };
     }).sort((a, b) => b.score - a.score).slice(0, 7).map(x => x.h).join('');
@@ -25714,17 +25714,26 @@ function vcResFormas(g, cut, k, B, W, H) {
     if (hist() && F.prota && FACTIONS[f].key === F.prota) p += 20;
     return { p: clamp(p), vals };
   }
+  /*cz-antes*/ const czY0 = () => { try { return turnYear(ERA_START_TURN[G.startEra | 0] || 1); } catch (e) { return -99999; } };
+  const antes = (F) => typeof F.real === 'number' && F.real < czY0();
+  function czPurge() {
+    const z = S(); if (z.purg === 1) return; z.purg = 1;
+    const ids = new Set(FICHAS.filter(antes).map((F) => F.id));
+    for (const F of FICHAS) if (ids.has(F.id)) { if (z.cerr[F.id]) delete z.cerr[F.id]; if (!z.done[F.id]) { z.done[F.id] = { f: F.prota ? FK(F.prota) : -1, t: G.turn, hist: 1 }; if (F.unico === false && F.prota) z.done[key(F.id, FK(F.prota))] = z.done[F.id]; } }
+    z.log = (z.log || []).filter((x) => !(ids.has(x.id) && x.f === -1));
+    try { if (G.cro && G.cro.pages) G.cro.pages = G.cro.pages.filter((p) => !(p.kind === 'cz' && ids.has(String(p.id).slice(3)) && p.hist === false)); } catch (e) { }
+  }
   function enVentana(F) { const y = yr(); return y >= F.y0 && y <= F.y1; }
-  function abierta(F) { const z = S(); if (z.cerr[F.id]) return false; if (F.unico && z.done[F.id]) return false; return enVentana(F); }
+  function abierta(F) { const z = S(); if (z.cerr[F.id] || antes(F)) return false; if (F.unico && z.done[F.id]) return false; return enVentana(F); }
 
   // ---------- un turno del motor ----------
   function czTurn() {
     const z = S(); if (G.turn < 2) return; /*cz-eras*/
     if (!z.init) czInit();
-    try { if (window.CZ && CZ.tick) CZ.tick(z); } catch (e) { console.error('[causas_eras]', e); }
+    czPurge(); try { if (window.CZ && CZ.tick) CZ.tick(z); } catch (e) { console.error('[causas_eras]', e); }
     if (!z.modo && G.human >= 0 && !z.askedModo) { z.askedModo = 1; askModo(); }
     for (const F of FICHAS) {
-      if (!abierta(F)) { if (enVentana(F) === false && yr() > F.y1 && !z.cerr[F.id] && !z.done[F.id]) { z.cerr[F.id] = 1; logPage(F.id, -1, tz('La ventana se cierra: en tu mundo no llegó a ocurrir.', 'The window closes: in your world it never happened.')); } continue; }
+      if (!abierta(F)) { if (enVentana(F) === false && yr() > F.y1 && !antes(F) && !z.cerr[F.id] && !z.done[F.id]) { z.cerr[F.id] = 1; logPage(F.id, -1, tz('La ventana se cierra: en tu mundo no llegó a ocurrir.', 'The window closes: in your world it never happened.')); } continue; }
       const cand = [];
       for (let f = 0; f < G.fac.length; f++) {
         if (!alive(f)) continue; const k = key(F.id, f);
@@ -26141,7 +26150,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   document.head.appendChild(css);
   const tryBtn = () => { try { addBtn(); } catch (e) { } };
   tryBtn(); setInterval(tryBtn, 1500);
-  window.CZ = { FICHAS, FICHA, S, presion, czTurn, ocurre, showCronica, sellos, czEra, enEra, H: { FK, clamp, alive, citiesOf, fname, stateRel, unitsOf, isMilLand, isSea, inBox, lonOf, latOf, cityNamed, coastIn, seaNear, addIng, push, bump, logPage, spawn, okU, bestSea, capital, unhappyShare, hist, key, warWith, Y } };
+  window.CZ = { FICHAS, FICHA, S, presion, czTurn, ocurre, showCronica, sellos, czEra, enEra, czY0, antes, czPurge, H: { FK, clamp, alive, citiesOf, fname, stateRel, unitsOf, isMilLand, isSea, inBox, lonOf, latOf, cityNamed, coastIn, seaNear, addIng, push, bump, logPage, spawn, okU, bestSea, capital, unhappyShare, hist, key, warWith, Y } };
 })();
 /* [causas_eras] Las Crónicas en todas las épocas · 24l37
    Amplía el motor de causas ([causas], 1492-1650) a todas las campañas: de la Antigüedad a la Era Contemporánea.
@@ -27668,14 +27677,14 @@ function vcResFormas(g, cut, k, B, W, H) {
         if (p && p.stage === c.k) p.items.forEach((x, i) => { if (x.ok) fillPage(c.era, c.k, i, x, { via: x.via || null, pre: c.rec.pre.includes(i) && c.rec.t0 === G.turn }); });
       }
       try {
-        const z = G.cz; if (z && z.done && window.CZ && CZ.FICHAS) {
+        const z = G.cz; if (z && z.done && window.CZ && CZ.FICHAS) { try { if (CZ.czPurge) CZ.czPurge(); } catch (e) { }
           for (const F of CZ.FICHAS) {
             const d = z.done[F.id], id = 'cz:' + F.id; if (pageById(id)) continue;
             const prota = F.prota ? FACTIONS.findIndex((x) => x.key === F.prota) : -1;
             if (d && !d.hist) {
               const who = __cH(d.f) ? civ() : (G.contact && G.contact[G.human] && G.contact[G.human][d.f]) ? FACTIONS[d.f].name : L('un pueblo lejano', 'a distant people');
               addRaw({ id, kind: 'cz', era: c.era, ch: chapterAt(c.era, d.t), turn: d.t, title: F.n, text: L(`Lo vivió ${who} en ${yr(d.t)}.`, `${who} lived it in ${yr(d.t)}.`), hist: prota >= 0 ? prota === d.f : null, histText: (F.verdad || '') + (F.real ? ` (${F.real})` : ''), mine: __cH(d.f) });
-            } else if (!d && z.cerr && z.cerr[F.id]) {
+            } else if (!d && z.cerr && z.cerr[F.id] && !(CZ.antes && CZ.antes(F))) {
               addRaw({ id, kind: 'cz', era: c.era, ch: chapterAt(c.era, G.turn), turn: G.turn, title: F.n, text: L('No llegó a ocurrir: su momento pasó.', 'It never happened: its moment passed.'), hist: false, histText: (F.verdad || '') + (F.real ? ` (${F.real})` : '') });
             }
           }
@@ -39486,6 +39495,98 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
   } catch (e) { console.error('[conquista]', e); }
 })();
 /* [/conquista] */
+/* [rutas_puerto] */
+(function () {
+  const EN = false;
+  const T = (es, en) => EN ? en : es;
+  if (typeof tradeRoute !== 'function' || typeof roadReach !== 'function') return;
+  const portOK = d => !!(d && d.bld && d.bld.puerto && !isBlockaded(d));
+  // 1) transbordo: una ciudad de interior exporta por mar si llega por carretera o río a un Puerto suyo
+  //    (antes solo valía si la propia ciudad productora tenía Puerto: el oro de Tombuctú o el café de Etiopía nunca salían)
+  const _tr = tradeRoute;
+  tradeRoute = function (c, toF) {
+    const r = _tr.apply(this, arguments); if (r) return r;
+    try {
+      if (!c || !G.cities.some(d => d.owner === toF && portOK(d))) return null;
+      const reach = roadReach(c);
+      for (const d of G.cities) if (d !== c && d.owner === c.owner && reach.has(d.id) && portOK(d)) return 'sea';
+    } catch (e) { }
+    return null;
+  };
+  // 2) la IA levanta un Puerto en la ciudad de costa que produce un recurso y no tiene salida al mar
+  function srcCities(f) {
+    const set = new Set(); try { for (const k of RES_KEYS) for (const c of tradeSources(f, k)) set.add(c.id); } catch (e) { } return set;
+  }
+  if (typeof aiChooseBuild === 'function') {
+    const _cb = aiChooseBuild;
+    aiChooseBuild = function (c, ctx) {
+      try {
+        const f = c.owner;
+        if (!__cH(f) && !isNeutral(f) && c.size >= 2 && c.bld && c.bld.mercado && !c.bld.puerto && isCoastal(c.x, c.y) && canBuild(c, 'building', 'puerto')) {
+          const here = unitsAt(gi(c.x, c.y)).some(u => u.owner === f && UNITS[u.type].kind === 'land' && UNITS[u.type].a > 0);
+          if (here && srcCities(f).has(c.id)) {
+            const reach = roadReach(c), hasExit = G.cities.some(d => d !== c && d.owner === f && reach.has(d.id) && d.bld.puerto);
+            if (!hasExit && G.rng() < .6 && setBuild(c, 'building', 'puerto')) return true;
+          }
+        }
+      } catch (e) { console.warn('[rutas_puerto]', e); }
+      return _cb.apply(this, arguments);
+    };
+  }
+  // 3) el aviso de Comercio dice de qué lado falta el Puerto
+  window.__rutaTxt = function (o, h, rt, nm) {
+    try {
+      const list = nm(rt);
+      if (!G.cities.some(d => d.owner === h && portOK(d))) return T(`${list}: no llega porque tú no tienes ningún Puerto libre. Construye uno en una ciudad de costa.`, `${list}: it cannot reach you because you have no free Port. Build one in a coastal city.`);
+      const names = []; for (const k of rt) for (const c of tradeSources(o, k)) if (!names.includes(c.name)) names.push(c.name);
+      return T(`${list}: ${names.length ? names.join(', ') : 'la ciudad que lo produce'} no tiene Puerto ni carretera o río hasta un Puerto suyo. Cuando lo tenga, podrás comprarlo.`, `${list}: ${names.length ? names.join(', ') : 'the city that produces it'} has no Port, nor a road or river to one of their Ports. Once it does, you can buy it.`);
+    } catch (e) { return T(`${nm(rt)}: no hay ruta hasta ti.`, `${nm(rt)}: no route to you.`); }
+  };
+})();
+/* [/rutas_puerto] */
+/* [equilibrio_prod] */
+(function () {
+  const EN = false;
+  // Sofía 21-dic: «en Normal tengo 4 veces más unidades que cualquier IA; salen demasiado baratas en escudos».
+  // Medido en 1492: la mejor ciudad da ~40 escudos y un lancero costaba 65 (menos de 2 turnos). Desde 1492 las unidades
+  // militares cuestan ×1,6 (colonos y obreros no) y los edificios ×1,25 más (no las maravillas); comprar sigue siendo ×1,5 sobre lo que falte.
+  const UM = 1.6, BM = 1.25;
+  if (typeof cityItemCost !== 'function') return;
+  const post = () => { try { return (G.turn || 1) > (typeof PRE_T !== 'undefined' ? PRE_T : 360) || (G.startEra || 0) >= 3; } catch (e) { return false; } };
+  const _ic = cityItemCost;
+  cityItemCost = function (c, kind, key) {
+    const v = _ic.apply(this, arguments);
+    try {
+      if (kind === 'wealth' || !(v > 0) || v >= 1e8 || !post()) return v;
+      if (kind === 'unit') { const U = UNITS[key]; return U && (U.a > 0) && !U.settler && !U.worker && key !== 'colono' && key !== 'obrero' ? Math.max(1, Math.round(v * UM)) : v; }
+      if (kind === 'building' && BUILDINGS[key] && !BUILDINGS[key].wonder) return Math.max(1, Math.round(v * BM));
+    } catch (e) { }
+    return v;
+  };
+  // la IA se arma cuando el ejército del jugador cercano la supera con creces (antes seguía con edificios)
+  if (typeof aiChooseBuild === 'function') {
+    const isMil = u => { const U = UNITS[u.type]; return U && !u.dead && U.kind === 'land' && U.a > 0 && !U.leader && !U.envoy && !U.settler && !U.worker; };
+    let CT = -1, CM = null;
+    const counts = () => { if (CT === G.turn && CM && CM.g === G) return CM; const m = { g: G }; for (const u of G.units) if (isMil(u)) m[u.owner] = (m[u.owner] || 0) + 1; CT = G.turn; CM = m; return m; };
+    const _cb = aiChooseBuild;
+    aiChooseBuild = function (c, ctx) {
+      try {
+        const f = c.owner, h = G.human;
+        if (h >= 0 && f !== h && !isNeutral(f) && c.size >= 3 && G.contact[f] && G.contact[f][h] && G.rng() < .5) {
+          const m = counts(), mine = m[f] || 0, his = m[h] || 0, cities = (ctx && ctx.cities ? ctx.cities.length : 1);
+          if (his > mine * 1.8 && mine < cities * 4) {
+            let best = null, bv = -1;
+            for (const k in UNITS) { const U = UNITS[k]; if (!U || U.kind !== 'land' || !(U.a > 0) || U.settler || U.worker || U.leader || U.envoy || U.missile || U.slave || ['general', 'almirante', 'esclavo', 'partisano', 'medico', 'monje', 'diplomatico', 'maquinaria'].includes(k)) continue;
+              if (!canBuild(c, 'unit', k)) continue; const v = U.a + U.d + (U.mounted ? .5 : 0) - (U.siege ? 2 : 0); if (v > bv) { bv = v; best = k; } }
+            if (best && setBuild(c, 'unit', best)) return true;
+          }
+        }
+      } catch (e) { console.warn('[equilibrio_prod]', e); }
+      return _cb.apply(this, arguments);
+    };
+  }
+})();
+/* [/equilibrio_prod] */
 /* [coop] Multijugador cooperativo (prototipo 2 jugadores, 21-dic). El navegador del anfitrión hace de servidor por
    WebRTC (PeerJS + su servidor público de señalización); el otro entra con un código de sala o el enlace ?sala=CODIGO.
    Turnos simultáneos: cada uno juega su civilización en su copia; al pulsar los dos «Fin de turno», el invitado manda su
