@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l27";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l28";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -36186,3 +36186,97 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
   } catch (e) { console.error('[fe_lengua]', e); }
 })(false);
 /* [/fe_lengua] */
+/* [avisos_iguales] */
+(function () {
+  const LL = (a, b) => (window.IMP_LANG === 'en' ? b : a);
+  const css = document.createElement('style');
+  css.textContent = `
+#modal-box .evt.av-ig .evt-opts .btn .dim .ic{vertical-align:-2px}
+#modal-box .evt.av-ig .mrow.av-sec{margin-top:10px;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+#modal-box .evt.av-ig .mrow.av-sec .btn{font-size:13px;padding:7px 12px}`;
+  document.head.appendChild(css);
+
+  // mismo zoom para toda ventana con la plantilla de acontecimiento: solo depende de la pantalla
+  function zoomFor() { return Math.max(1, Math.min(1.5, window.innerWidth / 1000, window.innerHeight / 560)); }
+  const _fit = fitModal;
+  fitModal = function () {
+    const r = _fit.apply(this, arguments);
+    try {
+      const box = document.getElementById('modal-box'), mz = document.getElementById('mz');
+      if (!box || !mz || !mz.querySelector(':scope > .evt')) return r;
+      box.style.maxWidth = ''; mz.style.zoom = 1; box.style.overflowY = '';
+      const cs = getComputedStyle(box), origMax = parseFloat(cs.maxWidth) || 1100;
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 8, availH = window.innerHeight * 0.94 - padY;
+      let z = zoomFor();
+      box.style.maxWidth = Math.min(origMax * z, window.innerWidth * 0.97) + 'px'; mz.style.zoom = z;
+      // si no cabe, se reduce un poco (máx. 12 %) y lo demás se desplaza con la rueda
+      const h = mz.getBoundingClientRect().height;
+      if (h > availH) { const z2 = Math.max(z * 0.88, z * availH / h); mz.style.zoom = z2; box.style.maxWidth = Math.min(origMax * z2, window.innerWidth * 0.97) + 'px'; if (mz.getBoundingClientRect().height > availH) box.style.overflowY = 'auto'; }
+    } catch (e) { console.error('[avisos_iguales]', e); }
+    return r;
+  };
+
+  // construye la plantilla común con los botones originales (conservan sus manejadores)
+  function rebuild(o) {
+    const box = document.getElementById('modal-box'), mz = document.getElementById('mz'); if (!box || !mz) return;
+    const ev = document.createElement('div'); ev.className = 'evt cc-av av-ig';
+    ev.innerHTML = `<div class="evt-img" id="ev-img"></div><div class="evt-body"><div class="evt-k">${o.kicker}</div><h2>${o.title}</h2><p class="evt-say">${o.text}</p>${o.note ? `<p class="evt-note">${o.note}</p>` : ''}<div class="evt-opts"></div><div class="mrow av-sec"></div></div>`;
+    const opts = ev.querySelector('.evt-opts');
+    for (const c of o.cards) {
+      const b = document.createElement('button'); b.className = 'btn' + (c.primary ? ' primary' : '') + (c.dis ? ' disabled' : '');
+      b.innerHTML = `<b>${c.n}</b><br><span class="dim">${c.d}</span>`; if (c.dis) b.disabled = true;
+      b.onclick = () => c.src.click(); opts.appendChild(b);
+    }
+    const sec = ev.querySelector('.av-sec'); for (const b of o.sec) { b.classList.remove('primary'); sec.appendChild(b); }
+    if (o.art) try { o.art.className = 'portrait histimg'; ev.querySelector('#ev-img').appendChild(o.art); } catch (e) { }
+    mz.innerHTML = ''; mz.appendChild(ev);
+    box.className = 'wide'; fitModal();
+  }
+
+  const _oa = openAdvice;
+  openAdvice = function (c, a, more) {
+    const r = _oa.apply(this, arguments);
+    try {
+      const mz = document.getElementById('mz'), adv = mz && mz.querySelector(':scope > .adv'); if (!adv || !adv.querySelector('.adv-head')) return r;
+      const ps = adv.querySelectorAll('.adv-head p'), blocked = a.why === 'blocked', f = G.human;
+      const cards = [...adv.querySelectorAll('.adv-cards .advcard')].slice(0, 3).map((k, i) => {
+        const src = k.querySelector('button[data-i]'), it = k.querySelector('.ac-item'), nm = it && it.querySelector('b') ? it.querySelector('b').textContent : '';
+        const cost = it && it.querySelector('.dim') ? it.querySelector('.dim').innerHTML : '', who = k.querySelector('.ac-name b'), q = k.querySelector('.ac-quote'), miss = k.querySelector('.ac-miss');
+        return { src, n: LL('Producir ', 'Produce ') + nm, d: `${who ? who.textContent + ': ' : ''}${q ? q.textContent : ''}${cost ? ' · ' + cost : ''}${miss ? ' · ' + miss.textContent.replace(/\s*—.*$/, '') : ''}`, dis: !src || src.disabled, primary: i === 0 };
+      });
+      const sec = [...adv.querySelectorAll(':scope > .mrow button')];
+      let art = null; try { if (a.prev) art = itemIconEl(a.prev.kind, a.prev.key, FACTIONS[f].key, 300); } catch (e) { }
+      rebuild({
+        kicker: c.name + ' · ' + (blocked ? LL('Obra bloqueada', 'Work blocked') : LL('Obra terminada', 'Work finished')),
+        title: blocked ? itemName(c, a.prev.kind, a.prev.key) : (a.done || ''),
+        text: blocked ? (ps[0] ? ps[0].innerHTML : '') : LL('¿Qué producimos ahora?', 'What should we produce next?'),
+        note: ps[1] ? ps[1].innerHTML : '', cards, sec, art,
+      });
+    } catch (e) { console.error('[avisos_iguales] obra', e); }
+    return r;
+  };
+
+  const _ot = openTechAdvice;
+  openTechAdvice = function (a, more) {
+    const r = _ot.apply(this, arguments);
+    try {
+      const mz = document.getElementById('mz'), adv = mz && mz.querySelector(':scope > .adv'); if (!adv || !adv.querySelector('.adv-head')) return r;
+      const f = G.human, ad = advisorOf(f, 'cie'), recs = techAdvice(f).slice(0, 3);
+      const cards = [...adv.querySelectorAll('.adv-cards .advcard')].slice(0, 3).map((k, i) => {
+        const src = k.querySelector('button[data-i]'), nm = k.querySelector('.ac-name b'), cost = k.querySelector('.ac-name .dim'), q = k.querySelector('.ac-quote');
+        return { src, n: LL('Investigar ', 'Research ') + (nm ? nm.textContent : ''), d: `${q ? q.textContent : ''}${cost ? ' ' + cost.innerHTML.replace(/^\s*·\s*/, '· ') : ''}`, dis: !src || src.disabled, primary: i === 0 };
+      });
+      const sec = [...adv.querySelectorAll(':scope > .mrow button')];
+      let art = null; try { const id = (a && a.id) || (recs[0] && recs[0].id); if (id) art = techArtEl(id, 300); } catch (e) { }
+      const h2 = adv.querySelector('.adv-head h2');
+      rebuild({
+        kicker: LL('Ciencia', 'Science') + ' · ' + ad.name,
+        title: a && a.done ? a.done : (h2 ? h2.textContent : ''),
+        text: a && a.done ? LL('¡Descubierto! ¿Qué estudiamos a continuación?', 'Discovered! What should we study next?') : LL('¿Qué estudiamos a continuación?', 'What should we study next?'),
+        note: more ? `${more} ${more === 1 ? LL('decisión más', 'more decision') : LL('decisiones más', 'more decisions')}` : '', cards, sec, art,
+      });
+    } catch (e) { console.error('[avisos_iguales] ciencia', e); }
+    return r;
+  };
+})();
+/* [/avisos_iguales] */
