@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l45";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l46";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -26945,6 +26945,29 @@ function vcResFormas(g, cut, k, B, W, H) {
     const cz = 'cz_' + F.id; if (LAM.includes(cz) && typeof HIST_IMG !== 'undefined') { HIST_IMG[cz] = 'arte/' + cz + '.webp'; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add(cz); F.img = cz; }
     else if (typeof HIST_IMG !== 'undefined' && !HIST_IMG[F.img]) F.img = 'ev2_guerra';
     if (FICHA[F.id]) continue; FICHAS.push(F); FICHA[F.id] = F;
+  }
+
+  // ---------- rasgo de la época contemporánea (1936-1991): 16 pueblos no tenían y la pantalla de inicio mostraba el rasgo general
+  //            (España 1936 con «Carabelas un 20 % más baratas»); el juego reutilizaba el de 1880
+  if (typeof SPECIAL !== 'undefined') {
+    const R7 = {
+      cat: ['Desarrollismo y turismo: +10 % de producción y +10 % de oro.', 'Development and tourism: +10 % production and +10 % gold.', { prod: 1.1, gold: 1.1 }],
+      isl: ['Petróleo y nacionalismo árabe: +15 % de oro y +5 % de producción.', 'Oil and Arab nationalism: +15 % gold and +5 % production.', { gold: 1.15, prod: 1.05 }],
+      bud: ['Industrialización planificada: +15 % de producción.', 'Planned industrialisation: +15 % production.', { prod: 1.15 }],
+      pro: ['Milagro económico: +10 % de producción y Fábricas un 20 % más baratas.', 'Economic miracle: +10 % production and Factories 20 % cheaper.', { prod: 1.1, bld: { fabrica: .8 } }],
+      mes: ['Milagro mexicano: +10 % de producción y +10 % de oro.', 'Mexican miracle: +10 % production and +10 % gold.', { prod: 1.1, gold: 1.1 }],
+      afr: ['Descolonización: +10 % de oro y +10 % de ciencia.', 'Decolonisation: +10 % gold and +10 % science.', { gold: 1.1, sci: 1.1 }],
+      ind: ['Revolución verde: las ciudades crecen un 10 % más rápido y +10 % de ciencia.', 'Green Revolution: cities grow 10 % faster and +10 % science.', { grow: .9, sci: 1.1 }],
+      fra: ['Treinta Gloriosos: +10 % de producción y +10 % de ciencia.', 'Trente Glorieuses: +10 % production and +10 % science.', { prod: 1.1, sci: 1.1 }],
+      ing: ['Estado del bienestar: +10 % de ciencia y las ciudades crecen un 10 % más rápido.', 'Welfare state: +10 % science and cities grow 10 % faster.', { sci: 1.1, grow: .9 }],
+      jap: ['Milagro japonés: +15 % de producción y +10 % de ciencia.', 'Japanese miracle: +15 % production and +10 % science.', { prod: 1.15, sci: 1.1 }],
+      sea: ['Exportaciones y turismo: +15 % de oro y +5 % de producción.', 'Exports and tourism: +15 % gold and +5 % production.', { gold: 1.15, prod: 1.05 }],
+      ita: ['Milagro italiano: +10 % de producción y +10 % de oro.', 'Italian miracle: +10 % production and +10 % gold.', { prod: 1.1, gold: 1.1 }],
+      gre: ['Navieros del mundo: +15 % de oro y Puertos un 20 % más baratos.', 'Shipowners of the world: +15 % gold and Harbours 20 % cheaper.', { gold: 1.15, bld: { puerto: .8 } }],
+      per: ['Petróleo y reformas: +15 % de oro y +5 % de ciencia.', 'Oil and reforms: +15 % gold and +5 % science.', { gold: 1.15, sci: 1.05 }],
+      vie: ['Resistencia y reconstrucción: Murallas un 25 % más baratas y +10 % de producción.', 'Resistance and rebuilding: Walls 25 % cheaper and +10 % production.', { bld: { murallas: .75 }, prod: 1.1 }]
+    };
+    for (const k in R7) { const a = SPECIAL[k]; if (Array.isArray(a) && !a[7]) { while (a.length < 7) a.push(a[a.length - 1]); a[7] = Object.assign({ t: EN ? R7[k][1] : R7[k][0] }, R7[k][2]); } }
   }
 
   // ---------- láminas propias de inicio de campaña (cs_<civ>_<época>): cada pueblo con su lugar y su tiempo ----------
