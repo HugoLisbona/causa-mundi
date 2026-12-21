@@ -19399,7 +19399,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l17";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l18";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -33642,6 +33642,452 @@ try { (function () {
     .bta-sum .vet{margin-top:9px;color:#9fe0a0;font-size:13px} .bta-sum .cont{margin-top:9px;font:italic 11px Georgia,serif;color:#8a8574}`;
   document.head.appendChild(css);
 })();
+
+
+
+/* [unidades_sanas] */
+(function () {
+  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
+  const isSeaU = (u) => UNITS[u.type] && UNITS[u.type].kind === 'sea';
+  const isAirU = (u) => UNITS[u.type] && UNITS[u.type].kind === 'air';
+  function nearTile(u, wantWater) {
+    let best = null, bd = 1e9;
+    for (let r = 1; r <= 12 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = nrmX(u.x + dx), y = u.y + dy; if (!inB(x, y)) continue;
+      const j = gi(x, y), w = isWaterT(G.terrain[j]); if (w !== wantWater) continue;
+      if ((G.umap.get(j) || []).some((v) => v.owner !== u.owner && !v.dead)) continue;
+      const c = G.cmap.get(j); if (c && c.owner !== u.owner) continue;
+      const d = r + (G.tileOwner[j] === u.owner ? 0 : 3); if (d < bd) { bd = d; best = [x, y]; }
+    }
+    return best;
+  }
+  window.impSanear = function (why) {
+    if (!G || !G.units || !G.umap) return 0;
+    let fixed = 0; const log = [];
+    // a) tipos desconocidos o coordenadas imposibles
+    const ok = [];
+    for (const u of G.units) {
+      if (u.dead) { ok.push(u); continue; }
+      if (!UNITS[u.type] || !Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isInteger(u.x) || !Number.isInteger(u.y) || !inB(nrmX(u.x), u.y)) { log.push('fuera ' + u.type + ' ' + u.x + ',' + u.y); fixed++; continue; }
+      ok.push(u);
+    }
+    if (ok.length !== G.units.length) G.units = ok;
+    // b) índice de casillas coherente con la lista
+    let bad = false; const seen = new Set();
+    const live = G.units.filter((u) => !u.dead);
+    for (const u of live) { const a = G.umap.get(gi(u.x, u.y)); if (!a || !a.includes(u)) { bad = true; break; } }
+    if (!bad) { for (const [k, a] of G.umap) for (const v of a) if (!v.dead) seen.add(v); if (seen.size !== live.length) bad = true; }
+    if (bad) { G.umap = new Map(); for (const u of live) { const i = gi(u.x, u.y); let a = G.umap.get(i); if (!a) { a = []; G.umap.set(i, a); } a.push(u); } log.push('umap rehecho'); fixed++; }
+    // c) tierra en el agua sin barco propio / barco en tierra fuera de ciudad
+    for (const u of G.units.slice()) {
+      if (u.dead || isAirU(u)) continue; const i = gi(u.x, u.y), w = isWaterT(G.terrain[i]);
+      if (!isSeaU(u) && w) { const ship = (G.umap.get(i) || []).some((v) => v !== u && v.owner === u.owner && isSeaU(v) && !v.dead); if (ship) continue; const t = nearTile(u, false); if (t) { relocate(u, t[0], t[1]); u.order = null; log.push('a tierra ' + u.type); fixed++; } }
+      else if (isSeaU(u) && !w && !G.cmap.has(i)) { const t = nearTile(u, true); if (t) { relocate(u, t[0], t[1]); u.order = null; log.push('al agua ' + u.type); fixed++; } }
+    }
+    if (UI && UI.sel && (UI.sel.dead || !G.units.includes(UI.sel))) UI.sel = null;
+    if (fixed) { console.warn('[saneado ' + (why || '') + ']', log.join(' · ')); try { UI.dirty = true; G._rc = null; } catch (e) { } }
+    return fixed;
+  };
+  // al cargar: fuera unidades de tipo desconocido antes de reconstruir (si no, la carga falla entera)
+  const _ds = deserializeGame; deserializeGame = function (str) {
+    try { if (typeof str === 'string' && str.indexOf('"units"') >= 0) { const o = JSON.parse(str); if (o && o._wc) { delete o._wc; str = JSON.stringify(o); } if (o && Array.isArray(o.units)) { const n = o.units.length; o.units = o.units.filter((u) => u && UNITS[u.type] && Number.isFinite(u.x) && Number.isFinite(u.y)); if (o.units.length !== n) { console.warn('[saneado] fuera', n - o.units.length, 'unidades imposibles'); str = JSON.stringify(o); } } } } catch (e) { }
+    return _ds.call(this, str);
+  };
+  // G._wc (reserva de casillas de obreros, un Map) se guardaba en la partida y volvía como objeto plano:
+  // «c.m.get is not a function» en wTaken al pasar turno con una partida guardada a mitad de turno (captura de Sofía, 24l13)
+  if (typeof serializeGame === 'function') { const _sz = serializeGame; serializeGame = function () { const w = G && G._wc; if (G) delete G._wc; try { return _sz.apply(this, arguments); } finally { if (G && w) G._wc = w; } }; }
+  { const fixWc = () => { if (G && G._wc && !(G._wc.m instanceof Map)) G._wc = { t: G._wc.t, m: new Map() }; };
+    if (typeof wTaken === 'function') { const _wt = wTaken; wTaken = function () { fixWc(); return _wt.apply(this, arguments); }; }
+    if (typeof wClaim === 'function') { const _wcl = wClaim; wClaim = function () { fixWc(); return _wcl.apply(this, arguments); }; } }
+  // al cargar
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { try { impSanear('carga'); } catch (e) { console.error('[saneado]', e); } const r = _ia.apply(this, arguments); try { impSanear('carga2'); } catch (e) { } return r; }; }
+  // al empezar cada turno
+  const _et = endTurn; endTurn = function () { let r; try { r = _et.apply(this, arguments); } catch (e) { console.error('[turno]', e); setTimeout(() => showErr(e), 0); } try { impSanear('turno'); } catch (e) { console.error('[saneado]', e); } return r; };
+  // una unidad que no se puede dibujar no pide órdenes
+  const _no = needsOrders; needsOrders = function (u) { if (!u || !UNITS[u.type]) return false; return _no.apply(this, arguments); };
+  // siguiente unidad: nunca se queda colgado
+  const _gi = goIdle; goIdle = function () { try { return _gi.apply(this, arguments); } catch (e) { console.error('[siguiente]', e); try { impSanear('siguiente'); return _gi.apply(this, arguments); } catch (e2) { showErr(e2); } } };
+  // pasar turno: si algo falla, el botón vuelve y se ve el error
+  function showErr(e) {
+    try { const b = document.getElementById('btn-end'); if (b) b.disabled = false; setStatus(''); } catch (x) { }
+    const st = String((e && e.stack) || e || '').split('\n').slice(0, 4).join('\n').replace(/[<>&]/g, '');
+    try { showModal(`<h2>${tz('Algo ha fallado', 'Something went wrong')}</h2><p>${tz('El turno no ha podido terminar. Prueba otra vez; si se repite, haz una captura de esta ventana y mándala.', 'The turn could not finish. Try again; if it keeps happening, take a screenshot of this window and send it.')}</p><pre style="white-space:pre-wrap;font-size:12px;opacity:.75;max-height:160px;overflow:auto">${(e && e.message || '').replace(/[<>&]/g, '')}\n${st}</pre><div class="mrow"><button class="btn primary" id="m-close">${tz('Cerrar', 'Close')}</button></div>`, () => { const c = document.getElementById('m-close'); if (c) c.onclick = () => closeModal(); }); } catch (x) { alert((e && e.message) || e); }
+  }
+  window.impShowErr = showErr;
+  // vigía: el botón de turno nunca se queda apagado si no hay turno en marcha; una ventana cerrada a medias no bloquea
+  let etRun = 0; { const _e2 = endTurn; endTurn = function () { etRun = Date.now(); try { return _e2.apply(this, arguments); } finally { etRun = 0; } }; }
+  let offSince = 0;
+  setInterval(() => { try {
+    if (!G || !G.started) return; const b = document.getElementById('btn-end'), m = document.getElementById('modal');
+    if (UI.modal && m && m.classList.contains('hidden')) { UI.modal = false; document.body.classList.remove('modal-on'); console.warn('[vigía] ventana fantasma cerrada'); }
+    if (b && b.disabled && !etRun) { offSince = offSince || Date.now(); if (Date.now() - offSince > 6000) { b.disabled = false; try { setStatus(''); refreshPanel(); } catch (e) { } offSince = 0; console.warn('[vigía] botón de turno reactivado'); } } else offSince = 0;
+  } catch (e) { } }, 2000);
+  if (typeof doEndTurn === 'function') {
+    const _de = doEndTurn;
+    doEndTurn = function () {
+      try { impSanear('pasar'); } catch (e) { }
+      try { return _de.apply(this, arguments); } catch (e) { console.error('[turno]', e); showErr(e); }
+    };
+    try { const b = document.getElementById('btn-end'); if (b && b.onclick) b.onclick = doEndTurn; } catch (e) { }
+  }
+})();
+/* [/unidades_sanas] */
+
+/* [avisos_guerra] */
+(function () {
+  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
+  function snap() { if (!G || G.human < 0 || !G.warSince) return; const h = G.human; G.__wSeen = G.__wSeen || {}; for (let o = 0; o < G.fac.length; o++) if (o !== h && G.warSince[o] && G.warSince[o][h] > 0) G.__wSeen[o] = G.warSince[o][h]; }
+  function check() {
+    if (!G || G.human < 0 || !G.warSince || !G.__wSeen) return; const h = G.human;
+    for (let o = 0; o < G.fac.length; o++) {
+      if (o === h || !G.fac[o] || !G.fac[o].alive || isNeutral(o)) continue; const w = G.warSince[o] && G.warSince[o][h];
+      if (w > 0 && G.__wSeen[o] !== w) { G.__wSeen[o] = w; const F = FACTIONS[o].name;
+        evPush({ kind: 'ev_concilio', img: 'ev2_guerra', kicker: tz('Guerra', 'War'), title: tz(F + ' está en guerra contigo', F + ' is at war with you'), text: tz(`${F} ha roto la paz: sus ejércitos se ponen en marcha contra tus tierras. Refuerza tus ciudades fronterizas o busca aliados en Diplomacia.`, `${F} has broken the peace: its armies are marching against your lands. Reinforce your border cities or seek allies in Diplomacy.`) }); }
+      else if (!(w > 0)) delete G.__wSeen[o];
+    }
+  }
+  const _dw = declareWar; declareWar = function (a, b) { const r = _dw.apply(this, arguments); try { if (r && G.__wSeen && b === G.human) G.__wSeen[a] = G.warSince[a][b]; } catch (e) { } return r; };
+  const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { G.__wSeen = {}; snap(); } catch (e) { } return r; };
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (!G.__wSeen) { G.__wSeen = {}; snap(); } } catch (e) { } return r; }; }
+  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { check(); } catch (e) { console.error('[avisos_guerra]', e); } return r; };
+})();
+/* [/avisos_guerra] */
+
+/* [laminas_enteras] */
+(function () {
+  if (typeof histCanvas !== 'function' || typeof HIST_IMG === 'undefined') return;
+  const IM = {};
+  function whole(c, img) {
+    const w = c.width, h = c.height, ra = img.width / img.height, rc = w / h; if (Math.abs(ra - rc) / rc <= 0.12) return;
+    const g = c.getContext('2d'); g.save();
+    const r1 = Math.max(w / img.width, h / img.height); try { g.filter = 'blur(' + Math.round(w / 30) + 'px) brightness(.42) saturate(.8)'; } catch (e) { }
+    g.drawImage(img, (w - img.width * r1) / 2, (h - img.height * r1) / 2, img.width * r1, img.height * r1); try { g.filter = 'none'; } catch (e) { }
+    const r2 = Math.min(w / img.width, h / img.height), iw = img.width * r2, ih = img.height * r2; g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+    const vg = g.createRadialGradient(w / 2, h / 2, h * .45, w / 2, h / 2, h * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
+    g.restore();
+  }
+  const _hc = histCanvas;
+  histCanvas = function (key, w, h, fb) {
+    const c = _hc.apply(this, arguments);
+    try {
+      let k = key; if (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && !HIST_IMG[k]) k = HIST_ALIAS[k];
+      const src = HIST_IMG[k]; if (!src || !c || !c.getContext) return c;
+      const go = (im) => setTimeout(() => whole(c, im), 0);
+      if (IM[k] && IM[k].complete && IM[k].naturalWidth) go(IM[k]);
+      else { const im = IM[k] || (IM[k] = new Image()); if (!im.src) im.src = src; im.addEventListener('load', () => go(im), { once: true }); }
+    } catch (e) { console.error('[laminas_enteras]', e); }
+    return c;
+  };
+})();
+/* [/laminas_enteras] */
+
+/* [expediciones_logica] */
+(function () {
+  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
+  const norm = (t) => String(t || '').toLowerCase().replace(/^(la|el|los|las|the)\s+/, '').trim();
+  const fk = (f) => (FACTIONS[f] ? FACTIONS[f].key : '');
+  const capLon = (f) => { const c = capitalOf(f); return c ? xToLon(c.x) : 0; };
+
+  // ---------- 1) nombres «Nueva …» ----------
+  const NUEVA = /^(Nueva|Nuevo|Nova|New) /;
+  const COLON = { cat: 1, por: 1, ing: 1, fra: 1, hol: 1, pro: 1 };
+  const _cn = cityName;
+  cityName = function (f, x, y) {
+    const r = _cn.apply(this, arguments);
+    try {
+      if (x == null || !NUEVA.test(r) || !G) return r;
+      const mine = G.cities.filter((c) => c.owner === f && NUEVA.test(c.name)).length;
+      if (COLON[fk(f)] && mine < 2) return r;
+      const used = new Set(G.cities.map((c) => norm(c.name))), lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180);
+      const cp = G.cities.map((c) => [xToLon(c.x), yToLat(c.y)]);
+      const dd = (a, b) => { let dl = Math.abs(a - lon); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * cl, b - lat); };
+      const taken = (lo, la) => cp.some((p) => { let dl = Math.abs(p[0] - lo); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * Math.cos(la * Math.PI / 180), p[1] - la) < 0.8; });
+      const FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {}, Y = turnYear(G.turn);
+      let best = null, bd = 1e9;
+      if (typeof REAL_CITIES !== 'undefined') for (const k in REAL_CITIES) { if (!COLON[fk(f)] && COLON[k] && k !== fk(f)) continue; for (const c of REAL_CITIES[k]) { if (used.has(norm(c[0])) || NUEVA.test(c[0]) || ((c[3] | 0) > eraOf(f)) || (FY[c[0]] != null && FY[c[0]] > Y) || taken(c[1], c[2])) continue; const d = dd(c[1], c[2]); if (d < bd) { bd = d; best = c[0]; } } }
+      if (best && bd <= 10) return best;
+      const Fc = FACTIONS[f];
+      for (const n of [].concat(Fc.names || [], Fc.namesE || [])) if (n && !NUEVA.test(n) && !/\d/.test(n) && !used.has(norm(n))) return n;
+    } catch (e) { console.error('[nombres]', e); }
+    return r;
+  };
+
+  // ---------- 2) raya de Tordesillas ----------
+  const LINE = { '100': -38, '250': -42, '370': -46.6 };
+  const tordLine = () => { const t = G && G.dec && G.dec.fl && G.dec.fl.tord; if (!t || t === 'none') return null; return LINE[t] != null ? LINE[t] : -46.6; };
+  const newLand = (lon, lat) => lon < -25 || lon > 145 || (lat < 20 && lon > -20 && lon < 55) || (lon > 60 && lat < 25);
+  window.tordBan = function (f, x, y) {
+    if (!G || f < 0 || isNeutral(f) || !G.rel || !G.rel.state) return null;
+    const L = tordLine(); if (L == null || turnYear(G.turn) >= 1750) return null;
+    if (G.rel.state[f] !== 'catolicismo' || capLon(f) < -30) return null;
+    const lon = xToLon(x), lat = yToLat(y); if (!newLand(lon, lat)) return null;
+    const z = (lon < L || lon > 145) ? 'cat' : 'por', k = fk(f);
+    return k === z ? null : z;
+  };
+  const banTxt = (z) => z === 'cat'
+    ? tz('Esta tierra cae del lado de Castilla según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
+    : tz('Esta tierra cae del lado de Portugal según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
+  // Castilla y Portugal firmaron: no pueden. Los demás católicos pueden desobedecer, pero lo pagan (Sofía: «debe sufrir consecuencias»)
+  const hard = (f) => fk(f) === 'cat' || fk(f) === 'por';
+  const _cfc = canFoundCity;
+  canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && hard(f) && tordBan(f, x, y)) return false; } catch (e) { } return true; };
+  const _ss = siteScore;
+  siteScore = function (f, x, y) { try { if (G.started && f >= 0 && tordBan(f, x, y)) { if (hard(f)) return -999; const v = _ss.apply(this, arguments); return v * 0.5 - 6; } } catch (e) { } return _ss.apply(this, arguments); };
+  const _fc = foundCity;
+  foundCity = function (f, x, y) {
+    let z = null; try { if (G.started && f >= 0 && !hard(f)) z = tordBan(f, x, y); } catch (e) { }
+    const r = _fc.apply(this, arguments);
+    try { if (z && G.cities.some((c) => c.x === x && c.y === y && c.owner === f)) defy(f, z, x, y); } catch (e) { console.error('[raya]', e); }
+    return r;
+  };
+  function defy(f, z, x, y) {
+    const zo = FACTIONS.findIndex((F) => F.key === z), fs0 = G.fac[f]; fs0.defy = (fs0.defy || 0) + 1;
+    for (let o = 0; o < G.fac.length; o++) { if (o === f || !G.fac[o] || !G.fac[o].alive || !G.rel || G.rel.state[o] !== 'catolicismo') continue; G.attitude[o][f] = Math.max(-100, G.attitude[o][f] - (o === zo ? 40 : 20)); }
+    try { influence(f, -20); } catch (e) { }
+    for (const c of G.cities) if (c.owner === f) { c.fth = c.fth || {}; c.fth.catolicismo = Math.max(0, (c.fth.catolicismo || 0) - 10); }
+    const F = FACTIONS[f].name, Z = zo >= 0 ? FACTIONS[zo].name : z;
+    let war = false; if (zo >= 0 && zo !== G.human && G.fac[zo] && G.fac[zo].alive && G.attitude[zo][f] <= -60 && !atWar(zo, f)) war = declareWar(zo, f);
+    if (f === G.human) note(f, tz(`Has fundado al otro lado de la raya del papa: Roma te reprende, los reinos católicos te miran peor, ${Z} se siente agraviada${war ? ' y te declara la guerra' : ''}, pierdes influencia y la fe de tus ciudades se resiente.`, `You founded beyond the papal line: Rome rebukes you, Catholic realms frown on you, ${Z} feels wronged${war ? ' and declares war' : ''}, you lose influence and your cities' faith suffers.`), x, y);
+    else if (G.human >= 0 && (G.human === zo || (G.contact[G.human] && G.contact[G.human][f]))) note(G.human, tz(`${F} desafía la raya del papa y funda en tierras de ${Z}. Roma la reprende.`, `${F} defies the papal line and founds in ${Z}'s lands. Rome rebukes it.`), x, y);
+  }
+  const _cmf = cmdFound;
+  cmdFound = function (u) {
+    try { if (u && u.owner === G.human && hard(u.owner)) { const z = tordBan(u.owner, u.x, u.y); if (z) { note(u.owner, banTxt(z), u.x, u.y); try { if (typeof toast === 'function') toast(banTxt(z)); } catch (e) { } return; } } } catch (e) { }
+    return _cmf.apply(this, arguments);
+  };
+
+  // ---------- 3) expediciones solo cuando se puede ----------
+  const PRE = { balboa: ['colon'], ponce_leon: ['colon'], orellana: ['colon'], hernando_soto: ['colon'], coronado: ['colon'], golfo_retorno: ['colon'],
+    lewis_clark: ['colon'], transcontinental: ['colon'], vuelta_mundo: ['balboa'], tornaviaje: ['vuelta_mundo'], cook: ['vuelta_mundo'], beagle: ['vuelta_mundo'], ruta_cabo: ['ruta_guinea'] };
+  const WHY = { colon: ['aún no se ha descubierto el Nuevo Mundo', 'the New World has not been discovered yet'], balboa: ['aún nadie ha visto el Pacífico (el Mar del Sur de Balboa)', 'nobody has sighted the Pacific yet (Balboa\'s South Sea)'],
+    vuelta_mundo: ['aún nadie ha cruzado el Pacífico (la vuelta al mundo)', 'nobody has crossed the Pacific yet (the circumnavigation)'], ruta_guinea: ['aún no se conoce la costa de Guinea', 'the Guinea coast is not known yet'] };
+  const pdone = (id) => { const st = G.proj && G.proj[id]; return !!st && st.st === 'done'; };
+  window.prjMissing = function (id) { const L = PRE[id]; if (!L) return null; for (const q of L) if (PRJ_BY[q] && !pdone(q)) return q; return null; };
+  const _pa = prjAvailable;
+  prjAvailable = function (f, p) { if (p && prjMissing(p.id)) return false; return _pa.apply(this, arguments); };
+  const _ps = prjStart;
+  prjStart = function (f, id) {
+    const q = prjMissing(id); if (q) { const w = WHY[q] || ['falta «' + PRJ_BY[q].n + '»', '«' + PRJ_BY[q].n + '» is missing']; return tz('Todavía no es posible: ' + w[0] + '.', 'Not possible yet: ' + w[1] + '.'); }
+    const r = _ps.apply(this, arguments);
+    try {
+      if (!r && f === G.human) { const p = PRJ_BY[id], u = G.units.find((v) => v.expe === id && v.owner === f && !v.dead);
+        if (p && u && (p.kind === 'S' || p.kind === 'L')) { const c = G.cities.find((cc) => cc.x === u.x && cc.y === u.y); const nm = (UNITS[u.type] && UNITS[u.type].n) || '';
+          G.expQ = G.expQ || []; G.expQ.push({ id, txt: p.kind === 'S' ? tz(`se compra ${nm} en ${c ? c.name : 'tu puerto'} y zarpa hacia el primer hito.`, `${nm} is bought in ${c ? c.name : 'your port'} and sails for the first waypoint.`) : tz(`la columna sale de ${c ? c.name : 'tu capital'}.`, `the column sets out from ${c ? c.name : 'your capital'}.`), x: u.x, y: u.y });
+          setTimeout(() => { try { expFlush(); } catch (e) { } }, 400); } }
+    } catch (e) { console.error('[expediciones]', e); }
+    return r;
+  };
+
+  // ---------- 4) sale del puerto de la capital ----------
+  const _mr = prjMakeRoute;
+  prjMakeRoute = function (f, p) {
+    const e = _mr.apply(this, arguments); if (e) return e;
+    try {
+      const cap = capitalOf(f); if (!cap || !p.wp) return null;
+      let home = cap;
+      if (p.kind === 'S' && !isCoastal(cap.x, cap.y)) { const cs = G.cities.filter((c) => c.owner === f && isCoastal(c.x, c.y)).sort((a, b) => cheb(a.x, a.y, cap.x, cap.y) - cheb(b.x, b.y, cap.x, cap.y)); if (cs[0]) home = cs[0]; }
+      const st = prjState(p.id), R = st.route && st.route[f]; if (!R) return null;
+      const hp = [home.name + tz(home === cap ? ' (tu capital)' : ' (tu puerto)', home === cap ? ' (your capital)' : ' (your port)'), xToLon(home.x), yToLat(home.y)];
+      const back = p.wp[p.wp.length - 1][0] === p.wp[0][0];
+      R[0] = hp; if (back) R[R.length - 1] = hp;
+    } catch (err) { console.error('[expediciones]', err); }
+    return null;
+  };
+
+  // ---------- rutas: una expedición hecha (por el panel o por una decisión) abre sus corrientes a su dueño ----------
+  function rutasHechas() { if (!G || !G.proj || typeof openRoute !== 'function') return; for (const id in G.proj) { const st = G.proj[id], p = PRJ_BY[id]; if (st && st.st === 'done' && st.owner >= 0 && p && p.opens && G.fac[st.owner] && G.fac[st.owner].alive) for (const z of p.opens) if (!routeOpen(st.owner, z)) openRoute(st.owner, z, true); } }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
+  { const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
+  // ---------- cámara: cada aviso de hito lleva la cámara a su sitio cuando aparece ----------
+  if (typeof window.expFlush === 'function') {
+    window.expFlush = function () {
+      if (!G || !G.expQ || !G.expQ.length) return;
+      if (UI.modal || (typeof BT !== 'undefined' && BT && BT.el)) { setTimeout(expFlush, 700); return; }
+      let bx = document.getElementById('exp-toasts'); if (!bx) { bx = document.createElement('div'); bx.id = 'exp-toasts'; document.body.appendChild(bx); }
+      const L = G.expQ.splice(0).slice(-5);
+      L.forEach((e, n) => setTimeout(() => {
+        if (e.x != null) { try { centerOn(e.x, e.y); UI.dirty = true; } catch (er) { } }
+        const p = PRJ_BY[e.id], d = document.createElement('div'); d.className = 'exp-t' + (e.bad ? ' bad' : '');
+        d.innerHTML = `<i>${p && p.kind === 'L' ? '⚑' : '⚓'}</i><div><b>${p ? p.n : tz('Expedición', 'Expedition')}</b> · ${e.txt}</div>`;
+        d.onclick = () => { if (e.x != null) { centerOn(e.x, e.y); UI.dirty = true; } d.remove(); };
+        bx.appendChild(d); requestAnimationFrame(() => d.classList.add('in'));
+        setTimeout(() => { d.classList.remove('in'); setTimeout(() => d.remove(), 400); }, 4600);
+      }, n * 1700));
+    };
+  }
+})();
+/* [/expediciones_logica] */
+
+/* [movimiento] */
+(function () {
+  if (typeof showModal !== 'function' || typeof closeModal !== 'function') return;
+  const M = window.__MOV = { lite: false, slow: 0 };
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) M.lite = true; } catch (e) { }
+  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const css = document.createElement('style'); css.id = 'mov-css';
+  css.textContent =
+    /* 4. desenfoque: avisos y decisiones dejan ver el mundo desenfocado; los paneles anchos conservan el velo */
+    'body.ingame.mov-blur #modal.mov-ev{background:radial-gradient(ellipse at center,rgba(8,10,14,.50),rgba(3,5,8,.74));-webkit-backdrop-filter:blur(6px) saturate(.85);backdrop-filter:blur(6px) saturate(.85)}' +
+    'body.mov-lite #modal,body.mov-lite .mov-ghost{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}' +
+    '.mov-ghost{pointer-events:none!important;z-index:11!important}' +
+    '#modal-box{will-change:auto}' +
+    /* 3. magnificación */
+    '#topbar.mov-mag{position:relative;z-index:9}' +
+    '#topbar.mov-mag>.btn{transition:transform .09s ease-out,background .12s,border-color .12s;transform-origin:50% 28%}' +
+    '#topbar.mov-out>.btn{transition:transform .2s ' + EASE + ',background .12s,border-color .12s}';
+  document.head.appendChild(css);
+  function setLite() { M.lite = true; document.body.classList.add('mov-lite'); document.body.classList.remove('mov-blur'); }
+  function boot() { document.body.classList.toggle('mov-lite', M.lite); document.body.classList.toggle('mov-blur', !M.lite); }
+  if (document.body) boot(); else addEventListener('DOMContentLoaded', boot);
+
+  // vigilante de fluidez: cuenta fotogramas mientras dura una animación; dos veces por debajo de ~20 fps → modo ligero
+  function watch(ms) {
+    if (M.lite || M.watching) return; M.watching = true;
+    // se descuenta el primer fotograma (montar la ventana cuesta lo mismo con o sin animación)
+    let n = 0, t0 = 0;
+    const f = (t) => { if (!t0) { t0 = t; requestAnimationFrame(f); return; } n++; const dt = t - t0; if (dt < ms) requestAnimationFrame(f); else { M.watching = false; const fps = n * 1000 / dt; (M.fps = M.fps || []).push(Math.round(fps)); if (M.fps.length > 12) M.fps.shift(); if (fps < 20) { if (++M.slow >= 3) setLite(); } else M.slow = Math.max(0, M.slow - 1); } };
+    requestAnimationFrame(f);
+  }
+  const $m = () => document.getElementById('modal'), $b = () => document.getElementById('modal-box');
+  const isOpen = () => { const m = $m(); return !!m && !m.classList.contains('hidden'); };
+  const title = () => { const b = $b(), h = b && b.querySelector('h2'); return h ? h.textContent.trim().slice(0, 80) : ''; };
+  function kill(el) { if (el && el.getAnimations) for (const a of el.getAnimations()) if (a.id === 'mov') a.cancel(); }
+  function anim(el, kf, o) { try { const a = el.animate(kf, Object.assign({ easing: EASE, fill: 'none' }, o)); a.id = 'mov'; return a; } catch (e) { return null; } }
+
+  // copia congelada de un nodo (con lo pintado en sus lienzos) colocada en la misma posición, por encima de todo y sin clics
+  function ghostOf(el, whole) {
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null;
+    if (el.getElementsByTagName('*').length > 2500) return null;          // ventanas enormes: no merece la pena
+    const g = el.cloneNode(true);
+    const src = el.querySelectorAll('canvas'), dst = g.querySelectorAll('canvas');
+    for (let i = 0; i < src.length && i < 8; i++) { try { if (src[i].width * src[i].height < 4e6) { dst[i].width = src[i].width; dst[i].height = src[i].height; dst[i].getContext('2d').drawImage(src[i], 0, 0); } } catch (e) { } }
+    g.classList.add('mov-ghost'); g.setAttribute('aria-hidden', 'true'); g.inert = true;
+    // sin backdrop-filter en la copia: desenfocar el fondo en cada fotograma del fundido es lo único caro (medido: cierre a la mitad de fps)
+    if (whole) { g.style.position = 'fixed'; g.style.inset = '0'; g.classList.remove('hidden'); g.style.backdropFilter = 'none'; g.style.webkitBackdropFilter = 'none'; }
+    else {
+      const w = document.createElement('div'); w.className = 'mov-ghost'; w.style.cssText = 'position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+      g.style.margin = '0'; g.style.width = r.width + 'px'; g.style.height = r.height + 'px'; g.style.maxWidth = 'none'; g.style.maxHeight = 'none'; g.style.boxSizing = 'border-box';
+      w.appendChild(g); return { node: w, box: g, r };
+    }
+    return { node: g, box: g.querySelector('#modal-box') || g, r: el.querySelector('#modal-box') ? el.querySelector('#modal-box').getBoundingClientRect() : r };
+  }
+  function fadeGhost(G, ms, to) {
+    if (!G) return; document.body.appendChild(G.node);
+    const end = () => G.node.remove();
+    // vuelta a la ciudad: acelera hacia su punto del mapa y se apaga al final; si no, fundido simple
+    const a = to ? anim(G.node, [{ opacity: 1 }, { opacity: 1, offset: .45 }, { opacity: 0 }], { duration: ms, easing: 'linear', fill: 'forwards' })
+                 : anim(G.node, [{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+    if (to) anim(G.box, [{ transform: 'none' }, { transform: to }], { duration: ms, easing: 'cubic-bezier(.55,0,.8,.4)', fill: 'forwards' });
+    if (a) a.onfinish = end; setTimeout(end, ms + 400);
+  }
+
+  // último clic/toque: origen del crecimiento de la ciudad
+  let lastPt = null;
+  addEventListener('pointerdown', e => { lastPt = { x: e.clientX, y: e.clientY, t: performance.now(), onMap: !!(e.target && e.target.closest && e.target.closest('main')) }; }, true);
+
+  let cvOpen = null;   // { x, y } si la ventana abierta es la vista de una ciudad abierta desde el mapa
+  // ---------- 1. crossfade al abrir / cambiar ----------
+  const _show = showModal;
+  showModal = function (html, setup, wide) {
+    const was = isOpen(), oldT = was ? title() : '', oldBox = was ? $b() : null;
+    let newT = null; try { const h = /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(String(html)); if (h) { const d = document.createElement('div'); d.innerHTML = h[1]; newT = d.textContent.trim().slice(0, 80); } } catch (e) { }
+    const G = (!M.lite && was && oldBox && !(oldT && newT === oldT)) ? ghostOf(oldBox, false) : null;
+    const r = _show.apply(this, arguments);
+    try {
+      cvOpen = null;
+      const m = $m(), b = $b(); if (!m || !b) return r;
+      // avisos, acontecimientos y decisiones (.evt) y ventanitas sueltas: fondo desenfocado; ministerios y menú: velo de siempre
+      m.classList.toggle('mov-ev', !!b.querySelector('.evt') || (!wide && !b.classList.contains('wide') && !b.classList.contains('mmbox') && !b.querySelector('.min-nav,.st')));
+      if (was && title() === oldT && oldT) { G && G.node.remove(); return r; }   // solo se refresca: quieto
+      kill(m); kill(b);
+      if (was) {   // de una ventana a otra: la vieja se funde encima de la nueva
+        if (G) fadeGhost(G, 170);
+        anim(b, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200 });
+      } else {
+        anim(m, [{ opacity: 0 }, { opacity: 1 }], { duration: M.lite ? 120 : 200, easing: 'ease-out' });
+        if (!M.lite) anim(b, [{ opacity: 0, transform: 'translateY(10px) scale(.975)' }, { opacity: 1, transform: 'none' }], { duration: 240 });
+      }
+      watch(240);
+    } catch (e) { console.warn('[movimiento]', e); }
+    return r;
+  };
+  // ---------- cierre: se desvanece (la ciudad vuelve a su sitio del mapa) ----------
+  const _close = closeModal;
+  closeModal = function () {
+    let G = null, to = null;
+    try {
+      if (!M.lite && isOpen()) {
+        G = ghostOf($m(), true);
+        if (G && cvOpen) { const r = G.r, s = Math.max(.06, 64 / Math.max(1, r.width)); to = 'translate(' + (cvOpen.x - (r.left + r.width / 2)) + 'px,' + (cvOpen.y - (r.top + r.height / 2)) + 'px) scale(' + s + ')'; }
+      }
+    } catch (e) { G = null; }
+    cvOpen = null;
+    const r = _close.apply(this, arguments);
+    try { if (G && !isOpen()) fadeGhost(G, to ? 280 : 170, to); else if (G && isOpen()) { /* se abrió otra en el acto: la nueva ya hace su fundido */ } } catch (e) { }
+    return r;
+  };
+  // ---------- 2. elemento compartido: la ciudad crece desde el mapa ----------
+  if (typeof openCityView === 'function') {
+    const _ocv = openCityView;
+    openCityView = function (c) {
+      const was = isOpen(), same = was && typeof UI !== 'undefined' && UI.cvCity === c;
+      const r = _ocv.apply(this, arguments);
+      try {
+        const now = performance.now(), b = $b();
+        if (!b || !isOpen() || same) return r;
+        const p = lastPt && now - lastPt.t < 900 ? lastPt : null;
+        if (!p || M.lite) return r;
+        const R = b.getBoundingClientRect(); if (!R.width) return r;
+        kill(b); if (!was) kill($m());
+        const s = Math.max(.06, 64 / R.width), dx = p.x - (R.left + R.width / 2), dy = p.y - (R.top + R.height / 2);
+        anim(b, [{ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')', opacity: .35, borderRadius: '40px' },
+                 { opacity: 1, offset: .45 }, { transform: 'none', opacity: 1, borderRadius: getComputedStyle(b).borderRadius }], { duration: 340 });
+        if (!was) anim($m(), [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+        if (p.onMap) cvOpen = { x: p.x, y: p.y };
+        watch(340);
+      } catch (e) { console.warn('[movimiento]', e); }
+      return r;
+    };
+  }
+  // fitModal mide con getBoundingClientRect: si llega a mitad de una animación, espera a que acabe y mide entonces (una vez)
+  if (typeof fitModal === 'function') {
+    const _fit = fitModal;
+    let pend = false;
+    const busy = () => { const b = $b(); return !!b && b.getAnimations().some(a => a.id === 'mov' && a.playState === 'running'); };
+    fitModal = function () {
+      if (busy()) { if (!pend) { pend = true; const t0 = performance.now(); const w = () => { if (busy() && performance.now() - t0 < 1500) requestAnimationFrame(w); else { pend = false; try { _fit(); } catch (e) { } } }; requestAnimationFrame(w); } return; }
+      return _fit.apply(this, arguments);
+    };
+  }
+  // ---------- 3. magnificación de la barra superior ----------
+  function mag() {
+    const tb = document.getElementById('topbar'); if (!tb || tb.__mov) return; tb.__mov = 1;
+    let fine = true; try { fine = matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { }
+    if (!fine) return;
+    let px = null, raf = 0, outT = 0;
+    const R = 78, MAX = .24;
+    function apply() {
+      raf = 0; const bs = tb.querySelectorAll(':scope>.btn');
+      for (const b of bs) {
+        if (px === null || b.offsetParent === null) { if (b.style.transform) { b.style.transform = ''; b.style.zIndex = ''; } continue; }
+        const r = b.getBoundingClientRect(), d = Math.abs(px - (r.left + r.width / 2)), k = Math.max(0, 1 - d / R), sc = 1 + MAX * k * k;
+        b.style.transform = sc > 1.005 ? 'scale(' + sc.toFixed(3) + ')' : ''; b.style.zIndex = sc > 1.005 ? String(Math.round(sc * 10)) : '';
+      }
+    }
+    tb.addEventListener('pointermove', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      clearTimeout(outT); tb.classList.remove('mov-out'); tb.classList.add('mov-mag');
+      px = e.clientX; if (!raf) raf = requestAnimationFrame(apply);
+    });
+    tb.addEventListener('pointerleave', () => {
+      px = null; tb.classList.add('mov-out'); if (!raf) raf = requestAnimationFrame(apply);
+      outT = setTimeout(() => tb.classList.remove('mov-mag', 'mov-out'), 260);
+    });
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mag); else mag();
+  setTimeout(mag, 2000);
+})();
+/* [/movimiento] */
 /* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
    Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
    - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
@@ -34287,7 +34733,7 @@ try { (function () {
         let lx = 0; if (f.act && now - f.act < 700) { const q = (now - f.act) / 700; lx = Math.sin(Math.min(1, q / .55) * Math.PI) * (f.lungeTo || 80) * (q < .55 ? 1 : 0); }
         items.push({ f, x: f.x + dirOf(f.side) * lx, y: f.y, k });
       }
-      for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8, d = dirOf(side); const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
+      for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8 * (typeof fieldFit === 'function' ? fieldFit(now) : 1), d = dirOf(side);   /* monjes, médicos y general a la misma escala que las tropas */ const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
       items.sort((p, q) => p.y - q.y);
       for (const it of items) {
         if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
@@ -34364,449 +34810,3 @@ try { (function () {
   UNITS.monje.__apoyo = 1;
 })();
 /* [/frentes] */
-
-
-
-/* [unidades_sanas] */
-(function () {
-  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
-  const isSeaU = (u) => UNITS[u.type] && UNITS[u.type].kind === 'sea';
-  const isAirU = (u) => UNITS[u.type] && UNITS[u.type].kind === 'air';
-  function nearTile(u, wantWater) {
-    let best = null, bd = 1e9;
-    for (let r = 1; r <= 12 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = nrmX(u.x + dx), y = u.y + dy; if (!inB(x, y)) continue;
-      const j = gi(x, y), w = isWaterT(G.terrain[j]); if (w !== wantWater) continue;
-      if ((G.umap.get(j) || []).some((v) => v.owner !== u.owner && !v.dead)) continue;
-      const c = G.cmap.get(j); if (c && c.owner !== u.owner) continue;
-      const d = r + (G.tileOwner[j] === u.owner ? 0 : 3); if (d < bd) { bd = d; best = [x, y]; }
-    }
-    return best;
-  }
-  window.impSanear = function (why) {
-    if (!G || !G.units || !G.umap) return 0;
-    let fixed = 0; const log = [];
-    // a) tipos desconocidos o coordenadas imposibles
-    const ok = [];
-    for (const u of G.units) {
-      if (u.dead) { ok.push(u); continue; }
-      if (!UNITS[u.type] || !Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isInteger(u.x) || !Number.isInteger(u.y) || !inB(nrmX(u.x), u.y)) { log.push('fuera ' + u.type + ' ' + u.x + ',' + u.y); fixed++; continue; }
-      ok.push(u);
-    }
-    if (ok.length !== G.units.length) G.units = ok;
-    // b) índice de casillas coherente con la lista
-    let bad = false; const seen = new Set();
-    const live = G.units.filter((u) => !u.dead);
-    for (const u of live) { const a = G.umap.get(gi(u.x, u.y)); if (!a || !a.includes(u)) { bad = true; break; } }
-    if (!bad) { for (const [k, a] of G.umap) for (const v of a) if (!v.dead) seen.add(v); if (seen.size !== live.length) bad = true; }
-    if (bad) { G.umap = new Map(); for (const u of live) { const i = gi(u.x, u.y); let a = G.umap.get(i); if (!a) { a = []; G.umap.set(i, a); } a.push(u); } log.push('umap rehecho'); fixed++; }
-    // c) tierra en el agua sin barco propio / barco en tierra fuera de ciudad
-    for (const u of G.units.slice()) {
-      if (u.dead || isAirU(u)) continue; const i = gi(u.x, u.y), w = isWaterT(G.terrain[i]);
-      if (!isSeaU(u) && w) { const ship = (G.umap.get(i) || []).some((v) => v !== u && v.owner === u.owner && isSeaU(v) && !v.dead); if (ship) continue; const t = nearTile(u, false); if (t) { relocate(u, t[0], t[1]); u.order = null; log.push('a tierra ' + u.type); fixed++; } }
-      else if (isSeaU(u) && !w && !G.cmap.has(i)) { const t = nearTile(u, true); if (t) { relocate(u, t[0], t[1]); u.order = null; log.push('al agua ' + u.type); fixed++; } }
-    }
-    if (UI && UI.sel && (UI.sel.dead || !G.units.includes(UI.sel))) UI.sel = null;
-    if (fixed) { console.warn('[saneado ' + (why || '') + ']', log.join(' · ')); try { UI.dirty = true; G._rc = null; } catch (e) { } }
-    return fixed;
-  };
-  // al cargar: fuera unidades de tipo desconocido antes de reconstruir (si no, la carga falla entera)
-  const _ds = deserializeGame; deserializeGame = function (str) {
-    try { if (typeof str === 'string' && str.indexOf('"units"') >= 0) { const o = JSON.parse(str); if (o && o._wc) { delete o._wc; str = JSON.stringify(o); } if (o && Array.isArray(o.units)) { const n = o.units.length; o.units = o.units.filter((u) => u && UNITS[u.type] && Number.isFinite(u.x) && Number.isFinite(u.y)); if (o.units.length !== n) { console.warn('[saneado] fuera', n - o.units.length, 'unidades imposibles'); str = JSON.stringify(o); } } } } catch (e) { }
-    return _ds.call(this, str);
-  };
-  // G._wc (reserva de casillas de obreros, un Map) se guardaba en la partida y volvía como objeto plano:
-  // «c.m.get is not a function» en wTaken al pasar turno con una partida guardada a mitad de turno (captura de Sofía, 24l13)
-  if (typeof serializeGame === 'function') { const _sz = serializeGame; serializeGame = function () { const w = G && G._wc; if (G) delete G._wc; try { return _sz.apply(this, arguments); } finally { if (G && w) G._wc = w; } }; }
-  { const fixWc = () => { if (G && G._wc && !(G._wc.m instanceof Map)) G._wc = { t: G._wc.t, m: new Map() }; };
-    if (typeof wTaken === 'function') { const _wt = wTaken; wTaken = function () { fixWc(); return _wt.apply(this, arguments); }; }
-    if (typeof wClaim === 'function') { const _wcl = wClaim; wClaim = function () { fixWc(); return _wcl.apply(this, arguments); }; } }
-  // al cargar
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { try { impSanear('carga'); } catch (e) { console.error('[saneado]', e); } const r = _ia.apply(this, arguments); try { impSanear('carga2'); } catch (e) { } return r; }; }
-  // al empezar cada turno
-  const _et = endTurn; endTurn = function () { let r; try { r = _et.apply(this, arguments); } catch (e) { console.error('[turno]', e); setTimeout(() => showErr(e), 0); } try { impSanear('turno'); } catch (e) { console.error('[saneado]', e); } return r; };
-  // una unidad que no se puede dibujar no pide órdenes
-  const _no = needsOrders; needsOrders = function (u) { if (!u || !UNITS[u.type]) return false; return _no.apply(this, arguments); };
-  // siguiente unidad: nunca se queda colgado
-  const _gi = goIdle; goIdle = function () { try { return _gi.apply(this, arguments); } catch (e) { console.error('[siguiente]', e); try { impSanear('siguiente'); return _gi.apply(this, arguments); } catch (e2) { showErr(e2); } } };
-  // pasar turno: si algo falla, el botón vuelve y se ve el error
-  function showErr(e) {
-    try { const b = document.getElementById('btn-end'); if (b) b.disabled = false; setStatus(''); } catch (x) { }
-    const st = String((e && e.stack) || e || '').split('\n').slice(0, 4).join('\n').replace(/[<>&]/g, '');
-    try { showModal(`<h2>${tz('Algo ha fallado', 'Something went wrong')}</h2><p>${tz('El turno no ha podido terminar. Prueba otra vez; si se repite, haz una captura de esta ventana y mándala.', 'The turn could not finish. Try again; if it keeps happening, take a screenshot of this window and send it.')}</p><pre style="white-space:pre-wrap;font-size:12px;opacity:.75;max-height:160px;overflow:auto">${(e && e.message || '').replace(/[<>&]/g, '')}\n${st}</pre><div class="mrow"><button class="btn primary" id="m-close">${tz('Cerrar', 'Close')}</button></div>`, () => { const c = document.getElementById('m-close'); if (c) c.onclick = () => closeModal(); }); } catch (x) { alert((e && e.message) || e); }
-  }
-  window.impShowErr = showErr;
-  // vigía: el botón de turno nunca se queda apagado si no hay turno en marcha; una ventana cerrada a medias no bloquea
-  let etRun = 0; { const _e2 = endTurn; endTurn = function () { etRun = Date.now(); try { return _e2.apply(this, arguments); } finally { etRun = 0; } }; }
-  let offSince = 0;
-  setInterval(() => { try {
-    if (!G || !G.started) return; const b = document.getElementById('btn-end'), m = document.getElementById('modal');
-    if (UI.modal && m && m.classList.contains('hidden')) { UI.modal = false; document.body.classList.remove('modal-on'); console.warn('[vigía] ventana fantasma cerrada'); }
-    if (b && b.disabled && !etRun) { offSince = offSince || Date.now(); if (Date.now() - offSince > 6000) { b.disabled = false; try { setStatus(''); refreshPanel(); } catch (e) { } offSince = 0; console.warn('[vigía] botón de turno reactivado'); } } else offSince = 0;
-  } catch (e) { } }, 2000);
-  if (typeof doEndTurn === 'function') {
-    const _de = doEndTurn;
-    doEndTurn = function () {
-      try { impSanear('pasar'); } catch (e) { }
-      try { return _de.apply(this, arguments); } catch (e) { console.error('[turno]', e); showErr(e); }
-    };
-    try { const b = document.getElementById('btn-end'); if (b && b.onclick) b.onclick = doEndTurn; } catch (e) { }
-  }
-})();
-/* [/unidades_sanas] */
-
-/* [avisos_guerra] */
-(function () {
-  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
-  function snap() { if (!G || G.human < 0 || !G.warSince) return; const h = G.human; G.__wSeen = G.__wSeen || {}; for (let o = 0; o < G.fac.length; o++) if (o !== h && G.warSince[o] && G.warSince[o][h] > 0) G.__wSeen[o] = G.warSince[o][h]; }
-  function check() {
-    if (!G || G.human < 0 || !G.warSince || !G.__wSeen) return; const h = G.human;
-    for (let o = 0; o < G.fac.length; o++) {
-      if (o === h || !G.fac[o] || !G.fac[o].alive || isNeutral(o)) continue; const w = G.warSince[o] && G.warSince[o][h];
-      if (w > 0 && G.__wSeen[o] !== w) { G.__wSeen[o] = w; const F = FACTIONS[o].name;
-        evPush({ kind: 'ev_concilio', img: 'ev2_guerra', kicker: tz('Guerra', 'War'), title: tz(F + ' está en guerra contigo', F + ' is at war with you'), text: tz(`${F} ha roto la paz: sus ejércitos se ponen en marcha contra tus tierras. Refuerza tus ciudades fronterizas o busca aliados en Diplomacia.`, `${F} has broken the peace: its armies are marching against your lands. Reinforce your border cities or seek allies in Diplomacy.`) }); }
-      else if (!(w > 0)) delete G.__wSeen[o];
-    }
-  }
-  const _dw = declareWar; declareWar = function (a, b) { const r = _dw.apply(this, arguments); try { if (r && G.__wSeen && b === G.human) G.__wSeen[a] = G.warSince[a][b]; } catch (e) { } return r; };
-  const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { G.__wSeen = {}; snap(); } catch (e) { } return r; };
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (!G.__wSeen) { G.__wSeen = {}; snap(); } } catch (e) { } return r; }; }
-  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { check(); } catch (e) { console.error('[avisos_guerra]', e); } return r; };
-})();
-/* [/avisos_guerra] */
-
-/* [laminas_enteras] */
-(function () {
-  if (typeof histCanvas !== 'function' || typeof HIST_IMG === 'undefined') return;
-  const IM = {};
-  function whole(c, img) {
-    const w = c.width, h = c.height, ra = img.width / img.height, rc = w / h; if (Math.abs(ra - rc) / rc <= 0.12) return;
-    const g = c.getContext('2d'); g.save();
-    const r1 = Math.max(w / img.width, h / img.height); try { g.filter = 'blur(' + Math.round(w / 30) + 'px) brightness(.42) saturate(.8)'; } catch (e) { }
-    g.drawImage(img, (w - img.width * r1) / 2, (h - img.height * r1) / 2, img.width * r1, img.height * r1); try { g.filter = 'none'; } catch (e) { }
-    const r2 = Math.min(w / img.width, h / img.height), iw = img.width * r2, ih = img.height * r2; g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
-    const vg = g.createRadialGradient(w / 2, h / 2, h * .45, w / 2, h / 2, h * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
-    g.restore();
-  }
-  const _hc = histCanvas;
-  histCanvas = function (key, w, h, fb) {
-    const c = _hc.apply(this, arguments);
-    try {
-      let k = key; if (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && !HIST_IMG[k]) k = HIST_ALIAS[k];
-      const src = HIST_IMG[k]; if (!src || !c || !c.getContext) return c;
-      const go = (im) => setTimeout(() => whole(c, im), 0);
-      if (IM[k] && IM[k].complete && IM[k].naturalWidth) go(IM[k]);
-      else { const im = IM[k] || (IM[k] = new Image()); if (!im.src) im.src = src; im.addEventListener('load', () => go(im), { once: true }); }
-    } catch (e) { console.error('[laminas_enteras]', e); }
-    return c;
-  };
-})();
-/* [/laminas_enteras] */
-
-/* [expediciones_logica] */
-(function () {
-  const EN = () => window.IMP_LANG === 'en', tz = (a, b) => EN() ? b : a;
-  const norm = (t) => String(t || '').toLowerCase().replace(/^(la|el|los|las|the)\s+/, '').trim();
-  const fk = (f) => (FACTIONS[f] ? FACTIONS[f].key : '');
-  const capLon = (f) => { const c = capitalOf(f); return c ? xToLon(c.x) : 0; };
-
-  // ---------- 1) nombres «Nueva …» ----------
-  const NUEVA = /^(Nueva|Nuevo|Nova|New) /;
-  const COLON = { cat: 1, por: 1, ing: 1, fra: 1, hol: 1, pro: 1 };
-  const _cn = cityName;
-  cityName = function (f, x, y) {
-    const r = _cn.apply(this, arguments);
-    try {
-      if (x == null || !NUEVA.test(r) || !G) return r;
-      const mine = G.cities.filter((c) => c.owner === f && NUEVA.test(c.name)).length;
-      if (COLON[fk(f)] && mine < 2) return r;
-      const used = new Set(G.cities.map((c) => norm(c.name))), lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180);
-      const cp = G.cities.map((c) => [xToLon(c.x), yToLat(c.y)]);
-      const dd = (a, b) => { let dl = Math.abs(a - lon); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * cl, b - lat); };
-      const taken = (lo, la) => cp.some((p) => { let dl = Math.abs(p[0] - lo); if (dl > 180) dl = 360 - dl; return Math.hypot(dl * Math.cos(la * Math.PI / 180), p[1] - la) < 0.8; });
-      const FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {}, Y = turnYear(G.turn);
-      let best = null, bd = 1e9;
-      if (typeof REAL_CITIES !== 'undefined') for (const k in REAL_CITIES) { if (!COLON[fk(f)] && COLON[k] && k !== fk(f)) continue; for (const c of REAL_CITIES[k]) { if (used.has(norm(c[0])) || NUEVA.test(c[0]) || ((c[3] | 0) > eraOf(f)) || (FY[c[0]] != null && FY[c[0]] > Y) || taken(c[1], c[2])) continue; const d = dd(c[1], c[2]); if (d < bd) { bd = d; best = c[0]; } } }
-      if (best && bd <= 10) return best;
-      const Fc = FACTIONS[f];
-      for (const n of [].concat(Fc.names || [], Fc.namesE || [])) if (n && !NUEVA.test(n) && !/\d/.test(n) && !used.has(norm(n))) return n;
-    } catch (e) { console.error('[nombres]', e); }
-    return r;
-  };
-
-  // ---------- 2) raya de Tordesillas ----------
-  const LINE = { '100': -38, '250': -42, '370': -46.6 };
-  const tordLine = () => { const t = G && G.dec && G.dec.fl && G.dec.fl.tord; if (!t || t === 'none') return null; return LINE[t] != null ? LINE[t] : -46.6; };
-  const newLand = (lon, lat) => lon < -25 || lon > 145 || (lat < 20 && lon > -20 && lon < 55) || (lon > 60 && lat < 25);
-  window.tordBan = function (f, x, y) {
-    if (!G || f < 0 || isNeutral(f) || !G.rel || !G.rel.state) return null;
-    const L = tordLine(); if (L == null || turnYear(G.turn) >= 1750) return null;
-    if (G.rel.state[f] !== 'catolicismo' || capLon(f) < -30) return null;
-    const lon = xToLon(x), lat = yToLat(y); if (!newLand(lon, lat)) return null;
-    const z = (lon < L || lon > 145) ? 'cat' : 'por', k = fk(f);
-    return k === z ? null : z;
-  };
-  const banTxt = (z) => z === 'cat'
-    ? tz('Esta tierra cae del lado de Castilla según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
-    : tz('Esta tierra cae del lado de Portugal según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
-  // Castilla y Portugal firmaron: no pueden. Los demás católicos pueden desobedecer, pero lo pagan (Sofía: «debe sufrir consecuencias»)
-  const hard = (f) => fk(f) === 'cat' || fk(f) === 'por';
-  const _cfc = canFoundCity;
-  canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && hard(f) && tordBan(f, x, y)) return false; } catch (e) { } return true; };
-  const _ss = siteScore;
-  siteScore = function (f, x, y) { try { if (G.started && f >= 0 && tordBan(f, x, y)) { if (hard(f)) return -999; const v = _ss.apply(this, arguments); return v * 0.5 - 6; } } catch (e) { } return _ss.apply(this, arguments); };
-  const _fc = foundCity;
-  foundCity = function (f, x, y) {
-    let z = null; try { if (G.started && f >= 0 && !hard(f)) z = tordBan(f, x, y); } catch (e) { }
-    const r = _fc.apply(this, arguments);
-    try { if (z && G.cities.some((c) => c.x === x && c.y === y && c.owner === f)) defy(f, z, x, y); } catch (e) { console.error('[raya]', e); }
-    return r;
-  };
-  function defy(f, z, x, y) {
-    const zo = FACTIONS.findIndex((F) => F.key === z), fs0 = G.fac[f]; fs0.defy = (fs0.defy || 0) + 1;
-    for (let o = 0; o < G.fac.length; o++) { if (o === f || !G.fac[o] || !G.fac[o].alive || !G.rel || G.rel.state[o] !== 'catolicismo') continue; G.attitude[o][f] = Math.max(-100, G.attitude[o][f] - (o === zo ? 40 : 20)); }
-    try { influence(f, -20); } catch (e) { }
-    for (const c of G.cities) if (c.owner === f) { c.fth = c.fth || {}; c.fth.catolicismo = Math.max(0, (c.fth.catolicismo || 0) - 10); }
-    const F = FACTIONS[f].name, Z = zo >= 0 ? FACTIONS[zo].name : z;
-    let war = false; if (zo >= 0 && zo !== G.human && G.fac[zo] && G.fac[zo].alive && G.attitude[zo][f] <= -60 && !atWar(zo, f)) war = declareWar(zo, f);
-    if (f === G.human) note(f, tz(`Has fundado al otro lado de la raya del papa: Roma te reprende, los reinos católicos te miran peor, ${Z} se siente agraviada${war ? ' y te declara la guerra' : ''}, pierdes influencia y la fe de tus ciudades se resiente.`, `You founded beyond the papal line: Rome rebukes you, Catholic realms frown on you, ${Z} feels wronged${war ? ' and declares war' : ''}, you lose influence and your cities' faith suffers.`), x, y);
-    else if (G.human >= 0 && (G.human === zo || (G.contact[G.human] && G.contact[G.human][f]))) note(G.human, tz(`${F} desafía la raya del papa y funda en tierras de ${Z}. Roma la reprende.`, `${F} defies the papal line and founds in ${Z}'s lands. Rome rebukes it.`), x, y);
-  }
-  const _cmf = cmdFound;
-  cmdFound = function (u) {
-    try { if (u && u.owner === G.human && hard(u.owner)) { const z = tordBan(u.owner, u.x, u.y); if (z) { note(u.owner, banTxt(z), u.x, u.y); try { if (typeof toast === 'function') toast(banTxt(z)); } catch (e) { } return; } } } catch (e) { }
-    return _cmf.apply(this, arguments);
-  };
-
-  // ---------- 3) expediciones solo cuando se puede ----------
-  const PRE = { balboa: ['colon'], ponce_leon: ['colon'], orellana: ['colon'], hernando_soto: ['colon'], coronado: ['colon'], golfo_retorno: ['colon'],
-    lewis_clark: ['colon'], transcontinental: ['colon'], vuelta_mundo: ['balboa'], tornaviaje: ['vuelta_mundo'], cook: ['vuelta_mundo'], beagle: ['vuelta_mundo'], ruta_cabo: ['ruta_guinea'] };
-  const WHY = { colon: ['aún no se ha descubierto el Nuevo Mundo', 'the New World has not been discovered yet'], balboa: ['aún nadie ha visto el Pacífico (el Mar del Sur de Balboa)', 'nobody has sighted the Pacific yet (Balboa\'s South Sea)'],
-    vuelta_mundo: ['aún nadie ha cruzado el Pacífico (la vuelta al mundo)', 'nobody has crossed the Pacific yet (the circumnavigation)'], ruta_guinea: ['aún no se conoce la costa de Guinea', 'the Guinea coast is not known yet'] };
-  const pdone = (id) => { const st = G.proj && G.proj[id]; return !!st && st.st === 'done'; };
-  window.prjMissing = function (id) { const L = PRE[id]; if (!L) return null; for (const q of L) if (PRJ_BY[q] && !pdone(q)) return q; return null; };
-  const _pa = prjAvailable;
-  prjAvailable = function (f, p) { if (p && prjMissing(p.id)) return false; return _pa.apply(this, arguments); };
-  const _ps = prjStart;
-  prjStart = function (f, id) {
-    const q = prjMissing(id); if (q) { const w = WHY[q] || ['falta «' + PRJ_BY[q].n + '»', '«' + PRJ_BY[q].n + '» is missing']; return tz('Todavía no es posible: ' + w[0] + '.', 'Not possible yet: ' + w[1] + '.'); }
-    const r = _ps.apply(this, arguments);
-    try {
-      if (!r && f === G.human) { const p = PRJ_BY[id], u = G.units.find((v) => v.expe === id && v.owner === f && !v.dead);
-        if (p && u && (p.kind === 'S' || p.kind === 'L')) { const c = G.cities.find((cc) => cc.x === u.x && cc.y === u.y); const nm = (UNITS[u.type] && UNITS[u.type].n) || '';
-          G.expQ = G.expQ || []; G.expQ.push({ id, txt: p.kind === 'S' ? tz(`se compra ${nm} en ${c ? c.name : 'tu puerto'} y zarpa hacia el primer hito.`, `${nm} is bought in ${c ? c.name : 'your port'} and sails for the first waypoint.`) : tz(`la columna sale de ${c ? c.name : 'tu capital'}.`, `the column sets out from ${c ? c.name : 'your capital'}.`), x: u.x, y: u.y });
-          setTimeout(() => { try { expFlush(); } catch (e) { } }, 400); } }
-    } catch (e) { console.error('[expediciones]', e); }
-    return r;
-  };
-
-  // ---------- 4) sale del puerto de la capital ----------
-  const _mr = prjMakeRoute;
-  prjMakeRoute = function (f, p) {
-    const e = _mr.apply(this, arguments); if (e) return e;
-    try {
-      const cap = capitalOf(f); if (!cap || !p.wp) return null;
-      let home = cap;
-      if (p.kind === 'S' && !isCoastal(cap.x, cap.y)) { const cs = G.cities.filter((c) => c.owner === f && isCoastal(c.x, c.y)).sort((a, b) => cheb(a.x, a.y, cap.x, cap.y) - cheb(b.x, b.y, cap.x, cap.y)); if (cs[0]) home = cs[0]; }
-      const st = prjState(p.id), R = st.route && st.route[f]; if (!R) return null;
-      const hp = [home.name + tz(home === cap ? ' (tu capital)' : ' (tu puerto)', home === cap ? ' (your capital)' : ' (your port)'), xToLon(home.x), yToLat(home.y)];
-      const back = p.wp[p.wp.length - 1][0] === p.wp[0][0];
-      R[0] = hp; if (back) R[R.length - 1] = hp;
-    } catch (err) { console.error('[expediciones]', err); }
-    return null;
-  };
-
-  // ---------- rutas: una expedición hecha (por el panel o por una decisión) abre sus corrientes a su dueño ----------
-  function rutasHechas() { if (!G || !G.proj || typeof openRoute !== 'function') return; for (const id in G.proj) { const st = G.proj[id], p = PRJ_BY[id]; if (st && st.st === 'done' && st.owner >= 0 && p && p.opens && G.fac[st.owner] && G.fac[st.owner].alive) for (const z of p.opens) if (!routeOpen(st.owner, z)) openRoute(st.owner, z, true); } }
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
-  { const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
-  // ---------- cámara: cada aviso de hito lleva la cámara a su sitio cuando aparece ----------
-  if (typeof window.expFlush === 'function') {
-    window.expFlush = function () {
-      if (!G || !G.expQ || !G.expQ.length) return;
-      if (UI.modal || (typeof BT !== 'undefined' && BT && BT.el)) { setTimeout(expFlush, 700); return; }
-      let bx = document.getElementById('exp-toasts'); if (!bx) { bx = document.createElement('div'); bx.id = 'exp-toasts'; document.body.appendChild(bx); }
-      const L = G.expQ.splice(0).slice(-5);
-      L.forEach((e, n) => setTimeout(() => {
-        if (e.x != null) { try { centerOn(e.x, e.y); UI.dirty = true; } catch (er) { } }
-        const p = PRJ_BY[e.id], d = document.createElement('div'); d.className = 'exp-t' + (e.bad ? ' bad' : '');
-        d.innerHTML = `<i>${p && p.kind === 'L' ? '⚑' : '⚓'}</i><div><b>${p ? p.n : tz('Expedición', 'Expedition')}</b> · ${e.txt}</div>`;
-        d.onclick = () => { if (e.x != null) { centerOn(e.x, e.y); UI.dirty = true; } d.remove(); };
-        bx.appendChild(d); requestAnimationFrame(() => d.classList.add('in'));
-        setTimeout(() => { d.classList.remove('in'); setTimeout(() => d.remove(), 400); }, 4600);
-      }, n * 1700));
-    };
-  }
-})();
-/* [/expediciones_logica] */
-
-/* [movimiento] */
-(function () {
-  if (typeof showModal !== 'function' || typeof closeModal !== 'function') return;
-  const M = window.__MOV = { lite: false, slow: 0 };
-  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) M.lite = true; } catch (e) { }
-  const EASE = 'cubic-bezier(.2,.8,.2,1)';
-  const css = document.createElement('style'); css.id = 'mov-css';
-  css.textContent =
-    /* 4. desenfoque: avisos y decisiones dejan ver el mundo desenfocado; los paneles anchos conservan el velo */
-    'body.ingame.mov-blur #modal.mov-ev{background:radial-gradient(ellipse at center,rgba(8,10,14,.50),rgba(3,5,8,.74));-webkit-backdrop-filter:blur(6px) saturate(.85);backdrop-filter:blur(6px) saturate(.85)}' +
-    'body.mov-lite #modal,body.mov-lite .mov-ghost{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}' +
-    '.mov-ghost{pointer-events:none!important;z-index:11!important}' +
-    '#modal-box{will-change:auto}' +
-    /* 3. magnificación */
-    '#topbar.mov-mag{position:relative;z-index:9}' +
-    '#topbar.mov-mag>.btn{transition:transform .09s ease-out,background .12s,border-color .12s;transform-origin:50% 28%}' +
-    '#topbar.mov-out>.btn{transition:transform .2s ' + EASE + ',background .12s,border-color .12s}';
-  document.head.appendChild(css);
-  function setLite() { M.lite = true; document.body.classList.add('mov-lite'); document.body.classList.remove('mov-blur'); }
-  function boot() { document.body.classList.toggle('mov-lite', M.lite); document.body.classList.toggle('mov-blur', !M.lite); }
-  if (document.body) boot(); else addEventListener('DOMContentLoaded', boot);
-
-  // vigilante de fluidez: cuenta fotogramas mientras dura una animación; dos veces por debajo de ~20 fps → modo ligero
-  function watch(ms) {
-    if (M.lite || M.watching) return; M.watching = true;
-    // se descuenta el primer fotograma (montar la ventana cuesta lo mismo con o sin animación)
-    let n = 0, t0 = 0;
-    const f = (t) => { if (!t0) { t0 = t; requestAnimationFrame(f); return; } n++; const dt = t - t0; if (dt < ms) requestAnimationFrame(f); else { M.watching = false; const fps = n * 1000 / dt; (M.fps = M.fps || []).push(Math.round(fps)); if (M.fps.length > 12) M.fps.shift(); if (fps < 20) { if (++M.slow >= 3) setLite(); } else M.slow = Math.max(0, M.slow - 1); } };
-    requestAnimationFrame(f);
-  }
-  const $m = () => document.getElementById('modal'), $b = () => document.getElementById('modal-box');
-  const isOpen = () => { const m = $m(); return !!m && !m.classList.contains('hidden'); };
-  const title = () => { const b = $b(), h = b && b.querySelector('h2'); return h ? h.textContent.trim().slice(0, 80) : ''; };
-  function kill(el) { if (el && el.getAnimations) for (const a of el.getAnimations()) if (a.id === 'mov') a.cancel(); }
-  function anim(el, kf, o) { try { const a = el.animate(kf, Object.assign({ easing: EASE, fill: 'none' }, o)); a.id = 'mov'; return a; } catch (e) { return null; } }
-
-  // copia congelada de un nodo (con lo pintado en sus lienzos) colocada en la misma posición, por encima de todo y sin clics
-  function ghostOf(el, whole) {
-    const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null;
-    if (el.getElementsByTagName('*').length > 2500) return null;          // ventanas enormes: no merece la pena
-    const g = el.cloneNode(true);
-    const src = el.querySelectorAll('canvas'), dst = g.querySelectorAll('canvas');
-    for (let i = 0; i < src.length && i < 8; i++) { try { if (src[i].width * src[i].height < 4e6) { dst[i].width = src[i].width; dst[i].height = src[i].height; dst[i].getContext('2d').drawImage(src[i], 0, 0); } } catch (e) { } }
-    g.classList.add('mov-ghost'); g.setAttribute('aria-hidden', 'true'); g.inert = true;
-    // sin backdrop-filter en la copia: desenfocar el fondo en cada fotograma del fundido es lo único caro (medido: cierre a la mitad de fps)
-    if (whole) { g.style.position = 'fixed'; g.style.inset = '0'; g.classList.remove('hidden'); g.style.backdropFilter = 'none'; g.style.webkitBackdropFilter = 'none'; }
-    else {
-      const w = document.createElement('div'); w.className = 'mov-ghost'; w.style.cssText = 'position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
-      g.style.margin = '0'; g.style.width = r.width + 'px'; g.style.height = r.height + 'px'; g.style.maxWidth = 'none'; g.style.maxHeight = 'none'; g.style.boxSizing = 'border-box';
-      w.appendChild(g); return { node: w, box: g, r };
-    }
-    return { node: g, box: g.querySelector('#modal-box') || g, r: el.querySelector('#modal-box') ? el.querySelector('#modal-box').getBoundingClientRect() : r };
-  }
-  function fadeGhost(G, ms, to) {
-    if (!G) return; document.body.appendChild(G.node);
-    const end = () => G.node.remove();
-    // vuelta a la ciudad: acelera hacia su punto del mapa y se apaga al final; si no, fundido simple
-    const a = to ? anim(G.node, [{ opacity: 1 }, { opacity: 1, offset: .45 }, { opacity: 0 }], { duration: ms, easing: 'linear', fill: 'forwards' })
-                 : anim(G.node, [{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
-    if (to) anim(G.box, [{ transform: 'none' }, { transform: to }], { duration: ms, easing: 'cubic-bezier(.55,0,.8,.4)', fill: 'forwards' });
-    if (a) a.onfinish = end; setTimeout(end, ms + 400);
-  }
-
-  // último clic/toque: origen del crecimiento de la ciudad
-  let lastPt = null;
-  addEventListener('pointerdown', e => { lastPt = { x: e.clientX, y: e.clientY, t: performance.now(), onMap: !!(e.target && e.target.closest && e.target.closest('main')) }; }, true);
-
-  let cvOpen = null;   // { x, y } si la ventana abierta es la vista de una ciudad abierta desde el mapa
-  // ---------- 1. crossfade al abrir / cambiar ----------
-  const _show = showModal;
-  showModal = function (html, setup, wide) {
-    const was = isOpen(), oldT = was ? title() : '', oldBox = was ? $b() : null;
-    let newT = null; try { const h = /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(String(html)); if (h) { const d = document.createElement('div'); d.innerHTML = h[1]; newT = d.textContent.trim().slice(0, 80); } } catch (e) { }
-    const G = (!M.lite && was && oldBox && !(oldT && newT === oldT)) ? ghostOf(oldBox, false) : null;
-    const r = _show.apply(this, arguments);
-    try {
-      cvOpen = null;
-      const m = $m(), b = $b(); if (!m || !b) return r;
-      // avisos, acontecimientos y decisiones (.evt) y ventanitas sueltas: fondo desenfocado; ministerios y menú: velo de siempre
-      m.classList.toggle('mov-ev', !!b.querySelector('.evt') || (!wide && !b.classList.contains('wide') && !b.classList.contains('mmbox') && !b.querySelector('.min-nav,.st')));
-      if (was && title() === oldT && oldT) { G && G.node.remove(); return r; }   // solo se refresca: quieto
-      kill(m); kill(b);
-      if (was) {   // de una ventana a otra: la vieja se funde encima de la nueva
-        if (G) fadeGhost(G, 170);
-        anim(b, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200 });
-      } else {
-        anim(m, [{ opacity: 0 }, { opacity: 1 }], { duration: M.lite ? 120 : 200, easing: 'ease-out' });
-        if (!M.lite) anim(b, [{ opacity: 0, transform: 'translateY(10px) scale(.975)' }, { opacity: 1, transform: 'none' }], { duration: 240 });
-      }
-      watch(240);
-    } catch (e) { console.warn('[movimiento]', e); }
-    return r;
-  };
-  // ---------- cierre: se desvanece (la ciudad vuelve a su sitio del mapa) ----------
-  const _close = closeModal;
-  closeModal = function () {
-    let G = null, to = null;
-    try {
-      if (!M.lite && isOpen()) {
-        G = ghostOf($m(), true);
-        if (G && cvOpen) { const r = G.r, s = Math.max(.06, 64 / Math.max(1, r.width)); to = 'translate(' + (cvOpen.x - (r.left + r.width / 2)) + 'px,' + (cvOpen.y - (r.top + r.height / 2)) + 'px) scale(' + s + ')'; }
-      }
-    } catch (e) { G = null; }
-    cvOpen = null;
-    const r = _close.apply(this, arguments);
-    try { if (G && !isOpen()) fadeGhost(G, to ? 280 : 170, to); else if (G && isOpen()) { /* se abrió otra en el acto: la nueva ya hace su fundido */ } } catch (e) { }
-    return r;
-  };
-  // ---------- 2. elemento compartido: la ciudad crece desde el mapa ----------
-  if (typeof openCityView === 'function') {
-    const _ocv = openCityView;
-    openCityView = function (c) {
-      const was = isOpen(), same = was && typeof UI !== 'undefined' && UI.cvCity === c;
-      const r = _ocv.apply(this, arguments);
-      try {
-        const now = performance.now(), b = $b();
-        if (!b || !isOpen() || same) return r;
-        const p = lastPt && now - lastPt.t < 900 ? lastPt : null;
-        if (!p || M.lite) return r;
-        const R = b.getBoundingClientRect(); if (!R.width) return r;
-        kill(b); if (!was) kill($m());
-        const s = Math.max(.06, 64 / R.width), dx = p.x - (R.left + R.width / 2), dy = p.y - (R.top + R.height / 2);
-        anim(b, [{ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')', opacity: .35, borderRadius: '40px' },
-                 { opacity: 1, offset: .45 }, { transform: 'none', opacity: 1, borderRadius: getComputedStyle(b).borderRadius }], { duration: 340 });
-        if (!was) anim($m(), [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-        if (p.onMap) cvOpen = { x: p.x, y: p.y };
-        watch(340);
-      } catch (e) { console.warn('[movimiento]', e); }
-      return r;
-    };
-  }
-  // fitModal mide con getBoundingClientRect: si llega a mitad de una animación, espera a que acabe y mide entonces (una vez)
-  if (typeof fitModal === 'function') {
-    const _fit = fitModal;
-    let pend = false;
-    const busy = () => { const b = $b(); return !!b && b.getAnimations().some(a => a.id === 'mov' && a.playState === 'running'); };
-    fitModal = function () {
-      if (busy()) { if (!pend) { pend = true; const t0 = performance.now(); const w = () => { if (busy() && performance.now() - t0 < 1500) requestAnimationFrame(w); else { pend = false; try { _fit(); } catch (e) { } } }; requestAnimationFrame(w); } return; }
-      return _fit.apply(this, arguments);
-    };
-  }
-  // ---------- 3. magnificación de la barra superior ----------
-  function mag() {
-    const tb = document.getElementById('topbar'); if (!tb || tb.__mov) return; tb.__mov = 1;
-    let fine = true; try { fine = matchMedia('(hover: hover) and (pointer: fine)').matches; } catch (e) { }
-    if (!fine) return;
-    let px = null, raf = 0, outT = 0;
-    const R = 78, MAX = .24;
-    function apply() {
-      raf = 0; const bs = tb.querySelectorAll(':scope>.btn');
-      for (const b of bs) {
-        if (px === null || b.offsetParent === null) { if (b.style.transform) { b.style.transform = ''; b.style.zIndex = ''; } continue; }
-        const r = b.getBoundingClientRect(), d = Math.abs(px - (r.left + r.width / 2)), k = Math.max(0, 1 - d / R), sc = 1 + MAX * k * k;
-        b.style.transform = sc > 1.005 ? 'scale(' + sc.toFixed(3) + ')' : ''; b.style.zIndex = sc > 1.005 ? String(Math.round(sc * 10)) : '';
-      }
-    }
-    tb.addEventListener('pointermove', e => {
-      if (e.pointerType && e.pointerType !== 'mouse') return;
-      clearTimeout(outT); tb.classList.remove('mov-out'); tb.classList.add('mov-mag');
-      px = e.clientX; if (!raf) raf = requestAnimationFrame(apply);
-    });
-    tb.addEventListener('pointerleave', () => {
-      px = null; tb.classList.add('mov-out'); if (!raf) raf = requestAnimationFrame(apply);
-      outT = setTimeout(() => tb.classList.remove('mov-mag', 'mov-out'), 260);
-    });
-  }
-  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mag); else mag();
-  setTimeout(mag, 2000);
-})();
-/* [/movimiento] */
