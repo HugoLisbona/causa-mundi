@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l34";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l35";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -36769,3 +36769,144 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   }
 })();
 /* [/frentes] */
+/* [comercio_plazos] */
+(function () {
+  if (typeof applyTrade !== 'function' || applyTrade.__plz) return;
+  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a;
+  const PLAZO = 20;   // turnos que cubre un pago único (5 años desde 1492)
+  const H = 14;       // turnos con que la IA valora el oro por turno
+  const fname = f => (FACTIONS[f] && FACTIONS[f].name) || '?';
+  const rn = L => { try { return resNames(L); } catch (e) { return L.join(', '); } };
+  const when = t => { try { return dateLabel(t); } catch (e) { return LL('turno ', 'turn ') + t; } };
+  const pays = () => { const out = []; for (const d of (G.deals || [])) for (const e of (d.pay || [])) out.push([d, e]); return out; };
+
+  /* valoración y validez */
+  const _vr = valueReceive; valueReceive = function (r, p, it) { return _vr.apply(this, arguments) + ((it && it.gpt) || 0) * H; };
+  const _vg = valueGive; valueGive = function (r, p, it) { return _vg.apply(this, arguments) + ((it && it.gpt) || 0) * H * 1.1; };
+  const _te = tradeEmpty; tradeEmpty = function (t) { return _te.apply(this, arguments) && !(t && t.gpt > 0); };
+  const _vt = validTrade; validTrade = function (p, r, offer, ask) {
+    offer = offer || {}; ask = ask || {};
+    if (offer.gpt > 0 && !(ask.res || []).length) return LL('El oro por turno solo paga recursos: pide algún recurso a cambio.', 'Gold per turn only pays for resources: ask for a resource in return.');
+    if (ask.gpt > 0 && !(offer.res || []).length) return LL('El oro por turno solo paga recursos: ofrece algún recurso a cambio.', 'Gold per turn only pays for resources: offer a resource in return.');
+    if (offer.gpt > 0 && G.fac[p].gold < offer.gpt) return LL('No tienes oro ni para el primer pago.', 'You cannot even make the first payment.');
+    if (ask.gpt > 0 && G.fac[r].gold < ask.gpt) return LL('Ellos no tienen oro ni para el primer pago.', 'They cannot even make the first payment.');
+    return _vt.apply(this, arguments);
+  };
+
+  /* el acuerdo: plazo o pago por turno */
+  const _ap = applyTrade;
+  applyTrade = function (p, r, offer, ask) {
+    offer = offer || {}; ask = ask || {};
+    const res = _ap.apply(this, arguments);
+    try {
+      const ra = (offer.res || []).slice(), rb = (ask.res || []).slice();
+      const d = G.deals.find(x => x.a === p && x.b === r); if (!d) return res;
+      const add = (side, L, from, to, gold, gpt) => {
+        if (!L.length || !(gold > 0 || gpt > 0)) return;
+        d.pay = d.pay || [];
+        const e = gpt > 0 ? { side, res: L, from, to, n: gpt, t0: G.turn } : { side, res: L, from, to, exp: G.turn + PLAZO, t0: G.turn };
+        d.pay.push(e);
+        const txt = gpt > 0
+          ? [LL(`${rn(L)}: ${gpt} de oro por turno de ${fname(from)} a ${fname(to)} mientras dure el acuerdo.`, `${rn(L)}: ${gpt} gold per turn from ${fname(from)} to ${fname(to)} while the deal lasts.`)]
+          : [LL(`${rn(L)}: pagado de una vez; llega hasta ${when(e.exp)} (${PLAZO} turnos).`, `${rn(L)}: paid up front; it arrives until ${when(e.exp)} (${PLAZO} turns).`)];
+        try { note(from, txt[0]); note(to, txt[0]); } catch (er) { }
+      };
+      if (rb.length && !ra.length) add('rb', rb, p, r, offer.gold || 0, offer.gpt || 0);   // p paga lo que recibe de r
+      if (ra.length && !rb.length) add('ra', ra, r, p, ask.gold || 0, ask.gpt || 0);       // r paga lo que recibe de p
+    } catch (e) { console.error(e); }
+    return res;
+  };
+  applyTrade.__plz = 1;
+
+  /* el oro por turno pasa por la Hacienda de los dos */
+  const _fi = factionIncome;
+  factionIncome = function (f) {
+    const r = _fi.apply(this, arguments);
+    try { let inn = 0, out = 0; for (const [d, e] of pays()) if (e.n > 0) { if (e.from === f) out += e.n; if (e.to === f) inn += e.n; }
+      if (inn || out) { r.gold += inn; r.upkeep += out; r.net = r.gold - r.upkeep; r.dealPay = { inn, out }; } } catch (e) { }
+    return r;
+  };
+
+  /* cada turno: vencen los plazos y se rompen los impagos */
+  function plazosTurn() {
+    for (const [d, e] of pays()) {
+      const venc = e.exp && G.turn >= e.exp, impago = e.n > 0 && (!G.fac[e.from] || !G.fac[e.from].alive || G.fac[e.from].gold <= 0);
+      if (!venc && !impago) continue;
+      d[e.side] = (d[e.side] || []).filter(k => !e.res.includes(k));
+      d.pay = d.pay.filter(x => x !== e);
+      if (!d.ra.length && !d.rb.length) G.deals = G.deals.filter(x => x !== d);
+      G._rc = null; G._ti = null;
+      const msg = venc
+        ? LL(`Vence el acuerdo con ${fname(e.from === G.human ? e.to : e.from)}: deja de llegar ${rn(e.res)}. Puedes renegociarlo en Diplomacia.`, `The deal with ${fname(e.from === G.human ? e.to : e.from)} has expired: ${rn(e.res)} stops arriving. You can renegotiate it in Diplomacy.`)
+        : LL(`Impago: ${fname(e.from)} no puede pagar el oro por turno y se rompe el acuerdo de ${rn(e.res)}.`, `Default: ${fname(e.from)} cannot pay the gold per turn and the ${rn(e.res)} deal breaks.`);
+      try { note(e.from, msg); note(e.to, msg); } catch (er) { }
+      if (impago && G.attitude && G.attitude[e.to]) G.attitude[e.to][e.from] = (G.attitude[e.to][e.from] || 0) - 5;
+    }
+  }
+  const _et = epidemicTurn; epidemicTurn = function () { const r = _et.apply(this, arguments); try { plazosTurn(); } catch (e) { console.error(e); } return r; };
+
+  /* la IA a veces ofrece oro por turno en lugar de un pago único */
+  if (typeof aiTradeOfferHuman === 'function') {
+    const _ao = aiTradeOfferHuman;
+    aiTradeOfferHuman = function () {
+      const n0 = (G.proposals || []).length; const r = _ao.apply(this, arguments);
+      try { const pr = G.proposals && G.proposals[G.proposals.length - 1];
+        if (G.proposals.length > n0 && pr && pr.type === 'trade' && pr.offer && pr.offer.gold > 0 && G.rng() < .5) {
+          const gpt = Math.max(2, Math.round(pr.offer.gold / H)), inc = factionIncome(pr.from);
+          if (inc.net >= gpt + 2) pr.offer = { gpt };
+        } } catch (e) { }
+      return r;
+    };
+  }
+  if (typeof handleProposals === 'function') {
+    const _hp = handleProposals;
+    handleProposals = function () {
+      const pr = G.proposals && G.proposals[0];
+      const r = _hp.apply(this, arguments);
+      try {
+        if (pr && pr.type === 'trade' && pr.offer && (pr.offer.gpt > 0 || pr.offer.gold > 0)) {
+          const m = document.getElementById('modal');
+          if (m) for (const b of m.querySelectorAll('b')) {
+            if (pr.offer.gpt > 0 && /^undefined/.test(b.textContent)) b.textContent = LL(`${pr.offer.gpt} de oro por turno`, `${pr.offer.gpt} gold per turn`) + LL(' mientras dure el acuerdo', ' while the deal lasts');
+            else if (pr.offer.gold > 0 && new RegExp('^' + pr.offer.gold + ' ').test(b.textContent)) b.textContent += LL(` (pago único: cubre ${PLAZO} turnos, hasta ${when(G.turn + PLAZO)})`, ` (one payment: covers ${PLAZO} turns, until ${when(G.turn + PLAZO)})`);
+          }
+        }
+      } catch (e) { }
+      return r;
+    };
+  }
+
+  /* negociación: oro por turno y explicación del plazo */
+  if (typeof showTrade === 'function') {
+    const _st = showTrade;
+    showTrade = function (o, keep) {
+      const r = _st.apply(this, arguments);
+      try {
+        const h = G.human, O = TRADE.offer, A = TRADE.ask; O.gpt = O.gpt || 0; A.gpt = A.gpt || 0;
+        const boxes = document.querySelectorAll('#modal .trade .goldbox');
+        const row = (side, val) => `<div class="goldbox gptbox" style="margin-top:4px"><span class="dim" style="margin-right:6px">${LL('Oro por turno', 'Gold per turn')}</span><button class="btn sm" data-gp="${side}" data-d="-5">−5</button><button class="btn sm" data-gp="${side}" data-d="-1">−1</button><span class="gv"><i class="ic ic-oro"></i> ${val}</span><button class="btn sm" data-gp="${side}" data-d="1">+1</button><button class="btn sm" data-gp="${side}" data-d="5">+5</button></div>`;
+        if (boxes.length >= 2 && !document.querySelector('#modal .gptbox')) {
+          boxes[0].insertAdjacentHTML('afterend', row('o', O.gpt));
+          boxes[1].insertAdjacentHTML('afterend', row('a', A.gpt));
+          document.querySelectorAll('#modal [data-gp]').forEach(b => b.onclick = () => { const T = b.dataset.gp === 'o' ? O : A; T.gpt = Math.max(0, Math.min(60, (T.gpt || 0) + Number(b.dataset.d))); try { sfx('click'); } catch (e) { } showTrade(o, true); });
+          const v = document.querySelector('#modal .trade .verdict');
+          const resFor = (O.res.length && !A.res.length) || (A.res.length && !O.res.length);
+          const lump = (A.res.length && !O.res.length && O.gold > 0) || (O.res.length && !A.res.length && A.gold > 0);
+          let t = '';
+          if (resFor && lump) t = LL(`Pago único: el recurso llega durante ${PLAZO} turnos (hasta ${when(G.turn + PLAZO)}); luego vence y se puede renegociar.`, `One payment: the resource arrives for ${PLAZO} turns (until ${when(G.turn + PLAZO)}); then it expires and can be renegotiated.`);
+          if (resFor && (O.gpt > 0 || A.gpt > 0)) t += (t ? ' ' : '') + LL('Oro por turno: el acuerdo dura mientras se pague.', 'Gold per turn: the deal lasts while it is paid.');
+          if (!t) t = LL(`Recursos por oro: paga de una vez (cubre ${PLAZO} turnos) o por turno (mientras dure).`, `Resources for gold: pay once (covers ${PLAZO} turns) or per turn (while it lasts).`);
+          if (v) v.insertAdjacentHTML('afterend', `<div class="dim plz-info" style="margin:4px 0">${t}</div>`);
+          /* acuerdos vigentes con plazo o pago */
+          const lines = [];
+          for (const [d, e] of pays()) { if (!((d.a === h && d.b === o) || (d.a === o && d.b === h))) continue;
+            lines.push(e.n > 0 ? LL(`${rn(e.res)}: ${e.from === h ? 'pagas' : 'cobras'} ${e.n} de oro por turno.`, `${rn(e.res)}: you ${e.from === h ? 'pay' : 'receive'} ${e.n} gold per turn.`)
+                               : LL(`${rn(e.res)}: vence en ${Math.max(0, e.exp - G.turn)} turnos.`, `${rn(e.res)}: expires in ${Math.max(0, e.exp - G.turn)} turns.`)); }
+          if (lines.length) { const msg = document.getElementById('dip-msg'); if (msg) msg.insertAdjacentHTML('beforebegin', `<div class="dim plz-deals">${lines.join('<br>')}</div>`); }
+        }
+      } catch (e) { console.error(e); }
+      return r;
+    };
+  }
+})();
+/* [/comercio_plazos] */
