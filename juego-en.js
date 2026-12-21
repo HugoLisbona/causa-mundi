@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l44";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l45";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -26202,7 +26202,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   const tz = (es, en) => (EN ? en : es);
   const H = CZ.H, S = CZ.S, FICHAS = CZ.FICHAS, FICHA = CZ.FICHA;
   const { FK, clamp, alive, citiesOf, fname, stateRel, unitsOf, isMilLand, isSea, inBox, lonOf, latOf, cityNamed, coastIn, seaNear, addIng, push, bump, logPage, spawn, okU, bestSea, capital, unhappyShare, hist, key, warWith, Y } = H;
-  const LAM = []; // láminas propias cz_<id>.webp ya subidas al repo
+  const LAM = ["cs_afr_6","cs_afr_7","cs_bra_7","cs_bud_0","cs_bud_5","cs_bud_6","cs_bud_7","cs_cat_0","cs_cat_6","cs_cat_7","cs_fra_0","cs_fra_1","cs_gre_5","cs_gre_6","cs_gre_7","cs_inc_5","cs_inc_6","cs_inc_7","cs_ind_1","cs_ind_6","cs_ind_7","cs_ing_1","cs_ing_7","cs_isl_6","cs_isl_7","cs_ita_0","cs_ita_5","cs_ita_6","cs_ita_7","cs_jap_0","cs_jap_1","cs_jap_5","cs_jap_6","cs_kor_4","cs_kor_5","cs_kor_6","cs_kor_7","cs_mal_0","cs_mal_1","cs_mal_5","cs_mal_6","cs_may_0","cs_may_3","cs_may_4","cs_may_5","cs_may_6","cs_may_7","cs_mes_5","cs_mes_6","cs_mon_0","cs_mon_1","cs_mon_5","cs_mon_6","cs_mon_7","cs_ned_5","cs_ned_6","cs_ned_7","cs_per_3","cs_per_4","cs_per_5","cs_per_6","cs_per_7","cs_pol_4","cs_pol_5","cs_pol_7","cs_por_4","cs_por_5","cs_por_6","cs_por_7","cs_pro_0","cs_pro_1","cs_pro_6","cs_rus_5","cs_rus_7","cs_sea_0","cs_sea_5","cs_sea_6","cs_sea_7","cs_vie_0","cs_vie_2","cs_vie_4","cs_vie_5","cs_vie_6","cs_vie_7","cs_zul_0","cs_zul_1","cs_zul_2","cs_zul_3","cs_zul_4","cs_zul_5","cs_zul_6","cs_zul_7","cz_abolicion","cz_acad","cz_alejandro","cz_alfabeto","cz_atomo","cz_caida","cz_carta","cz_colapso","cz_coronacion","cz_crack","cz_cruzada","cz_democracia","cz_descolonizacion","cz_enciclopedia","cz_espacio","cz_estepa","cz_expansion","cz_fe_estado","cz_gloriosa","cz_granguerra","cz_gripe","cz_guerracivil","cz_imprenta_m","cz_independencias","cz_industria","cz_kadesh","cz_leyes","cz_mandato","cz_medicas","cz_meiji","cz_mundial","cz_muro","cz_occidente","cz_opio","cz_peregrino","cz_peste","cz_punicas","cz_qin","cz_red","cz_reparto","cz_revolucion","cz_revrusa","cz_sal","cz_saqueo","cz_seda","cz_siete","cz_trece","cz_unificacion"]; // láminas propias cz_<id>.webp ya subidas al repo
   const nC = (f) => citiesOf(f).length;
   const land = (f) => unitsOf(f, isMilLand).length;
   const navy = (f) => unitsOf(f, isSea).length;
@@ -26945,6 +26945,28 @@ function vcResFormas(g, cut, k, B, W, H) {
     const cz = 'cz_' + F.id; if (LAM.includes(cz) && typeof HIST_IMG !== 'undefined') { HIST_IMG[cz] = 'arte/' + cz + '.webp'; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add(cz); F.img = cz; }
     else if (typeof HIST_IMG !== 'undefined' && !HIST_IMG[F.img]) F.img = 'ev2_guerra';
     if (FICHA[F.id]) continue; FICHAS.push(F); FICHA[F.id] = F;
+  }
+
+  // ---------- láminas propias de inicio de campaña (cs_<civ>_<época>): cada pueblo con su lugar y su tiempo ----------
+  if (typeof HIST_IMG !== 'undefined') {
+    for (const k of LAM) if (/^cs_/.test(k)) { HIST_IMG[k] = 'arte/' + k + '.webp'; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add(k); }
+    // se instala tras cargar todo el script, para quedar por fuera de los parches que vienen después (civs nuevas)
+    const csKey = (i, e) => { const k = FACTIONS[i] && FACTIONS[i].key; const c = 'cs_' + k + '_' + e; return k && HIST_IMG[c] ? c : null; };
+    // obras posteriores a la época (la de 1936 llega a 1991): fuera del arranque de campaña
+    const ANACR = { 5: ['prj_eiffel', 'prj_bosforo'], 6: ['prj_bosforo', 'prj_burj', 'prj_eurotunel', 'prj_iter', 'prj_tres_gargantas'], 7: ['prj_eurotunel', 'prj_iter', 'prj_burj', 'prj_tres_gargantas'] };
+    const okE = (e, x) => !(ANACR[e] || []).includes(x);
+    setTimeout(() => {
+      if (typeof window.campArtKey === 'function' && !window.campArtKey.__cs) {
+        const _ck = window.campArtKey;
+        window.campArtKey = function (i, e) { const c = csKey(i, e); if (c) return c; const r = _ck.apply(this, arguments); if (!r || okE(e, r)) return r; if (window.__csIn) return r; window.__csIn = 1; let L = []; try { L = (window.campArtList ? campArtList(i, e) : []).filter((x) => okE(e, x)); } finally { window.__csIn = 0; } return L[0] || r; };
+        window.campArtKey.__cs = 1;
+      }
+      if (typeof window.campArtList === 'function' && !window.campArtList.__cs) {
+        const _cl = window.campArtList;
+        window.campArtList = function (i, e) { const c = csKey(i, e), r = _cl.apply(this, arguments) || []; const f = r.filter((x) => x !== c && okE(e, x)); return c ? [c, ...f] : (f.length ? f : r); };
+        window.campArtList.__cs = 1;
+      }
+    }, 0);
   }
 
   // ---------- las independencias de Estados Unidos y Brasil llegan por sus causas ----------
