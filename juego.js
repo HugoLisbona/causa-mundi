@@ -15139,12 +15139,12 @@ function lootButtons(u, row) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * MAP_W + x; if (!isExplored(i)) continue; const k = pieceKey(i); if (k) list.push([x, y, k, G.terrain[i]]); }
     ctx.save(); ctx.imageSmoothingQuality = 'high';
     for (const [x, y, k, t] of list) {
-      const c = fused(k, t); if (!c) continue; const w = ts * 1.55 * ((window.N1V && window.N1V.pieces) || 1) * (/^colonia/.test(k) ? 1.35 : (k === 'mina' || k === 'aserradero') ? .84 : 1), ox = 0, oy = 0;   /* bloque 14: minas y aserraderos más pequeños */   // la colonia es un poblado: algo mayor que una mina o una granja
+      const mjc = k === 'mina' && window.__mjImg && window.__mjImg('mina'); let c = mjc || fused(k, t); if (!c) continue; if (k === 'aserradero' && window.__mjTone) c = window.__mjTone(c); const w = ts * 1.55 * ((window.N1V && window.N1V.pieces) || 1) * (/^colonia/.test(k) ? 1.35 : mjc ? .5 : (k === 'mina' || k === 'aserradero') ? .84 : 1), ox = 0, oy = 0;   /* mejoras_laminas */   /* bloque 14: minas y aserraderos más pequeños */   // la colonia es un poblado: algo mayor que una mina o una granja
       const h = w * c.height / c.width, cx = sx(x) + ts / 2 + ox, cyy = sy(y) + ts * .55 + oy;
       ctx.fillStyle = 'rgba(20,14,6,.18)'; ctx.beginPath(); ctx.ellipse(cx, cyy + ts * .06, w * .30, ts * .17, 0, 0, 7); ctx.fill();
-      const hard = (k === 'mina' || k === 'aserradero') && !(window.__vcPila && window.__vcPila(ts)); /* [pulido4] */ if (hard && window.__p4hard) { const m = __p4hard(c, Math.max(2, ts * .05) * c.width / w); ctx.drawImage(m.c, cx - w / 2 - m.p * w / c.width, cyy - h * (ART2.imp[k][1] || .5) - m.p * h / c.height, w * m.c.width / c.width, h * m.c.height / c.height); continue; }
+      const hard = false && (k === 'mina' || k === 'aserradero') && !(window.__vcPila && window.__vcPila(ts));   /* mejoras_laminas: sin realce */ /* [pulido4] */ if (hard && window.__p4hard) { const m = __p4hard(c, Math.max(2, ts * .05) * c.width / w); ctx.drawImage(m.c, cx - w / 2 - m.p * w / c.width, cyy - h * (ART2.imp[k][1] || .5) - m.p * h / c.height, w * m.c.width / c.width, h * m.c.height / c.height); continue; }
       if (hard) { ctx.save(); ctx.filter = 'contrast(1.3) saturate(1.25) brightness(1.05)'; ctx.shadowColor = 'rgba(20,12,4,.75)'; ctx.shadowBlur = Math.max(2, ts * .05); }
-      ctx.drawImage(c, cx - w / 2, cyy - h * (ART2.imp[k][1] || .5), w, h); if (hard) ctx.restore();
+      ctx.drawImage(c, cx - w / 2, cyy - h * (mjc ? .85 : (ART2.imp[k][1] || .5)), w, h); if (hard) ctx.restore();   /* mejoras_laminas */
     }
     ctx.restore();
   };
@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l39";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l40";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -22732,7 +22732,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const im = art(base + (1 + Math.floor(rr() * 4))) || art(base + '1'); if (!im) continue;
       let fx = cnt === 1 ? .5 + (rr() - .5) * .2 : (k ? .7 : .3) + (rr() - .5) * .16, fy = cnt === 1 ? .66 + (rr() - .5) * .14 : (k ? .78 : .55) + (rr() - .5) * .1;
       if (RP) { fx = RP[k][0] + (fx - (k ? .7 : .3)) * .5; fy = RP[k][1] + (fy - (k ? .78 : .55)) * .5; }
-      const wid = ts * (cnt === 1 ? 2 + rr() * .45 : 1.56 + rr() * .4) /* campo_proporciones */, hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
+      const wid = ts * (cnt === 1 ? 2.6 + rr() * .55 : 2 + rr() * .5) /* campo_proporciones 2 */, hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
       const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
       const gc = ON() ? mgCol(xx, y) : null, imF = gc ? mtnFoot(im, gc) : im;
       if (!gc && !window.__cvTex/*[mejoras_maqueta]*/) { ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore(); }
@@ -22981,7 +22981,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   { const _dtdE = drawTerrainDeco; drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
     const r = _dtdE.apply(this, arguments);
-    try { if (exOn(ts) && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx, k = isExplored(i) && exKind(i); if (k) { const c = exCv(i, xx, y, k), P = 1.44, O = (P - 1) / 2;
+    try { if (exOn(ts) && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx, k = isExplored(i) && exKind(i); if (k) { const c = exCv(i, xx, y, k), P = window.__mjOn && window.__mjOn(k) ? .95 : 1.44, O = (P - 1) / 2;   /* mejoras_laminas: tierra removida del tamaño de la mina */
       ctx.save(); ctx.globalAlpha = k === 'cantera' ? .96 : .9; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, px - O * ts, py - O * ts, P * ts, P * ts); ctx.restore(); } } } catch (e) { }
     return r;
   }; }
@@ -30945,7 +30945,7 @@ try { (function () {
         if (v === 5 && k === 'aserradero') return '';
         return 'exp';
       }
-      if (t === T.HILLS || t === T.MOUNTAIN) return v === 1 ? '' : 'mina';
+      if (t === T.HILLS || t === T.MOUNTAIN) return (v === 1 || !(window.__minAt && __minAt(i))) ? '' : 'mina'; /* minas_realistas */
       if (t === T.FOREST || t === T.JUNGLE) return v === 5 ? '' : 'aserr';
       if (v === 1 || v === 2 || v === 5) return '';
       return (c && c.worked && c.worked.includes(i)) ? '' : 'work';
@@ -31204,7 +31204,7 @@ try { (function () {
         if (!resKnown(f, k) || !obraOK(i, c)) continue;
         const v = G.imp[i]; if (v === 3 || v === 4 || v === 6) continue;
         const ek = explotKey(i), t = G.terrain[i];
-        if (ek) G.imp[i] = 7; else if (t === T.HILLS || t === T.MOUNTAIN) G.imp[i] = 1; else if (t === T.FOREST || t === T.JUNGLE) G.imp[i] = 5; else continue;
+        if (ek) G.imp[i] = 7; else if ((t === T.HILLS || t === T.MOUNTAIN) && window.__minAt && __minAt(i)) G.imp[i] = 1; else if (t === T.HILLS && irrigWater(i)) G.imp[i] = 2; else if (t === T.FOREST || t === T.JUNGLE) G.imp[i] = 5; else continue; /* minas_realistas */
         G.impOwner[i] = f; if (G.impWork) G.impWork[i] = 0; obras++;
       }
       G._rc = null; G._ts = null; G._crs = null; G._luxV = null; G.__rrV++; if (typeof RP !== 'undefined' && RP && RP.clear) try { RP.clear(); } catch (e) { }
@@ -33006,13 +33006,18 @@ try { (function () {
 /* [mejoras_laminas] mina, cantera, ganado y volcanes con láminas pintadas en la vista de campo */
 (function () {
   if (typeof drawMapResources !== 'function') return;
-  const K = ['volcan'], IM = {};   // 24l39: mina, cantera y ganado vuelven a como estaban (Sofía no las aprobó)
+  const K = ['mina', 'cantera', 'ovejas', 'reses', 'cerdos', 'caballos', 'volcan'], IM = {};
   // el borde de abajo de la lámina (hierba o tierra) se funde con el suelo: sin recorte de pegatina
   function fade(im, k) { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
-    g.globalCompositeOperation = 'destination-out'; const f = k === 'volcan' ? .1 : .2, gr = g.createLinearGradient(0, c.height * (1 - f), 0, c.height);
+    g.globalCompositeOperation = 'destination-out'; const f = k === 'volcan' ? .1 : .06, gr = g.createLinearGradient(0, c.height * (1 - f), 0, c.height);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.92)'); g.fillStyle = gr; g.fillRect(0, c.height * (1 - f), c.width, c.height * f); return c; }
-  for (const k of K) { const im = new Image(); im.onload = () => { try { IM[k] = fade(im, k); } catch (e) { IM[k] = im; } UI.dirty = true; }; im.src = 'arte/mj_' + k + '.webp'; }
+  for (const k of K) { const im = new Image(); im.onload = () => { try { IM[k] = fade(im, k); } catch (e) { IM[k] = im; } UI.dirty = true; }; im.src = 'arte/' + (k === 'volcan' ? 'mj_' : 'mj2_') + k + '.webp'; }
   const ON = (ts) => ts >= 54 && window.__BB && window.__BB.on;
+  window.__mjImg = (k) => IM[k] || null;
+  // aserradero en la vista de mapa: menos saturado y algo más oscuro (se calcula una vez por lámina)
+  const TONE = new WeakMap();
+  window.__mjTone = (c) => { let o = TONE.get(c); if (o) return o; try { o = document.createElement('canvas'); o.width = c.width || c.naturalWidth; o.height = c.height || c.naturalHeight;
+    const g = o.getContext('2d'); g.filter = 'saturate(.62) brightness(.84) contrast(.95)'; g.drawImage(c, 0, 0); } catch (e) { o = c; } TONE.set(c, o); return o; };
   window.__mjOn = (k) => { try { return !!IM[k] && UI.cam && UI.cam.ts >= 54; } catch (e) { return false; } };
   // volcanes reales: [lon, lat]
   const VOL = [[15.0, 37.75], [14.43, 40.82], [15.21, 38.79], [-19.7, 63.98], [-16.64, 28.27], [138.73, 35.36], [-98.62, 19.02], [-78.44, -0.68],
@@ -33030,7 +33035,7 @@ try { (function () {
     return VS;
   }
   window.__volcanAt = (i) => { try { if (UI.cam.ts < 54) return false; if (IM.volcan && vset().has(i)) return true;
-    const k = kindAt(i); return (k === 'mina' || k === 'cantera') && !!IM[k]; } catch (e) { return false; } };   // la lámina sustituye a la montaña de esa casilla
+    return false; } catch (e) { return false; } };   // solo el volcán sustituye a la montaña; la mina va al pie
   const ANIM = { ovejas: 'ovejas', reses: 'reses', cerdos: 'cerdos', caballos: 'caballos' };
   function kindAt(i) {
     const v = G.imp ? G.imp[i] : 0; if (G.impLv && G.impLv[i] === 2) return null;
@@ -33043,7 +33048,7 @@ try { (function () {
   }
   const hs = (i, k) => { let h = (i * 374761393 + k * 668265263) ^ 0x9E3779B9; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   // ancho en casillas y pie de la lámina (fracción de su alto)
-  const SZ = { mina: [1.05, .9], cantera: [1.05, .9], ovejas: [.92, .9], reses: [.92, .9], cerdos: [.86, .9], caballos: [.92, .9], volcan: [2.3, .92] };
+  const SZ = { mina: [.5, .96], cantera: [.58, .95], ovejas: [.5, .95], reses: [.52, .95], cerdos: [.46, .95], caballos: [.54, .95], volcan: [2.3, .92] };   // láminas sin gente: tamaño parecido a una unidad
   function queue(ctx, ax, ay, f) {
     const VC = window.__VC, t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
     try { if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, f, null))) {} } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
@@ -33054,14 +33059,16 @@ try { (function () {
       g.globalAlpha = .38 * (1 - ph) * Math.min(1, ph * 6); g.fillStyle = q % 2 ? '#8d8780' : '#a39d95'; g.beginPath(); g.arc(xx, yy, r, 0, 7); g.fill(); }
     g.restore();
   }
+  function nearCity(x, y) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; if (G.cmap.has(yy * MAP_W + nrmX(x + dx))) return true; } return false; }
   function draw(ctx, x0, y0, x1, y1, sx, sy, ts) {
     const now = performance.now(), V = vset();
     for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
       const xx = nrmX(x), i = y * MAP_W + xx; if (!isExplored(i) || G.cmap.has(i)) continue;
+      if (!V.has(i) && nearCity(xx, y)) continue;   // junto a la ciudad la lámina la taparía: queda solo la huella en el suelo
       let k = null; if (V.has(i) && IM.volcan) k = 'volcan'; else { k = kindAt(i); if (k && !IM[k]) k = null; }
       if (!k) continue;
       const im = IM[k], [wT, foot] = SZ[k], w = ts * wT * (.94 + hs(i, 3) * .12), h = w * (im.naturalHeight || im.height) / (im.naturalWidth || im.width), flip = k !== 'volcan' && hs(i, 5) < .5;
-      const X = sx(x) + ts * (.5 + (hs(i, 7) - .5) * .1), Y = sy(y) + ts * (k === 'volcan' ? .86 : .74), dim = !G.visible[i];
+      const X = sx(x) + ts * (.5 + (hs(i, 7) - .5) * .16), Y = sy(y) + ts * (k === 'volcan' ? .86 : .8), dim = !G.visible[i];
       if (k === 'volcan') { ctx.save(); ctx.globalAlpha = .24; ctx.fillStyle = '#1e160e'; ctx.beginPath(); ctx.ellipse(X + w * .04, Y - w * .02, w * .46, w * .12, 0, 0, 7); ctx.fill(); ctx.restore(); }
       const top = Y - h * foot, seed = hs(i, 11);
       queue(ctx, X, Y, (g) => {
@@ -33078,6 +33085,20 @@ try { (function () {
   };
 })();
 /* [/mejoras_laminas] */
+
+/* [ciudades_v2] láminas de ciudad nuevas por cultura */
+(function () {
+  if (typeof CITY_IMG !== 'object' || typeof CITYENG !== 'object') return;
+  // cultura del juego → lámina nueva (Malí usa la del Sahel)
+  const CV2 = { euro: 'euro', arab: 'arab', asia: 'asia', inca: 'inca', africa: 'africa', mali: 'africa', eslava: 'eslava', nordica: 'nordica', roman: 'roman',
+    greek: 'greek', nativa: 'nativa', maya: 'maya', industrial: 'industrial' };
+  for (const cu in CV2) {
+    const im = new Image();
+    im.onload = () => { for (const k in CITY_IMG) if (k.indexOf(cu + '_') === 0) { CITY_IMG[k] = im; CITYENG[k] = im.src; } try { UI.dirty = true; } catch (e) { } };
+    im.src = 'arte/cv2_' + CV2[cu] + '.webp';
+  }
+})();
+/* [/ciudades_v2] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
@@ -37221,3 +37242,130 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   }
 })();
 /* [/frentes] */
+/* [minas_realistas] la mina solo sobre mineral; las colinas se riegan en bancales */
+(function () {
+  if (typeof IMPROV === 'undefined' || !IMPROV.mina || !IMPROV.riego) return;
+  const MIN = new Set(['hierro', 'salitre', 'plata', 'oro', 'carbon', 'uranio', 'piedra', 'porcelana']);
+  const minAt = (i) => { const rk = G.res && G.res[i] ? RES_KEYS[G.res[i] - 1] : null; return !!rk && MIN.has(rk); };
+  window.__minAt = minAt;
+  const M = IMPROV.mina, Rg = IMPROV.riego;
+  const _mok = M.ok; M.ok = (t, i) => _mok(t, i) && minAt(i);
+  M.d = "Colinas y montañas con un mineral (hierro, plata, oro, carbón, salitre, piedra…): +2 producción (+1 con Siderurgia). Exige Bronce. Las colinas sin mineral se riegan en bancales; las montañas sin mineral no se explotan.";
+  const _rok = Rg.ok; Rg.ok = (t, i) => _rok(t, i) || (t === T.HILLS && irrigWater(i));
+  if (Rg.d.indexOf("También en c") < 0) Rg.d += " También en colinas junto al agua (bancales): +1 comida y +1 producción.";
+  // bancales: rendimiento de la colina regada
+  const _ty = tileYield; tileYield = function (c, i) {
+    const r = _ty.apply(this, arguments);
+    try { if (G.imp[i] === 2 && G.terrain[i] === T.HILLS) { r[0] += 1 + (hasTech(c.owner, 'agronomia') ? 1 : 0); r[1] += 1; } } catch (e) { }
+    return r;
+  };
+  // obrero automático e IA: la colina sin mineral se riega
+  const _tw = tileWorkKey; tileWorkKey = function (f, i) {
+    const k = _tw.apply(this, arguments); if (k) return k;
+    try {
+      if (G.terrain[i] !== T.HILLS || G.imp[i] || G.cmap.has(i) || (G.hz && G.hz[i] === 2)) return null;
+      const probe = { x: i % MAP_W, y: (i / MAP_W) | 0, owner: f };
+      return canImprove(probe, 'riego') ? 'riego' : null;
+    } catch (e) { return null; }
+  };
+  // por qué no se puede (botón gris del obrero)
+  if (typeof window.impWhy === 'function') {
+    const _iw = window.impWhy; window.impWhy = function (u, key) {
+      try {
+        const i = gi(u.x, u.y), t = G.terrain[i];
+        if (key === 'mina' && (t === T.HILLS || t === T.MOUNTAIN) && !minAt(i) && !G.cmap.has(i)) return "aquí no hay mineral: las colinas se riegan en bancales junto al agua y las montañas sin mineral no se explotan.";
+        if (key === 'riego' && t === T.HILLS && !G.cmap.has(i)) { if (!irrigWater(i)) return "las colinas solo se riegan junto a un río o a otra irrigación."; if (G.imp[i] === 7) return _iw.apply(this, arguments); if (G.imp[i] !== 2) return ''; }
+      } catch (e) { }
+      return _iw.apply(this, arguments);
+    };
+  }
+  // partidas guardadas: minas sin mineral → bancal (colina) o nada (montaña)
+  function sanear() {
+    try {
+      if (!G || !G.imp) return; let n = 0;
+      for (let i = 0; i < G.imp.length; i++) if (G.imp[i] === 1 && !minAt(i)) { G.imp[i] = G.terrain[i] === T.HILLS ? 2 : 0; if (G.impWork) G.impWork[i] = 0; n++; }
+      if (n) { G.__rrV = (G.__rrV || 0) + 1; G._ts = null; G._crs = null; try { for (const c of G.cities) computeCity(c); } catch (e) { } UI.dirty = true; }
+    } catch (e) { }
+  }
+  window.__minasSanear = sanear;
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { sanear(); return _ia.apply(this, arguments); }; }
+})();
+/* [/minas_realistas] */
+/* [avisos_historial] avisos que se pliegan, historial con cámara e «Hilos abiertos» plegable */
+(function () {
+  if (typeof renderLog !== 'function') return;
+  const TX = {"btn":"Avisos","hist":"Avisos","none":"Aún no hay avisos.","go":"Pulsa un aviso con 📍 para llevar la cámara allí.","thr":"Hilos abiertos","fold":"Pulsa para plegar o desplegar"}, HIDE = 7000;
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // lugar del aviso: su casilla o, si no la trae, la ciudad que nombra
+  function placeOf(l) {
+    if (l.x != null && l.y != null) return [l.x, l.y];
+    if (l.nx === 0) return null;
+    if (/guerra|paz|alianza|tratado|war|peace|alliance|treaty/i.test(String(l.text || ''))) { l.nx = 0; return null; }
+    try {
+      const txt = String(l.text || ''); let best = null;
+      for (const c of G.cities) if (c.name && c.name.length > 2 && txt.indexOf(c.name) >= 0 && (!best || c.name.length > best.name.length)) best = c;
+      if (best) return [best.x, best.y];
+    } catch (e) { }
+    l.nx = 0; return null;
+  }
+  function go(p) { try { if (UI.modal && typeof closeModal === 'function') closeModal(); centerOn(p[0], p[1]); UI.dirty = true; } catch (e) { } }
+  function histBtn(box) {
+    const b = document.createElement('div'); b.className = 'logrow avh-btn'; b.title = TX.go;
+    const n = (G.log || []).length; b.textContent = '🔔 ' + TX.btn + (n ? ' · ' + n : '');
+    b.onclick = (e) => { e.stopPropagation(); showHist(); };
+    box.appendChild(b);
+  }
+  function showHist() {
+    const L0 = (G.log || []).slice().reverse(); let h = '<h2>🔔 ' + TX.hist + '</h2><p class="dim" style="margin:0 0 8px">' + TX.go + '</p><div class="avh-list">', last = null;
+    if (!L0.length) h += '<p>' + TX.none + '</p>';
+    L0.forEach((l, k) => {
+      if (l.turn !== last) { last = l.turn; let d = ''; try { d = dateLabel(l.turn); } catch (e) { d = String(l.turn); } h += '<div class="avh-t">' + esc(d) + '</div>'; }
+      const p = placeOf(l); h += '<div class="avh-r' + (p ? ' avh-go' : '') + '" data-k="' + k + '">' + (p ? '📍 ' : '') + esc(l.text) + '</div>';
+    });
+    h += '</div>';
+    showModal(h, () => {
+      document.querySelectorAll('.avh-go').forEach((el) => { el.onclick = () => { const l = L0[+el.dataset.k], p = l && placeOf(l); if (p) go(p); }; });
+    });
+  }
+  window.__avisosHist = showHist;
+  renderLog = function () {
+    const box = document.getElementById('log'); if (!box || !G || !G.log) return;
+    const now = Date.now();
+    const recent = G.log.filter((l) => l.turn >= G.turn - 1 && !l.gone && (l.ts == null || now - l.ts < HIDE)).slice(-6);
+    box.innerHTML = '';
+    for (const l of recent) {
+      if (l.ts == null) l.ts = now;
+      const p = placeOf(l), d = document.createElement('div'); d.className = 'logrow' + (p ? ' avh-go' : ''); d.style.cursor = 'pointer';
+      d.textContent = (p ? '📍 ' : '') + l.text;
+      d.onclick = () => { l.gone = true; if (p) go(p); renderLog(); };
+      box.appendChild(d);
+    }
+    histBtn(box);
+  };
+  setInterval(() => { try { if (G && G.log && G.log.some((l) => !l.gone && l.ts != null && Date.now() - l.ts >= HIDE && l.turn >= G.turn - 1)) { G.log.forEach((l) => { if (l.ts != null && Date.now() - l.ts >= HIDE) l.gone = true; }); renderLog(); } } catch (e) { } }, 1000);
+  // «Hilos abiertos» plegable
+  const KEY = 'imp.hilosMin';
+  let min = false; try { min = localStorage.getItem(KEY) === '1'; } catch (e) { }
+  const apply = () => document.body.classList.toggle('hilos-min', min);
+  if (document.body) apply(); else window.addEventListener('DOMContentLoaded', apply);
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('#dec-mis > b'); if (!b) return;
+    min = !min; try { localStorage.setItem(KEY, min ? '1' : '0'); } catch (e2) { } apply(); e.stopPropagation();
+  }, true);
+  const css = document.createElement('style');
+  css.textContent = '#dec-mis > b{pointer-events:auto;cursor:pointer;user-select:none}#dec-mis > b::after{content:" ▾";font-size:11px;opacity:.75}' +
+    'body.hilos-min #dec-mis > b::after{content:" ▸ " attr(data-n)}body.hilos-min #dec-mis .gch-th{display:none}body.hilos-min #dec-mis{padding:3px 10px}' +
+    'body.hilos-min #dec-mis.gch-fresh{box-shadow:0 0 0 2px rgba(233,196,106,.7),0 0 14px rgba(233,196,106,.45)}' +
+    '#log .avh-btn{align-self:flex-start;font-size:12px;opacity:.85;padding:2px 9px}#log .avh-btn:hover{opacity:1}' +
+    '.avh-list{max-height:62vh;overflow:auto;padding-right:6px}.avh-t{margin:10px 0 3px;color:#e9c46a;font:600 13px Georgia,serif}' +
+    '.avh-r{padding:4px 8px;border-left:2px solid rgba(226,182,80,.35);margin:2px 0;font-size:14px}.avh-r.avh-go{cursor:pointer}.avh-r.avh-go:hover{background:rgba(226,182,80,.12)}';
+  document.head.appendChild(css);
+  // número de hilos en el título plegado
+  try {
+    const mo = new MutationObserver(() => { const el = document.getElementById('dec-mis'); if (!el) return; const b = el.querySelector(':scope > b'); if (b) { const n = el.querySelectorAll('.gch-th').length; if (b.dataset.n !== '(' + n + ')') b.dataset.n = '(' + n + ')'; b.title = TX.fold; } });
+    const start = () => mo.observe(document.body, { childList: true, subtree: false });
+    const hook = () => { const el = document.getElementById('dec-mis'); if (el && !el.__avh) { el.__avh = 1; mo.observe(el, { childList: true }); } };
+    setInterval(hook, 1500); if (document.body) start();
+  } catch (e) { }
+})();
+/* [/avisos_historial] */
