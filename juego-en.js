@@ -19447,7 +19447,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l21";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l22";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -19793,11 +19793,12 @@ window.IMP_VERSION="24l21";window.IMP_FORM={"action": "https://docs.google.com/f
   function flush(gm) {
     const c = layer(), g = BB.g, dpr = window.devicePixelRatio || 1;
     BB.hits = [];
-    if (!gm || !BB.on) { if (c.width) { c.width = 0; c.height = 0; c.style.width = c.style.height = '0px'; } return; }
+    if (!gm || !BB.on) { if (window.__FXH) window.__FXH.off(); if (c.width) { c.width = 0; c.height = 0; c.style.width = c.style.height = '0px'; } return; }
     const cw = Math.round(gm.W * dpr), ch = Math.round(gm.H * dpr);
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     c.style.left = gm.L + 'px'; c.style.top = gm.T + 'px'; c.style.width = gm.W + 'px'; c.style.height = gm.H + 'px';
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+    const __fx = window.__FXH ? window.__FXH.begin(gm, cw, ch, dpr) : null;
     const items = [];
     for (const it of BB.Q) {
       const p = proj(gm, it.ax, it.ay); if (!(p[2] > 0)) continue;
@@ -19813,10 +19814,10 @@ window.IMP_VERSION="24l21";window.IMP_FORM={"action": "https://docs.google.com/f
         if (o.x < -400 || o.x > gm.W + 400 || o.y < -50 || o.y > gm.H + 600) continue;
         g.save(); g.setTransform(dpr * o.s, 0, 0, dpr * o.s, dpr * (o.x - o.it.ax * o.s), dpr * (o.y - o.it.ay * o.s)); g.globalAlpha = o.a;
         try { o.it.f(g); } catch (e) { /* una figura que falla no tumba el resto */ }
-        g.restore();
+        g.restore(); if (__fx) __fx.item(o);
         const h = o.it.hit; if (h) BB.hits.push({ x0: o.x - h.w * o.s / 2, x1: o.x + h.w * o.s / 2, y0: o.y - h.h * o.s, y1: o.y + h.d * o.s, tx: h.tx, ty: h.ty, y: o.y });
       }
-    } finally { window.__bbFlat = 0; }
+    } finally { window.__bbFlat = 0; if (__fx) __fx.end(); }
   }
 
   // ciclo de dibujo: se abre la cola antes y se vuelca en la capa después
@@ -35388,3 +35389,184 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
   renderUnitPanel.__asc = 1;
 })();
 /* [/frentes] */
+
+/* [shader_campo] */
+(function () {
+  'use strict';
+  // píxeles de pantalla por píxel de la capa: 2 (≈960×540 en 1920×1080, Sofía 21-dic: «fina»); 4 = más barato (imp.shaderK='4' o ?shaderK=4)
+  let K = 2;
+  try { if (localStorage.getItem('imp.shaderK') === '4' || /[?&]shaderK=4/.test(location.search)) K = 4; } catch (e) { }
+  const FX = window.__FXH = { key: '', keyT: 0, keep: /[?&]shader=1/.test(location.search), on: true, dead: '', n: 0, tB: 0, tG: 0, last: 0, moving: false, slowS: 0, fps: [], items: 0 };
+  try {
+    if (/[?&]shader=0/.test(location.search) || localStorage.getItem('imp.shader') === '0') FX.on = false, FX.dead = 'apagado a mano';
+    if (window.matchMedia && matchMedia('(pointer:coarse)').matches) FX.on = false, FX.dead = 'táctil';
+  } catch (e) { }
+  let cv = null, gl = null, prog = null, tex = null, uPx = null, uSz = null;
+  // búfer pequeño en CPU (willReadFrequently). Fondo opaco «suelo» (verde); cada figura, de atrás adelante, abre un hueco con su forma
+  // (destination-out) y el hueco se rellena con su profundidad (destination-over). Sin lienzos de paso: copiar uno por figura costaba más.
+  const D = window.__FXD = document.createElement('canvas'), dg = D.getContext('2d', { willReadFrequently: true });
+  const BG = 'rgb(0,255,0)';
+  let inItem = false;
+  try {
+    const P = CanvasRenderingContext2D.prototype, ga = Object.getOwnPropertyDescriptor(P, 'globalAlpha'), gc = Object.getOwnPropertyDescriptor(P, 'globalCompositeOperation');
+    Object.defineProperty(dg, 'filter', { get: () => 'none', set() { } });
+    // cuenta la forma, no la transparencia (una montaña que se aclara para no tapar sigue ahí); las sombras de contacto (≈0,3) siguen fuera
+    Object.defineProperty(dg, 'globalAlpha', { get() { return ga.get.call(dg); }, set(v) { ga.set.call(dg, inItem ? (v >= .35 ? 1 : v) : v); } });
+    Object.defineProperty(dg, 'globalCompositeOperation', { get() { return gc.get.call(dg); }, set(v) { if (!inItem) gc.set.call(dg, v); } });
+    FX._gc = (v) => gc.set.call(dg, v);
+  } catch (e) { FX._gc = (v) => { dg.globalCompositeOperation = v; }; }
+
+  const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
+  const FS = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif',
+    'uniform sampler2D D; uniform vec2 px; uniform vec2 sz;',
+    // profundidad: -1 = suelo (nada de pie); 0..255 = línea de la base en pantalla (más alto = más cerca). Solo 8 bits: las figuras translúcidas se mezclan sin dar saltos
+    // azul: opacidad de horizonte (0..127) + 128 si es arbolado (bosques: sin contornos entre filas de árboles, solo contra el suelo)
+    'float bl(vec2 uv){ return floor(texture2D(D, uv).b * 255.0 + 0.5); }',
+    'float dep(vec2 uv){ vec4 t = texture2D(D, uv); return t.g > 0.5 ? -1.0 : t.r * 255.0; }',
+    'void main(){',
+    '  vec2 uv = gl_FragCoord.xy / sz;',
+    '  float c = dep(uv); float B = bl(uv); float tree = step(127.5, B); float vis = mod(B, 128.0) / 127.0;',
+    '  if (c < 0.0) { gl_FragColor = vec4(0.0); return; }',
+    '  const float E = 1.5;',
+    '  float l = dep(uv - vec2(px.x, 0.0)), r = dep(uv + vec2(px.x, 0.0)), u = dep(uv + vec2(0.0, px.y)), d = dep(uv - vec2(0.0, px.y));',
+    // contorno: el vecino está detrás (otra figura más lejos) o es suelo
+    '  float bg = float(l < 0.0) + float(r < 0.0) + float(u < 0.0) + float(d < 0.0);',
+    '  float bk = float(l < c - E) + float(r < c - E) + float(u < c - E) + float(d < c - E);',
+    // normal aproximada: hacia dónde quedan las cosas de detrás, a 1 y 2 píxeles (en uv, y hacia arriba)
+    '  vec2 n = vec2(0.0);',
+    '  for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a));',
+    '    n += o * float(dep(uv + o * px * 1.5) < c - E) + o * 0.6 * float(dep(uv + o * px * 3.0) < c - E); }',
+    '  float ln = length(n);',
+    '  vec2 L = normalize(vec2(-1.0, 0.62));',             // luz de poniente, algo alta (noroeste en pantalla)
+    '  float lit = ln > 0.01 ? dot(n / ln, L) : 0.0;',
+    '  if (tree > 0.5) { bk = bg; ln *= 0.5; }',
+    '  float w = clamp(ln / 3.0, 0.0, 1.0);',
+    '  vec4 o = vec4(0.0);',
+    '  if (bk > 0.0) {',
+    '    float a = bg > 0.0 ? (tree > 0.5 ? 0.55 : 0.78) : 0.5;',
+    '    vec3 col = lit > 0.35 ? vec3(0.22, 0.15, 0.08) : vec3(0.10, 0.07, 0.05);',
+    '    o = vec4(col * a, a);',
+    '  } else if (lit > 0.2) { float a = 0.30 * w * (lit - 0.2) / 0.8; o = vec4(vec3(1.0, 0.90, 0.68) * a, a); }',
+    '  else if (lit < -0.25) { float a = 0.24 * w * (-lit - 0.25) / 0.75; o = vec4(vec3(0.10, 0.08, 0.20) * a, a); }',
+    '  gl_FragColor = o * vis;',
+    '}'].join('\n');
+
+  function kill(why) { FX.on = false; FX.dead = why; if (cv) cv.style.display = 'none'; try { console.log('[shader] apagado: ' + why); } catch (e) { } }
+  function setup() {
+    if (gl) return true;
+    cv = document.createElement('canvas'); cv.id = 'map-fx';
+    cv.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:3;image-rendering:pixelated;opacity:0;transition:opacity .16s ease-out';
+    gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    if (!gl) { kill('sin WebGL'); return false; }
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    try {
+      prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    } catch (e) { kill('shader: ' + e.message); return false; }
+    gl.useProgram(prog);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const ap = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+    tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    uPx = gl.getUniformLocation(prog, 'px'); uSz = gl.getUniformLocation(prog, 'sz');
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); kill('contexto WebGL perdido'); });
+    const bb = document.getElementById('map-bb'); if (bb && bb.parentNode) bb.parentNode.insertBefore(cv, bb.nextSibling); else document.body.appendChild(cv);
+    return true;
+  }
+
+  // ---------- un fotograma de la capa de figuras ----------
+  let cur = null, quietT = 0;
+  const now = () => performance.now();
+  FX.off = function () { cur = null; if (cv) { cv.style.opacity = '0'; } };
+  FX.begin = function (gm, cw, ch, dpr) {
+    if (!FX.on || !gm) return null;
+    const t = now();
+    // ¿se mueve la cámara? (matriz del suelo o posición/zoom). Si cambia dos veces en <250 ms la capa se aparta con un fundido
+    // y vuelve al cuarto de segundo quieta: así nunca va por detrás de las figuras y mientras se mueve no cuesta nada.
+    // Si la cámara está quieta y solo se anima la capa (viento en los bosques, unidades que respiran: vista_campo la vuelca
+    // ~15 veces por segundo), se redibuja con ella, como mucho 30 veces por segundo.
+    let key = gm.tf; try { key += '|' + UI.cam.x.toFixed(3) + ',' + UI.cam.y.toFixed(3) + ',' + UI.cam.ts; } catch (e) { }
+    if (key !== FX.key) {
+      const quick = t - FX.keyT < 250; FX.key = key; FX.keyT = t;
+      if (quick) { FX.moving = true; if (cv) cv.style.opacity = '0'; clearTimeout(quietT); quietT = setTimeout(() => { FX.moving = false; try { if (window.__BB) window.__BB.sig = ''; } catch (e) { } }, 260); return null; }
+    } else if (FX.moving || t - FX.last < 33) return null;
+    if (!setup()) return null;
+    FX.last = t;
+    const w = Math.max(1, Math.ceil(cw / K)), h = Math.max(1, Math.ceil(ch / K));
+    if (D.width !== w || D.height !== h) { D.width = w; D.height = h; }
+    dg.setTransform(1, 0, 0, 1, 0, 0); FX._gc('copy'); dg.globalAlpha = 1; dg.fillStyle = BG; dg.fillRect(0, 0, w, h); FX._gc('source-over');
+    cur = { gm, dpr, w, h, k: dpr / K, t0: t, n: 0, px: 0, ts: (typeof UI !== 'undefined' && UI.cam && UI.cam.ts) || 60 };
+    return FX;
+  };
+  // caja de lo que pinta cada figura (se apunta en cada drawImage): solo para no rellenar de más
+  let BX = null, TREE = false;
+  const TREE_RE = /arte.t_(bosque|pinar|selva|palmeral)/;
+  const _di = CanvasRenderingContext2D.prototype.drawImage;
+  dg.drawImage = function (im, a, b, c, d, e, f, g, h) {
+    if (BX) try {
+      let dx, dy, dw, dh;
+      if (arguments.length >= 9) { dx = e; dy = f; dw = g; dh = h; } else if (arguments.length >= 5) { dx = a; dy = b; dw = c; dh = d; } else { dx = a; dy = b; dw = im.naturalWidth || im.width; dh = im.naturalHeight || im.height; }
+      const m = dg.getTransform();
+      for (let q = 0; q < 4; q++) { const X = dx + (q & 1 ? dw : 0), Y = dy + (q & 2 ? dh : 0), px = m.a * X + m.c * Y + m.e, py = m.b * X + m.d * Y + m.f;
+        if (px < BX[0]) BX[0] = px; if (py < BX[1]) BX[1] = py; if (px > BX[2]) BX[2] = px; if (py > BX[3]) BX[3] = py; }
+      if (!TREE && im && im.src && TREE_RE.test(im.src)) TREE = true;
+    } catch (err) { }
+    return _di.apply(dg, arguments);
+  };
+  FX.item = function (o) {
+    const c = cur; if (!c) return;
+    const k = c.k, s = o.s, X = o.x * k, Y = o.y * k, T = c.ts * s * k;
+    if (X < -T * 3 || X > c.w + T * 3 || Y < -2 || Y > c.h + T * 4) return;
+    dg.save(); dg.setTransform(k * s, 0, 0, k * s, X - o.it.ax * k * s, Y - o.it.ay * k * s);
+    FX._gc('destination-out'); inItem = true; dg.globalAlpha = o.a;
+    BX = [1e9, 1e9, -1e9, -1e9]; TREE = false;
+    try { o.it.f(dg); } catch (e) { }
+    inItem = false; dg.restore();
+    let b = BX; BX = null;
+    if (o.it.top) b = [X - T * 3, Y - T * .9, X + T * 3, Y + T * .9];     // rótulos: texto, sin drawImage
+    const x0 = Math.max(0, Math.floor(b[0])), y0 = Math.max(0, Math.floor(b[1])), x1 = Math.min(c.w, Math.ceil(b[2])), y1 = Math.min(c.h, Math.ceil(b[3]));
+    dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalAlpha = 1; FX._gc('destination-over');
+    if (x1 > x0 && y1 > y0) {
+      if (o.it.top) dg.fillStyle = BG;
+      else { const v = Math.max(1, Math.min(255, Math.round(o.y / c.gm.H * 255))); dg.fillStyle = 'rgb(' + v + ',0,' + (Math.round(127 * Math.min(1, o.a)) + (TREE ? 128 : 0)) + ')'; }
+      dg.fillRect(x0, y0, x1 - x0, y1 - y0); c.px += (x1 - x0) * (y1 - y0);
+    }
+    FX._gc('source-over'); c.n++;
+  };
+  FX.end = function () {
+    const c = cur; cur = null; if (!c) return;
+    const t1 = now();
+    try {
+      if (cv.width !== c.w || cv.height !== c.h) { cv.width = c.w; cv.height = c.h; }
+      const gm = c.gm; cv.style.left = gm.L + 'px'; cv.style.top = gm.T + 'px'; cv.style.width = gm.W + 'px'; cv.style.height = gm.H + 'px';
+      gl.viewport(0, 0, c.w, c.h);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, D);
+      gl.uniform2f(uPx, 1 / c.w, 1 / c.h); gl.uniform2f(uSz, c.w, c.h);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      cv.style.display = ''; cv.style.opacity = '1';
+    } catch (e) { kill('error: ' + e.message); return; }
+    const t2 = now(); FX.n++; FX.items = c.n; FX.px = c.px;
+    FX.tB = FX.tB ? FX.tB * .8 + (t1 - c.t0) * .2 : t1 - c.t0; FX.tG = FX.tG ? FX.tG * .8 + (t2 - t1) * .2 : t2 - t1;
+    FX.drew = true;
+  };
+
+  // ---------- respaldo: fps reales mientras la capa trabaja ----------
+  let fr = 0, sec = now();
+  (function loop() {
+    fr++;
+    const t = now();
+    if (t - sec >= 1000) {
+      const fps = fr * 1000 / (t - sec); fr = 0; sec = t;
+      const vis = cv && cv.style.opacity === '1' && !document.hidden;
+      if (FX.on && FX.drew && vis) { FX.fps.push(Math.round(fps)); if (FX.fps.length > 10) FX.fps.shift(); FX.slowS = fps < 25 ? FX.slowS + 1 : 0; if (FX.slowS >= 3 && !FX.keep) kill('el juego bajó de 25 fps con la capa'); }
+      FX.drew = false;
+    }
+    if (cv) { const bb = document.getElementById('map-bb'); const ok = FX.on && bb && bb.style.display !== 'none' && bb.width > 0; if (!ok && cv.style.opacity !== '0') cv.style.opacity = '0'; }
+    requestAnimationFrame(loop);
+  })();
+  FX.stats = () => ({ on: FX.on, dead: FX.dead, renders: FX.n, items: FX.items, px: FX.px, msBuffer: +FX.tB.toFixed(2), msGL: +FX.tG.toFixed(2), fps: FX.fps.slice(), size: D.width + 'x' + D.height });
+  FX.toggle = (v) => { FX.on = v == null ? !FX.on : !!v; if (!FX.on && cv) cv.style.opacity = '0'; try { localStorage.setItem('imp.shader', FX.on ? '1' : '0'); window.__BB.sig = ''; UI.dirty = true; } catch (e) { } return FX.on; };
+})();
+/* [/shader_campo] */
