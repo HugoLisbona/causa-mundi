@@ -11103,7 +11103,7 @@ window.addEventListener('load', boot);
 /* Acabado: pantalla completa, créditos y licencia, y suelo de legibilidad para todo el texto de menús y paneles */
 'use strict';
 const GAME_NAME = 'Civilization Chronicles', GAME_SUB = 'Crónica de la humanidad', GAME_VER = '2.2';
-const AUTHOR_URL = 'https://www.linkedin.com/in/hugolisbona/';
+const AUTHOR_URL = 'https://www.instagram.com/hugo.lisbona/';
 function creditHTML(compact) {
   const a = `<a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a>`;
   return compact
@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l29";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l30";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
