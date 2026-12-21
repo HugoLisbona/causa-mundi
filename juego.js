@@ -2548,7 +2548,7 @@ function worldUpdate() {
   // actitud
   for (let a = 0; a < FACTIONS.length; a++) for (let b = 0; b < FACTIONS.length; b++) {
     if (a === b) continue;
-    G.attitude[a][b] = Math.max(-100, Math.min(100, G.attitude[a][b] * 0.97 + (atWar(a, b) ? -1 : 0.3)));
+    G.attitude[a][b] = Math.max(-100, Math.min(100, G.attitude[a][b] * 0.97 + (atWar(a, b) ? -1 : 0.3) + (typeof dipAfin === 'function' ? dipAfin(a, b) : 0)));
   }
 }
 function checkVictory() {
@@ -6763,7 +6763,7 @@ function showAdvisors(kk) {
   const f = G.human, fields = ['mil', 'eco', 'nav', 'obr', 'fe', 'cie', 'dip'], fs = G.fac[f], foc = fs.focus || 'equilibrio', pol = fs.policy || 'todo', tab = fields.includes(UI.advTab) ? UI.advTab : 'mil';
   const card = (k) => { const a = advisorOf(f, k), rep = nationalReport(f, k);
     const pols = (WPOL_FIELD[k] || []).filter(x => x === 'todo' || x === 'caminos' || x === 'mina' || x === 'riego' || x === 'aserradero' || IMPROV[x] && (!IMPROV[x].tech || hasTech(f, IMPROV[x].tech)));
-    const extra = (k === 'dip' ? dipMissionsHTML(f) : '') + (k === 'obr' ? (() => { const act = prjActive(f).length, av = PRJ.filter(q => prjAvailable(f, q) && !prjActive(f).includes(q.id)).length; return `<div class="advops worksbtn"><button class="btn primary big" data-go="works">Grandes obras: maravillas, canales, túneles y puentes</button><span class="dim">${act} en marcha · ${av} disponibles</span></div>`; })() : '') + (k === 'mil' ? (() => { const L = G.fac.filter(x => x.alive && x.id !== f && !isNeutral(x.id) && G.contact[f][x.id]); return L.length ? `<div class="advops spyrow"><span class="dim">Espionaje:</span><select id="spysel" class="spysel">${L.map(x => `<option value="${x.id}">${FACTIONS[x.id].name} · ${spyCost(f, x.id)} oro</option>`).join('')}</select><button class="btn sm primary" id="spygo" data-spy="${L[0].id}" title="El coste crece con la distancia a su capital y con su poder militar">Enviar espías</button></div>` : ''; })() : '') +
+    const extra = (k === 'dip' ? dipMissionsHTML(f) : '') + (k === 'obr' ? (() => { const act = prjActive(f).length, av = PRJ.filter(q => prjAvailable(f, q) && !prjActive(f).includes(q.id)).length; return `<div class="advops worksbtn"><button class="btn primary big" data-go="works">Grandes obras: maravillas, canales, túneles y puentes</button><span class="dim">${act} en marcha · ${av} disponibles</span></div>`; })() : '') + (k === 'mil' ? (() => { const L = G.fac.filter(x => x.alive && x.id !== f && !isNeutral(x.id) && G.contact[f][x.id]); return L.length ? `<div class="advops spyrow"><span class="dim">Espionaje:</span><select id="spysel" class="spysel">${L.map(x => `<option value="${x.id}">${FACTIONS[x.id].name} · ${spyCost(f, x.id)} oro${G.fac[f].gold < spyCost(f, x.id) ? ` (faltan ${Math.ceil(spyCost(f, x.id) - G.fac[f].gold)})` : ''}</option>`).join('')}</select><button class="btn sm primary" id="spygo" data-spy="${L[0].id}" title="El coste crece con la distancia a su capital y con su poder militar">Enviar espías</button></div>` : ''; })() : '') +
       (k === 'nav' ? `<div class="advops worksbtn"><button class="btn primary big" data-go="expe">Expediciones y travesías</button><span class="dim">${prjActive(f).filter(i => PRJ_BY[i] && (PRJ_BY[i].kind === 'S' || PRJ_BY[i].kind === 'L')).length} en marcha · ${PRJ.filter(q => (q.kind === 'S' || q.kind === 'L') && prjAvailable(f, q) && !prjActive(f).includes(q.id)).length} disponibles</span></div>` + colonySitesHTML(f) : '') +
       (pols.length ? `<div class="advops"><span class="dim">Orden a los obreros:</span> ${pols.map(x => `<button class="btn sm ${pol === x ? 'primary' : ''}" data-pol="${x}">${WPOL[x === 'mina' ? 'mina' : x] || x}</button>`).join('')}</div>` : '');
     return `<div class="advcard big"><div class="ac-por" data-f="${k}"></div><div class="ac-body"><div class="ac-name"><b>${a.name}</b><span class="dim"> · ${a.title} (${a.years})</span></div>
@@ -6785,7 +6785,7 @@ function showAdvisors(kk) {
     $('modal-box').style.maxWidth = '1320px'; fitModal();
     document.querySelectorAll('[data-env]').forEach(b => b.onclick = () => { const e = trainEnvoy(f, Number(b.dataset.env)); if (e) { sfx('error'); UI.dipMsg = e; } else { sfx('found'); UI.dipMsg = ''; updateTopbar(); } showAdvisors(); });
     { const sel = document.getElementById('spysel'), go = document.getElementById('spygo'); if (sel && go) sel.onchange = () => { go.dataset.spy = sel.value; }; }
-    document.querySelectorAll('[data-spy]').forEach(b => b.onclick = () => { { const e = Number(b.dataset.spy); if (sendSpies(f, e)) { sfx('found'); updateTopbar(); closeModal(); showSpyReport(f, e, showAdvisors); } else { sfx('error'); showAdvisors(); } } });
+    document.querySelectorAll('[data-spy]').forEach(b => b.onclick = () => { { const e = Number(b.dataset.spy); if (sendSpies(f, e)) { sfx('found'); updateTopbar(); closeModal(); showSpyReport(f, e, showAdvisors); } else { sfx('error'); showAdvisors(); setTimeout(() => { try { const g = document.getElementById('spygo'), cst = spyCost(f, e), have = Math.floor(G.fac[f].gold); if (!g) return; const m = document.createElement('div'); m.className = 'msg'; m.style.marginTop = '6px'; m.textContent = !G.contact[f][e] ? 'Aún no tienes contacto con ellos.' : `Los espías a ${FACTIONS[e].name} cuestan ${cst} de oro: tienes ${have}, te faltan ${cst - have}.`; g.parentNode.appendChild(m); } catch (er) { } }, 0); } } });
   }, true);
 }
 
@@ -13032,7 +13032,7 @@ function runSpyOp(f, e, id) {
   if (!G.contact[f][e] || isNeutral(e)) return { ok: false, msg: 'No conoces a esa civilización.' };
   const fs = G.fac[f]; fs.spyCd = fs.spyCd || {}; const key = e + ':' + id;
   if (fs.spyCd[key] > G.turn) return { ok: false, msg: `Tus agentes necesitan ${fs.spyCd[key] - G.turn} turnos para reorganizarse.` };
-  if (id === 'informe') { const ok = sendSpies(f, e); if (ok) { archiveIntel(f, e); fs.spyCd[key] = G.turn + 2; } return ok ? { ok: true, msg: 'Informe actualizado.' } : { ok: false, msg: 'No tienes oro suficiente.' }; }
+  if (id === 'informe') { const ok = sendSpies(f, e); if (ok) { archiveIntel(f, e); fs.spyCd[key] = G.turn + 2; } return ok ? { ok: true, msg: 'Informe actualizado.' } : { ok: false, msg: `Los espías cuestan ${spyCost(f, e)} de oro: te faltan ${Math.ceil(spyCost(f, e) - fs.gold)}.` }; }
   const cost = spyOpCost(f, e, op); if (fs.gold < cost) return { ok: false, msg: `Hacen falta ${cost} de oro.` };
   fs.gold -= cost; fs.spyCd[key] = G.turn + (op.cd || 0);
   const rng = G.rng, win = rng() < spyChance(f, e, op), E = G.fac[e], cs = factionCities(e);
@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l26";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l27";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -22068,7 +22068,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const offer = sw ? (sw.gold ? `${sw.off.gold} <i class="ic ic-oro"></i>` : RES[sw.off.res[0]].n) : '';
       const verdict = sw ? (sw.r >= 1 ? `<b style="color:#81c784">${L('aceptarían', 'they would accept')}</b>` : sw.r > .8 ? `<b style="color:#ffd54f">${L('casi', 'almost')}</b>` : `<b style="color:#ffb74d">${L('piden más', 'they want more')}</b>`) : '';
       return { score, h: `<tr><td><span class="dot" style="background:${F.color}"></span><b>${F.name}</b>${war ? ` <span class="warn">${L('en guerra', 'at war')}</span>` : ''}<div class="dim">${info ? L('espías o embajada', 'spies or embassy') : L('solo lo visto en el mapa', 'only what you have seen on the map')}</div></td>
-        <td>${they.length ? they.map(k => { const w = resSupply(o, h, k); return w ? `<span class="cm-chip off" title="${w}">${resIco(k, 16)}${RES[k].n}</span>` : chips([k]); }).join('') + (they.some(k => resSupply(o, h, k)) ? `<div class="dim">${L('en gris: hoy no llega (sin mercado o sin ruta)', 'greyed: cannot reach you today (no market or no route)')}</div>` : '') : `<span class="dim">${kr.length ? L('nada que te falte', 'nothing you lack') : L('sin informe: explora sus tierras o envía espías', 'no report: explore their lands or send spies')}</span>`}</td>
+        <td>${they.length ? they.map(k => { const w = resSupply(o, h, k); return w ? `<span class="cm-chip off" title="${w}">${resIco(k, 16)}${RES[k].n}</span>` : chips([k]); }).join('') + (() => { const off = they.filter(k => resSupply(o, h, k)); if (!off.length) return ''; const mk = off.filter(k => /Mercado|Market/i.test(resSupply(o, h, k))), rt = off.filter(k => !mk.includes(k)), nm = a => a.map(k => RES[k].n).join(', '); return `<div class="dim">${mk.length ? L(`${nm(mk)}: les falta un Mercado en la ciudad que lo produce.`, `${nm(mk)}: they need a Market in the city that produces it.`) : ''}${mk.length && rt.length ? '<br>' : ''}${rt.length ? L(`${nm(rt)}: no hay ruta hasta ti (carretera, río, o Puerto en los dos lados).`, `${nm(rt)}: no route to you (road, river, or a Port on both sides).`) : ''}</div>`; })() /*ia_activa_res*/ : `<span class="dim">${kr.length ? L('nada que te falte', 'nothing you lack') : L('sin informe: explora sus tierras o envía espías', 'no report: explore their lands or send spies')}</span>`}</td>
         <td>${lack == null ? `<span class="dim">${L('¿? envía un diplomático', '? send a diplomat')}</span>` : lack.length ? chips(lack) : `<span class="dim">${L('nada', 'nothing')}</span>`}</td>
         <td>${sw ? `<div>${L('Tu', 'Your')} ${offer} ${L('por su', 'for their')} <b>${RES[sw.ask.res[0]].n}</b> · ${verdict}</div><button class="btn sm primary" data-cneg="${o}" data-cofr="${sw.gold ? 'g' + sw.off.gold : sw.off.res[0]}" data-cask="${sw.ask.res[0]}">${L('Negociar', 'Negotiate')}</button>` : war ? '' : needEnv ? `<div class="dim">${L(`Para su ${RES[blk.want].n} hace falta un diplomático allí.`, `Their ${RES[blk.want].n} needs a diplomat there.`)}</div>${envQ ? `<span class="dim">${L('Diplomático en camino', 'Diplomat on the way')}</span>` : `<button class="btn sm primary" data-cenv="${o}">${L('Enviar diplomático', 'Send diplomat')} · ${envoyCost(h, o)} <i class="ic ic-oro"></i></button>`}` : `${blk ? `<div class="dim">${blk.err}</div>` : ''}<button class="btn sm" data-cneg="${o}">${L('Negociar', 'Negotiate')}</button>`}</td></tr>` };
     }).sort((a, b) => b.score - a.score).slice(0, 7).map(x => x.h).join('');
@@ -35959,3 +35959,230 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
   } catch (e) { console.error('[coherencia]', e); }
 })();
 /* [/coherencia] */
+/* [ia_activa] */
+(function () {
+  if (typeof aiChooseBuild !== 'function') return;
+  const BAN = new Set(['general', 'almirante', 'esclavo', 'partisano', 'medico', 'monje', 'diplomatico', 'maquinaria']);
+  function bestLand(c) {
+    let best = null, bv = -1;
+    for (const k in UNITS) { const U = UNITS[k]; if (!U || U.kind !== 'land' || !(U.a > 0) || U.settler || U.worker || U.leader || U.slave || U.envoy || U.missile || BAN.has(k)) continue;
+      if (!canBuild(c, 'unit', k)) continue; const v = U.a + U.d + (U.mounted ? 1 : 0) - (U.siege ? 2 : 0); if (v > bv) { bv = v; best = k; } }
+    return best;
+  }
+  function cheapBuilding(c) {
+    let best = null, bc = 1e9;
+    for (const k in BUILDINGS) { const B = BUILDINGS[k]; if (!B || B.wonder || (c.bld && c.bld[k]) || !canBuild(c, 'building', k)) continue; const cc = (typeof cityItemCost === 'function' ? cityItemCost(c, 'building', k) : B.cost) || 999; if (cc < bc) { bc = cc; best = k; } }
+    return best;
+  }
+  const _ac = aiChooseBuild;
+  aiChooseBuild = function (c, ctx) {
+    const r = _ac.apply(this, arguments);
+    try {
+      if (!c.build || c.build.kind !== 'wealth') return r;
+      const f = c.owner, n = ctx.cities.length; G._c0 = G._c0 || {}; if (G._c0[f] == null) G._c0[f] = n;
+      const sb = ctx.cities.filter(x => x.build && x.build.key === 'colono').length;
+      const capR = G._c0[f] + 2 + Math.floor(Math.max(0, G.turn - (G.t0 || 1)) / 6);
+      const homeSites = (ctx.sites ? ctx.sites.length : 0) - (ctx.nSettlers || 0) - sb;
+      if (homeSites > 0 && c.size >= 3 && n + (ctx.nSettlers || 0) + sb < capR && (ctx.nSettlers || 0) + sb < Math.max(1, Math.ceil(n / 5)) && setBuild(c, 'unit', 'colono')) return true;
+      const mil = ctx.milLand ? ctx.milLand.length : 0, want = n * (ctx.warOn && ctx.warOn.length ? 3.2 : 2.2) + 2;
+      if (mil < want) { const k = bestLand(c); if (k && setBuild(c, 'unit', k)) return true; }
+      const bk = cheapBuilding(c); if (bk && setBuild(c, 'building', bk)) return true;
+      if (mil < n * 3.5) { const k = bestLand(c); if (k && setBuild(c, 'unit', k)) return true; }
+    } catch (e) { console.warn('[ia_activa]', e); }
+    return r;
+  };
+  // con mucho oro guardado, la IA compra lo que está haciendo (antes solo con >400 y casi nunca, porque todo era Riqueza)
+  if (typeof aiTurn === 'function') {
+    const _at = aiTurn;
+    aiTurn = function (f) {
+      const r = _at.apply(this, arguments);
+      try {
+        const fs = G.fac[f]; if (!fs || !fs.alive || f === G.human) return r;
+        const cs = G.cities.filter(c => c.owner === f && c.build && c.build.kind !== 'wealth');
+        let reserve = 120 + 25 * cs.length;
+        for (const c of cs.sort((a, b) => buyCost(a) - buyCost(b))) { if (fs.gold - reserve <= 0) break; const bc = buyCost(c); if (bc > 0 && bc <= fs.gold - reserve) buyBuild(c); }
+      } catch (e) { console.warn('[ia_activa]', e); }
+      return r;
+    };
+  }
+})();
+/* [/ia_activa] */
+
+/* [fe_lengua] */
+(function (EN) {
+  try {
+    const T = (es, en) => EN ? en : es;
+    // [id, es, en, familia] por clave de civilización y época 0..7
+    const W = (id, es, en, fam) => ({ id, es, en, fam });
+    const LG = {
+      cat: [W('ibe', 'Íbero y tartesio', 'Iberian and Tartessian', 'paleo'), W('ibe', 'Íbero y celtíbero', 'Iberian and Celtiberian', 'paleo'), W('rom_h', 'Latín y romances hispánicos', 'Latin and Hispanic Romance', 'lat'), W('es', 'Castellano (también catalán, gallego y euskera)', 'Castilian (also Catalan, Galician and Basque)', 'lat'), W('es', 'Español (también catalán, gallego y euskera)', 'Spanish (also Catalan, Galician and Basque)', 'lat'), W('es', 'Español', 'Spanish', 'lat'), W('es', 'Español', 'Spanish', 'lat'), W('es', 'Español', 'Spanish', 'lat')],
+      isl: [W('ar0', 'Árabe antiguo', 'Old Arabic', 'sem'), W('sab', 'Nabateo y sabeo', 'Nabataean and Sabaean', 'sem'), W('ar', 'Árabe', 'Arabic', 'sem'), W('tr', 'Turco otomano (también árabe y griego)', 'Ottoman Turkish (also Arabic and Greek)', 'turc'), W('tr', 'Turco otomano', 'Ottoman Turkish', 'turc'), W('tr', 'Turco otomano', 'Ottoman Turkish', 'turc'), W('tr', 'Turco', 'Turkish', 'turc'), W('tr', 'Turco', 'Turkish', 'turc')],
+      bud: [W('zh', 'Chino arcaico', 'Archaic Chinese', 'sin'), W('zh', 'Chino antiguo', 'Old Chinese', 'sin'), W('zh', 'Chino medio', 'Middle Chinese', 'sin'), W('zh', 'Chino mandarín (lengua de la corte)', 'Mandarin Chinese (court language)', 'sin'), W('zh', 'Chino mandarín y manchú', 'Mandarin Chinese and Manchu', 'sin'), W('zh', 'Chino mandarín y manchú', 'Mandarin Chinese and Manchu', 'sin'), W('zh', 'Chino mandarín', 'Mandarin Chinese', 'sin'), W('zh', 'Chino mandarín', 'Mandarin Chinese', 'sin')],
+      pro: [W('balt', 'Lenguas bálticas y germánicas', 'Baltic and Germanic languages', 'germ'), W('ger0', 'Germánico', 'Germanic', 'germ'), W('de', 'Alto alemán medio (y latín)', 'Middle High German (and Latin)', 'germ'), W('de', 'Alemán (y latín culto)', 'German (and learned Latin)', 'germ'), W('de', 'Alemán', 'German', 'germ'), W('de', 'Alemán', 'German', 'germ'), W('de', 'Alemán', 'German', 'germ'), W('de', 'Alemán', 'German', 'germ')],
+      mes: [W('mz', 'Mixe-zoque', 'Mixe-Zoquean', 'meso'), W('zap', 'Zapoteco y otomangue', 'Zapotec and Oto-Manguean', 'meso'), W('nah', 'Náhuatl y mixteco', 'Nahuatl and Mixtec', 'meso'), W('nah', 'Náhuatl', 'Nahuatl', 'meso'), W('es', 'Español y náhuatl', 'Spanish and Nahuatl', 'lat'), W('es', 'Español (y náhuatl)', 'Spanish (and Nahuatl)', 'lat'), W('es', 'Español', 'Spanish', 'lat'), W('es', 'Español', 'Spanish', 'lat')],
+      afr: [W('mer', 'Meroítico', 'Meroitic', 'kush'), W('gez', 'Ge\'ez', 'Ge\'ez', 'sem'), W('gez', 'Ge\'ez y agaw', 'Ge\'ez and Agaw', 'sem'), W('am', 'Amhárico (ge\'ez en la liturgia)', 'Amharic (Ge\'ez in the liturgy)', 'sem'), W('am', 'Amhárico', 'Amharic', 'sem'), W('am', 'Amhárico', 'Amharic', 'sem'), W('am', 'Amhárico', 'Amharic', 'sem'), W('am', 'Amhárico', 'Amharic', 'sem')],
+      ind: [W('indo', 'Lengua del Indo (sin descifrar)', 'Indus language (undeciphered)', 'indo'), W('sa', 'Prácrito y sánscrito', 'Prakrit and Sanskrit', 'ia'), W('sa', 'Sánscrito y tamil', 'Sanskrit and Tamil', 'ia'), W('fa', 'Persa en la corte, indostaní en el pueblo', 'Persian at court, Hindustani among the people', 'ir'), W('fa', 'Persa, indostaní y marathi', 'Persian, Hindustani and Marathi', 'ir'), W('hi', 'Indostaní e inglés', 'Hindustani and English', 'ia'), W('hi', 'Hindi e inglés', 'Hindi and English', 'ia'), W('hi', 'Hindi e inglés', 'Hindi and English', 'ia')],
+      fra: [W('cel', 'Celta', 'Celtic', 'celt'), W('gal', 'Galo y latín', 'Gaulish and Latin', 'celt'), W('fr', 'Francés antiguo (y fráncico)', 'Old French (and Frankish)', 'lat'), W('fr', 'Francés', 'French', 'lat'), W('fr', 'Francés', 'French', 'lat'), W('fr', 'Francés', 'French', 'lat'), W('fr', 'Francés', 'French', 'lat'), W('fr', 'Francés', 'French', 'lat')],
+      ing: [W('bri', 'Britónico', 'Brittonic', 'celt'), W('bri', 'Britónico y latín', 'Brittonic and Latin', 'celt'), W('en0', 'Inglés antiguo y nórdico', 'Old English and Norse', 'germ'), W('en', 'Inglés', 'English', 'germ'), W('en', 'Inglés', 'English', 'germ'), W('en', 'Inglés', 'English', 'germ'), W('en', 'Inglés', 'English', 'germ'), W('en', 'Inglés', 'English', 'germ')],
+      jap: [W('ja', 'Protojaponés', 'Proto-Japanese', 'jap'), W('ja', 'Japonés antiguo', 'Old Japanese', 'jap'), W('ja', 'Japonés clásico', 'Classical Japanese', 'jap'), W('ja', 'Japonés medio', 'Middle Japanese', 'jap'), W('ja', 'Japonés', 'Japanese', 'jap'), W('ja', 'Japonés', 'Japanese', 'jap'), W('ja', 'Japonés', 'Japanese', 'jap'), W('ja', 'Japonés', 'Japanese', 'jap')],
+      sea: [W('km', 'Mon-jemer antiguo', 'Old Mon-Khmer', 'aa'), W('km', 'Jemer antiguo y cham', 'Old Khmer and Cham', 'aa'), W('km', 'Jemer antiguo (y sánscrito)', 'Old Khmer (and Sanskrit)', 'aa'), W('th', 'Tailandés y malayo', 'Thai and Malay', 'tai'), W('th', 'Siamés', 'Siamese', 'tai'), W('th', 'Siamés', 'Siamese', 'tai'), W('th', 'Tailandés', 'Thai', 'tai'), W('th', 'Tailandés', 'Thai', 'tai')],
+      ita: [W('la', 'Etrusco y latín', 'Etruscan and Latin', 'lat'), W('la', 'Latín', 'Latin', 'lat'), W('la', 'Latín vulgar y gótico', 'Vulgar Latin and Gothic', 'lat'), W('it', 'Italiano (toscano) y otras lenguas italianas', 'Italian (Tuscan) and other Italian tongues', 'lat'), W('it', 'Italiano', 'Italian', 'lat'), W('it', 'Italiano', 'Italian', 'lat'), W('it', 'Italiano', 'Italian', 'lat'), W('it', 'Italiano', 'Italian', 'lat')],
+      gre: [W('myc', 'Griego micénico (lineal B)', 'Mycenaean Greek (Linear B)', 'hel'), W('el', 'Griego ático y koiné', 'Attic and Koine Greek', 'hel'), W('el', 'Griego bizantino', 'Byzantine Greek', 'hel'), W('el', 'Griego', 'Greek', 'hel'), W('el', 'Griego', 'Greek', 'hel'), W('el', 'Griego', 'Greek', 'hel'), W('el', 'Griego', 'Greek', 'hel'), W('el', 'Griego', 'Greek', 'hel')],
+      per: [W('elam', 'Elamita', 'Elamite', 'elam'), W('peo', 'Persa antiguo y arameo', 'Old Persian and Aramaic', 'ir'), W('pal', 'Persa medio (pahlavi)', 'Middle Persian (Pahlavi)', 'ir'), W('fa', 'Persa', 'Persian', 'ir'), W('fa', 'Persa', 'Persian', 'ir'), W('fa', 'Persa', 'Persian', 'ir'), W('fa', 'Persa', 'Persian', 'ir'), W('fa', 'Persa', 'Persian', 'ir')],
+      egy: [W('egy', 'Egipcio antiguo', 'Ancient Egyptian', 'egi'), W('el', 'Griego koiné y egipcio demótico', 'Koine Greek and Demotic Egyptian', 'hel'), W('ar', 'Árabe y copto', 'Arabic and Coptic', 'sem'), W('ar', 'Árabe (turco en la corte mameluca)', 'Arabic (Turkic at the Mamluk court)', 'sem'), W('ar', 'Árabe egipcio', 'Egyptian Arabic', 'sem'), W('ar', 'Árabe egipcio', 'Egyptian Arabic', 'sem'), W('ar', 'Árabe egipcio', 'Egyptian Arabic', 'sem'), W('ar', 'Árabe egipcio', 'Egyptian Arabic', 'sem')],
+      mso: [W('akk', 'Sumerio y acadio', 'Sumerian and Akkadian', 'sem'), W('akk', 'Acadio y arameo', 'Akkadian and Aramaic', 'sem'), W('syr', 'Siríaco y árabe', 'Syriac and Arabic', 'sem'), W('ar', 'Árabe (turco otomano en la administración)', 'Arabic (Ottoman Turkish in government)', 'sem'), W('ar', 'Árabe', 'Arabic', 'sem'), W('ar', 'Árabe', 'Arabic', 'sem'), W('ar', 'Árabe', 'Arabic', 'sem'), W('ar', 'Árabe', 'Arabic', 'sem')],
+      vie: [W('vi', 'Protovietnamita', 'Proto-Vietnamese', 'aa'), W('vi', 'Vietnamita antiguo (y chino)', 'Old Vietnamese (and Chinese)', 'aa'), W('vi', 'Vietnamita (chino clásico culto)', 'Vietnamese (learned Classical Chinese)', 'aa'), W('vi', 'Vietnamita', 'Vietnamese', 'aa'), W('vi', 'Vietnamita', 'Vietnamese', 'aa'), W('vi', 'Vietnamita', 'Vietnamese', 'aa'), W('vi', 'Vietnamita', 'Vietnamese', 'aa'), W('vi', 'Vietnamita y francés', 'Vietnamese and French', 'aa')],
+      mal: [W('man0', 'Mandé y soninké antiguos', 'Early Mande and Soninke', 'mande'), W('snk', 'Soninké', 'Soninke', 'mande'), W('mnk', 'Mandinga (malinké)', 'Mandinka (Malinke)', 'mande'), W('son', 'Songhay', 'Songhay', 'ns'), W('bm', 'Bambara y fula', 'Bambara and Fula', 'mande'), W('bm', 'Bambara y fula', 'Bambara and Fula', 'mande'), W('bm', 'Bambara y francés', 'Bambara and French', 'mande'), W('bm', 'Bambara (francés oficial)', 'Bambara (French official)', 'mande')],
+      usa: Array(8).fill(W('en', 'Inglés', 'English', 'germ')),
+      bra: [null, null, null, W('pt', 'Portugués y tupí (língua geral)', 'Portuguese and Tupi (língua geral)', 'lat'), W('pt', 'Portugués y língua geral', 'Portuguese and língua geral', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat')],
+      rus: [null, null, null, W('ru', 'Ruso antiguo (eslavo eclesiástico)', 'Old Russian (Church Slavonic)', 'esl'), W('ru', 'Ruso', 'Russian', 'esl'), W('ru', 'Ruso', 'Russian', 'esl'), W('ru', 'Ruso', 'Russian', 'esl'), W('ru', 'Ruso', 'Russian', 'esl')],
+      kor: [null, null, null, W('ko', 'Coreano (chino clásico culto)', 'Korean (learned Classical Chinese)', 'kor'), W('ko', 'Coreano', 'Korean', 'kor'), W('ko', 'Coreano', 'Korean', 'kor'), W('ko', 'Coreano', 'Korean', 'kor'), W('ko', 'Coreano', 'Korean', 'kor')],
+      por: [null, null, null, W('pt', 'Portugués', 'Portuguese', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat'), W('pt', 'Portugués', 'Portuguese', 'lat')],
+      ned: [null, null, null, W('nl', 'Neerlandés (flamenco) y francés', 'Dutch (Flemish) and French', 'germ'), W('nl', 'Neerlandés', 'Dutch', 'germ'), W('nl', 'Neerlandés', 'Dutch', 'germ'), W('nl', 'Neerlandés', 'Dutch', 'germ'), W('nl', 'Neerlandés', 'Dutch', 'germ')],
+      pol: [null, null, null, W('pl', 'Polaco (y latín)', 'Polish (and Latin)', 'esl'), W('pl', 'Polaco, lituano y rutenio', 'Polish, Lithuanian and Ruthenian', 'esl'), W('pl', 'Polaco', 'Polish', 'esl'), W('pl', 'Polaco', 'Polish', 'esl'), W('pl', 'Polaco', 'Polish', 'esl')],
+      car: [W('phn', 'Fenicio', 'Phoenician', 'sem'), W('phn', 'Púnico', 'Punic', 'sem'), W('ar', 'Árabe andalusí y romance mozárabe', 'Andalusi Arabic and Mozarabic Romance', 'sem'), W('ar', 'Árabe magrebí y amazig (bereber)', 'Maghrebi Arabic and Amazigh (Berber)', 'sem'), W('ar', 'Árabe marroquí y amazig', 'Moroccan Arabic and Amazigh', 'sem'), W('ar', 'Árabe marroquí y amazig', 'Moroccan Arabic and Amazigh', 'sem'), W('ar', 'Árabe marroquí y amazig', 'Moroccan Arabic and Amazigh', 'sem'), W('ar', 'Árabe marroquí y amazig', 'Moroccan Arabic and Amazigh', 'sem')],
+      inc: [W('and0', 'Lenguas andinas antiguas', 'Early Andean languages', 'and'), W('moc', 'Mochica', 'Mochica', 'and'), W('qu', 'Quechua antiguo, aimara y puquina', 'Early Quechua, Aymara and Puquina', 'and'), W('qu', 'Quechua (runa simi)', 'Quechua (runa simi)', 'and'), W('qu', 'Quechua y español', 'Quechua and Spanish', 'and'), W('qu', 'Quechua, aimara y español', 'Quechua, Aymara and Spanish', 'and'), W('es', 'Español y quechua', 'Spanish and Quechua', 'lat'), W('es', 'Español y quechua', 'Spanish and Quechua', 'lat')],
+      may: [W('myn', 'Protomaya', 'Proto-Mayan', 'maya'), W('myn', 'Maya clásico (ch\'olti\')', 'Classic Maya (Ch\'olti\')', 'maya'), W('myn', 'Maya clásico', 'Classic Maya', 'maya'), W('myn', 'Lenguas mayas: yucateco, k\'iche\', kaqchikel', 'Mayan languages: Yucatec, K\'iche\', Kaqchikel', 'maya'), W('myn', 'Itzá y maya yucateco', 'Itza\' and Yucatec Maya', 'maya'), W('myn', 'Maya yucateco y k\'iche\'', 'Yucatec Maya and K\'iche\'', 'maya'), W('es', 'Español y lenguas mayas', 'Spanish and Mayan languages', 'lat'), W('es', 'Español y lenguas mayas', 'Spanish and Mayan languages', 'lat')],
+      mon: [W('step', 'Protomongol y prototúrquico', 'Proto-Mongolic and Proto-Turkic', 'alt'), W('xn', 'Xiongnu (lengua sin descifrar)', 'Xiongnu (undeciphered)', 'alt'), W('otk', 'Túrquico antiguo', 'Old Turkic', 'turc'), W('mn', 'Mongol medio', 'Middle Mongol', 'alt'), W('mn', 'Mongol jalja', 'Khalkha Mongolian', 'alt'), W('mn', 'Mongol jalja', 'Khalkha Mongolian', 'alt'), W('mn', 'Mongol jalja', 'Khalkha Mongolian', 'alt'), W('mn', 'Mongol', 'Mongolian', 'alt')],
+      zul: [W('bnt', 'Protobantú', 'Proto-Bantu', 'bantu'), W('bnt', 'Bantú del sudeste', 'Southeastern Bantu', 'bantu'), W('sn', 'Shona antiguo y nguni', 'Early Shona and Nguni', 'bantu'), W('ngu', 'Nguni', 'Nguni', 'bantu'), W('ngu', 'Nguni (zulú, xhosa)', 'Nguni (Zulu, Xhosa)', 'bantu'), W('zu', 'Zulú', 'Zulu', 'bantu'), W('zu', 'Zulú (e inglés)', 'Zulu (and English)', 'bantu'), W('zu', 'Zulú, xhosa, afrikáans e inglés', 'Zulu, Xhosa, Afrikaans and English', 'bantu')],
+    };
+    const isN = (f) => typeof isNeutral === 'function' ? isNeutral(f) : !!FACTIONS[f].neutral;
+    const eraF = (f) => { try { return Math.max(0, Math.min(7, eraOf(f) | 0)); } catch (e) { return 0; } };
+    function langOf(f) {
+      const F = FACTIONS[f]; if (!F || isN(f)) return null; const L = LG[F.key]; if (!L) return null;
+      const e = eraF(f); let w = L[e]; if (!w) for (let k = e; k < 8 && !w; k++) w = L[k]; if (!w) for (let k = e; k >= 0 && !w; k--) w = L[k];
+      return w;
+    }
+    window.civLang = (f) => { const w = langOf(f); return w ? (EN ? w.en : w.es) : ''; };
+    // ---- fe: tipos de relación entre religiones de Estado
+    const ABR = { cristianismo: 'cr', catolicismo: 'cr', ortodoxia: 'cr', protestantismo: 'cr', islam: 'is', judaismo: 'ju' };
+    const ORI = { budismo: 1, confucianismo: 1, sintoismo: 1, hinduismo: 1 };
+    function faithKind(ra, rb) {
+      if (!ra || !rb) return null;
+      if (ra === rb) return 'misma';
+      const A = ABR[ra], B = ABR[rb];
+      if (A && B && A === B) return (ra === 'protestantismo' || rb === 'protestantismo') && (ra === 'catolicismo' || rb === 'catolicismo') ? 'cisma' : 'hermana';
+      if (A && B) return 'rival';
+      if (ORI[ra] && ORI[rb]) return 'hermana';
+      return 'otra';
+    }
+    const relSt = (f) => G.rel && G.rel.state ? G.rel.state[f] : null;
+    // ---- religión de Estado fiel a la historia en partidas nuevas (antes se heredaba de la «familia de estilo»:
+    //      Moscú salía católica, Polonia protestante desde 1555, Etiopía animista, Malí/Songhai animista, Joseon budista)
+    if (typeof relDefault === 'function') {
+      const _rd = relDefault;
+      relDefault = function (f, year) {
+        const k = FACTIONS[f] && FACTIONS[f].key, cr = year < 1054 ? 'cristianismo' : null;
+        const H = {
+          rus: () => year >= 988 ? (cr || 'ortodoxia') : null,
+          gre: () => year >= 30 ? (cr || 'ortodoxia') : null,
+          pol: () => year >= 966 ? (cr || 'catolicismo') : null,
+          afr: () => year >= 330 ? (cr || 'ortodoxia') : null,
+          mal: () => year >= 1050 ? 'islam' : null,
+          kor: () => year >= 1392 ? 'confucianismo' : null,
+          vie: () => year >= 1428 ? 'confucianismo' : null,
+          egy: () => year >= 640 ? 'islam' : year >= 30 ? 'cristianismo' : null,
+          mso: () => year >= 640 ? 'islam' : null,
+          car: () => year >= 700 ? 'islam' : null,
+          mon: () => year < 1577 && year >= 1300 ? 'animismo' : null,
+        };
+        const r = H[k] && H[k]();
+        if (r && RELIGIONS[r] && RELIGIONS[r].y <= year) return r;
+        return _rd.apply(this, arguments);
+      };
+    }
+    // empuje por turno (equilibrio a la larga = empuje / 0,03)
+    const FE = { misma: .45, hermana: -.2, otra: -.4, rival: -.6, cisma: -.6 };
+    function feMult(a, b) { const e = Math.max(eraF(a), eraF(b)); return e >= 6 ? .5 : e === 5 ? .75 : 1; }
+    function parts(a, b) {
+      const out = [];
+      const ra = relSt(a), rb = relSt(b), k = faithKind(ra, rb);
+      if (k) {
+        let v = FE[k] * feMult(a, b);
+        if (G.rel && G.rel.persec && (G.rel.persec[a] === rb || G.rel.persec[b] === ra) && k !== 'misma') v -= .3;
+        out.push({ t: 'fe', k, v, ra, rb });
+      }
+      const la = langOf(a), lb = langOf(b);
+      if (la && lb) { if (la.id === lb.id) out.push({ t: 'lengua', k: 'misma', v: .18 }); else if (la.fam === lb.fam) out.push({ t: 'lengua', k: 'familia', v: .08 }); }
+      return out;
+    }
+    function ok(a, b) { return a !== b && !isN(a) && !isN(b) && G.fac[a] && G.fac[b] && G.fac[a].alive && G.fac[b].alive && G.contact && G.contact[a] && G.contact[a][b]; }
+    function seed() {
+      G.flSeed = 1;
+      for (let a = 0; a < FACTIONS.length; a++) for (let b = 0; b < FACTIONS.length; b++) {
+        if (!ok(a, b) || !G.attitude[a]) continue;
+        const v = parts(a, b).reduce((s, p) => s + p.v, 0) / .03 * .4;
+        G.attitude[a][b] = Math.max(-100, Math.min(100, G.attitude[a][b] + v));
+      }
+    }
+    window.dipAfin = function (a, b) {
+      try {
+        if (!G.flSeed) seed();
+        if (!ok(a, b)) return 0;
+        return parts(a, b).reduce((s, p) => s + p.v, 0);
+      } catch (e) { return 0; }
+    };
+    // ---- la lengua común mejora la embajada
+    if (typeof envoyQ === 'function') {
+      const _eq = envoyQ;
+      envoyQ = function (a, b) { const q = _eq.apply(this, arguments); if (!q) return q; const la = langOf(a), lb = langOf(b); return Math.min(1, q + (la && lb ? (la.id === lb.id ? .15 : la.fam === lb.fam ? .05 : 0) : 0)); };
+    }
+    // ---- textos de motivos
+    const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
+    function chips(o) {
+      const h = G.human, P = parts(o, h), L = [];
+      for (const p of P) {
+        const n = Math.round(p.v / .03), cls = n >= 0 ? 'fl-ok' : 'fl-ko';
+        if (p.t === 'fe') {
+          const tit = p.k === 'misma' ? T(`Compartís religión de Estado (${relName(p.ra)}): la actitud tiende a mejorar cada turno.`, `You share a state religion (${relName(p.ra)}): attitude drifts upward every turn.`)
+            : T(`Ellos siguen ${relName(p.ra)} y tú ${relName(p.rb)}: la diferencia de culto enfría la relación cada turno.`, `They follow ${relName(p.ra)} and you ${relName(p.rb)}: the different creed cools relations every turn.`);
+          const lab = p.k === 'misma' ? T('Misma fe', 'Same faith') : p.k === 'hermana' ? T('Fe emparentada', 'Related faith') : p.k === 'cisma' ? T('Fe enfrentada', 'Rival creed') : p.k === 'rival' ? T('Fe rival', 'Rival faith') : T('Otra fe', 'Other faith');
+          L.push(`<span class="fl-chip ${cls}" title="${tit}${G.rel && G.rel.persec && (G.rel.persec[h] === p.ra) ? T(' Además persigues su fe.', ' You also persecute their faith.') : ''}">${lab}${p.k === 'misma' ? '' : ' · ' + relName(p.ra)} <b>${sg(n)}</b></span>`);
+        } else {
+          L.push(`<span class="fl-chip fl-ok" title="${p.k === 'misma' ? T('Habláis la misma lengua: el trato es más fácil y la embajada entiende mejor.', 'You speak the same language: dealings are easier and the embassy understands more.') : T('Vuestras lenguas son de la misma familia: algo de entendimiento.', 'Your languages belong to the same family: some understanding.')}">${p.k === 'misma' ? T('Lengua común', 'Shared language') : T('Lenguas hermanas', 'Related languages')} <b>${sg(n)}</b></span>`);
+        }
+      }
+      return L.join('');
+    }
+    window.dipFeLenguaChips = chips;
+    // ---- inyectar en la pantalla de Diplomacia
+    function decorateDip() {
+      const h = G.human, box = document.getElementById('modal-box'); if (!box) return;
+      box.querySelectorAll('.dcard').forEach(card => {
+        if (card.querySelector('.fl-row')) return;
+        const por = card.querySelector('.dc-por'); if (!por) return;
+        const o = FACTIONS.findIndex(F => F.key === por.dataset.f); if (o < 0 || !G.contact[h][o] || !G.fac[o].alive) return;
+        const st = card.querySelector('.dc-stats'); if (!st) return;
+        const lg = window.civLang(o), ch = chips(o);
+        const d = document.createElement('div'); d.className = 'fl-row';
+        d.innerHTML = `${lg ? `<span class="fl-lang" title="${T('Lengua de la corte y del pueblo en esta época', 'Language of court and people in this era')}">🗣 ${lg}</span>` : ''}${ch ? `<span class="fl-why"><i>${T('Motivos:', 'Why:')}</i> ${ch}</span>` : ''}`;
+        st.insertAdjacentElement('afterend', d);
+      });
+      const first = box.querySelector('.dcard');
+      if (first && !box.querySelector('.fl-me')) {
+        const lg = window.civLang(h), r = relSt(h);
+        const m = document.createElement('p'); m.className = 'fl-me dim';
+        m.innerHTML = `${T('Tu lengua', 'Your language')}: <b>${lg || '—'}</b> · ${T('Tu fe de Estado', 'Your state faith')}: <b>${r ? relName(r) : '—'}</b> · ${T('La misma fe acerca a los pueblos y los cultos distintos los alejan; compartir lengua ayuda algo.', 'A shared faith draws peoples together and different creeds push them apart; a shared language helps a little.')}`;
+        first.parentElement.insertAdjacentElement('beforebegin', m);
+      }
+    }
+    function decorateTrade(o) {
+      const box = document.getElementById('modal-box'); if (!box || box.querySelector('.fl-tr')) return;
+      const p = box.querySelector('.trade > p.dim'); if (!p) return;
+      const d = document.createElement('p'); d.className = 'dim fl-tr';
+      d.innerHTML = `🗣 ${T('Lengua', 'Language')}: <b>${window.civLang(o) || '—'}</b> · ${T('Fe', 'Faith')}: <b>${relSt(o) ? relName(relSt(o)) : '—'}</b> ${chips(o)}`;
+      p.insertAdjacentElement('afterend', d);
+    }
+    const later = (fn) => { try { fn(); } catch (e) { } requestAnimationFrame(() => { try { fn(); } catch (e) { } }); setTimeout(() => { try { fn(); } catch (e) { } }, 80); };
+    if (typeof showDiplomacy === 'function') { const _sd = showDiplomacy; showDiplomacy = function () { const r = _sd.apply(this, arguments); later(decorateDip); return r; }; }
+    if (typeof showTrade === 'function') { const _st = showTrade; showTrade = function (o) { const r = _st.apply(this, arguments); later(() => decorateTrade(o)); return r; }; }
+    const css = document.createElement('style');
+    css.textContent = `.fl-row{display:flex;flex-direction:column;gap:3px;margin:3px 0 2px;font-size:13px;line-height:1.3}
+.fl-lang{color:#e8dcbc}.fl-why{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.fl-why>i{color:#b9ab88;font-style:normal}
+.fl-chip{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;border:1px solid;white-space:nowrap}
+.fl-ok{color:#b5dc8a;border-color:#7da55a88;background:#2b3a1f66}.fl-ko{color:#f0a48a;border-color:#b4644a88;background:#3a221b66}
+.fl-me{margin:0 0 8px;font-size:14px}.fl-tr .fl-chip{margin-left:4px}`;
+    document.head.appendChild(css);
+  } catch (e) { console.error('[fe_lengua]', e); }
+})(false);
+/* [/fe_lengua] */
