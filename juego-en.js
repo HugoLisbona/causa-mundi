@@ -2023,7 +2023,7 @@ function processCity(c) {
   }
   // producción: una ciudad siempre produce algo (si no hay nada, Riqueza = oro)
   let prod = c.yp;
-  if (c.owner !== G.human) prod = Math.round(prod * [0.8, 1.0, 1.3, 1.55, 1.85, 0.62][G.difficulty] || 1);
+  if (c.owner !== G.human) prod = Math.round(prod * (window.IA2_PROD || [0.8, 1.0, 1.3, 1.55, 1.85, 0.62])[G.difficulty] || 1);
   if (!c.build || !canBuild(c, c.build.kind, c.build.key)) {
     const lost = c.build && c.build.kind !== 'wealth' ? c.build : null;
     { const nq = c.owner === G.human ? queueNext(c) : null; c.build = nq || (c.owner === G.human ? defaultBuild(c) : { kind: 'wealth', key: 'riqueza' }); if (c.owner === G.human) c.autoQ = !nq; }
@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l43";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l44";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -38860,3 +38860,509 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
   } catch (e) { console.error('[unidades_unicas] mejorar', e); }
 })();
 /* [/unidades_unicas] */
+/* [ia_desafio] */
+(function () {
+  const EN = true;
+  const T = (es, en) => EN ? en : es;
+  if (typeof aiTurn !== 'function' || typeof makeCtx !== 'function' || typeof aiMilitary !== 'function' || typeof aiDiplomacy !== 'function') return;
+  // ---------- perfiles por dificultad (índice = G.difficulty: 0 Fácil, 1 Normal, 2 Difícil, 3 Maestro, 4 Emperador, 5 Aprendiz) ----------
+  window.IA2_PROD = [0.8, 1.0, 1.3, 1.4, 1.6, 0.62];
+  const PROF = [
+    { agg: .55, odds: 1.45, wars: 1, warn: true, coal: false, dem: .4, gen: false, lead: 0, hum: .8, army: 4, grace: 30, attMax: 15 },
+    { agg: 1, odds: 1.3, wars: 2, warn: true, coal: false, dem: .8, gen: false, lead: .3, hum: 1.3, army: 4, grace: 15, attMax: 30 },
+    { agg: 1.35, odds: 1.2, wars: 2, warn: false, coal: true, dem: 1.1, gen: true, lead: .7, hum: 1.8, army: 5, grace: 8, attMax: 45 },
+    { agg: 1.7, odds: 1.12, wars: 3, warn: false, coal: true, dem: 1.4, gen: true, lead: 1, hum: 2.3, army: 5, grace: 5, attMax: 55 },
+    { agg: 2.1, odds: 1.05, wars: 3, warn: false, coal: true, dem: 1.7, gen: true, lead: 1.3, hum: 2.8, army: 6, grace: 3, attMax: 65 },
+    { agg: .3, odds: 1.7, wars: 1, warn: true, coal: false, dem: 0, gen: false, lead: 0, hum: .4, army: 3, grace: 50, attMax: 5 }];
+  const MS = { dip: 0, plan: 0, move: 0, build: 0 }; const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const PR = () => PROF[(G && G.difficulty) || 0] || PROF[1];
+  const BANU = new Set(['general', 'almirante', 'esclavo', 'partisano', 'medico', 'monje', 'diplomatico', 'maquinaria', 'colono', 'obrero']);
+  function S() {
+    if (!G.ia2) G.ia2 = { t0: G.t0 != null ? G.t0 : G.turn, arm: {}, plan: {}, cd: {}, gr: {}, ult: {}, bw: {}, dem: {}, why: {}, mv: {}, lastEv: -99, coalT: -99, gday: -1,
+      st: { plan: 0, decl: 0, declH: 0, launch: 0, assault: 0, capt: 0, dem: 0, ally: 0, coal: 0, bw: 0, gen: 0, abort: 0 } };
+    return G.ia2;
+  }
+  const isAI = f => f !== G.human && f >= 0 && !isNeutral(f) && G.fac[f] && G.fac[f].alive;
+  const cityById = id => G.cities.find(c => c.id === id);
+  const onLand = u => !isWaterT(G.terrain[gi(u.x, u.y)]);
+  function isMil(u) { const U = UNITS[u.type]; return U && !u.dead && U.kind === 'land' && U.a > 0 && !U.settler && !U.worker && !U.leader && !U.envoy && !U.missile && !U.slave && !BANU.has(u.type); }
+  const capOf = f => { try { return window.armyCap ? armyCap(f) : 6; } catch (e) { return 6; } };
+  const nWars = f => G.fac.filter(x => x.alive && x.id !== f && !isNeutral(x.id) && atWar(f, x.id)).length;
+  const land = (a, b) => G.landId[gi(a.x, a.y)] === G.landId[gi(b.x, b.y)];
+  const reach = () => (G.startEra === 3 && !G.rand ? 28 : KS(100));
+  const gk = (a, b) => a + '_' + b;
+  function canEv() { const s = S(); return G.human >= 0 && !G.over && G.turn - s.lastEv >= 3; }
+  function push(ev) { S().lastEv = G.turn; ev.e32 = 'p0'; ev.__cohOk = 1; evPush(ev); }   // p0: el filtro de avisos no la manda al registro
+  function tileDef(x, y, owner) { let n = 0, s = 0; for (const v of unitsAt(gi(x, y))) if (v.owner === owner && UNITS[v.type].kind === 'land' && UNITS[v.type].a > 0 && !v.dead) { n++; s += UNITS[v.type].d * (v.hp / HP_MAX); } return { n, s }; }
+  // la ciudad más cercana entre dos civs (en la misma masa de tierra si se puede)
+  let NPC = {}, NPT = -1;
+  function nearestPair(f, o) { if (NPT !== G.turn || NPC.__g !== G) { NPC = { __g: G }; NPT = G.turn; } const k = f + ',' + o; return NPC[k] || (NPC[k] = nearestPair0(f, o)); }
+  function nearestPair0(f, o) {
+    let best = null, bd = 1e9, bl = null, bld = 1e9;
+    const A = G.cities.filter(c => c.owner === f), B = G.cities.filter(c => c.owner === o);
+    for (const a of A) for (const b of B) { const d = cheb(a.x, a.y, b.x, b.y); if (d < bd) { bd = d; best = [a, b]; } if (d < bld && land(a, b)) { bld = d; bl = [a, b]; } }
+    return { any: best, d: bd, land: bl, dl: bld, nClose: (() => { let n = 0; for (const a of A) for (const b of B) if (cheb(a.x, a.y, b.x, b.y) <= KS(12)) n++; return n; })() };
+  }
+  let LIC = null, LIT = -1;
+  function leaderInfo() { if (LIT !== G.turn || !LIC || LIC.g !== G) { LIT = G.turn; LIC = { g: G, v: leaderInfo0() }; } return LIC.v; }
+  function leaderInfo0() {
+    const sc = G.fac.filter(x => x.alive && !isNeutral(x.id)).map(x => ({ f: x.id, s: factionScore(x.id) })).sort((a, b) => b.s - a.s);
+    return sc.length >= 2 ? { f: sc[0].f, s: sc[0].s, s2: sc[1].s } : null;
+  }
+  const WHY = {
+    hostil: T('desconfía de ti desde hace tiempo', 'has long distrusted you'),
+    debil: T('ve tus ciudades de la frontera mal defendidas', 'sees your border cities poorly defended'),
+    frontera: T('reclama tierras de la frontera que compartís', 'claims lands on your shared border'),
+    oport: T('aprovecha que estás metido en otra guerra', 'takes advantage of your other war'),
+    lider: T('quiere frenar al imperio más poderoso del mundo', 'wants to check the most powerful empire in the world'),
+    agravio: T('no olvida tus agravios', 'has not forgotten your offences'),
+    rechazo: T('rechazaste su exigencia', 'you refused its demand'),
+    tropas: T('no retiraste tus tropas de su territorio', 'you did not withdraw your troops from its land'),
+    coal: T('forma parte de una coalición contra el más fuerte', 'is part of a coalition against the strongest'),
+    alianza: T('cumple su alianza', 'honours its alliance') };
+  function declare(f, o, why) {
+    const s = S(); s.own = true; let r = false;
+    try { s.why[gk(f, o)] = why; r = declareWar(f, o); } finally { s.own = false; }
+    if (r) { s.st.decl++; if (o === G.human) { s.st.declH++; note(o, T(`${FACTIONS[f].name} te declara la guerra: ${WHY[why] || ''}.`, `${FACTIONS[f].name} declares war on you: it ${WHY[why] || ''}.`));
+      // una sola explicación en la ventana: el motivo de la IA sustituye al pretexto genérico
+      try { for (const a of G.advice) { const e = a && a.event; if (e && e.img === 'ev2_guerra' && String(e.title || '').indexOf(FACTIONS[f].name) === 0 && typeof e.text === 'string') e.text = e.text.replace(/\n+\s*(Motivo|Reason): [^\n]*/g, ''); } } catch (e) { } } }
+    return r;
+  }
+  // ---------- 1) declaraciones: fuera las guerras al azar, solo con motivo ----------
+  const _dw = declareWar;
+  declareWar = function (a, b) {
+    const s = G && G.ia2;
+    if (s && s.gate === a && !s.own) return false;   // la guerra al azar de aiDiplomacy queda sustituida
+    let wasAlly = false, recent = false;
+    try { if (a === G.human && isAI(b)) { wasAlly = allied(a, b); recent = G.peaceSince[a][b] > 0 && G.turn - G.peaceSince[a][b] < 10; } } catch (e) { }
+    const r = _dw.apply(this, arguments);
+    try {
+      if (r && a === G.human && isAI(b)) {
+        const st = S(); st.gr[gk(b, a)] = (st.gr[gk(b, a)] || 0) + 25;
+        if (wasAlly || recent) {
+          for (const x of G.fac) if (x.alive && x.id !== a && x.id !== b && isAI(x.id) && G.contact[x.id][a]) G.attitude[x.id][a] = Math.max(-100, G.attitude[x.id][a] - 8);
+          note(a, wasAlly ? T(`Romper la alianza con ${FACTIONS[b].name} te cuesta la confianza de las demás cortes.`, `Breaking your alliance with ${FACTIONS[b].name} costs you the trust of the other courts.`)
+            : T(`Romper una paz tan reciente con ${FACTIONS[b].name} te cuesta la confianza de las demás cortes.`, `Breaking such a recent peace with ${FACTIONS[b].name} costs you the trust of the other courts.`));
+        }
+      }
+    } catch (e) { console.warn('[ia2]', e); }
+    return r;
+  };
+  // el aviso de guerra cuenta el motivo
+  const _ep = evPush;
+  evPush = function (ev) {
+    try {
+      if (ev && ev.img === 'ev2_guerra' && !ev.fns && G.ia2) for (let o = 0; o < FACTIONS.length; o++) {
+        const w = G.ia2.why[gk(o, G.human)];
+        if (w && FACTIONS[o] && String(ev.title || '').indexOf(FACTIONS[o].name) === 0) { ev.text = T(`${FACTIONS[o].name} ha roto la paz: ${WHY[w]}. Sus ejércitos se ponen en marcha contra tus tierras. Refuerza tus ciudades fronterizas o busca aliados en Diplomacia.`, `${FACTIONS[o].name} has broken the peace: it ${WHY[w]}. Its armies are marching against your lands. Reinforce your border cities or seek allies in Diplomacy.`); delete G.ia2.why[gk(o, G.human)]; break; }
+      }
+    } catch (e) { }
+    return _ep.apply(this, arguments);
+  };
+  function planWar(f, o, why) {
+    const s = S(); if (s.plan[f] || atWar(f, o)) return;
+    s.plan[f] = { o, t: G.turn, why }; s.st.plan++; if (o === G.human) s.st.planH = (s.st.planH || 0) + 1;
+    (s.log = s.log || []).push([G.turn, f, o, why]); if (s.log.length > 30) s.log.shift();
+    if (o === G.human && PR().warn && canEv()) {
+      const np = nearestPair(f, o), c = np.land ? np.land[0] : np.any && np.any[0];
+      push({ kind: 'ev_concilio', img: 'ev2_alerta_militar', kicker: T('Informe de frontera', 'Border report'), title: T(`${FACTIONS[f].name} reúne tropas`, `${FACTIONS[f].name} is massing troops`),
+        text: T(`Tus exploradores ven columnas de soldados de ${FACTIONS[f].name} camino de ${c ? c.name : 'la frontera'}. En la corte se dice que ${WHY[why] || 'busca pelea'}. Aún estás a tiempo: refuerza la frontera, regala oro o busca aliados en Diplomacia.`,
+          `Your scouts see columns of ${FACTIONS[f].name} soldiers marching to ${c ? c.name : 'the border'}. At court they say it ${WHY[why] || 'is looking for a fight'}. There is still time: reinforce the border, send gifts or seek allies in Diplomacy.`), x: c ? c.x : undefined, y: c ? c.y : undefined });
+    }
+  }
+  // fuerza que puede mandar f contra lo que o tiene cerca de su ciudad de frontera (no contra todo su imperio)
+  function localRatio(f, o, np, my) {
+    const fc = np.land ? np.land[1] : np.any[1]; let th = 0;
+    for (const u of G.units) if (u.owner === o && !u.dead && isMil(u) && cheb(u.x, u.y, fc.x, fc.y) <= KS(16)) th += UNITS[u.type].a + UNITS[u.type].d;
+    return (my * .6) / (th + 4);
+  }
+  function evalWar(f) {
+    const s = S(), P = PR(), h = G.human, fs = G.fac[f];
+    const nw = nWars(f); if (s.plan[f] || nw > P.wars || fs.aiWait > 0) return;
+    const L = P.lead > 0 ? leaderInfo() : null;
+    const my = strengthOf(f);
+    let best = null, bp = 0;
+    for (let o = 0; o < FACTIONS.length; o++) {
+      if (o === f || !G.fac[o] || !G.fac[o].alive || isNeutral(o) || !G.contact[f][o] || atWar(f, o) || allied(f, o)) continue;
+      if (G.peaceSince[f][o] > 0 && G.turn - G.peaceSince[f][o] < 10) continue;
+      if (o === h && G.turn - s.t0 < P.grace) continue;
+      if (nw >= P.wars && o !== h) continue;   // con las guerras al tope, solo se abre otra contra el jugador
+      const att = G.attitude[f][o]; if (att > (o === h ? P.attMax : 30)) continue;
+      const np = nearestPair(f, o); if (!np.land || np.dl > reach()) continue;
+      const ratio = localRatio(f, o, np, my); if (ratio < P.odds * .8 || my < strengthOf(o) * .45) continue;
+      const fr = tileDef(np.land[1].x, np.land[1].y, o);
+      const m = { base: .25, hostil: Math.max(0, -att) / 50, debil: fr.n <= 1 ? .6 : fr.n === 2 ? .25 : 0, frontera: Math.min(.6, np.nClose * .15), oport: nWars(o) * .4,
+        lider: L && L.f === o && L.s > L.s2 * 1.2 ? P.lead : 0, agravio: Math.min(1.5, (s.gr[gk(f, o)] || 0) / 40) };
+      let sum = 0, why = 'hostil', wv = -1; for (const k in m) { sum += m[k]; if (k !== 'base' && m[k] > wv) { wv = m[k]; why = k; } }
+      if (o === h) sum *= P.hum;
+      const p = Math.min(.4, .06 * P.agg * sum * Math.min(2, ratio / P.odds));
+      if (p > bp) { bp = p; best = { o, why }; }
+    }
+    if (best && G.rng() < bp) {
+      // ante el jugador, a veces primero se exige (presión diplomática) y la guerra llega si se niega
+      if (best.o === h && P.dem > 0 && G.rng() < .45 && tryDemand(f, true)) return;
+      planWar(f, best.o, best.why);
+    }
+  }
+  // ---------- 2) exigencias, avisos de frontera y alianzas con el jugador ----------
+  function tryDemand(f, forced) {
+    const s = S(), P = PR(), h = G.human; if (h < 0 || !P.dem || !canEv()) return false;
+    if (atWar(f, h) || allied(f, h) || !G.contact[f][h] || G.turn - s.t0 < P.grace || (s.cd['d' + f] || 0) > G.turn) return false;
+    if (!forced) {
+      if (G.attitude[f][h] >= 20) return false;
+      const np = nearestPair(f, h); if (np.d > reach() || !np.land || localRatio(f, h, np, strengthOf(f)) < 1.6 - .2 * P.dem || strengthOf(f) < strengthOf(h) * .6) return false;
+      if (G.rng() > .015 * P.dem) return false;
+    }
+    const hg = Math.floor(G.fac[h].gold), F = FACTIONS[f].name;
+    let kind = null, amt = 0;
+    if (hg >= 60) { kind = 'gold'; amt = Math.max(30, Math.min(300, Math.round(hg * .25 / 5) * 5)); }
+    else if (typeof passOK === 'function' && !passOK(f, h)) kind = 'pass';
+    if (!kind) return false;
+    s.cd['d' + f] = G.turn + 25; s.st.dem++; s.dem[f] = { t: G.turn, kind, amt, ans: false };
+    const refuse = () => {
+      const D = s.dem[f]; if (D) D.ans = true;
+      G.attitude[f][h] = Math.max(-100, G.attitude[f][h] - 12); s.gr[gk(f, h)] = (s.gr[gk(f, h)] || 0) + 15;
+      if (G.rng() < Math.min(.85, .35 * PR().agg + .15)) { s.ult[f] = { o: h, at: G.turn + 2 }; note(h, T(`${F} no olvidará tu negativa.`, `${F} will not forget your refusal.`)); }
+    };
+    const ev = { kind: 'ev_concilio', img: 'ev2_tributo', kicker: T('Exigencia', 'Demand'), title: kind === 'gold' ? T(`${F} exige ${amt} de oro`, `${F} demands ${amt} gold`) : T(`${F} exige paso libre`, `${F} demands free passage`),
+      text: kind === 'gold' ? T(`Los enviados de ${F} recuerdan el tamaño de su ejército y reclaman ${amt} monedas «por la paz de las fronteras». Si te niegas, puede que vengan a cobrarlas.`, `The envoys of ${F} point to the size of their army and claim ${amt} coins "for peace on the borders". If you refuse, they may come to collect.`)
+        : T(`${F} quiere que sus tropas puedan cruzar tus tierras cuando quieran. Si te niegas, se lo tomarán como una afrenta.`, `${F} wants its troops to cross your lands whenever they like. If you refuse, they will take it as an insult.`),
+      opts: [{ n: kind === 'gold' ? T(`Pagar ${amt} de oro`, `Pay ${amt} gold`) : T('Conceder el paso', 'Grant passage'), d: T('Mejora su actitud y aleja la guerra por un tiempo.', 'Improves their attitude and keeps war away for a while.') },
+        { n: T('Negarse', 'Refuse'), d: T('Empeora su actitud: puede declararte la guerra.', 'Worsens their attitude: they may declare war on you.') }],
+      fns: [() => { const D = s.dem[f]; if (D) D.ans = true;
+        if (kind === 'gold') { const g = Math.min(amt, Math.floor(G.fac[h].gold)); G.fac[h].gold -= g; G.fac[f].gold += g; } else { dipInit(); G.pass[pk2(f, h)] = G.turn; }
+        G.attitude[f][h] = Math.min(100, G.attitude[f][h] + 10); s.cd['d' + f] = G.turn + 35; if (s.plan[f] && s.plan[f].o === h) { delete s.plan[f]; s.st.abort++; }
+        try { updateTopbar(); } catch (e) { } }, refuse] };
+    push(ev); return true;
+  }
+  function humanUnitsIn(f) { const h = G.human; let n = 0; for (const u of G.units) if (u.owner === h && isMil(u) && G.tileOwner[gi(u.x, u.y)] === f) n++; return n; }
+  function borderWatch(f, force) {
+    const s = S(), h = G.human; if (h < 0 || atWar(f, h) || allied(f, h) || (typeof passOK === 'function' && passOK(h, f))) { delete s.bw[f]; return; }
+    const n = force || humanUnitsIn(f), F = FACTIONS[f].name;
+    if (s.bw[f] != null) {
+      if (G.turn >= s.bw[f]) { delete s.bw[f];
+        if (n >= 3) { G.attitude[f][h] = Math.max(-100, G.attitude[f][h] - 15); s.gr[gk(f, h)] = (s.gr[gk(f, h)] || 0) + 20; note(h, T(`${F} se siente provocado: tus tropas siguen en su territorio.`, `${F} feels provoked: your troops are still on its land.`));
+          if (PR().agg >= 1 && strengthOf(f) >= strengthOf(h) * .9) planWar(f, h, 'tropas'); } }
+      return;
+    }
+    if (n < 3 || (s.cd['b' + f] || 0) > G.turn || !canEv()) return;
+    s.cd['b' + f] = G.turn + 20; s.st.bw++;
+    push({ kind: 'ev_concilio', img: 'ev2_frontera', kicker: T('Frontera', 'Border'), title: T(`${F} pide que retires tus tropas`, `${F} asks you to withdraw your troops`),
+      text: T(`Tienes ${n} unidades militares dentro de las tierras de ${F} sin acuerdo de paso. Su corte lo considera una amenaza y exige que se marchen.`, `You have ${n} military units inside the lands of ${F} without a passage agreement. Its court sees it as a threat and demands they leave.`),
+      opts: [{ n: T('Retirarlas', 'Withdraw them'), d: T('Vuelven a tu ciudad más cercana. Su actitud mejora un poco.', 'They return to your nearest city. Their attitude improves slightly.') },
+        { n: T('Quedarse', 'Stay'), d: T('Si dentro de 3 turnos siguen allí, lo tomarán como una provocación.', 'If they are still there in 3 turns, they will take it as a provocation.') }],
+      fns: [() => { expelFromBorders(h, f); G.attitude[f][h] = Math.min(100, G.attitude[f][h] + 3); try { updateVisibility(); UI.dirty = true; } catch (e) { } },
+        () => { G.attitude[f][h] = Math.max(-100, G.attitude[f][h] - 5); s.bw[f] = G.turn + 3; }] });
+  }
+  function offerAlliance(f, force) {
+    const s = S(), h = G.human; if (h < 0 || atWar(f, h) || allied(f, h) || !G.contact[f][h] || G.attitude[f][h] < 0 || (s.cd['a' + f] || 0) > G.turn || !canEv()) return;
+    let X = -1;
+    for (let o = 0; o < FACTIONS.length; o++) if (o !== f && o !== h && G.fac[o] && G.fac[o].alive && !isNeutral(o) && atWar(h, o) && G.contact[f][o] && !allied(f, o) && (atWar(f, o) || G.attitude[f][o] <= -25)) { X = o; break; }
+    if (X < 0 || (!force && G.rng() > .05)) return;
+    s.cd['a' + f] = G.turn + 30; s.st.ally++;
+    const F = FACTIONS[f].name, E = FACTIONS[X].name;
+    push({ kind: 'ev_concilio', img: 'ev2_alianza', kicker: T('Diplomacia', 'Diplomacy'), title: T(`${F} te ofrece una alianza contra ${E}`, `${F} offers you an alliance against ${E}`),
+      text: T(`${F} tampoco quiere ver crecer a ${E}. Propone unir fuerzas: compartiríais mapas y entraríais en las guerras del otro.`, `${F} does not want to see ${E} grow either. It proposes joining forces: you would share maps and join each other's wars.`),
+      opts: [{ n: T('Aceptar la alianza', 'Accept the alliance'), d: T(`${F} entra en guerra contra ${E} a tu lado.`, `${F} goes to war against ${E} on your side.`) }, { n: T('Rechazarla', 'Decline'), d: T('Su actitud empeora un poco.', 'Their attitude worsens slightly.') }],
+      fns: [() => { dipInit(); G.ally[pk2(f, h)] = G.turn; G.attitude[f][h] = Math.min(100, G.attitude[f][h] + 8); G.attitude[h][f] = Math.min(100, G.attitude[h][f] + 8); if (!atWar(f, X)) declare(f, X, 'alianza'); note(h, T(`Alianza con ${F} contra ${E}.`, `Alliance with ${F} against ${E}.`)); },
+        () => { G.attitude[f][h] = Math.max(-100, G.attitude[f][h] - 3); }] });
+  }
+  function coalition() {
+    const s = S(), P = PR(); if (!P.coal || G.turn < s.coalT || G.turn - s.t0 < P.grace + 10) return;
+    s.coalT = G.turn + 8; const L = leaderInfo(); if (!L || L.s < L.s2 * 1.3) return;
+    const mem = [];
+    for (const x of G.fac) { const f = x.id; if (!isAI(f) || f === L.f || !G.contact[f][L.f] || allied(f, L.f) || G.attitude[f][L.f] >= 10 || s.plan[f] || nWars(f) >= P.wars) continue;
+      const np = nearestPair(f, L.f); if (!np.land || np.dl > reach()) continue; mem.push({ f, s: strengthOf(f) }); }
+    if (mem.length < 2) return;
+    mem.sort((a, b) => b.s - a.s); const M = mem.slice(0, 3);
+    if (M.reduce((t, m) => t + m.s, 0) < strengthOf(L.f) * .9) return;
+    s.coalT = G.turn + 35; s.st.coal++;
+    dipInit(); for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) if (!atWar(M[i].f, M[j].f)) G.ally[pk2(M[i].f, M[j].f)] = G.turn;
+    for (const m of M) { G.attitude[m.f][L.f] = Math.max(-100, G.attitude[m.f][L.f] - 15); planWar(m.f, L.f, 'coal'); }
+    if (L.f === G.human) {
+      const names = M.map(m => FACTIONS[m.f].name).join(', ');
+      S().lastEv = -99;
+      push({ kind: 'ev_concilio', img: 'ev2_alianza', kicker: T('Coalición', 'Coalition'), title: T('Se forma una coalición contra ti', 'A coalition forms against you'),
+        text: T(`Tu poder asusta a las demás cortes. ${names} firman una alianza y preparan sus ejércitos contra ti. Divide a la coalición con regalos y tratados, o prepárate para luchar en varios frentes.`, `Your power frightens the other courts. ${names} sign an alliance and prepare their armies against you. Split the coalition with gifts and treaties, or prepare to fight on several fronts.`) });
+    } else note(G.human, T(`${M.map(m => FACTIONS[m.f].name).join(', ')} se coaligan contra ${FACTIONS[L.f].name}.`, `${M.map(m => FACTIONS[m.f].name).join(', ')} form a coalition against ${FACTIONS[L.f].name}.`));
+  }
+  const _ad = aiDiplomacy;
+  aiDiplomacy = function (f) {
+    if (!G || !isAI(f)) return _ad.apply(this, arguments);
+    const s = S(); s.gate = f; let r;
+    try { r = _ad.apply(this, arguments); } finally { s.gate = -1; }
+    const t0 = now();
+    try {
+      const h = G.human, P = PR();
+      if (s.gday !== G.turn) { s.gday = G.turn; for (const k in s.gr) { s.gr[k] = Math.max(0, s.gr[k] - .5); if (!s.gr[k]) delete s.gr[k]; } coalition(); }
+      // ultimátum: tras negarte, la guerra se prepara
+      const U = s.ult[f]; if (U && G.turn >= U.at) { delete s.ult[f]; if (!atWar(f, U.o) && G.fac[U.o].alive) planWar(f, U.o, 'rechazo'); }
+      const D = s.dem[f]; if (D && !D.ans && G.turn - D.t >= 2) { D.ans = true; G.attitude[f][h] = Math.max(-100, G.attitude[f][h] - 8); }
+      // plan de guerra: se cancela si la relación mejora o el rival ya no es alcanzable
+      const pl = s.plan[f];
+      if (pl) {
+        const o = pl.o, bad = !G.fac[o] || !G.fac[o].alive || allied(f, o) || G.attitude[f][o] > (o === h ? P.attMax + 10 : 35) || G.turn - pl.t > 24;
+        if (atWar(f, o)) delete s.plan[f];
+        else if (bad) { delete s.plan[f]; s.st.abort++; (s.log = s.log || []).push([G.turn, f, o, 'abort-bad', Math.round(G.attitude[f][o]), allied(f, o) ? 1 : 0]); if (o === h && P.warn && G.fac[o] && G.fac[o].alive) note(h, T(`${FACTIONS[f].name} retira las tropas de tu frontera.`, `${FACTIONS[f].name} withdraws its troops from your border.`)); }
+      }
+      if (h >= 0) { borderWatch(f); offerAlliance(f); tryDemand(f, false); }
+      if ((G.turn + f) % 2 === 0) evalWar(f);
+    } catch (e) { console.warn('[ia2] dip', e); }
+    MS.dip += now() - t0;
+    return r;
+  };
+  // con un ejército que va ganando, en los niveles altos no se firma la paz enseguida
+  if (typeof aiAcceptsPeace === 'function') {
+    const _ap = aiAcceptsPeace;
+    aiAcceptsPeace = function (ai, other) {
+      try { const P = PR(), A = G.ia2 && G.ia2.arm[ai];
+        if (P.gen && A && A.o === other && A.ph === 'm' && G.turn - G.warSince[ai][other] < 25 && strengthOf(ai) > strengthOf(other) * 1.2) return false; } catch (e) { }
+      return _ap.apply(this, arguments);
+    };
+  }
+  // ---------- 3) ejércitos: se reúnen en una ciudad de frontera, marchan juntos y asaltan la plaza más débil ----------
+  // mapa de costes por tierra que respeta las fronteras cerradas de terceros (como canEnter)
+  // se guarda unos turnos (las fronteras cambian poco) y la de reunión se calcula corta
+  const CMC = new Map(); let CMG = null;
+  function cmArmy(ctx, f, idx, foe, short) {
+    if (CMG !== G) { CMC.clear(); CMG = G; }
+    const key = f + '_' + idx + '_' + (foe == null ? '' : foe) + (short ? 's' : ''), hit = CMC.get(key);
+    if (hit && G.turn - hit.t < 3) return hit.m;
+    const pass = (ni, from) => {
+      const t = G.terrain[ni]; if (isWaterT(t) && !(G.lk && G.lk[ni])) return -1;
+      const o = G.tileOwner[ni]; if (o >= 0 && o !== f && o !== foe && !atWar(f, o) && !passOK(f, o) && ni !== idx) return -1;
+      if (typeof hazardBlocks === 'function' && hazardBlocks(ni)) return -1;
+      return (G.road[ni] && G.road[from]) ? roadCost(from, ni) : TERRAIN[t].cost + (G.hz && G.hz[ni] ? 6 : 0);
+    };
+    const m = dijkstra(idx, pass, short ? 700 : 3600).dist;
+    CMC.delete(key); CMC.set(key, { t: G.turn, m }); if (CMC.size > 40) CMC.delete(CMC.keys().next().value);
+    return m;
+  }
+  function pickTarget(f, ctx, foes) {
+    const cands = [];
+    for (const ec of G.cities) {
+      if (!foes.includes(ec.owner)) continue;
+      let nd = 1e9; for (const c of ctx.cities) { if (!land(c, ec)) continue; const d = cheb(c.x, c.y, ec.x, ec.y); if (d < nd) nd = d; }
+      if (nd > KS(80)) continue;
+      const df = tileDef(ec.x, ec.y, ec.owner);
+      const val = 2 + ec.size + (ec.capital ? 3 : 0) + Object.keys(ec.bld || {}).length * .3;
+      cands.push({ ec, df, val, sc: val / (1 + df.s) / (1 + nd / KS(14)) });
+    }
+    cands.sort((a, b) => b.sc - a.sc);
+    let best = null, bs = -1;
+    for (const c0 of cands.slice(0, 4)) {
+      const cm = cmArmy(ctx, f, gi(c0.ec.x, c0.ec.y), c0.ec.owner); let st = null, sd = 1e9;
+      for (const c of ctx.cities) { const v = cm[gi(c.x, c.y)]; if (v < sd) { sd = v; st = c; } }
+      if (!st || sd >= 1e8) continue;
+      const sc = c0.val / (1 + c0.df.s) / (1 + sd / 40);
+      if (sc > bs) { bs = sc; best = { tgt: c0.ec, stage: st }; }
+    }
+    return best;
+  }
+  function garrisonKeep(f, ctx) {
+    const keep = new Set(), foes = new Set(ctx.warOn), en = ctx.warOn.length ? G.units.filter(u => foes.has(u.owner) && !u.dead && isMil(u)) : [], R = KS(12);
+    for (const c of ctx.cities) {
+      let w = 1 + (c.size >= 5 ? 1 : 0);
+      for (const u of en) if (cheb(u.x, u.y, c.x, c.y) <= R) { w++; break; }
+      const here = unitsAt(gi(c.x, c.y)).filter(u => u.owner === f && isMil(u)).sort((a, b) => UNITS[b.type].d - UNITS[a.type].d);
+      for (let i = 0; i < Math.min(w, here.length); i++) keep.add(here[i].id);
+    }
+    return keep;
+  }
+  function planArmy(f, ctx) {
+    const s = S(), P = PR(), pl = s.plan[f];
+    const foes = ctx.warOn.filter(o => !isNeutral(o)); if (pl && !foes.includes(pl.o)) foes.push(pl.o);
+    let A = s.arm[f];
+    if (!foes.length) { if (A) delete s.arm[f]; return; }
+    if (A && (!foes.includes(A.o))) A = null;
+    let tgt = A && cityById(A.tgt), stage = A && cityById(A.stage);
+    if (!A || !tgt || tgt.owner !== A.o || !stage || stage.owner !== f || G.turn - (A.tt || 0) >= 8 || (A.stuck || 0) >= 3) {
+      const pk = pickTarget(f, ctx, A ? [A.o].concat(foes.filter(o => o !== A.o)) : foes);
+      if (!pk) { if (A) delete s.arm[f]; return; }
+      const keepIds = A ? A.ids : [];
+      A = s.arm[f] = { o: pk.tgt.owner, tgt: pk.tgt.id, stage: pk.stage.id, ids: keepIds, ph: A && A.ph === 'm' && pk.tgt.id === A.tgt ? 'm' : 'g', t: A ? A.t : G.turn, tt: G.turn, stuck: 0, need: 0 };
+      tgt = pk.tgt; stage = pk.stage;
+    }
+    const cap = capOf(f);
+    let dn = 0; for (const [dx, dy] of [[0, 0]].concat(DIRS8)) { const x = tgt.x + dx, y = tgt.y + dy; if (inB(x, y)) dn += tileDef(x, y, tgt.owner).n; }
+    A.need = Math.max(P.army, Math.min(cap, Math.ceil(dn * 1.5) + 2));
+    // miembros
+    const byId = new Map(); for (const u of G.units) if (u.owner === f && !u.dead) byId.set(u.id, u);
+    A.ids = A.ids.filter(id => { const u = byId.get(id); return u && (isMil(u) || UNITS[u.type].leader) && u.hp > 3 && onLand(u); });
+    if (A.ph === 'g') { const cmS0 = cmArmy(ctx, f, gi(stage.x, stage.y), null, true); A.ids = A.ids.filter(id => cmS0[gi(byId.get(id).x, byId.get(id).y)] < 600); }
+    if (A.ids.length < cap + 1) {
+      const keep = garrisonKeep(f, ctx), inArm = new Set(A.ids);
+      for (const o in s.arm) if (+o !== f) for (const id of s.arm[o].ids) inArm.add(id);
+      const cmS = cmArmy(ctx, f, gi(stage.x, stage.y), null, true);
+      const free = ctx.milLand.filter(u => isMil(u) && !inArm.has(u.id) && !keep.has(u.id) && u.hp > 5 && onLand(u) && cmS[gi(u.x, u.y)] < 400)
+        .sort((a, b) => cmS[gi(a.x, a.y)] - cmS[gi(b.x, b.y)]);
+      for (const u of free) { if (A.ids.filter(id => !UNITS[byId.get(id).type].leader).length >= cap) break; A.ids.push(u.id); }
+      const g = G.units.find(u => u.owner === f && !u.dead && u.type === 'general' && !inArm.has(u.id) && onLand(u)); if (g && !A.ids.includes(g.id)) A.ids.push(g.id);
+    }
+    const mem = A.ids.map(id => byId.get(id)).filter(Boolean), fighters = mem.filter(isMil);
+    // un general para el ejército (niveles altos), pagado como el del jugador
+    if (P.gen && fighters.length >= 3 && !mem.some(u => u.type === 'general') && UNITS.general && G.fac[f].gold >= 260 && (s.cd['g' + f] || 0) <= G.turn) {
+      const g = addUnit(f, 'general', stage.x, stage.y);
+      if (g) { G.fac[f].gold -= 120; g.lvl = 1; A.ids.push(g.id); s.cd['g' + f] = G.turn + 30; s.st.gen++; }
+    }
+    if (A.ph === 'g') {
+      const at = fighters.filter(u => u.x === stage.x && u.y === stage.y).length;
+      if (at >= A.need || (G.turn - A.t >= 7 && at >= P.army)) {
+        if (pl && !atWar(f, pl.o)) { { const np = nearestPair(f, pl.o); if (np.land && localRatio(f, pl.o, np, strengthOf(f)) >= P.odds * .7) declare(f, pl.o, pl.why); else { s.st.abort++; (s.log = s.log || []).push([G.turn, f, pl.o, 'abort-ratio']); } } delete s.plan[f]; }
+        if (atWar(f, A.o)) { A.ph = 'm'; s.st.launch++; } else if (!s.plan[f]) { delete s.arm[f]; return; }
+      }
+    } else if (fighters.length < Math.max(2, Math.floor(A.need * .4))) { A.ph = 'g'; A.t = G.turn; }
+    G.fac[f].attackMode = false;
+    s.mv[f] = -1;
+  }
+  const _mc = makeCtx;
+  makeCtx = function (f) {
+    const ctx = _mc.apply(this, arguments);
+    const t0 = now();
+    try { if (G && isAI(f)) planArmy(f, ctx); } catch (e) { console.warn('[ia2] plan', e); }
+    MS.plan += now() - t0;
+    return ctx;
+  };
+  function stackOdds(us, x, y) {
+    const en = unitsAt(gi(x, y)).filter(v => !v.dead && v.owner !== us[0].owner && UNITS[v.type].kind !== 'air');
+    const def = en.filter(v => UNITS[v.type].a > 0 && UNITS[v.type].kind === 'land');
+    if (!def.length) return { odds: 99, empty: !en.length || en.every(v => UNITS[v.type].kind === 'civil' || !(UNITS[v.type].a > 0)) };
+    const cap = capOf(us[0].owner);
+    const dB = def.slice().sort((a, b) => defenseStrength(b, us[0], x, y) - defenseStrength(a, us[0], x, y));
+    const att = us.filter(isMil).map(u => ({ u, s: attackStrength(u, dB[0], x, y) })).sort((a, b) => b.s - a.s).slice(0, cap);
+    const A = att.reduce((t, e) => t + e.s, 0), D = dB.slice(0, cap).reduce((t, d) => t + defenseStrength(d, att[0] ? att[0].u : us[0], x, y), 0);
+    return { odds: A / Math.max(.1, D), best: att[0] && att[0].u };
+  }
+  function moveArmy(f, ctx) {
+    const s = S(), A = s.arm[f], P = PR(); if (!A) return;
+    const tgt = cityById(A.tgt), stage = cityById(A.stage); if (!tgt || !stage) return;
+    const mem = A.ids.map(id => G.units.find(u => u.id === id && !u.dead)).filter(Boolean);
+    if (A.ph === 'g') {
+      const cm = cmArmy(ctx, f, gi(stage.x, stage.y), null, true);
+      for (const u of mem) { if (u.x === stage.x && u.y === stage.y) { u.fort = true; tryAttackAdjacent(u, .8); } else if (u.mp > 0) stepToward(u, cm); }
+      return;
+    }
+    // marcha: el grueso (la casilla con más miembros) avanza; los rezagados lo alcanzan
+    const cnt = new Map(); for (const u of mem) { const k = gi(u.x, u.y); cnt.set(k, (cnt.get(k) || 0) + 1); }
+    let core = -1, cc = 0; const cmT = cmArmy(ctx, f, gi(tgt.x, tgt.y), A.o);
+    for (const [k, n] of cnt) if (n > cc || (n === cc && cmT[k] < cmT[core])) { cc = n; core = k; }
+    if (core < 0) return;
+    const cx = core % MAP_W, cy = (core / MAP_W) | 0;
+    const strag = mem.filter(u => gi(u.x, u.y) !== core);
+    for (const u of strag) {
+      let g2 = 0;
+      while (u.mp > 0 && !u.dead && g2++ < 12 && gi(u.x, u.y) !== core) {
+        if (cheb(u.x, u.y, cx, cy) <= 1) { if (moveUnit(u, cx, cy) !== 'moved') break; continue; }
+        if (cmT[gi(u.x, u.y)] <= cmT[core]) break;
+        let nb = null, nbc = cmT[gi(u.x, u.y)];
+        for (const [dx, dy] of DIRS8) { const x = u.x + dx, y = u.y + dy; if (!inB(x, y)) continue; const c = cmT[gi(x, y)]; if (c < nbc) { const ch = canEnter(u, x, y); if (ch.ok && !ch.attack && !ch.capture) { nbc = c; nb = [x, y]; } } }
+        if (!nb || moveUnit(u, nb[0], nb[1]) !== 'moved') break;
+      }
+    }
+    let grp = mem.filter(u => !u.dead && gi(u.x, u.y) === core);
+    if (grp.length < Math.max(1, Math.ceil(mem.length * .6)) && strag.some(u => !u.dead && cheb(u.x, u.y, cx, cy) <= KS(8))) { for (const u of grp) u.fort = true; return; }
+    let guard = 0, moved = false;
+    while (guard++ < 14) {
+      grp = grp.filter(u => !u.dead && u.owner === f);
+      const mil = grp.filter(isMil); if (!mil.length) break;
+      if (grp.some(u => u.mp <= 0)) break;
+      const ux = grp[0].x, uy = grp[0].y;
+      // ¿enemigos al lado? asalto si las fuerzas lo permiten
+      let tried = false;
+      for (const [dx, dy] of DIRS8) {
+        const x = ux + dx, y = uy + dy; if (!inB(x, y)) continue;
+        const occ = unitsAt(gi(x, y)).find(v => v.owner !== f && !v.dead), isT = x === tgt.x && y === tgt.y;
+        const ec = G.cmap.get(gi(x, y));
+        if (!occ && !(isT && ec && ec.owner !== f)) continue;
+        const own = occ ? occ.owner : ec.owner; if (!atWar(f, own)) continue;
+        const so = stackOdds(mil, x, y);
+        const need = isT ? P.odds * .85 : P.odds;
+        if (so.empty || so.odds === 99) { const u = mil.find(u => u.mp > 0 && canEnter(u, x, y).ok !== false); if (u && (canEnter(u, x, y).capture || canEnter(u, x, y).ok)) { const r = moveUnit(u, x, y); if (r === 'captured') s.st.capt++; tried = true; moved = true; break; } continue; }
+        if (so.odds >= need && so.best && so.best.mp > 0 && canEnter(so.best, x, y).attack) {
+          s.st.assault++; moveUnit(so.best, x, y); tried = true; moved = true;
+          // si la plaza queda vacía, se entra
+          const left = unitsAt(gi(x, y)).filter(v => v.owner !== f && !v.dead && UNITS[v.type].a > 0);
+          if (!left.length) { const u = grp.find(v => !v.dead && v.mp > 0 && isMil(v)); if (u) { const ch = canEnter(u, x, y); if (ch.capture || ch.ok) { if (moveUnit(u, x, y) === 'captured') s.st.capt++; } } }
+          break;
+        }
+        if (isT) { // ante la plaza sin fuerza suficiente: asedio o retirada
+          if (so.odds < .55 && mil.reduce((t, u) => t + u.hp, 0) / mil.length < HP_MAX * .6) { A.ph = 'g'; A.t = G.turn; }
+          for (const u of grp) u.fort = true; tried = true; break;
+        }
+      }
+      if (tried) break;
+      if (cheb(ux, uy, tgt.x, tgt.y) <= 1) { for (const u of grp) u.fort = true; break; }
+      // un paso hacia el objetivo, todos juntos
+      const here = cmT[gi(ux, uy)]; let nb = null, nbc = here;
+      for (const [dx, dy] of DIRS8) { const x = ux + dx, y = uy + dy; if (!inB(x, y)) continue; const c = cmT[gi(x, y)]; if (c < nbc && grp.every(u => { const ch = canEnter(u, x, y); return ch.ok && !ch.attack; })) { nbc = c; nb = [x, y]; } }
+      if (!nb) { A.stuck = (A.stuck || 0) + 1; break; }
+      for (const u of grp.slice()) { if (u.mp > 0) moveUnit(u, nb[0], nb[1]); }
+      grp = grp.filter(u => !u.dead && u.x === nb[0] && u.y === nb[1]); moved = true;
+    }
+    if (moved) A.stuck = 0;
+  }
+  const _am = aiMilitary;
+  aiMilitary = function (u, ctx) {
+    try {
+      const s = G.ia2, A = s && s.arm[u.owner];
+      if (A && isAI(u.owner) && A.ids.includes(u.id)) {
+        if (s.mv[u.owner] !== G.turn) { s.mv[u.owner] = G.turn; const t0 = now(); moveArmy(u.owner, ctx); MS.move += now() - t0; }
+        return;
+      }
+    } catch (e) { console.warn('[ia2] army', e); }
+    if (u.type === 'general') { u.fort = true; return; }
+    return _am.apply(this, arguments);
+  };
+  // ---------- 4) producción en guerra: tropas de ataque y algo de asedio ----------
+  const _cb = aiChooseBuild;
+  aiChooseBuild = function (c, ctx) {
+    try {
+      const f = c.owner, s = G.ia2, A = s && s.arm[f];
+      if (A && isAI(f) && c.size >= 2 && A.ids.length < A.need + 1 && G.rng() < .6) {
+        const here = unitsAt(gi(c.x, c.y)).filter(u => u.owner === f && isMil(u)).length;
+        if (here >= 1) {
+          const mem = A.ids.map(id => G.units.find(u => u.id === id)).filter(Boolean), hasSiege = mem.some(u => UNITS[u.type].siege);
+          let best = null, bv = -1;
+          for (const k in UNITS) { const U = UNITS[k]; if (!U || U.kind !== 'land' || !(U.a > 0) || U.settler || U.worker || U.leader || U.envoy || U.missile || U.slave || BANU.has(k)) continue;
+            if (!canBuild(c, 'unit', k)) continue;
+            const v = U.siege ? (hasSiege ? -1 : U.a * 1.3) : U.a + U.d * .35 + (U.mounted ? .6 : 0);
+            if (v > bv) { bv = v; best = k; } }
+          if (best && setBuild(c, 'unit', best)) return true;
+        }
+      }
+    } catch (e) { console.warn('[ia2] build', e); }
+    return _cb.apply(this, arguments);
+  };
+  // ---------- 5) granadero de asalto, fusilero como su sucesor ----------
+  try {
+    if (UNITS.granadero) Object.assign(UNITS.granadero, { a: 9, d: 3 });
+    if (UNITS.fusilero) Object.assign(UNITS.fusilero, { d: 5 });
+    if (window.UNIT_SUCC) window.UNIT_SUCC.granadero = 'fusilero';
+    if (typeof TECHS !== 'undefined' && TECHS.bayoneta) TECHS.bayoneta.fx = T('Granaderos de asalto: +25 % al atacar ciudades. Los mosqueteros y fusileros defienden un 20 % mejor.', 'Assault grenadiers: +25 % when attacking cities. Musketeers and riflemen defend 20 % better.');
+    if (typeof TECHS !== 'undefined' && TECHS.fusil) TECHS.fusil.fx = T('Los fusileros sustituyen a mosqueteros y granaderos: más defensa (5).', 'Riflemen replace musketeers and grenadiers: more defence (5).');
+    const _as = attackStrength;
+    attackStrength = function (a, d, x, y) { const v = _as.apply(this, arguments); return a && a.type === 'granadero' && G.cmap.has(gi(x, y)) ? v * 1.25 : v; };
+    if (typeof combatNotes === 'function') { const _cn = combatNotes; combatNotes = function (a, d, x, y) { const r = _cn.apply(this, arguments); try { if (a && a.type === 'granadero' && G.cmap.has(gi(x, y)) && r && r.a) r.a.push(T('Granadas contra la plaza +25 %', 'Grenades against the town +25 %')); } catch (e) { } return r; }; }
+  } catch (e) { console.warn('[ia2] granadero', e); }
+  // ---------- 6) textos de dificultad ----------
+  try {
+    if (typeof DIFF_TXT !== 'undefined') {
+      const D = EN ? [
+        '<b>Easy:</b> the AI produces 20 % less and is cautious: it rarely starts wars, warns you before attacking and demands little.',
+        '<b>Normal:</b> the AI produces the same as you. It goes to war for a reason (border, weak cities, old grudges), gathers its army before attacking and warns you when it masses troops.',
+        '<b>Hard:</b> the AI produces 30 % more, attacks without warning with armies led by generals, makes demands, and forms coalitions against whoever is winning.',
+        '<b>Master:</b> the AI produces 40 % more and plays to win: it picks your weakest city, takes advantage of your other wars and puts constant diplomatic pressure on you.',
+        '<b>Emperor:</b> the AI produces 60 % more, can fight on several fronts and joins coalitions at once. No room for error: every badly chosen war is paid for.',
+        '<b>Apprentice:</b> the AI produces 38 % less, almost never attacks you and always warns first. To learn the game without pressure.'] : [
+        '<b>Fácil:</b> la IA produce un 20 % menos y es prudente: casi nunca empieza guerras, te avisa antes de atacar y exige poco.',
+        '<b>Normal:</b> la IA produce lo mismo que tú. Va a la guerra con motivo (fronteras, ciudades mal defendidas, agravios), reúne su ejército antes de atacar y te avisa cuando concentra tropas.',
+        '<b>Difícil:</b> la IA produce un 30 % más, ataca sin avisar con ejércitos mandados por generales, te hace exigencias y forma coaliciones contra quien va ganando.',
+        '<b>Maestro:</b> la IA produce un 40 % más y juega para ganar: elige tu ciudad más débil, aprovecha tus otras guerras y te presiona sin parar en la diplomacia.',
+        '<b>Emperador:</b> la IA produce un 60 % más, puede luchar en varios frentes y se coaliga enseguida. Sin margen de error: cada guerra mal elegida se paga.',
+        '<b>Aprendiz:</b> la IA produce un 38 % menos, casi nunca te ataca y siempre avisa antes. Para aprender el juego sin presión.'];
+      for (let i = 0; i < D.length; i++) DIFF_TXT[i] = D[i];
+    }
+  } catch (e) { }
+  window.__IA2 = { MS, t: { demand: f => tryDemand(f, true), plan: (f, o, w) => planWar(f, o, w), border: (f, n) => borderWatch(f, n), ally: f => offerAlliance(f, true), np: nearestPair, lr: localRatio, decl: declare, coal: () => { S().coalT = -99; coalition(); }, S }, stats: () => G && G.ia2 ? Object.assign({ armies: Object.keys(G.ia2.arm).length, plans: Object.keys(G.ia2.plan).length }, G.ia2.st) : null, PROF };
+})();
+/* [/ia_desafio] */

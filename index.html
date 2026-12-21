@@ -578,7 +578,7 @@ addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('k
 <div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1118;color:#f2cf7a;font:28px Georgia,serif;letter-spacing:.2em"><span style="font-size:12px;letter-spacing:.4em;color:#efe3c4">Civilization</span>CHRONICLES<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
 <script>
 (function () {
-  var V = '24l43', SW = navigator.serviceWorker, started = false, LANG = 'es';
+  var V = '24l44', SW = navigator.serviceWorker, started = false, LANG = 'es';
   try { var q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'es') localStorage.setItem('imp.lang', q); LANG = localStorage.getItem('imp.lang') || ((navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { LANG = (navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'; }
   var EN = LANG === 'en';
   if (EN) { document.documentElement.lang = 'en'; document.title = 'Civilization Chronicles · A chronicle of humankind'; }
