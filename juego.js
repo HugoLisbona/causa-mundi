@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l33";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l34";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -36049,7 +36049,7 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
     const F = [];   // tropas que pelean
     const SUP = [];   // mando y apoyo: general, monjes, médicos (no pelean)
     for (const side of ['a', 'd']) {
-      for (const e of B[side].units) { const c = cls(e.u); if (c === 'lider') { SUP.push({ side, e, u: e.u, k: 'gen', bar: 0, used: false }); continue; } F.push({ side, e, u: e.u, c, lane: 1, bar: .45 + Math.random() * .35, cd: 0, st: {}, buff: 0, seed: (e.u.id || 0) % 97, act: 0, flash: 0, alpha: 1, lx: 0, dead: false }); }
+      for (const e of B[side].units) { const c = cls(e.u); if (c === 'lider') { if (SUP.some(q => q.side === side && q.k === 'gen')) continue;   /* un solo general por bando */ SUP.push({ side, e, u: e.u, k: 'gen', bar: 0, used: false }); continue; } F.push({ side, e, u: e.u, c, lane: 1, bar: .45 + Math.random() * .35, cd: 0, st: {}, buff: 0, seed: (e.u.id || 0) % 97, act: 0, flash: 0, alpha: 1, lx: 0, dead: false }); }
       const tile = side === 'a' ? [B.a.units[0] ? B.a.units[0].u.x : B.x, B.a.units[0] ? B.a.units[0].u.y : B.y] : [B.x, B.y];
       try { for (const v of unitsAt(gi(tile[0], tile[1]))) if (v.owner === B[side].owner && !v.dead && v.hp > 0 && UNITS[v.type] && (UNITS[v.type].monk || UNITS[v.type].healer)) SUP.push({ side, u: v, k: UNITS[v.type].monk ? 'monk' : 'medic', bar: Math.random() * .3, used: false, conv: false }); } catch (e) { }
     }
@@ -36112,7 +36112,10 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
     let bgIm = null; const bk = FKEY[ter] || 'llanura';
     try { const FI = window.__btxFondos || {}; bgIm = FI[bk]; if (!bgIm) { bgIm = new Image(); bgIm.src = 'batalla-' + bk + '.jpg'; FI[bk] = bgIm; } } catch (e) { }
     let bgFallback = null; try { if (window.__btxField) bgFallback = __btxField(LW, LH, ter, false, typeof seasonOf === 'function' ? seasonOf() : '', B.x * 31 + B.y * 17); } catch (e) { }
-    const LY = [LH * .44, LH * .64, LH * .86], LK = [.76, .86, .96];   // frentes: lejano, centro, cercano
+    /* frentes: lejano, centro, cercano. El lejano nunca por encima del suelo del fondo pintado:
+       HOR = fracción de la lámina (3:2) donde empieza el suelo; se pasa a la pantalla con el mismo recorte que draw() */
+    const HOR = { bosque: .43, jungla: .46, nieve: .35, montana: .39, colinas: .35, pradera: .34, llanura: .33, desierto: .3 };
+    const LY = (() => { const iw = 1280, ih = 853, sc = Math.max(LW / iw, LH / ih), hh = ih * sc, hor = (LH - hh) * .35 + (HOR[bk] || .35) * hh, top = Math.max(LH * .44, hor + LH * .085), bot = LH * .86; return [top, top + (bot - top) * .5, bot]; })(), LK = [.76, .86, .96];
     const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
     const laneName = l => TX.lanes[l];
     /* frente como icono: tres franjas, la suya encendida */
