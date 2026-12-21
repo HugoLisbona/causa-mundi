@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l32";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l33";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -32636,9 +32636,11 @@ try { (function () {
     if (OV.cv && OV.cv.isConnected) return OV.cv;
     const map = document.getElementById('map'); if (!map || !map.parentNode) return null;
     const c = document.createElement('canvas'); c.id = 'season-ov';
-    c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:1;image-rendering:auto';
+    c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:auto;image-rendering:auto';
     map.parentNode.insertBefore(c, map.nextSibling); OV.cv = c; OV.g = c.getContext('2d'); OV.tk = ''; return c;
   }
+  // el panel de la derecha por encima de todas las capas de la vista de campo (nubes, niebla, figuras inclinadas que se salen)
+  try { const st = document.createElement('style'); st.textContent = 'body.ingame #side{z-index:4}'; document.head.appendChild(st); } catch (e) { }
   function ovSync() {
     try {
       const c = OV.cv, map = document.getElementById('map'); if (!c || !map) return;
