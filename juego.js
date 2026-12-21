@@ -16735,7 +16735,7 @@ function stkRound(B, delta, force) {
 function stkAfterFall(B, side) {
   const S = B[side], fighters = stkAlive(S).filter(e => !stkLead(e.u));
   if (S.lead) {
-    if (!fighters.length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else { S.lead.hp = 0; } } }
+    if (!fighters.length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (!__genGuard(B, S)) { S.lead.hp = 0; } } }
     return;
   }
   if (!fighters.length) return;
@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l37";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l38";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -22732,7 +22732,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const im = art(base + (1 + Math.floor(rr() * 4))) || art(base + '1'); if (!im) continue;
       let fx = cnt === 1 ? .5 + (rr() - .5) * .2 : (k ? .7 : .3) + (rr() - .5) * .16, fy = cnt === 1 ? .66 + (rr() - .5) * .14 : (k ? .78 : .55) + (rr() - .5) * .1;
       if (RP) { fx = RP[k][0] + (fx - (k ? .7 : .3)) * .5; fy = RP[k][1] + (fy - (k ? .78 : .55)) * .5; }
-      const wid = ts * (cnt === 1 ? 1.55 + rr() * .35 : 1.2 + rr() * .3), hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
+      const wid = ts * (cnt === 1 ? 2 + rr() * .45 : 1.56 + rr() * .4) /* campo_proporciones */, hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
       const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
       const gc = ON() ? mgCol(xx, y) : null, imF = gc ? mtnFoot(im, gc) : im;
       if (!gc && !window.__cvTex/*[mejoras_maqueta]*/) { ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore(); }
@@ -23118,7 +23118,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   // qué se levanta en cada casilla: [figura, x, y en la casilla, ancho en casillas, volteo, tinte, tinte 2]
   function exItems(i, k, L) {
-    const side = L.flip ? -1 : 1, cl = (v) => Math.max(.14, Math.min(.86, v)), out = [];
+    const side = L.flip ? -1 : 1, cl = (v) => Math.max(.14, Math.min(.86, v)), out = []; if (window.__mjOn && window.__mjOn(k)) return out;   /* mejoras_laminas */
     if (k === 'mina') {
       const gc = exGround(i, i % MAP_W, (i - i % MAP_W) / MAP_W), t1 = mix3(gc, [156, 122, 88], .86), t2 = L.sd % 3 === 0 ? mix3(gc, [150, 106, 78], .82) : mix3(gc, [124, 110, 94], .82);
       out.push(['frame' + L.v, L.fx, L.fy, L.v ? .4 : .3, L.flip]);
@@ -23170,7 +23170,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (ts < 54 || !G || !G.terrain || !G.explored) return;
     for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
       const xx = nrmX(x), i = y * MAP_W + xx; if (!G.explored[i] || G.cmap.has(i)) continue;
-      const t = G.terrain[i]; if (t === T.HILLS) continue; if (t === T.MOUNTAIN) { if (art('mt_alpina1')) mtnArt(ctx, i, xx, y, sx, sy, x, ts); continue; }   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
+      const t = G.terrain[i]; if (t === T.HILLS) continue; if (t === T.MOUNTAIN) { if (window.__volcanAt && window.__volcanAt(i)) continue; /* mejoras_laminas */ if (art('mt_alpina1')) mtnArt(ctx, i, xx, y, sx, sy, x, ts); continue; }   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
       const n = terrName(i, xx, y); if (!n) continue; let im = art(n); if (!im) continue;
       const hill = t === T.HILLS, same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === t; };
       const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
@@ -23978,14 +23978,14 @@ function vcResFormas(g, cut, k, B, W, H) {
   function citySameW(g, tag, f0) {
     const c = tag.c, ts = tag.ts; if (!c || !ts) return f0(g);
     let cap = false; try { cap = typeof capitalOf === 'function' && capitalOf(c.owner) === c; } catch (e) { }
-    const W = (c.size <= 2 ? 1.45 : c.size <= 5 ? 1.9 : c.size <= 9 ? 2.3 : 2.7) + (cap ? .15 : 0), want = ts * W / 1.14 * (1 + .35 * (1 - (window.__tiltU == null ? 1 : window.__tiltU)));
+    const W = (c.size <= 2 ? 1.9 : c.size <= 5 ? 2.5 : c.size <= 9 ? 3 : 3.5) + (cap ? .2 : 0) /* campo_proporciones */, want = ts * W / 1.14 * (1 + .35 * (1 - (window.__tiltU == null ? 1 : window.__tiltU)));
     const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); let s = 0;
     g.drawImage = function (im, ...a) {
       if (a.length === 4 || a.length === 8) {
         const n = a.length === 8 ? 4 : 0; let dx = a[n], dy = a[n + 1], dw = a[n + 2], dh = a[n + 3];
         const b = dw >= ts * .8 ? opaqueBox(im) : null;
         if (b && !b.none && (s || !s)) {
-          if (!s) { const vw = dw * (b.x1 - b.x0); s = vw > 0 ? Math.max(.6, Math.min(1.5, want / vw)) : 1; }
+          if (!s) { const vw = dw * (b.x1 - b.x0); s = vw > 0 ? Math.max(.6, Math.min(2, want / vw)) : 1; /* campo_proporciones */ }
           const fy = dy + dh * b.y1, fx = dx + dw * (b.x0 + b.x1) / 2;
           a[n] = fx - (fx - dx) * s; a[n + 1] = fy - (fy - dy) * s; a[n + 2] = dw * s; a[n + 3] = dh * s;
         }
@@ -31852,12 +31852,12 @@ try { (function () {
         const nA = bil(z81, gq, gfx, gfy, NG);
         // promontorios rocosos ocasionales en costas templadas/frías; las tropicales casi siempre arena
         const rocky = sst(.5, .66, bil(z87, gq, gfx, gfy, NG)) * (te + co * .6 + tr * .15) * (1 - de);
-        cf = Math.max(cf, rocky * .55 * sst(.55, .75, nA)); cf *= sst(.3, .55, lbH);
+        cf = Math.max(cf, rocky * (MF ? .85 : .55) * sst(.5, .72, nA)); /* campo_proporciones */ cf *= sst(.3, .55, lbH);
         if (lf >= .5) {
           const nB = vn(wx * 13, wy * 13, 83), d = lf - .5, dn = d + (bil(z109, gq, gfx, gfy, NG) - .5) * .11 + (nB - .5) * .03;
           const lu = r * .3 + g * .5 + b * .2;
           // arena: ancha y clara en el trópico, estrecha en templado, dunas en desierto, guijarro en el frío
-          const bw = (tr * .36 + te * .15 * (1 - rocky) + de * .8 + co * .11) * (1 - cf) * (.45 + 1.1 * nA * nA);
+          const bw = (tr * .36 + te * .24 * (1 - rocky) + de * .8 + co * .13) * (1 - cf) * (.45 + 1.1 * nA * nA) * (MF ? 2 : 1); /* campo_proporciones */
           if (bw > .015 && dn < bw) {
             const sr = SAND.tr[0] * tr + SAND.te[0] * te + SAND.de[0] * de + SAND.co[0] * co, sg = SAND.tr[1] * tr + SAND.te[1] * te + SAND.de[1] * de + SAND.co[1] * co, sb = SAND.tr[2] * tr + SAND.te[2] * te + SAND.de[2] * de + SAND.co[2] * co;
             const ws = (1 - sst(bw * (.45 - de * .3), bw, dn)) * (.88 - co * .15 - de * .2);
@@ -31868,7 +31868,7 @@ try { (function () {
             if (co > .05) k += co * (nC > .62 ? -.18 : nC < .3 ? .08 : 0);
             // franja de arena mojada junto al agua (más oscura y fría)
             const wet = (1 - sst(0, .045 + 2 * px1, d)) * (1 - co * .5 - de * .4);
-            const lk = .82 + .18 * Math.min(1.4, lu / 150);
+            const lk = (.82 + .18 * Math.min(1.4, lu / 150)) * (MF ? 1.16 : 1); /* campo_proporciones */
             const tr2 = sr * k * (1 - wet * .3) * lk, tg2 = sg * k * (1 - wet * .25) * lk, tb2 = sb * k * (1 - wet * .16) * lk;
             r = r * (1 - ws) + tr2 * ws; g = g * (1 - ws) + tg2 * ws; b = b * (1 - ws) + tb2 * ws;
           }
@@ -31880,7 +31880,7 @@ try { (function () {
           }
           // acantilado: la roca del propio suelo, oscurecida hacia el agua, con estratos; luz según mire al noroeste o al sureste
           if (cf > .05) {
-            const cw = (MF ? .1 + .16 * cf : .07 + .1 * cf), f = 1 - sst(cw * .7, cw, d);
+            const cw = (MF ? .16 + .22 * cf : .07 + .1 * cf) /* campo_proporciones */, f = 1 - sst(cw * .7, cw, d);
             if (f > 0) {
               const gxl = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, gyl = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, gl = Math.hypot(gxl, gyl) || 1;
               const face = (gxl * .7 + gyl * .7) / gl;   // >0: el mar queda al noroeste → cara iluminada
@@ -32806,7 +32806,7 @@ try { (function () {
         for (const p of sea) { if (nS >= 2) break; const d = cityAt(p[p.length - 1]), k = Math.min(c.id, d.id) + ':' + Math.max(c.id, d.id) + ':s'; if (seen.has(k) || p.length < 5) continue; seen.add(k); nS++; L.push({ kind: 'sea', p, n: 1 }); }
       }
     }
-    for (const r of L) { r.ph = hash(r.p[0] * 7 + r.p.length) * 2; r.len = r.p.length - 1; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const i of r.p) { const x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } r.bb = [x0, y0, x1, y1]; }
+    for (const r of L) { r.ph = hash(r.p[0] * 7 + r.p.length) * 2; r.sk = hash(r.p[0] * 13 + r.p.length * 5 + 3) > .34; r.len = r.p.length - 1; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const i of r.p) { const x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } r.bb = [x0, y0, x1, y1]; }
     R.list = L;
   }
   // posición (en casillas, centro = +.5) a lo largo del camino, ida y vuelta
@@ -32871,7 +32871,7 @@ try { (function () {
   }
 
   // ================= ENGANCHE =================
-  const MAXM = 26;
+  const MAXM = 8;   // Sofía 21-dic: demasiadas caravanas y barcazas
   function queue(ctx, ax, ay, f) {
     const VC = V(), t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
     let ok = false; try { ok = !!(window.__bbQ && window.__bbQ(ctx, ax, ay, f, null)); } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
@@ -32885,7 +32885,8 @@ try { (function () {
     let n = 0;
     for (const r of R.list) {
       if (n >= MAXM) break; if (!inView(r.bb, x0, y0, x1, y1)) continue;
-      for (let m = 0; m < r.n && n < MAXM; m++) {
+      if (r.sk) continue;   // solo una de cada tres rutas lleva tráfico
+      for (let m = 0; m < 1 && n < MAXM; m++) {
         n++;
         const speed = r.kind === 'sea' ? 1 / 1500 : r.kind === 'river' ? 1 / 2100 : 1 / 2600;   // casillas por ms
         const ph = r.ph + m;
@@ -32895,9 +32896,9 @@ try { (function () {
           const o = pos(), q = P(o), flip = o.dir < 0;
           // el elemento se ancla en su posición en el momento del volcado: se dibuja en ese ancla
           const X = q.X, Y = q.Y;
-          if (r.kind === 'cart') { if (ART.carreta) blitIm(g, ART.carreta, X, Y, ts * .3, .95, flip); else { const c = sprite('cart', Math.max(1, ts * .5 / 56), drawCart, 100, 56); shadow(g, X, Y, ts * .26, ts * .05, .25); blit(g, c, X, Y, ts * .3, 52 / 56, flip); } }
-          else if (r.kind === 'river') { if (ART.barca) blitIm(g, ART.barca, X, Y + ts * .04, ts * .3, .88, flip); else { const c = sprite('rb', Math.max(1, ts * .5 / 56), drawBoatRiver, 100, 56); shadow(g, X, Y, ts * .26, ts * .04, .18); blit(g, c, X, Y + ts * .03, ts * .3, 44 / 56, flip); } }
-          else if (ART.barco) blitIm(g, ART.barco, X, Y + ts * .05, ts * .44, .86, flip);
+          if (r.kind === 'cart') { if (ART.carreta) blitIm(g, ART.carreta, X, Y, ts * .44, .95, flip); else { const c = sprite('cart', Math.max(1, ts * .5 / 56), drawCart, 100, 56); shadow(g, X, Y, ts * .26, ts * .05, .25); blit(g, c, X, Y, ts * .3, 52 / 56, flip); } }
+          else if (r.kind === 'river') { if (ART.barca) blitIm(g, ART.barca, X, Y + ts * .04, ts * .42, .88, flip); else { const c = sprite('rb', Math.max(1, ts * .5 / 56), drawBoatRiver, 100, 56); shadow(g, X, Y, ts * .26, ts * .04, .18); blit(g, c, X, Y + ts * .03, ts * .3, 44 / 56, flip); } }
+          else if (ART.barco) blitIm(g, ART.barco, X, Y + ts * .05, ts * .6, .86, flip);
           else { const c = sprite('sb', Math.max(1, ts * .6 / 70), drawBoatSea, 100, 70); g.save(); g.globalAlpha *= .35; g.strokeStyle = '#eaf4f6'; g.lineWidth = Math.max(1, ts * .01); g.beginPath(); g.ellipse(X, Y + ts * .02, ts * .28, ts * .05, 0, 0, 7); g.stroke(); g.restore(); blit(g, c, X, Y + ts * .03, ts * .42, 56 / 70, flip); }
         });
         if (it) {
@@ -33001,6 +33002,82 @@ try { (function () {
   window.__bbQ.__vc = _q.__vc;
 })();
 /* [/campo_bosque] */
+
+/* [mejoras_laminas] mina, cantera, ganado y volcanes con láminas pintadas en la vista de campo */
+(function () {
+  if (typeof drawMapResources !== 'function') return;
+  const K = ['mina', 'cantera', 'ovejas', 'reses', 'cerdos', 'caballos', 'volcan'], IM = {};
+  // el borde de abajo de la lámina (hierba o tierra) se funde con el suelo: sin recorte de pegatina
+  function fade(im, k) { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = 'destination-out'; const f = k === 'volcan' ? .1 : .2, gr = g.createLinearGradient(0, c.height * (1 - f), 0, c.height);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.92)'); g.fillStyle = gr; g.fillRect(0, c.height * (1 - f), c.width, c.height * f); return c; }
+  for (const k of K) { const im = new Image(); im.onload = () => { try { IM[k] = fade(im, k); } catch (e) { IM[k] = im; } UI.dirty = true; }; im.src = 'arte/mj_' + k + '.webp'; }
+  const ON = (ts) => ts >= 54 && window.__BB && window.__BB.on;
+  window.__mjOn = (k) => { try { return !!IM[k] && UI.cam && UI.cam.ts >= 54; } catch (e) { return false; } };
+  // volcanes reales: [lon, lat]
+  const VOL = [[15.0, 37.75], [14.43, 40.82], [15.21, 38.79], [-19.7, 63.98], [-16.64, 28.27], [138.73, 35.36], [-98.62, 19.02], [-78.44, -0.68],
+    [105.42, -6.1], [118.0, -8.25], [37.35, -3.07], [-122.18, 46.2], [-155.6, 19.47], [-71.93, -39.42], [120.35, 15.13], [44.3, 39.7], [52.1, 35.95],
+    [-90.88, 14.47], [-121.76, 46.85], [160.6, 56.06], [-61.18, 14.81], [29.25, -1.52], [25.4, 36.4], [-68.54, -22.4], [130.66, 31.58]];
+  let VS = null;
+  function vset() {
+    if (VS) return VS; VS = new Map();
+    if (typeof lonToX !== 'function' || typeof latToY !== 'function') return VS;
+    for (const [lo, la] of VOL) { const x = lonToX(lo), y = latToY(la); let best = -1, bd = 9;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(x + dx), t = G.terrain[j];
+        if (t === T.MOUNTAIN || t === T.HILLS) { const d = dx * dx + dy * dy + (t === T.MOUNTAIN ? 0 : .5); if (d < bd) { bd = d; best = j; } } }
+      if (best < 0) { const j = y * MAP_W + nrmX(x); if (!isWaterT(G.terrain[j])) best = j; }
+      if (best >= 0) VS.set(best, 1); }
+    return VS;
+  }
+  window.__volcanAt = (i) => { try { if (UI.cam.ts < 54) return false; if (IM.volcan && vset().has(i)) return true;
+    const k = kindAt(i); return (k === 'mina' || k === 'cantera') && !!IM[k]; } catch (e) { return false; } };   // la lámina sustituye a la montaña de esa casilla
+  const ANIM = { ovejas: 'ovejas', reses: 'reses', cerdos: 'cerdos', caballos: 'caballos' };
+  function kindAt(i) {
+    const v = G.imp ? G.imp[i] : 0; if (G.impLv && G.impLv[i] === 2) return null;
+    if (v === 1) return 'mina';
+    if (v !== 7 || !G.res || !G.res[i]) return null;
+    const rk = RES_KEYS[G.res[i] - 1], t = G.terrain[i];
+    if (rk === 'piedra' && (t === T.MOUNTAIN || t === T.HILLS)) return 'cantera';
+    if (ANIM[rk] && t !== T.MOUNTAIN && t !== T.FOREST && t !== T.JUNGLE) return ANIM[rk];
+    return null;
+  }
+  const hs = (i, k) => { let h = (i * 374761393 + k * 668265263) ^ 0x9E3779B9; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  // ancho en casillas y pie de la lámina (fracción de su alto)
+  const SZ = { mina: [1.05, .9], cantera: [1.05, .9], ovejas: [.92, .9], reses: [.92, .9], cerdos: [.86, .9], caballos: [.92, .9], volcan: [2.3, .92] };
+  function queue(ctx, ax, ay, f) {
+    const VC = window.__VC, t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
+    try { if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, f, null))) {} } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
+  }
+  function smoke(g, X, Y, w, t, seed) {
+    g.save();
+    for (let q = 0; q < 7; q++) { const ph = ((t / 5200) + q / 7 + seed) % 1, r = w * (.035 + ph * .09), yy = Y - w * (ph * .26), xx = X + w * (ph * ph * .2 + Math.sin(ph * 5 + q) * .02);
+      g.globalAlpha = .38 * (1 - ph) * Math.min(1, ph * 6); g.fillStyle = q % 2 ? '#8d8780' : '#a39d95'; g.beginPath(); g.arc(xx, yy, r, 0, 7); g.fill(); }
+    g.restore();
+  }
+  function draw(ctx, x0, y0, x1, y1, sx, sy, ts) {
+    const now = performance.now(), V = vset();
+    for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const xx = nrmX(x), i = y * MAP_W + xx; if (!isExplored(i) || G.cmap.has(i)) continue;
+      let k = null; if (V.has(i) && IM.volcan) k = 'volcan'; else { k = kindAt(i); if (k && !IM[k]) k = null; }
+      if (!k) continue;
+      const im = IM[k], [wT, foot] = SZ[k], w = ts * wT * (.94 + hs(i, 3) * .12), h = w * (im.naturalHeight || im.height) / (im.naturalWidth || im.width), flip = k !== 'volcan' && hs(i, 5) < .5;
+      const X = sx(x) + ts * (.5 + (hs(i, 7) - .5) * .1), Y = sy(y) + ts * (k === 'volcan' ? .86 : .74), dim = !G.visible[i];
+      if (k === 'volcan') { ctx.save(); ctx.globalAlpha = .24; ctx.fillStyle = '#1e160e'; ctx.beginPath(); ctx.ellipse(X + w * .04, Y - w * .02, w * .46, w * .12, 0, 0, 7); ctx.fill(); ctx.restore(); }
+      const top = Y - h * foot, seed = hs(i, 11);
+      queue(ctx, X, Y, (g) => {
+        g.save(); if (dim) g.globalAlpha *= .8; g.translate(X, Y); if (flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -h * foot, w, h); g.restore();
+        if (k === 'volcan' && !dim) smoke(g, X - w * .02, top + h * .2, w, performance.now(), seed);
+      });
+    }
+  }
+  const _dmr = drawMapResources;
+  drawMapResources = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    const r = _dmr.apply(this, arguments);
+    if (UI.__resPhase === 'icons' && ON(ts)) { try { draw(ctx, x0, y0, x1, y1, sx, sy, ts); } catch (e) { } }
+    return r;
+  };
+})();
+/* [/mejoras_laminas] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
@@ -35887,6 +35964,177 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
   };
 })();
 /* [/avisos_iguales] */
+/* [comercio_plazos] */
+(function () {
+  if (typeof applyTrade !== 'function' || applyTrade.__plz) return;
+  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a;
+  const PLAZO = 20;   // turnos que cubre un pago único (5 años desde 1492)
+  const H = 14;       // turnos con que la IA valora el oro por turno
+  const fname = f => (FACTIONS[f] && FACTIONS[f].name) || '?';
+  const rn = L => { try { return resNames(L); } catch (e) { return L.join(', '); } };
+  const when = t => { try { return dateLabel(t); } catch (e) { return LL('turno ', 'turn ') + t; } };
+  const pays = () => { const out = []; for (const d of (G.deals || [])) for (const e of (d.pay || [])) out.push([d, e]); return out; };
+
+  /* valoración y validez */
+  const _vr = valueReceive; valueReceive = function (r, p, it) { return _vr.apply(this, arguments) + ((it && it.gpt) || 0) * H; };
+  const _vg = valueGive; valueGive = function (r, p, it) { return _vg.apply(this, arguments) + ((it && it.gpt) || 0) * H * 1.1; };
+  const _te = tradeEmpty; tradeEmpty = function (t) { return _te.apply(this, arguments) && !(t && t.gpt > 0); };
+  const _vt = validTrade; validTrade = function (p, r, offer, ask) {
+    offer = offer || {}; ask = ask || {};
+    if (offer.gpt > 0 && !(ask.res || []).length) return LL('El oro por turno solo paga recursos: pide algún recurso a cambio.', 'Gold per turn only pays for resources: ask for a resource in return.');
+    if (ask.gpt > 0 && !(offer.res || []).length) return LL('El oro por turno solo paga recursos: ofrece algún recurso a cambio.', 'Gold per turn only pays for resources: offer a resource in return.');
+    if (offer.gpt > 0 && G.fac[p].gold < offer.gpt) return LL('No tienes oro ni para el primer pago.', 'You cannot even make the first payment.');
+    if (ask.gpt > 0 && G.fac[r].gold < ask.gpt) return LL('Ellos no tienen oro ni para el primer pago.', 'They cannot even make the first payment.');
+    return _vt.apply(this, arguments);
+  };
+
+  /* el acuerdo: plazo o pago por turno */
+  const _ap = applyTrade;
+  applyTrade = function (p, r, offer, ask) {
+    offer = offer || {}; ask = ask || {};
+    const res = _ap.apply(this, arguments);
+    try {
+      const ra = (offer.res || []).slice(), rb = (ask.res || []).slice();
+      const d = G.deals.find(x => x.a === p && x.b === r); if (!d) return res;
+      const add = (side, L, from, to, gold, gpt) => {
+        if (!L.length || !(gold > 0 || gpt > 0)) return;
+        d.pay = d.pay || [];
+        const e = gpt > 0 ? { side, res: L, from, to, n: gpt, t0: G.turn } : { side, res: L, from, to, exp: G.turn + PLAZO, t0: G.turn };
+        d.pay.push(e);
+        const txt = gpt > 0
+          ? [LL(`${rn(L)}: ${gpt} de oro por turno de ${fname(from)} a ${fname(to)} mientras dure el acuerdo.`, `${rn(L)}: ${gpt} gold per turn from ${fname(from)} to ${fname(to)} while the deal lasts.`)]
+          : [LL(`${rn(L)}: pagado de una vez; llega hasta ${when(e.exp)} (${PLAZO} turnos).`, `${rn(L)}: paid up front; it arrives until ${when(e.exp)} (${PLAZO} turns).`)];
+        try { note(from, txt[0]); note(to, txt[0]); } catch (er) { }
+      };
+      if (rb.length && !ra.length) add('rb', rb, p, r, offer.gold || 0, offer.gpt || 0);   // p paga lo que recibe de r
+      if (ra.length && !rb.length) add('ra', ra, r, p, ask.gold || 0, ask.gpt || 0);       // r paga lo que recibe de p
+    } catch (e) { console.error(e); }
+    return res;
+  };
+  applyTrade.__plz = 1;
+
+  /* el oro por turno pasa por la Hacienda de los dos */
+  const _fi = factionIncome;
+  factionIncome = function (f) {
+    const r = _fi.apply(this, arguments);
+    try { let inn = 0, out = 0; for (const [d, e] of pays()) if (e.n > 0) { if (e.from === f) out += e.n; if (e.to === f) inn += e.n; }
+      if (inn || out) { r.gold += inn; r.upkeep += out; r.net = r.gold - r.upkeep; r.dealPay = { inn, out }; } } catch (e) { }
+    return r;
+  };
+
+  /* cada turno: vencen los plazos y se rompen los impagos */
+  function plazosTurn() {
+    for (const [d, e] of pays()) {
+      const venc = e.exp && G.turn >= e.exp, impago = e.n > 0 && (!G.fac[e.from] || !G.fac[e.from].alive || G.fac[e.from].gold <= 0);
+      if (!venc && !impago) continue;
+      d[e.side] = (d[e.side] || []).filter(k => !e.res.includes(k));
+      d.pay = d.pay.filter(x => x !== e);
+      if (!d.ra.length && !d.rb.length) G.deals = G.deals.filter(x => x !== d);
+      G._rc = null; G._ti = null;
+      const msg = venc
+        ? LL(`Vence el acuerdo con ${fname(e.from === G.human ? e.to : e.from)}: deja de llegar ${rn(e.res)}. Puedes renegociarlo en Diplomacia.`, `The deal with ${fname(e.from === G.human ? e.to : e.from)} has expired: ${rn(e.res)} stops arriving. You can renegotiate it in Diplomacy.`)
+        : LL(`Impago: ${fname(e.from)} no puede pagar el oro por turno y se rompe el acuerdo de ${rn(e.res)}.`, `Default: ${fname(e.from)} cannot pay the gold per turn and the ${rn(e.res)} deal breaks.`);
+      try { note(e.from, msg); note(e.to, msg); } catch (er) { }
+      if (impago && G.attitude && G.attitude[e.to]) G.attitude[e.to][e.from] = (G.attitude[e.to][e.from] || 0) - 5;
+    }
+  }
+  const _et = epidemicTurn; epidemicTurn = function () { const r = _et.apply(this, arguments); try { plazosTurn(); } catch (e) { console.error(e); } return r; };
+
+  /* la IA a veces ofrece oro por turno en lugar de un pago único */
+  if (typeof aiTradeOfferHuman === 'function') {
+    const _ao = aiTradeOfferHuman;
+    aiTradeOfferHuman = function () {
+      const n0 = (G.proposals || []).length; const r = _ao.apply(this, arguments);
+      try { const pr = G.proposals && G.proposals[G.proposals.length - 1];
+        if (G.proposals.length > n0 && pr && pr.type === 'trade' && pr.offer && pr.offer.gold > 0 && G.rng() < .5) {
+          const gpt = Math.max(2, Math.round(pr.offer.gold / H)), inc = factionIncome(pr.from);
+          if (inc.net >= gpt + 2) pr.offer = { gpt };
+        } } catch (e) { }
+      return r;
+    };
+  }
+  if (typeof handleProposals === 'function') {
+    const _hp = handleProposals;
+    handleProposals = function () {
+      const pr = G.proposals && G.proposals[0];
+      const r = _hp.apply(this, arguments);
+      try {
+        if (pr && pr.type === 'trade' && pr.offer && (pr.offer.gpt > 0 || pr.offer.gold > 0)) {
+          const m = document.getElementById('modal');
+          if (m) for (const b of m.querySelectorAll('b')) {
+            if (pr.offer.gpt > 0 && /^undefined/.test(b.textContent)) b.textContent = LL(`${pr.offer.gpt} de oro por turno`, `${pr.offer.gpt} gold per turn`) + LL(' mientras dure el acuerdo', ' while the deal lasts');
+            else if (pr.offer.gold > 0 && new RegExp('^' + pr.offer.gold + ' ').test(b.textContent)) b.textContent += LL(` (pago único: cubre ${PLAZO} turnos, hasta ${when(G.turn + PLAZO)})`, ` (one payment: covers ${PLAZO} turns, until ${when(G.turn + PLAZO)})`);
+          }
+        }
+      } catch (e) { }
+      return r;
+    };
+  }
+
+  /* negociación: oro por turno y explicación del plazo */
+  if (typeof showTrade === 'function') {
+    const _st = showTrade;
+    showTrade = function (o, keep) {
+      const r = _st.apply(this, arguments);
+      try {
+        const h = G.human, O = TRADE.offer, A = TRADE.ask; O.gpt = O.gpt || 0; A.gpt = A.gpt || 0;
+        const boxes = document.querySelectorAll('#modal .trade .goldbox');
+        const row = (side, val) => `<div class="goldbox gptbox" style="margin-top:4px"><span class="dim" style="margin-right:6px">${LL('Oro por turno', 'Gold per turn')}</span><button class="btn sm" data-gp="${side}" data-d="-5">−5</button><button class="btn sm" data-gp="${side}" data-d="-1">−1</button><span class="gv"><i class="ic ic-oro"></i> ${val}</span><button class="btn sm" data-gp="${side}" data-d="1">+1</button><button class="btn sm" data-gp="${side}" data-d="5">+5</button></div>`;
+        if (boxes.length >= 2 && !document.querySelector('#modal .gptbox')) {
+          boxes[0].insertAdjacentHTML('afterend', row('o', O.gpt));
+          boxes[1].insertAdjacentHTML('afterend', row('a', A.gpt));
+          document.querySelectorAll('#modal [data-gp]').forEach(b => b.onclick = () => { const T = b.dataset.gp === 'o' ? O : A; T.gpt = Math.max(0, Math.min(60, (T.gpt || 0) + Number(b.dataset.d))); try { sfx('click'); } catch (e) { } showTrade(o, true); });
+          const v = document.querySelector('#modal .trade .verdict');
+          const resFor = (O.res.length && !A.res.length) || (A.res.length && !O.res.length);
+          const lump = (A.res.length && !O.res.length && O.gold > 0) || (O.res.length && !A.res.length && A.gold > 0);
+          let t = '';
+          if (resFor && lump) t = LL(`Pago único: el recurso llega durante ${PLAZO} turnos (hasta ${when(G.turn + PLAZO)}); luego vence y se puede renegociar.`, `One payment: the resource arrives for ${PLAZO} turns (until ${when(G.turn + PLAZO)}); then it expires and can be renegotiated.`);
+          if (resFor && (O.gpt > 0 || A.gpt > 0)) t += (t ? ' ' : '') + LL('Oro por turno: el acuerdo dura mientras se pague.', 'Gold per turn: the deal lasts while it is paid.');
+          if (!t) t = LL(`Recursos por oro: paga de una vez (cubre ${PLAZO} turnos) o por turno (mientras dure).`, `Resources for gold: pay once (covers ${PLAZO} turns) or per turn (while it lasts).`);
+          if (v) v.insertAdjacentHTML('afterend', `<div class="dim plz-info" style="margin:4px 0">${t}</div>`);
+          /* acuerdos vigentes con plazo o pago */
+          const lines = [];
+          for (const [d, e] of pays()) { if (!((d.a === h && d.b === o) || (d.a === o && d.b === h))) continue;
+            lines.push(e.n > 0 ? LL(`${rn(e.res)}: ${e.from === h ? 'pagas' : 'cobras'} ${e.n} de oro por turno.`, `${rn(e.res)}: you ${e.from === h ? 'pay' : 'receive'} ${e.n} gold per turn.`)
+                               : LL(`${rn(e.res)}: vence en ${Math.max(0, e.exp - G.turn)} turnos.`, `${rn(e.res)}: expires in ${Math.max(0, e.exp - G.turn)} turns.`)); }
+          if (lines.length) { const msg = document.getElementById('dip-msg'); if (msg) msg.insertAdjacentHTML('beforebegin', `<div class="dim plz-deals">${lines.join('<br>')}</div>`); }
+        }
+      } catch (e) { console.error(e); }
+      return r;
+    };
+  }
+})();
+/* [/comercio_plazos] */
+/* [espia_archivo] */
+(function () {
+  if (typeof showIntelArchive !== 'function' || showIntelArchive.__spy) return;
+  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a;
+  const _sa = showIntelArchive;
+  showIntelArchive = function (f, e0) {
+    const r = _sa.apply(this, arguments);
+    try {
+      const tab = document.querySelector('#modal [data-arch].primary'); if (!tab || f !== G.human) return r;
+      const e = Number(tab.dataset.arch), fs = G.fac[f];
+      if (fs.intel && fs.intel[e]) return r;
+      const p = [...document.querySelectorAll('#modal p.dim')].find(x => /^(Sin informe general|No general report)/.test(x.textContent.trim()));
+      if (!p) return r;
+      const cost = spyCost(f, e), have = Math.floor(fs.gold), ok = have >= cost;
+      const box = document.createElement('div'); box.style.cssText = 'margin:10px 0 4px';
+      box.innerHTML = `<button class="btn primary" id="arch-spy" ${ok ? '' : 'disabled'}>${LL('Enviar espías', 'Send spies')} · ${cost} ${LL('oro', 'gold')}</button>` +
+        (ok ? '' : `<div class="dim" style="margin-top:6px">${LL(`Te faltan ${cost - have} de oro (tienes ${have}).`, `You are ${cost - have} gold short (you have ${have}).`)}</div>`) +
+        `<div class="dim" style="margin-top:6px">${LL('Fuerza militar, ciudades, tesoro y ciencia de ', 'Military strength, cities, treasury and science of ')}${FACTIONS[e].name}.</div>`;
+      p.after(box);
+      const b = document.getElementById('arch-spy');
+      if (b) b.onclick = () => {
+        if (sendSpies(f, e)) { try { if (typeof archiveIntel === 'function') archiveIntel(f, e); } catch (er) { } try { sfx('found'); } catch (er) { } updateTopbar(); closeModal(); showIntelArchive(f, e); }
+        else { try { sfx('error'); } catch (er) { } }
+      };
+    } catch (er) { console.error(er); }
+    return r;
+  };
+  showIntelArchive.__spy = 1;
+})();
+/* [/espia_archivo] */
 /* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
    Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
    - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
@@ -36480,7 +36728,7 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
       B.over = true;
       if (B.retreated && !acted) { close(); if (done) done(B); return; }
       // general sin tropas: se retira
-      for (const side of ['a', 'd']) { const S = B[side]; if (S.lead && !alive(side).length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (side === 'd') S.lead.hp = 0; /* el general atacante se queda en su casilla */ } } }
+      for (const side of ['a', 'd']) { const S = B[side]; if (S.lead && !alive(side).length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (side === 'd' && !(typeof __genGuard === 'function' && __genGuard(B, S))) S.lead.hp = 0; /* el general atacante se queda en su casilla */ } } }
       // apoyo de un ejército barrido: cae con él
       for (const s of SUP) if (s.k !== 'gen' && !alive(s.side).length && s.side === 'd' && !B.retreated) { try { if (!s.u.dead) killUnit(s.u); } catch (e) { } }
       for (const c of conv) { const e = B.a.units.concat(B.d.units).find(q => q.u === c.u); if (e) e.gone = 'conv'; }
@@ -36721,174 +36969,8 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   }
 })();
 /* [/frentes] */
-/* [comercio_plazos] */
-(function () {
-  if (typeof applyTrade !== 'function' || applyTrade.__plz) return;
-  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a;
-  const PLAZO = 20;   // turnos que cubre un pago único (5 años desde 1492)
-  const H = 14;       // turnos con que la IA valora el oro por turno
-  const fname = f => (FACTIONS[f] && FACTIONS[f].name) || '?';
-  const rn = L => { try { return resNames(L); } catch (e) { return L.join(', '); } };
-  const when = t => { try { return dateLabel(t); } catch (e) { return LL('turno ', 'turn ') + t; } };
-  const pays = () => { const out = []; for (const d of (G.deals || [])) for (const e of (d.pay || [])) out.push([d, e]); return out; };
-
-  /* valoración y validez */
-  const _vr = valueReceive; valueReceive = function (r, p, it) { return _vr.apply(this, arguments) + ((it && it.gpt) || 0) * H; };
-  const _vg = valueGive; valueGive = function (r, p, it) { return _vg.apply(this, arguments) + ((it && it.gpt) || 0) * H * 1.1; };
-  const _te = tradeEmpty; tradeEmpty = function (t) { return _te.apply(this, arguments) && !(t && t.gpt > 0); };
-  const _vt = validTrade; validTrade = function (p, r, offer, ask) {
-    offer = offer || {}; ask = ask || {};
-    if (offer.gpt > 0 && !(ask.res || []).length) return LL('El oro por turno solo paga recursos: pide algún recurso a cambio.', 'Gold per turn only pays for resources: ask for a resource in return.');
-    if (ask.gpt > 0 && !(offer.res || []).length) return LL('El oro por turno solo paga recursos: ofrece algún recurso a cambio.', 'Gold per turn only pays for resources: offer a resource in return.');
-    if (offer.gpt > 0 && G.fac[p].gold < offer.gpt) return LL('No tienes oro ni para el primer pago.', 'You cannot even make the first payment.');
-    if (ask.gpt > 0 && G.fac[r].gold < ask.gpt) return LL('Ellos no tienen oro ni para el primer pago.', 'They cannot even make the first payment.');
-    return _vt.apply(this, arguments);
-  };
-
-  /* el acuerdo: plazo o pago por turno */
-  const _ap = applyTrade;
-  applyTrade = function (p, r, offer, ask) {
-    offer = offer || {}; ask = ask || {};
-    const res = _ap.apply(this, arguments);
-    try {
-      const ra = (offer.res || []).slice(), rb = (ask.res || []).slice();
-      const d = G.deals.find(x => x.a === p && x.b === r); if (!d) return res;
-      const add = (side, L, from, to, gold, gpt) => {
-        if (!L.length || !(gold > 0 || gpt > 0)) return;
-        d.pay = d.pay || [];
-        const e = gpt > 0 ? { side, res: L, from, to, n: gpt, t0: G.turn } : { side, res: L, from, to, exp: G.turn + PLAZO, t0: G.turn };
-        d.pay.push(e);
-        const txt = gpt > 0
-          ? [LL(`${rn(L)}: ${gpt} de oro por turno de ${fname(from)} a ${fname(to)} mientras dure el acuerdo.`, `${rn(L)}: ${gpt} gold per turn from ${fname(from)} to ${fname(to)} while the deal lasts.`)]
-          : [LL(`${rn(L)}: pagado de una vez; llega hasta ${when(e.exp)} (${PLAZO} turnos).`, `${rn(L)}: paid up front; it arrives until ${when(e.exp)} (${PLAZO} turns).`)];
-        try { note(from, txt[0]); note(to, txt[0]); } catch (er) { }
-      };
-      if (rb.length && !ra.length) add('rb', rb, p, r, offer.gold || 0, offer.gpt || 0);   // p paga lo que recibe de r
-      if (ra.length && !rb.length) add('ra', ra, r, p, ask.gold || 0, ask.gpt || 0);       // r paga lo que recibe de p
-    } catch (e) { console.error(e); }
-    return res;
-  };
-  applyTrade.__plz = 1;
-
-  /* el oro por turno pasa por la Hacienda de los dos */
-  const _fi = factionIncome;
-  factionIncome = function (f) {
-    const r = _fi.apply(this, arguments);
-    try { let inn = 0, out = 0; for (const [d, e] of pays()) if (e.n > 0) { if (e.from === f) out += e.n; if (e.to === f) inn += e.n; }
-      if (inn || out) { r.gold += inn; r.upkeep += out; r.net = r.gold - r.upkeep; r.dealPay = { inn, out }; } } catch (e) { }
-    return r;
-  };
-
-  /* cada turno: vencen los plazos y se rompen los impagos */
-  function plazosTurn() {
-    for (const [d, e] of pays()) {
-      const venc = e.exp && G.turn >= e.exp, impago = e.n > 0 && (!G.fac[e.from] || !G.fac[e.from].alive || G.fac[e.from].gold <= 0);
-      if (!venc && !impago) continue;
-      d[e.side] = (d[e.side] || []).filter(k => !e.res.includes(k));
-      d.pay = d.pay.filter(x => x !== e);
-      if (!d.ra.length && !d.rb.length) G.deals = G.deals.filter(x => x !== d);
-      G._rc = null; G._ti = null;
-      const msg = venc
-        ? LL(`Vence el acuerdo con ${fname(e.from === G.human ? e.to : e.from)}: deja de llegar ${rn(e.res)}. Puedes renegociarlo en Diplomacia.`, `The deal with ${fname(e.from === G.human ? e.to : e.from)} has expired: ${rn(e.res)} stops arriving. You can renegotiate it in Diplomacy.`)
-        : LL(`Impago: ${fname(e.from)} no puede pagar el oro por turno y se rompe el acuerdo de ${rn(e.res)}.`, `Default: ${fname(e.from)} cannot pay the gold per turn and the ${rn(e.res)} deal breaks.`);
-      try { note(e.from, msg); note(e.to, msg); } catch (er) { }
-      if (impago && G.attitude && G.attitude[e.to]) G.attitude[e.to][e.from] = (G.attitude[e.to][e.from] || 0) - 5;
-    }
-  }
-  const _et = epidemicTurn; epidemicTurn = function () { const r = _et.apply(this, arguments); try { plazosTurn(); } catch (e) { console.error(e); } return r; };
-
-  /* la IA a veces ofrece oro por turno en lugar de un pago único */
-  if (typeof aiTradeOfferHuman === 'function') {
-    const _ao = aiTradeOfferHuman;
-    aiTradeOfferHuman = function () {
-      const n0 = (G.proposals || []).length; const r = _ao.apply(this, arguments);
-      try { const pr = G.proposals && G.proposals[G.proposals.length - 1];
-        if (G.proposals.length > n0 && pr && pr.type === 'trade' && pr.offer && pr.offer.gold > 0 && G.rng() < .5) {
-          const gpt = Math.max(2, Math.round(pr.offer.gold / H)), inc = factionIncome(pr.from);
-          if (inc.net >= gpt + 2) pr.offer = { gpt };
-        } } catch (e) { }
-      return r;
-    };
-  }
-  if (typeof handleProposals === 'function') {
-    const _hp = handleProposals;
-    handleProposals = function () {
-      const pr = G.proposals && G.proposals[0];
-      const r = _hp.apply(this, arguments);
-      try {
-        if (pr && pr.type === 'trade' && pr.offer && (pr.offer.gpt > 0 || pr.offer.gold > 0)) {
-          const m = document.getElementById('modal');
-          if (m) for (const b of m.querySelectorAll('b')) {
-            if (pr.offer.gpt > 0 && /^undefined/.test(b.textContent)) b.textContent = LL(`${pr.offer.gpt} de oro por turno`, `${pr.offer.gpt} gold per turn`) + LL(' mientras dure el acuerdo', ' while the deal lasts');
-            else if (pr.offer.gold > 0 && new RegExp('^' + pr.offer.gold + ' ').test(b.textContent)) b.textContent += LL(` (pago único: cubre ${PLAZO} turnos, hasta ${when(G.turn + PLAZO)})`, ` (one payment: covers ${PLAZO} turns, until ${when(G.turn + PLAZO)})`);
-          }
-        }
-      } catch (e) { }
-      return r;
-    };
-  }
-
-  /* negociación: oro por turno y explicación del plazo */
-  if (typeof showTrade === 'function') {
-    const _st = showTrade;
-    showTrade = function (o, keep) {
-      const r = _st.apply(this, arguments);
-      try {
-        const h = G.human, O = TRADE.offer, A = TRADE.ask; O.gpt = O.gpt || 0; A.gpt = A.gpt || 0;
-        const boxes = document.querySelectorAll('#modal .trade .goldbox');
-        const row = (side, val) => `<div class="goldbox gptbox" style="margin-top:4px"><span class="dim" style="margin-right:6px">${LL('Oro por turno', 'Gold per turn')}</span><button class="btn sm" data-gp="${side}" data-d="-5">−5</button><button class="btn sm" data-gp="${side}" data-d="-1">−1</button><span class="gv"><i class="ic ic-oro"></i> ${val}</span><button class="btn sm" data-gp="${side}" data-d="1">+1</button><button class="btn sm" data-gp="${side}" data-d="5">+5</button></div>`;
-        if (boxes.length >= 2 && !document.querySelector('#modal .gptbox')) {
-          boxes[0].insertAdjacentHTML('afterend', row('o', O.gpt));
-          boxes[1].insertAdjacentHTML('afterend', row('a', A.gpt));
-          document.querySelectorAll('#modal [data-gp]').forEach(b => b.onclick = () => { const T = b.dataset.gp === 'o' ? O : A; T.gpt = Math.max(0, Math.min(60, (T.gpt || 0) + Number(b.dataset.d))); try { sfx('click'); } catch (e) { } showTrade(o, true); });
-          const v = document.querySelector('#modal .trade .verdict');
-          const resFor = (O.res.length && !A.res.length) || (A.res.length && !O.res.length);
-          const lump = (A.res.length && !O.res.length && O.gold > 0) || (O.res.length && !A.res.length && A.gold > 0);
-          let t = '';
-          if (resFor && lump) t = LL(`Pago único: el recurso llega durante ${PLAZO} turnos (hasta ${when(G.turn + PLAZO)}); luego vence y se puede renegociar.`, `One payment: the resource arrives for ${PLAZO} turns (until ${when(G.turn + PLAZO)}); then it expires and can be renegotiated.`);
-          if (resFor && (O.gpt > 0 || A.gpt > 0)) t += (t ? ' ' : '') + LL('Oro por turno: el acuerdo dura mientras se pague.', 'Gold per turn: the deal lasts while it is paid.');
-          if (!t) t = LL(`Recursos por oro: paga de una vez (cubre ${PLAZO} turnos) o por turno (mientras dure).`, `Resources for gold: pay once (covers ${PLAZO} turns) or per turn (while it lasts).`);
-          if (v) v.insertAdjacentHTML('afterend', `<div class="dim plz-info" style="margin:4px 0">${t}</div>`);
-          /* acuerdos vigentes con plazo o pago */
-          const lines = [];
-          for (const [d, e] of pays()) { if (!((d.a === h && d.b === o) || (d.a === o && d.b === h))) continue;
-            lines.push(e.n > 0 ? LL(`${rn(e.res)}: ${e.from === h ? 'pagas' : 'cobras'} ${e.n} de oro por turno.`, `${rn(e.res)}: you ${e.from === h ? 'pay' : 'receive'} ${e.n} gold per turn.`)
-                               : LL(`${rn(e.res)}: vence en ${Math.max(0, e.exp - G.turn)} turnos.`, `${rn(e.res)}: expires in ${Math.max(0, e.exp - G.turn)} turns.`)); }
-          if (lines.length) { const msg = document.getElementById('dip-msg'); if (msg) msg.insertAdjacentHTML('beforebegin', `<div class="dim plz-deals">${lines.join('<br>')}</div>`); }
-        }
-      } catch (e) { console.error(e); }
-      return r;
-    };
-  }
-})();
-/* [/comercio_plazos] */
-/* [espia_archivo] */
-(function () {
-  if (typeof showIntelArchive !== 'function' || showIntelArchive.__spy) return;
-  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a;
-  const _sa = showIntelArchive;
-  showIntelArchive = function (f, e0) {
-    const r = _sa.apply(this, arguments);
-    try {
-      const tab = document.querySelector('#modal [data-arch].primary'); if (!tab || f !== G.human) return r;
-      const e = Number(tab.dataset.arch), fs = G.fac[f];
-      if (fs.intel && fs.intel[e]) return r;
-      const p = [...document.querySelectorAll('#modal p.dim')].find(x => /^(Sin informe general|No general report)/.test(x.textContent.trim()));
-      if (!p) return r;
-      const cost = spyCost(f, e), have = Math.floor(fs.gold), ok = have >= cost;
-      const box = document.createElement('div'); box.style.cssText = 'margin:10px 0 4px';
-      box.innerHTML = `<button class="btn primary" id="arch-spy" ${ok ? '' : 'disabled'}>${LL('Enviar espías', 'Send spies')} · ${cost} ${LL('oro', 'gold')}</button>` +
-        (ok ? '' : `<div class="dim" style="margin-top:6px">${LL(`Te faltan ${cost - have} de oro (tienes ${have}).`, `You are ${cost - have} gold short (you have ${have}).`)}</div>`) +
-        `<div class="dim" style="margin-top:6px">${LL('Fuerza militar, ciudades, tesoro y ciencia de ', 'Military strength, cities, treasury and science of ')}${FACTIONS[e].name}.</div>`;
-      p.after(box);
-      const b = document.getElementById('arch-spy');
-      if (b) b.onclick = () => {
-        if (sendSpies(f, e)) { try { if (typeof archiveIntel === 'function') archiveIntel(f, e); } catch (er) { } try { sfx('found'); } catch (er) { } updateTopbar(); closeModal(); showIntelArchive(f, e); }
-        else { try { sfx('error'); } catch (er) { } }
-      };
-    } catch (er) { console.error(er); }
-    return r;
-  };
-  showIntelArchive.__spy = 1;
-})();
-/* [/espia_archivo] */
+/* [general_ciudad] */
+function __genGuard(B, S) {   /* ¿quedan en la casilla tropas propias vivas que no lucharon? entonces el general sigue al mando */
+  try { return unitsAt(gi(B.x, B.y)).some(v => v.owner === S.owner && v !== S.lead && !v.dead && v.hp > 0 && UNITS[v.type] && UNITS[v.type].a > 0 && !stkLead(v) && !S.units.some(e => e.u === v)); } catch (e) { return false; }
+}
+/* [/general_ciudad] */
