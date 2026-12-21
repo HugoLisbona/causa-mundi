@@ -10289,7 +10289,7 @@ function drawMinimap(force) {
   const now = performance.now();
   if (MM.lon0 === null) MM.lon0 = xToLon(Math.floor(UI.cam.x + 20));
   let rebuilt = false;
-  if (!MM.base || MM.base.width !== MAP_W || now - MM.t > 3000) {
+  if (!MM.base || MM.base.width !== MAP_W || now - MM.t > 20000) {   /* campo_bosque */
     MM.t = now; rebuilt = true;
     if (!MM.base || MM.base.width !== MAP_W) { MM.base = document.createElement('canvas'); MM.base.width = MAP_W; MM.base.height = MAP_H; MM.rgb = TERRAIN.map(t => hexToRgb(t.col)); }
     const bc = MM.base.getContext('2d'), img = bc.createImageData(MAP_W, MAP_H), d = img.data;
@@ -19454,7 +19454,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l31";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l32";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23224,7 +23224,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
       const rr = mulberry32((i * 2654435761 >>> 0) % 1e9 + 11), dim = !G.visible[i];
       let cnt = hill ? (nb >= 3 && rr() < .5 ? 3 : 2) : (nb >= 3 ? 3 : 2); if (window.__vcExClear && window.__vcExClear(i)) cnt = 1; else if (window.__terrDen) cnt = window.__terrDen(cnt, t, nb, n, i) || cnt; /* [terreno_relieve] */
-      const roadHere = (G.road && G.road[i]) || G.umap.has(i);
+      const roadHere = (G.road && G.road[i]) || G.umap.has(i); if (window.__vcVacio && window.__vcVacio(i)) cnt = 0;   /* campo_bosque */
       for (let k = 0; k < cnt; k++) {
         // reparto en la casilla: rejilla desordenada; hacia un vecino del mismo terreno puede desbordar
         let fx = (k % 2 ? .68 : .32) + (rr() - .5) * .34, fy = (k < 2 ? .42 : .78) + (rr() - .5) * .26;
@@ -23455,7 +23455,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     if (tag.kind === 'tree') {
       castShadow(g, it, f0, .9);
-      const sw = Math.sin(t * 1.25 + it.ax * .021 + it.ay * .013) * .022 + Math.sin(t * 2.7 + it.ax * .05) * .006;
+      const sw = window.__vcMuchos && window.__vcMuchos() ? 0 : Math.sin(t * 1.25 + it.ax * .021 + it.ay * .013) * .022 + Math.sin(t * 2.7 + it.ax * .05) * .006;   /* campo_bosque: sin vaivén con muchas figuras */
       g.save(); g.translate(it.ax, it.ay); g.transform(1, 0, sw, 1, 0, 0); g.translate(-it.ax, -it.ay); f0(g); g.restore();
       return;
     }
@@ -24104,7 +24104,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     if (VC.an.size) { busy = true; if (!on) UI.dirty = true; }
     // capa levantada: se repinta para animar (más deprisa si algo se mueve)
     if (on && !UI.dirty && !document.hidden) {
-      const iv = busy ? 0 : (UI.modal ? 250 : COARSE ? 100 : 66);
+      const iv = busy ? 0 : (UI.modal ? 250 : COARSE ? 100 : (window.__vcMuchos && window.__vcMuchos() ? 200 : 66));   /* campo_bosque */
       if (t - VC.lastFlush >= iv * (1 + VC.slow) && window.__BB) {
         // coste del último repintado de figuras: si el equipo va justo, primero se quitan las sombras y luego se anima más despacio
         if (VC.pt > 0) { VC.ema = VC.ema ? VC.ema * .85 + VC.pt * .15 : VC.pt; if (VC.ema > 14 && !VC.noShadow) { VC.noShadow = true; VC.ema = 0; } else if (VC.ema > 14 && VC.slow < 3) { VC.slow++; VC.ema = 0; } }
@@ -32676,16 +32676,61 @@ try { (function () {
     try { const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'); tg.filter = 'blur(2.4px)'; tg.drawImage(cv, 0, 0); g.clearRect(0, 0, W, H); g.drawImage(tmp, 0, 0); } catch (e) { }
     S.cv = cv;
   }
+  // la capa de estación va en su propio lienzo pequeño (¼ de la resolución del mapa) encima del suelo, con la misma
+  // inclinación CSS que #map: así el escalado lo hace la tarjeta gráfica y no cuesta un drawImage a pantalla completa
+  const OV = { cv: null, g: null, tk: '', frame: -1, on: false };
+  const Q4 = 4;
+  function ovEl() {
+    if (OV.cv && OV.cv.isConnected) return OV.cv;
+    const map = document.getElementById('map'); if (!map || !map.parentNode) return null;
+    const c = document.createElement('canvas'); c.id = 'season-ov';
+    c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:1;image-rendering:auto';
+    map.parentNode.insertBefore(c, map.nextSibling); OV.cv = c; OV.g = c.getContext('2d'); OV.tk = ''; return c;
+  }
+  function ovSync() {
+    try {
+      const c = OV.cv, map = document.getElementById('map'); if (!c || !map) return;
+      const show = OV.on && document.body.classList.contains('ingame') && !UI.polar;
+      if (c.style.display !== (show ? '' : 'none')) c.style.display = show ? '' : 'none';
+      if (!show) return;
+      const cs = getComputedStyle(map), tf = cs.transform, mk = cs.webkitMaskImage || cs.maskImage || 'none';
+      const key = tf + '|' + mk + '|' + cs.transformOrigin + '|' + map.offsetLeft + ',' + map.offsetTop + ',' + map.offsetWidth + 'x' + map.offsetHeight;
+      if (key === OV.tk) return; OV.tk = key;
+      const st = c.style; st.left = map.offsetLeft + 'px'; st.top = map.offsetTop + 'px'; st.width = map.offsetWidth + 'px'; st.height = map.offsetHeight + 'px';
+      st.transform = tf === 'none' ? '' : tf; st.transformOrigin = cs.transformOrigin; st.webkitMaskImage = mk; st.maskImage = mk;
+    } catch (e) { }
+  }
+  // se sincroniza al dibujar (la inclinación solo cambia con un dibujo nuevo) y, por si acaso, 4 veces por segundo
+  setInterval(ovSync, 250);
   function drawSeason(ctx, x0, y0, x1, y1, sx, sy, ts) {
-    if (!G || !G.terrain || UI.polar) return;
+    if (!G || !G.terrain || UI.polar) { OV.on = false; return; }
     const k = seasonKey();
     if (k !== S.key) { S.key = k; try { buildSeason(); } catch (e) { S.cv = null; } }
-    if (!S.cv) return;
+    const c = ovEl(); if (!c || !S.cv) { OV.on = false; return; }
+    const map = ctx.canvas, W = Math.max(1, Math.ceil(map.offsetWidth / Q4)), H = Math.max(1, Math.ceil(map.offsetHeight / Q4));
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const g = OV.g, fr = window.__cvFrame | 0;
+    if (OV.frame !== fr) { OV.frame = fr; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); }   // primera pasada del fotograma
+    OV.on = true; if (OV.frame === fr && !OV.synced) { OV.synced = true; Promise.resolve().then(() => { OV.synced = false; ovSync(); }); }
+    // el rango que recibe es el del suelo visible sin inclinar: con la inclinación se ve más, así que se cubre todo el lienzo
+    { const X0 = -sx(0) / ts, Y0 = -sy(0) / ts; x0 = Math.max(0, Math.floor(X0) - 1); x1 = Math.min(MAP_W - 1, Math.ceil(X0 + map.offsetWidth / ts) + 1);
+      y0 = Math.max(0, Math.floor(Y0) - 1); y1 = Math.min(MAP_H - 1, Math.ceil(Y0 + map.offsetHeight / ts) + 1); if (x1 < x0 || y1 < y0) return; }
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = ts >= 54 ? .9 : 1;
-    ctx.drawImage(S.cv, x0 * SPT, y0 * SPT, bw * SPT, bh * SPT, sx(x0), sy(y0), bw * ts + .5, bh * ts + .5);
-    ctx.restore();
+    g.save(); g.imageSmoothingEnabled = true; g.globalAlpha = ts >= 54 ? .9 : 1;
+    g.drawImage(S.cv, x0 * SPT, y0 * SPT, bw * SPT, bh * SPT, sx(x0) / Q4, sy(y0) / Q4, (bw * ts + .5) / Q4, (bh * ts + .5) / Q4);
+    g.restore();
   }
+  // la capa de nieve y monzón del juego (drawHazards) también va a ese lienzo en la vista de campo: allí las ciudades y
+  // unidades están en la capa de pie, así que queda igual por encima del suelo y no cuesta un escalado a pantalla completa
+  if (typeof drawHazards === 'function') { const _dh = drawHazards; drawHazards = function (ctx, sx, sy, ts) {
+    if (ts >= 54 && window.__BB && window.__BB.on && OV.on && OV.frame === (window.__cvFrame | 0) && OV.g) {
+      const g = OV.g; g.save(); g.setTransform(1 / Q4, 0, 0, 1 / Q4, 0, 0);
+      try { return _dh.apply(this, [g].concat([].slice.call(arguments, 1))); } catch (e) { } finally { g.restore(); }
+      return;
+    }
+    return _dh.apply(this, arguments);
+  }; }
+  if (typeof draw === 'function') { const _dw = draw; draw = function () { window.__cvFrame = (window.__cvFrame | 0) + 1; return _dw.apply(this, arguments); }; }
 
   // ================= SPRITES (en caché por tamaño) =================
   const SPR = new Map();
@@ -32950,6 +32995,58 @@ try { (function () {
   window.__campoVida = { S, R, buildRoutes, buildSeason };
 })();
 /* [/campo_vida] */
+
+/* [campo_bosque] claros en el bosque para unidades, caminos y ciudades; menos figuras y sin vaivén cuando hay muchas */
+(function () {
+  const BB = () => window.__BB;
+  window.__vcMuchos = () => { const B = BB(); return !!(B && B.on && B.Q && B.Q.length > 380); };
+  const at = (x, y) => (y < 0 || y >= MAP_H) ? -1 : y * MAP_W + ((x % MAP_W) + MAP_W) % MAP_W;
+  // minimapa: no se repinta mientras la cámara se mueve; en la vista de campo, como mucho cada 1,5 s
+  if (typeof drawMinimap === 'function') { const _dm = drawMinimap; let t0 = 0; drawMinimap = function (force) {
+    if (!force) { const n = performance.now(); if (window.__mov) return; if (UI.cam && UI.cam.ts >= 54 && n - t0 < 1500) return; t0 = n; }
+    return _dm.apply(this, arguments); }; }
+  // casilla con camino, unidad o pegada a una ciudad: claro (un solo árbol, al fondo)
+  const _ex = window.__vcExClear;
+  window.__vcExClear = function (i) {
+    try { if (_ex && _ex(i)) return true; if (!UI.cam || UI.cam.ts < 54) return false;
+      if ((G.road && G.road[i]) || G.umap.has(i) || (G.imp && G.imp[i])) return true;
+      const x = i % MAP_W, y = (i / MAP_W) | 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const j = at(x + dx, y + dy); if (j >= 0 && G.cmap.has(j)) return true; }
+    } catch (e) { }
+    return false;
+  };
+  window.__vcVacio = function (i) {
+    try { if (!UI.cam || UI.cam.ts < 54) return false;
+      if ((G.road && G.road[i]) || (G.imp && G.imp[i] && G.imp[i] !== 5)) return true;
+      const x = i % MAP_W, y = (i / MAP_W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = at(x + dx, y + dy); if (j >= 0 && G.cmap.has(j)) return true; }
+    } catch (e) { }
+    return false;
+  };
+  // con muchas casillas en pantalla, 2 árboles por casilla de bosque cerrado (antes 3)
+  const _den = window.__terrDen;
+  window.__terrDen = function (cnt, t, nb, n, i) {
+    let c = _den ? (_den.apply(this, arguments) || cnt) : cnt;
+    try { const v = viewSize(), tiles = (v.w / UI.cam.ts) * (v.h / UI.cam.ts); if (c >= 3 && tiles > 110) c = 2; } catch (e) { }
+    return c;
+  };
+  // árbol delante de una unidad (casilla de debajo o la misma): translúcido
+  const _q = window.__bbQ; if (!_q) return;
+  window.__bbQ = function (ctx, ax, ay, f, hit) {
+    const V = window.__VC, tg = V && (V.cur || V.tag);
+    if (tg && tg.kind === 'tree' && UI.cam && UI.cam.ts >= 54) {
+      try {
+        const ts = UI.cam.ts, tx = Math.floor(UI.cam.x + ax / ts), ty = Math.floor(UI.cam.y + ay / ts);
+        let hide = false;
+        for (const [dx, dy] of [[0, 0], [0, -1], [-1, -1], [1, -1]]) { const j = at(tx + dx, ty + dy); if (j >= 0 && G.umap.has(j) && (!G.visible || G.visible[j])) { hide = true; break; } }
+        if (hide) { const f0 = f; f = (g) => { g.save(); g.globalAlpha *= .42; try { return f0(g); } finally { g.restore(); } }; }
+      } catch (e) { }
+    }
+    return _q.call(this, ctx, ax, ay, f, hit);
+  };
+  window.__bbQ.__vc = _q.__vc;
+})();
+/* [/campo_bosque] */
 
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
