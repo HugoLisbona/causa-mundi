@@ -19399,7 +19399,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l22";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l23";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -26203,7 +26203,11 @@ function vcResFormas(g, cut, k, B, W, H) {
       if (unitsAt(i).some(v => !v.dead && v.owner !== u.owner)) return true;
       const c = G.cmap.get(i); return !!(c && c.owner !== u.owner);
     }
-    let GID = 0;
+    let GID = 0, pilaEmb = null;
+    // ¿barco propio en esa casilla de mar? (embarcar la pila)
+    const boatAt = (x, y, f) => { if (!inB(x, y)) return false; const i = gi(x, y); return isWaterT(G.terrain[i]) && !(G.lk && G.lk[i]) && unitsAt(i).some(v => v.owner === f && !v.dead && UNITS[v.type].kind === 'sea'); };
+    // casilla de tierra junto al barco más cercana por ruta para la unidad u
+    const shoreFor = (u, x, y) => { let best = null; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const sx = nrmX(x + dx), sy = y + dy; if (!inB(sx, sy) || isWaterT(G.terrain[gi(sx, sy)])) continue; if (sx === u.x && sy === u.y) return { x: sx, y: sy }; const c = canEnter(u, sx, sy); if (!c.ok || c.attack || c.capture) continue; const p = findPath(u, sx, sy); if (p && p.length && (!best || p.length < best.n)) best = { x: sx, y: sy, n: p.length }; } return best; };
     // avanza el grupo paso a paso mientras TODAS sus unidades tengan movimiento; devuelve 'arrived' | 'moving' | 'stop'
     function pilaStep(group, tx, ty) {
       group = group.filter(v => !v.dead);
@@ -26211,14 +26215,36 @@ function vcResFormas(g, cut, k, B, W, H) {
       const lead = group[0];
       // los generales al final: su ejército los sigue con armyFollow y no debe dar el paso dos veces
       const order = group.slice().sort((a, b) => ((a.type === 'general') - (b.type === 'general')));
+      const boat = boatAt(tx, ty, lead.owner), shore = boat && cheb(lead.x, lead.y, tx, ty) > 1 ? shoreFor(lead, tx, ty) : null;
       let guard = 0;
       while (guard++ < 200) {
         if (lead.x === tx && lead.y === ty) return 'arrived';
         if (group.some(v => v.mp <= 0)) return 'moving';
-        const path = findPath(lead, tx, ty);
-        if (!path || !path.length) return 'stop';
-        const nx = path[0] % MAP_W, ny = (path[0] / MAP_W) | 0;
+        let nx, ny;
+        if (boat && cheb(lead.x, lead.y, tx, ty) <= 1) { nx = tx; ny = ty; }
+        else {
+          if (boat && !shore) return 'stop';
+          const path = findPath(lead, shore ? shore.x : tx, shore ? shore.y : ty);
+          if (!path || !path.length) return 'stop';
+          nx = path[0] % MAP_W; ny = (path[0] / MAP_W) | 0;
+        }
         // todos deben poder entrar sin atacar ni conquistar
+        { /*pila_embarque*/
+          const ni = gi(nx, ny), own = (v) => v.owner === lead.owner && !v.dead && UNITS[v.type].kind === 'sea';
+          if (isWaterT(G.terrain[ni]) && !(G.lk && G.lk[ni]) && unitsAt(ni).some(own)) {
+            const x0 = lead.x, y0 = lead.y;
+            for (const v of order) {
+              if (v.dead || v.x !== x0 || v.y !== y0) continue;
+              const c = canEnter(v, nx, ny); if (!c.ok || c.attack || c.capture) continue;
+              moveUnit(v, nx, ny);
+            }
+            const on = group.filter(v => !v.dead && v.x === nx && v.y === ny).length;
+            const left = group.filter(v => !v.dead && v.x === x0 && v.y === y0).length;
+            pilaEmb = { on, left };
+            if (on && left && lead.owner === G.human) try { note(G.human, L(`${left} unidades se quedan en el muelle: el barco va lleno.`, `${left} units stay on the quay: the ship is full.`), x0, y0); } catch (er) { }
+            return on ? 'embarked' : 'stop';
+          }
+        }
         for (const v of group) { const c = canEnter(v, nx, ny); if (!c.ok || c.attack || c.capture) return 'stop'; }
         const x0 = lead.x, y0 = lead.y;
         for (const v of order) {
@@ -26235,17 +26261,19 @@ function vcResFormas(g, cut, k, B, W, H) {
     function pilaMove(u, x, y) {
       if (y < 0) { y = 0; x += HALF_W; } else if (y >= MAP_H) { y = MAP_H - 1; x += HALF_W; }
       x = nrmX(x);
-      const group = pilaMates(u);
+      const group = pilaMates(u); pilaEmb = null;
       if (group.length < 2 || (x === u.x && y === u.y) || hostileAt(u, x, y)) return false;
       group.sort((a, b) => (a === u ? -1 : b === u ? 1 : 0));
-      const path = findPath(u, x, y);
+      const path = boatAt(x, y, u.owner) ? (cheb(u.x, u.y, x, y) <= 1 || shoreFor(u, x, y)) : findPath(u, x, y);
       if (!path) { sfx('error'); setStatus(L('No hay ruta por tierra para la pila hasta ese destino.', 'There is no land route for the stack to that destination.')); return true; }
       const gid = (G.turn * 1000 + (++GID)) + '-' + u.id;
       for (const v of group) { v.order = { t: 'goto', tx: x, ty: y, pila: gid }; v.fort = false; v.sleep = false; v.wait = null; }
       const r = pilaStep(group, x, y);
       if (r !== 'moving') for (const v of group) if (v.order && v.order.pila === gid) v.order = null;
       const n = group.length;
-      if (r === 'stop') { sfx('error'); setStatus(L(`La pila (${n} unidades) no puede seguir: algo bloquea el paso.`, `The stack (${n} units) cannot go on: something blocks the way.`)); }
+      if (r === 'embarked' && pilaEmb) { const e = pilaEmb; pilaEmb = null; setStatus(e.left ? L(`Embarcan ${e.on} de ${n} unidades; ${e.left} se quedan en tierra porque no caben en el barco.`, `${e.on} of ${n} units embark; ${e.left} stay ashore because the ship is full.`) : L(`Embarcan las ${e.on} unidades de la pila.`, `All ${e.on} units of the stack embark.`)); }
+      else if (r === 'stop' && pilaEmb && !pilaEmb.on) { pilaEmb = null; sfx('error'); setStatus(L('El barco va lleno: no cabe ninguna unidad más.', 'The ship is full: no more units fit.')); }
+      else if (r === 'stop') { sfx('error'); setStatus(L(`La pila (${n} unidades) no puede seguir: algo bloquea el paso.`, `The stack (${n} units) cannot go on: something blocks the way.`)); }
       else setStatus(r === 'arrived' ? L(`La pila de ${n} unidades llega a su destino.`, `The stack of ${n} units reaches its destination.`)
         : L(`La pila de ${n} unidades avanza junta, al paso de la más lenta.`, `The stack of ${n} units advances together, at the pace of the slowest.`));
       sfx('move');
