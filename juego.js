@@ -19406,7 +19406,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l41";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l42";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -21268,6 +21268,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     return null;
   }
+  window.PAL_ACT = actOf;
   function doAct(id) {
     const f = G.human, a = actOf(id, f); if (!a || a.off || a.wait) return;
     if (G.fac[f].gold < a.cost) { sfx('click'); return; }
@@ -22135,7 +22136,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     } catch (e) { console.warn('asesores', e); }
     return ret;
   };
-  window.ASESORES = { obrasPlan, faithMap, pilgrims, knownResOf, bestSwap, luxDemand, modaTurn, raidInfo };
+  window.ASESORES = { obrasPlan, faithMap, pilgrims, knownResOf, bestSwap, luxDemand, modaTurn, raidInfo, missionCost, festCost, doMission, festDo, escortCost };
 })();
 
 /* [vista_campo 24k] Vista de campo con más vida (ES/EN). Se añade antes de lang.js con aplicar_vista_campo.js.
@@ -36992,185 +36993,6 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
   } catch (e) { console.error('[coherencia]', e); }
 })();
 /* [/coherencia] */
-/* [desastres] Catástrofes que se ven y se sienten (Sofía, 21-dic: «no vi ni un evento de terremoto, peste, huracán, volcán… aunque
-   me consta ya estaba en la mecánica»). El Bloque 32 mandaba los terremotos, maremotos, volcanes, pestes, hambres e incendios
-   genéricos solo al registro, y los huracanes no existían.
-   1. Calendario histórico 1495-1649 (huracanes de La Española y de la Flota de 1622, terremotos de Estambul, Lisboa, Shaanxi y
-      Ferrara, Etna, Vesubio y Huaynaputina, hambre de Castilla y de Moscovia, pestes de Londres, Venecia, Milán y Sevilla):
-      ocurre en su fecha y en su lugar, daña de verdad las ciudades y barcos que haya allí, sean de quien sean. Si no hay nada
-      tuyo ni de nadie a la vista, no se cuenta. Fuera de esos lugares, nada.
-   2. Riesgo según la región para tus ciudades (zonas sísmicas, volcanes cercanos, costas de huracanes en su estación, ciudades
-      grandes para pestes e incendios): de vez en cuando (no más de una cada ~14 turnos).
-   3. Toda catástrofe que toca una ciudad tuya abre una ventana (no solo el registro) con una decisión: socorrer (cuesta oro,
-      ánimo +1) o dejar que cada cual se las arregle (ánimo −1). Las de otros reinos con los que tienes contacto salen como
-      crónica del mundo.
-   Estado en G.dsa. Va al final de la cadena (después de [decisiones]). Se añade con aplicar_desastres.js. ES/EN. */
-(function () {
-  'use strict';
-  try {
-    const EN = false;
-    const tz = (es, en) => (EN ? en : es);
-    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
-    const S = () => { const s = G.dsa || (G.dsa = {}); s.done = s.done || {}; if (s.last == null) s.last = -99; return s; };
-    window.dsaState = S;
-    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
-    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
-    const lonOf = (c) => xToLon(c.x), latOf = (c) => yToLat(c.y);
-    const near = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
-    const Qt = (y, q) => PRE_T + 1 + 4 * (y - 1492) + (q || 0);
-    const quarter = () => ((G.turn - PRE_T - 1) % 4 + 4) % 4;   // 0 invierno · 1 primavera · 2 verano · 3 otoño (1492+)
-
-    const IMG = { terremoto: 'ev_terremoto', volcan: 'ev_volcan', huracan: 'ev_tsunami', maremoto: 'ev_tsunami', peste: 'ev2_peste_negra', hambre: 'ev2_hambruna_vecino', incendio: 'ev_incendio' };
-    const KN = { terremoto: ['Terremoto', 'Earthquake'], volcan: ['Erupción', 'Eruption'], huracan: ['Huracán', 'Hurricane'], maremoto: ['Maremoto', 'Tsunami'], peste: ['Peste', 'Plague'], hambre: ['Hambre', 'Famine'], incendio: ['Incendio', 'Fire'] };
-    // daño real según el tipo
-    function hit(type, cs, lon, lat, r) {
-      const out = [];
-      for (const c of cs) {
-        const before = c.size; let lost = [];
-        if (type === 'terremoto' || type === 'maremoto') lost = damageCity(c, { size: 1, bld: 1 });
-        else if (type === 'volcan') lost = damageCity(c, { size: 1, food: 1, stock: 1 });
-        else if (type === 'huracan') lost = damageCity(c, { bld: 1, stock: 1 });
-        else if (type === 'hambre') lost = damageCity(c, { size: 1, food: 1 });
-        else if (type === 'incendio') lost = damageCity(c, { bld: 2, stock: 1 });
-        else if (type === 'peste') { lost = damageCity(c, { size: 1 }); try { if (!c.ill && DISEASES.peste) infect(c, 'peste', false); } catch (e) { } }
-        const bits = []; if (c.size < before) bits.push(tz(`población ${c.size - before}`, `population ${c.size - before}`)); if (lost.length) bits.push(tz('se pierde: ', 'lost: ') + lost.join(', '));
-        if (type === 'hambre' || type === 'volcan') bits.push(tz('graneros vacíos', 'granaries empty'));
-        out.push({ c, txt: `${c.name}: ${bits.length ? bits.join(' · ') : tz('daños menores', 'minor damage')}` });
-      }
-      let ships = 0;
-      if ((type === 'huracan' || type === 'maremoto') && lon != null) {
-        const us = G.units.filter((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
-        for (const u of us) if (G.rng() < 0.5) { try { removeUnit(u); ships++; if (u.owner === G.human) out.push({ c: null, f: u.owner, txt: tz(`se hunde un ${UNITS[u.type].n}`, `a ${UNITS[u.type].n} sinks`) }); } catch (e) { } }
-      }
-      try { G._rc = null; for (const c of cs) computeCity(c); } catch (e) { }
-      return out;
-    }
-    // oro del socorro, según la economía (como las decisiones)
-    function reliefCost(f) { let n = 0; try { n = factionIncome(f).net; } catch (e) { } return Math.max(30, Math.min(400, Math.round(n * 1.5 / 10) * 10)); }
-    function mood(f, n, t) { try { const d = (window.__DEC && window.__DEC.S) ? window.__DEC.S() : null; if (d) d.mood.push({ f, n, u: G.turn + t }); } catch (e) { } }
-    function humanWindow(type, title, text, dmg, hist, x, y) {
-      const h = G.human, cost = reliefCost(h);
-      const ev = { kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(), title, x, y,
-        text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') + (hist ? '\n\n' + tz('En la historia: ', 'In history: ') + hist : ''),
-        opts: [
-          { n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: tz('Grano, techo y limosnas desde la Corona.', 'Grain, shelter and alms from the Crown.') + `<br><span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
-          { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: tz('El tesoro no se toca; el pueblo lo recordará.', 'The treasury stays untouched; the people will remember.') + `<br><span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` },
-        ],
-        fns: [
-          () => { const fs = G.fac[h]; fs.gold = Math.max(0, fs.gold - cost); mood(h, 1, 6); try { note(h, tz(`Socorres a los damnificados (−${cost} oro).`, `You relieve the victims (−${cost} gold).`)); } catch (e) { } },
-          () => { mood(h, -1, 6); },
-        ] };
-      evPush(ev);
-    }
-    function worldWindow(type, f, title, text, dmg) {
-      const h = G.human;
-      if (h >= 0 && alive(f) && G.contact[h] && G.contact[h][f]) evPush({ kind: IMG[type], img: IMG[type], kicker: tz('Crónica del mundo · ', 'World chronicle · ') + dateLabel(), title: fname(f) + ' · ' + title, text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') });
-      else if (h >= 0) try { note(h, title + ': ' + text.split('.')[0] + '.'); } catch (e) { }
-    }
-
-    // ================= 1. calendario histórico =================
-    // [año, trimestre, lon, lat, radio en grados, tipo, título, texto, en la historia]
-    const HIST = [
-      [1495, 3, -71.1, 19.9, 4, 'huracan', ['El huracán de La Isabela', 'The La Isabela hurricane'], ['Un viento como nunca se ha visto arranca casas y hunde naves en la costa norte de La Española. Los taínos lo llaman «huracán».', 'A wind such as none has ever seen tears down houses and sinks ships on the north coast of Hispaniola. The Taíno call it “hurakan”.'], ['En octubre de 1495 se hundieron en La Isabela varias naves de Colón: el primer huracán que vieron los europeos.', 'In October 1495 several of Columbus\'s ships sank at La Isabela: the first hurricane Europeans saw.']],
-      [1498, 3, 137.5, 34.5, 3, 'maremoto', ['El terremoto de Meiō', 'The Meiō earthquake'], ['La tierra tiembla bajo el mar del Japón y una ola gigantesca barre la costa de Tōkaidō.', 'The earth shakes beneath the sea of Japan and a giant wave sweeps the Tōkaidō coast.'], ['Septiembre de 1498: el maremoto se llevó el templo que cubría el Gran Buda de Kamakura, que desde entonces está al aire libre.', 'September 1498: the tsunami swept away the hall over the Great Buddha of Kamakura, which has stood in the open ever since.']],
-      [1502, 2, -69.9, 18.5, 5, 'huracan', ['La flota del oro se hunde', 'The gold fleet sinks'], ['Un huracán sorprende a la flota que zarpaba de Santo Domingo hacia Castilla: una treintena de naves se van a pique con su oro y sus hombres.', 'A hurricane catches the fleet leaving Santo Domingo for Castile: some thirty ships go down with their gold and their men.'], ['Julio de 1502: Colón avisó de la tormenta y el gobernador Ovando no le hizo caso. Murió Bobadilla y se perdió la mayor pepita de oro hallada hasta entonces.', 'July 1502: Columbus warned of the storm and Governor Ovando ignored him. Bobadilla died and the largest gold nugget yet found was lost.']],
-      [1506, 0, -4.0, 40.4, 4, 'hambre', ['Los años del hambre en Castilla', 'The hunger years in Castile'], ['Tras tres malas cosechas no hay pan en Castilla: el trigo se paga a precio de oro y la peste sigue al hambre.', 'After three bad harvests there is no bread in Castile: wheat costs its weight in gold, and plague follows hunger.'], ['Castilla sufrió hambre y peste entre 1504 y 1507.', 'Castile suffered famine and plague between 1504 and 1507.']],
-      [1509, 3, 28.97, 41.01, 2, 'terremoto', ['El «pequeño Juicio Final»', 'The “Little Day of Judgement”'], ['Un terremoto y un maremoto sacuden Estambul durante semanas: caen murallas, mezquitas y miles de casas.', 'An earthquake and a tsunami shake Istanbul for weeks: walls, mosques and thousands of houses fall.'], ['Septiembre de 1509. Bayezid II mandó reconstruir la ciudad con 80.000 obreros.', 'September 1509. Bayezid II had the city rebuilt with 80,000 workers.']],
-      [1531, 0, -9.14, 38.72, 2, 'terremoto', ['Tiembla Lisboa', 'Lisbon shakes'], ['Un terremoto derriba casas e iglesias en Lisboa y el Tajo se sale de su cauce. Los frailes predican que es castigo por los cristianos nuevos.', 'An earthquake brings down houses and churches in Lisbon and the Tagus bursts its banks. Friars preach it is punishment for the New Christians.'], ['26 de enero de 1531. El poeta Gil Vicente se enfrentó a los frailes de Santarém por culpar a los conversos.', '26 January 1531. The poet Gil Vicente confronted the friars of Santarém for blaming the converts.']],
-      [1536, 1, 15.0, 37.7, 1.5, 'volcan', ['Erupciona el Etna', 'Etna erupts'], ['El Etna escupe lava y ceniza sobre los campos de Catania.', 'Etna spews lava and ash over the fields of Catania.'], ['Erupción de 1536.', 'The 1536 eruption.']],
-      [1556, 0, 108.9, 34.3, 4, 'terremoto', ['El gran terremoto de Shaanxi', 'The great Shaanxi earthquake'], ['La tierra se abre en el valle del Wei: se hunden las casas-cueva excavadas en el loess, con sus familias dentro.', 'The earth opens in the Wei valley: the cave-homes dug into the loess collapse with their families inside.'], ['23 de enero de 1556: el terremoto más mortífero de la historia, unas 830.000 víctimas.', '23 January 1556: the deadliest earthquake in history, some 830,000 dead.']],
-      [1563, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste llega a Londres con las tropas que vuelven de El Havre: las parroquias no dan abasto a enterrar.', 'Plague reaches London with the troops returning from Le Havre: the parishes cannot bury the dead fast enough.'], ['La peste de 1563 mató a cerca de una cuarta parte de los londinenses.', 'The plague of 1563 killed about a quarter of Londoners.']],
-      [1570, 3, 11.62, 44.84, 1.2, 'terremoto', ['Terremoto en Ferrara', 'Earthquake in Ferrara'], ['Meses de temblores agrietan los palacios de Ferrara; la corte de los Este huye al campo.', 'Months of tremors crack the palaces of Ferrara; the Este court flees to the countryside.'], ['Noviembre de 1570. Pirro Ligorio escribió a raíz de él el primer tratado sobre cómo construir contra los terremotos.', 'November 1570. Pirro Ligorio then wrote the first treatise on building against earthquakes.']],
-      [1576, 2, 12.33, 45.44, 3.5, 'peste', ['La peste de San Carlos', 'The plague of Saint Charles'], ['La peste vacía Venecia y Milán: se cierran las puertas y se abren lazaretos en las islas.', 'Plague empties Venice and Milan: the gates are shut and lazarettos opened on the islands.'], ['1575-1577. Venecia perdió a un tercio de sus habitantes y prometió la iglesia del Redentor.', '1575-1577. Venice lost a third of its people and vowed the church of the Redeemer.']],
-      [1599, 1, -5.98, 37.39, 4, 'peste', ['La peste atlántica', 'The Atlantic plague'], ['Una peste llegada por mar desde el norte baja por Castilla hasta Sevilla y Andalucía.', 'A plague arriving by sea from the north spreads through Castile down to Seville and Andalusia.'], ['1596-1602: medio millón de muertos en Castilla.', '1596-1602: half a million dead in Castile.']],
-      [1600, 0, -70.85, -16.6, 3, 'volcan', ['Revienta el Huaynaputina', 'Huaynaputina explodes'], ['Un volcán de los Andes revienta y cubre de ceniza Arequipa y los valles del sur del Perú.', 'An Andean volcano bursts and buries Arequipa and the southern valleys of Peru in ash.'], ['Febrero de 1600: la mayor erupción de la historia de Sudamérica. Su ceniza enfrió el clima del mundo.', 'February 1600: the largest eruption in South American history. Its ash cooled the world\'s climate.']],
-      [1601, 2, 37.6, 55.75, 7, 'hambre', ['El año sin verano en Moscovia', 'The year without a summer in Muscovy'], ['Nieva en pleno verano y las cosechas se pudren en el campo. Moscú se llena de hambrientos.', 'It snows in high summer and the harvests rot in the fields. Moscow fills with the starving.'], ['La gran hambruna de 1601-1603, ligada a la erupción del Huaynaputina, mató a un tercio de los rusos y abrió el Tiempo de las Revueltas.', 'The great famine of 1601-1603, linked to the Huaynaputina eruption, killed a third of Russians and opened the Time of Troubles.']],
-      [1622, 3, -81.5, 24.5, 5, 'huracan', ['El huracán de la Flota de Tierra Firme', 'The hurricane of the Tierra Firme fleet'], ['Un huracán cae sobre la flota que salía de La Habana: los galeones se estrellan en los cayos de Florida con la plata del Perú.', 'A hurricane falls on the fleet leaving Havana: the galleons are wrecked on the Florida Keys with the silver of Peru.'], ['Septiembre de 1622: se hundieron el Nuestra Señora de Atocha y el Santa Margarita.', 'September 1622: the Nuestra Señora de Atocha and the Santa Margarita sank.']],
-      [1625, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste estalla el año de la coronación de Carlos I: el Parlamento huye a Oxford.', 'Plague breaks out in the year of Charles I\'s coronation: Parliament flees to Oxford.'], ['Unos 35.000 muertos en 1625.', 'Some 35,000 dead in 1625.']],
-      [1630, 1, 9.19, 45.46, 4, 'peste', ['La peste de Milán', 'The plague of Milan'], ['Los lansquenetes que bajan a Mantua traen la peste: Milán y Venecia cierran sus puertas, demasiado tarde.', 'The landsknechts marching on Mantua bring the plague: Milan and Venice shut their gates, too late.'], ['1629-1631: murió casi la mitad de Milán. Manzoni la contó en «Los novios».', '1629-1631: almost half of Milan died. Manzoni told it in “The Betrothed”.']],
-      [1631, 3, 14.43, 40.82, 1.5, 'volcan', ['Despierta el Vesubio', 'Vesuvius awakens'], ['Tras siglos dormido, el Vesubio revienta: ríos de lodo y ceniza bajan hasta las puertas de Nápoles.', 'After centuries asleep, Vesuvius bursts: rivers of mud and ash flow down to the gates of Naples.'], ['16 de diciembre de 1631: unas 4.000 víctimas.', '16 December 1631: some 4,000 dead.']],
-      [1649, 1, -5.98, 37.39, 2, 'peste', ['La gran peste de Sevilla', 'The great plague of Seville'], ['La peste entra por el puerto de Sevilla, la ciudad más rica de las Españas: en unos meses muere la mitad.', 'Plague comes in through the port of Seville, the richest city of the Spains: within months half of it dies.'], ['1649: Sevilla perdió cerca de 60.000 habitantes y nunca recuperó su esplendor.', '1649: Seville lost some 60,000 people and never regained its splendour.']],
-    ];
-    function histTick() {
-      if (G.rand || G.turn <= PRE_T) return;
-      const s = S(), h = G.human;
-      HIST.forEach((H, i) => {
-        const [y, q, lon, lat, r, type, ti, tx, hi] = H, t = Qt(y, q), id = 'h' + i;
-        if (s.done[id] || G.turn < t) return;
-        s.done[id] = G.turn;
-        if (G.turn > t + 3 || (G.t0 || 0) > t) return;   // partida empezada después: ya pasó
-        const cs = G.cities.filter((c) => !c.dead && near(c.x, c.y, lon, lat, r));
-        const hasShips = G.units.some((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
-        if (!cs.length && !((type === 'huracan' || type === 'maremoto') && hasShips)) return;   // nada allí: no se cuenta
-        const dmg = hit(type, cs, lon, lat, r);
-        const owners = [...new Set(cs.map((c) => c.owner))];
-        const mineD = dmg.filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
-        const c0 = cs.find((c) => c.owner === h) || cs[0];
-        if (mineD.length) { s.last = G.turn; humanWindow(type, L(ti), L(tx), mineD, L(hi), c0 ? c0.x : lonToX(lon), c0 ? c0.y : latToY(lat)); }
-        else { const f = owners.find((o) => alive(o)); if (f != null) worldWindow(type, f, L(ti), L(tx), dmg.filter((d) => d.c && d.c.owner === f).map((d) => d.txt)); }
-      });
-    }
-
-    // ================= 2. riesgo por región para tus ciudades =================
-    const HUR = [[-100, -55, 8, 32], [80, 100, 8, 24], [105, 145, 8, 40]];
-    const inB = (lo, la, B) => B.some((b) => lo >= b[0] && lo <= b[1] && la >= b[2] && la <= b[3]);
-    const TXT = {
-      terremoto: [(c) => tz(`La tierra tiembla bajo ${c.name}: se agrietan los muros y se derrumban casas.`, `The earth shakes beneath ${c.name}: walls crack and houses collapse.`)],
-      volcan: [(c, v) => tz(`${v[0][0].toUpperCase() + v[0].slice(1)} entra en erupción: la ceniza cae sobre ${c.name} y sus campos.`, `${v[0].replace(/^el |^la /, '')} erupts: ash falls on ${c.name} and its fields.`)],
-      huracan: [(c) => tz(`Un huracán azota ${c.name}: el viento arranca tejados y el mar entra en el puerto.`, `A hurricane lashes ${c.name}: the wind tears off roofs and the sea floods the harbour.`)],
-      peste: [(c) => tz(`La peste ha llegado a ${c.name}: se cierran las puertas y se encienden hogueras en las calles.`, `Plague has come to ${c.name}: the gates are shut and bonfires lit in the streets.`)],
-      incendio: [(c) => tz(`Un gran incendio prende en ${c.name} y salta de tejado en tejado durante tres días.`, `A great fire breaks out in ${c.name} and leaps from roof to roof for three days.`)],
-      hambre: [(c) => tz(`Las cosechas se pierden alrededor de ${c.name}: el pan escasea y sube de precio cada semana.`, `The harvests fail around ${c.name}: bread grows scarce and dearer every week.`)],
-    };
-    function riskTick() {
-      const h = G.human, s = S(); if (h < 0 || !alive(h)) return;
-      if (G.turn - s.last < 14 || G.turn < (G.t0 || 0) + 6) return;
-      if (G.rng() > 0.05) return;
-      const opts = [];
-      for (const c of G.cities) {
-        if (c.dead || c.owner !== h) continue; const lo = lonOf(c), la = latOf(c);
-        if (!G.rand && typeof SEISMIC !== 'undefined' && inBoxes(lo, la, SEISMIC)) opts.push(['terremoto', c, 3]);
-        if (!G.rand && typeof VOLCANOES !== 'undefined') { const v = VOLCANOES.find((v) => Math.abs(v[1] - lo) < 2.5 && Math.abs(v[2] - la) < 2.5); if (v) opts.push(['volcan', c, 2, v]); }
-        if (!G.rand && isCoastal(c.x, c.y) && inB(lo, la, HUR) && (G.turn <= PRE_T || quarter() >= 2)) opts.push(['huracan', c, 4]);
-        if (c.size >= 5) opts.push(['peste', c, 1.2]);
-        if (c.size >= 6) opts.push(['incendio', c, 0.8]);
-        opts.push(['hambre', c, 0.6]);
-      }
-      if (!opts.length) return;
-      const lastT = s.lt; let tot = 0; for (const o of opts) { if (o[0] === lastT) o[2] *= 0.25; tot += o[2]; }
-      let r = G.rng() * tot, pick = opts[0]; for (const o of opts) { r -= o[2]; if (r <= 0) { pick = o; break; } }
-      const [type, c, , v] = pick;
-      const cs = type === 'hambre' ? G.cities.filter((o) => !o.dead && o.owner === h && Math.abs(xToLon(o.x) - lonOf(c)) < 3 && Math.abs(yToLat(o.y) - latOf(c)) < 3).slice(0, 3) : [c];
-      const dmg = hit(type, cs, lonOf(c), latOf(c), 3).filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
-      s.last = G.turn; s.lt = type;
-      humanWindow(type, L(KN[type]) + tz(' en ', ' in ') + c.name, TXT[type][0](c, v), dmg, '', c.x, c.y);
-    }
-
-    // ================= 3. las catástrofes del juego base que tocan una ciudad tuya ya no se quedan en el registro =================
-    const BASE = { ev_terremoto: 'terremoto', ev_tsunami: 'maremoto', ev_volcan: 'volcan', ev_peste: 'peste', ev_hambre: 'hambre', ev_incendio: 'incendio' };
-    const _ep = evPush;
-    evPush = function (ev) {
-      try {
-        if (ev && !ev.kicker && !ev.__dsa && BASE[ev.kind] && G && G.human >= 0) {
-          const c = ev.city != null ? cityById(ev.city) : null;
-          if (c && c.owner === G.human) {
-            const type = BASE[ev.kind], h = G.human, cost = reliefCost(h); S().last = G.turn;
-            Object.assign(ev, { e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(),
-              opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
-                { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
-              fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
-          }
-        }
-      } catch (e) { console.error('[desastres]', e); }
-      return _ep.apply(this, arguments);
-    };
-
-    const _ct = campTurn;
-    campTurn = function () { const r = _ct.apply(this, arguments); try { if (G && G.human >= 0) { histTick(); riskTick(); } } catch (e) { console.error('[desastres]', e); } return r; };
-    window.__DSA = { HIST, histTick, riskTick, hit };
-  } catch (e) { console.error('[desastres]', e); }
-})();
-/* [/desastres] */
 /* [frentes] 24L · Batalla por frentes con barra de turno (hilo «Hacer adictivo el modo batalla», 19-dic-2026).
    Sustituye la batalla dirigida de tierra (stkPlay con jugador humano, sin «resolver sola»). Mar y batallas automáticas siguen igual.
    - Despliegue (como Age of Empires): antes de empezar, cada ejército se reparte en tres frentes (flanco, centro, flanco).
@@ -38178,3 +38000,543 @@ window.armyCap = function (f) { let e = 3; try { e = eraOf(f); } catch (x) { } r
   };
 })();
 /* [/encuadre_unidad] */
+/* [desastres] Catástrofes que se ven y se sienten (Sofía, 21-dic: «no vi ni un evento de terremoto, peste, huracán, volcán… aunque
+   me consta ya estaba en la mecánica»). El Bloque 32 mandaba los terremotos, maremotos, volcanes, pestes, hambres e incendios
+   genéricos solo al registro, y los huracanes no existían.
+   1. Calendario histórico 1495-1649 (huracanes de La Española y de la Flota de 1622, terremotos de Estambul, Lisboa, Shaanxi y
+      Ferrara, Etna, Vesubio y Huaynaputina, hambre de Castilla y de Moscovia, pestes de Londres, Venecia, Milán y Sevilla):
+      ocurre en su fecha y en su lugar, daña de verdad las ciudades y barcos que haya allí, sean de quien sean. Si no hay nada
+      tuyo ni de nadie a la vista, no se cuenta. Fuera de esos lugares, nada.
+   2. Riesgo según la región para tus ciudades (zonas sísmicas, volcanes cercanos, costas de huracanes en su estación, ciudades
+      grandes para pestes e incendios): de vez en cuando (no más de una cada ~14 turnos).
+   3. Toda catástrofe que toca una ciudad tuya abre una ventana (no solo el registro) con una decisión: socorrer (cuesta oro,
+      ánimo +1) o dejar que cada cual se las arregle (ánimo −1). Las de otros reinos con los que tienes contacto salen como
+      crónica del mundo.
+   Estado en G.dsa. Va al final de la cadena (después de [decisiones]). Se añade con aplicar_desastres.js. ES/EN. */
+(function () {
+  'use strict';
+  try {
+    const EN = false;
+    const tz = (es, en) => (EN ? en : es);
+    const L = (p) => (p == null ? '' : Array.isArray(p) ? (EN ? p[1] : p[0]) : String(p));
+    const S = () => { const s = G.dsa || (G.dsa = {}); s.done = s.done || {}; if (s.last == null) s.last = -99; return s; };
+    window.dsaState = S;
+    const alive = (f) => f >= 0 && G.fac[f] && G.fac[f].alive && !isNeutral(f);
+    const fname = (f) => (f >= 0 && FACTIONS[f] ? FACTIONS[f].name : '?');
+    const lonOf = (c) => xToLon(c.x), latOf = (c) => yToLat(c.y);
+    const near = (x, y, lon, lat, r) => { let dl = Math.abs(xToLon(x) - lon); if (dl > 180) dl = 360 - dl; return dl <= r && Math.abs(yToLat(y) - lat) <= r; };
+    const Qt = (y, q) => PRE_T + 1 + 4 * (y - 1492) + (q || 0);
+    const quarter = () => ((G.turn - PRE_T - 1) % 4 + 4) % 4;   // 0 invierno · 1 primavera · 2 verano · 3 otoño (1492+)
+
+    const IMG = { terremoto: 'ev_terremoto', volcan: 'ev_volcan', huracan: 'ev_tsunami', maremoto: 'ev_tsunami', peste: 'ev2_peste_negra', hambre: 'ev2_hambruna_vecino', incendio: 'ev_incendio' };
+    const KN = { terremoto: ['Terremoto', 'Earthquake'], volcan: ['Erupción', 'Eruption'], huracan: ['Huracán', 'Hurricane'], maremoto: ['Maremoto', 'Tsunami'], peste: ['Peste', 'Plague'], hambre: ['Hambre', 'Famine'], incendio: ['Incendio', 'Fire'] };
+    // daño real según el tipo
+    function hit(type, cs, lon, lat, r) {
+      const out = [];
+      for (const c of cs) {
+        const before = c.size; let lost = [];
+        if (type === 'terremoto' || type === 'maremoto') lost = damageCity(c, { size: 1, bld: 1 });
+        else if (type === 'volcan') lost = damageCity(c, { size: 1, food: 1, stock: 1 });
+        else if (type === 'huracan') lost = damageCity(c, { bld: 1, stock: 1 });
+        else if (type === 'hambre') lost = damageCity(c, { size: 1, food: 1 });
+        else if (type === 'incendio') lost = damageCity(c, { bld: 2, stock: 1 });
+        else if (type === 'peste') { lost = damageCity(c, { size: 1 }); try { if (!c.ill && DISEASES.peste) infect(c, 'peste', false); } catch (e) { } }
+        const bits = []; if (c.size < before) bits.push(tz(`población ${c.size - before}`, `population ${c.size - before}`)); if (lost.length) bits.push(tz('se pierde: ', 'lost: ') + lost.join(', '));
+        if (type === 'hambre' || type === 'volcan') bits.push(tz('graneros vacíos', 'granaries empty'));
+        out.push({ c, txt: `${c.name}: ${bits.length ? bits.join(' · ') : tz('daños menores', 'minor damage')}` });
+      }
+      let ships = 0;
+      if ((type === 'huracan' || type === 'maremoto') && lon != null) {
+        const us = G.units.filter((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
+        for (const u of us) if (G.rng() < 0.5) { try { removeUnit(u); ships++; if (u.owner === G.human) out.push({ c: null, f: u.owner, txt: tz(`se hunde un ${UNITS[u.type].n}`, `a ${UNITS[u.type].n} sinks`) }); } catch (e) { } }
+      }
+      try { G._rc = null; for (const c of cs) computeCity(c); } catch (e) { }
+      return out;
+    }
+    // oro del socorro, según la economía (como las decisiones)
+    function reliefCost(f) { let n = 0; try { n = factionIncome(f).net; } catch (e) { } return Math.max(30, Math.min(400, Math.round(n * 1.5 / 10) * 10)); }
+    function mood(f, n, t) { try { const d = (window.__DEC && window.__DEC.S) ? window.__DEC.S() : null; if (d) d.mood.push({ f, n, u: G.turn + t }); } catch (e) { } }
+    function humanWindow(type, title, text, dmg, hist, x, y) {
+      const h = G.human, cost = reliefCost(h);
+      const ev = { kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(), title, x, y,
+        text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') + (hist ? '\n\n' + tz('En la historia: ', 'In history: ') + hist : ''),
+        opts: [
+          { n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: tz('Grano, techo y limosnas desde la Corona.', 'Grain, shelter and alms from the Crown.') + `<br><span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
+          { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: tz('El tesoro no se toca; el pueblo lo recordará.', 'The treasury stays untouched; the people will remember.') + `<br><span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` },
+        ],
+        fns: [
+          () => { const fs = G.fac[h]; fs.gold = Math.max(0, fs.gold - cost); mood(h, 1, 6); try { note(h, tz(`Socorres a los damnificados (−${cost} oro).`, `You relieve the victims (−${cost} gold).`)); } catch (e) { } },
+          () => { mood(h, -1, 6); },
+        ] };
+      evPush(ev);
+    }
+    function worldWindow(type, f, title, text, dmg) {
+      const h = G.human;
+      if (h >= 0 && alive(f) && G.contact[h] && G.contact[h][f]) evPush({ kind: IMG[type], img: IMG[type], kicker: tz('Crónica del mundo · ', 'World chronicle · ') + dateLabel(), title: fname(f) + ' · ' + title, text: text + (dmg.length ? '\n\n' + dmg.join(' · ') : '') });
+      else if (h >= 0) try { note(h, title + ': ' + text.split('.')[0] + '.'); } catch (e) { }
+    }
+
+    // ================= 1. calendario histórico =================
+    // [año, trimestre, lon, lat, radio en grados, tipo, título, texto, en la historia]
+    const HIST = [
+      [1495, 3, -71.1, 19.9, 4, 'huracan', ['El huracán de La Isabela', 'The La Isabela hurricane'], ['Un viento como nunca se ha visto arranca casas y hunde naves en la costa norte de La Española. Los taínos lo llaman «huracán».', 'A wind such as none has ever seen tears down houses and sinks ships on the north coast of Hispaniola. The Taíno call it “hurakan”.'], ['En octubre de 1495 se hundieron en La Isabela varias naves de Colón: el primer huracán que vieron los europeos.', 'In October 1495 several of Columbus\'s ships sank at La Isabela: the first hurricane Europeans saw.']],
+      [1498, 3, 137.5, 34.5, 3, 'maremoto', ['El terremoto de Meiō', 'The Meiō earthquake'], ['La tierra tiembla bajo el mar del Japón y una ola gigantesca barre la costa de Tōkaidō.', 'The earth shakes beneath the sea of Japan and a giant wave sweeps the Tōkaidō coast.'], ['Septiembre de 1498: el maremoto se llevó el templo que cubría el Gran Buda de Kamakura, que desde entonces está al aire libre.', 'September 1498: the tsunami swept away the hall over the Great Buddha of Kamakura, which has stood in the open ever since.']],
+      [1502, 2, -69.9, 18.5, 5, 'huracan', ['La flota del oro se hunde', 'The gold fleet sinks'], ['Un huracán sorprende a la flota que zarpaba de Santo Domingo hacia Castilla: una treintena de naves se van a pique con su oro y sus hombres.', 'A hurricane catches the fleet leaving Santo Domingo for Castile: some thirty ships go down with their gold and their men.'], ['Julio de 1502: Colón avisó de la tormenta y el gobernador Ovando no le hizo caso. Murió Bobadilla y se perdió la mayor pepita de oro hallada hasta entonces.', 'July 1502: Columbus warned of the storm and Governor Ovando ignored him. Bobadilla died and the largest gold nugget yet found was lost.']],
+      [1506, 0, -4.0, 40.4, 4, 'hambre', ['Los años del hambre en Castilla', 'The hunger years in Castile'], ['Tras tres malas cosechas no hay pan en Castilla: el trigo se paga a precio de oro y la peste sigue al hambre.', 'After three bad harvests there is no bread in Castile: wheat costs its weight in gold, and plague follows hunger.'], ['Castilla sufrió hambre y peste entre 1504 y 1507.', 'Castile suffered famine and plague between 1504 and 1507.']],
+      [1509, 3, 28.97, 41.01, 2, 'terremoto', ['El «pequeño Juicio Final»', 'The “Little Day of Judgement”'], ['Un terremoto y un maremoto sacuden Estambul durante semanas: caen murallas, mezquitas y miles de casas.', 'An earthquake and a tsunami shake Istanbul for weeks: walls, mosques and thousands of houses fall.'], ['Septiembre de 1509. Bayezid II mandó reconstruir la ciudad con 80.000 obreros.', 'September 1509. Bayezid II had the city rebuilt with 80,000 workers.']],
+      [1531, 0, -9.14, 38.72, 2, 'terremoto', ['Tiembla Lisboa', 'Lisbon shakes'], ['Un terremoto derriba casas e iglesias en Lisboa y el Tajo se sale de su cauce. Los frailes predican que es castigo por los cristianos nuevos.', 'An earthquake brings down houses and churches in Lisbon and the Tagus bursts its banks. Friars preach it is punishment for the New Christians.'], ['26 de enero de 1531. El poeta Gil Vicente se enfrentó a los frailes de Santarém por culpar a los conversos.', '26 January 1531. The poet Gil Vicente confronted the friars of Santarém for blaming the converts.']],
+      [1536, 1, 15.0, 37.7, 1.5, 'volcan', ['Erupciona el Etna', 'Etna erupts'], ['El Etna escupe lava y ceniza sobre los campos de Catania.', 'Etna spews lava and ash over the fields of Catania.'], ['Erupción de 1536.', 'The 1536 eruption.']],
+      [1556, 0, 108.9, 34.3, 4, 'terremoto', ['El gran terremoto de Shaanxi', 'The great Shaanxi earthquake'], ['La tierra se abre en el valle del Wei: se hunden las casas-cueva excavadas en el loess, con sus familias dentro.', 'The earth opens in the Wei valley: the cave-homes dug into the loess collapse with their families inside.'], ['23 de enero de 1556: el terremoto más mortífero de la historia, unas 830.000 víctimas.', '23 January 1556: the deadliest earthquake in history, some 830,000 dead.']],
+      [1563, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste llega a Londres con las tropas que vuelven de El Havre: las parroquias no dan abasto a enterrar.', 'Plague reaches London with the troops returning from Le Havre: the parishes cannot bury the dead fast enough.'], ['La peste de 1563 mató a cerca de una cuarta parte de los londinenses.', 'The plague of 1563 killed about a quarter of Londoners.']],
+      [1570, 3, 11.62, 44.84, 1.2, 'terremoto', ['Terremoto en Ferrara', 'Earthquake in Ferrara'], ['Meses de temblores agrietan los palacios de Ferrara; la corte de los Este huye al campo.', 'Months of tremors crack the palaces of Ferrara; the Este court flees to the countryside.'], ['Noviembre de 1570. Pirro Ligorio escribió a raíz de él el primer tratado sobre cómo construir contra los terremotos.', 'November 1570. Pirro Ligorio then wrote the first treatise on building against earthquakes.']],
+      [1576, 2, 12.33, 45.44, 3.5, 'peste', ['La peste de San Carlos', 'The plague of Saint Charles'], ['La peste vacía Venecia y Milán: se cierran las puertas y se abren lazaretos en las islas.', 'Plague empties Venice and Milan: the gates are shut and lazarettos opened on the islands.'], ['1575-1577. Venecia perdió a un tercio de sus habitantes y prometió la iglesia del Redentor.', '1575-1577. Venice lost a third of its people and vowed the church of the Redeemer.']],
+      [1599, 1, -5.98, 37.39, 4, 'peste', ['La peste atlántica', 'The Atlantic plague'], ['Una peste llegada por mar desde el norte baja por Castilla hasta Sevilla y Andalucía.', 'A plague arriving by sea from the north spreads through Castile down to Seville and Andalusia.'], ['1596-1602: medio millón de muertos en Castilla.', '1596-1602: half a million dead in Castile.']],
+      [1600, 0, -70.85, -16.6, 3, 'volcan', ['Revienta el Huaynaputina', 'Huaynaputina explodes'], ['Un volcán de los Andes revienta y cubre de ceniza Arequipa y los valles del sur del Perú.', 'An Andean volcano bursts and buries Arequipa and the southern valleys of Peru in ash.'], ['Febrero de 1600: la mayor erupción de la historia de Sudamérica. Su ceniza enfrió el clima del mundo.', 'February 1600: the largest eruption in South American history. Its ash cooled the world\'s climate.']],
+      [1601, 2, 37.6, 55.75, 7, 'hambre', ['El año sin verano en Moscovia', 'The year without a summer in Muscovy'], ['Nieva en pleno verano y las cosechas se pudren en el campo. Moscú se llena de hambrientos.', 'It snows in high summer and the harvests rot in the fields. Moscow fills with the starving.'], ['La gran hambruna de 1601-1603, ligada a la erupción del Huaynaputina, mató a un tercio de los rusos y abrió el Tiempo de las Revueltas.', 'The great famine of 1601-1603, linked to the Huaynaputina eruption, killed a third of Russians and opened the Time of Troubles.']],
+      [1622, 3, -81.5, 24.5, 5, 'huracan', ['El huracán de la Flota de Tierra Firme', 'The hurricane of the Tierra Firme fleet'], ['Un huracán cae sobre la flota que salía de La Habana: los galeones se estrellan en los cayos de Florida con la plata del Perú.', 'A hurricane falls on the fleet leaving Havana: the galleons are wrecked on the Florida Keys with the silver of Peru.'], ['Septiembre de 1622: se hundieron el Nuestra Señora de Atocha y el Santa Margarita.', 'September 1622: the Nuestra Señora de Atocha and the Santa Margarita sank.']],
+      [1625, 2, -0.12, 51.5, 1.5, 'peste', ['Peste en Londres', 'Plague in London'], ['La peste estalla el año de la coronación de Carlos I: el Parlamento huye a Oxford.', 'Plague breaks out in the year of Charles I\'s coronation: Parliament flees to Oxford.'], ['Unos 35.000 muertos en 1625.', 'Some 35,000 dead in 1625.']],
+      [1630, 1, 9.19, 45.46, 4, 'peste', ['La peste de Milán', 'The plague of Milan'], ['Los lansquenetes que bajan a Mantua traen la peste: Milán y Venecia cierran sus puertas, demasiado tarde.', 'The landsknechts marching on Mantua bring the plague: Milan and Venice shut their gates, too late.'], ['1629-1631: murió casi la mitad de Milán. Manzoni la contó en «Los novios».', '1629-1631: almost half of Milan died. Manzoni told it in “The Betrothed”.']],
+      [1631, 3, 14.43, 40.82, 1.5, 'volcan', ['Despierta el Vesubio', 'Vesuvius awakens'], ['Tras siglos dormido, el Vesubio revienta: ríos de lodo y ceniza bajan hasta las puertas de Nápoles.', 'After centuries asleep, Vesuvius bursts: rivers of mud and ash flow down to the gates of Naples.'], ['16 de diciembre de 1631: unas 4.000 víctimas.', '16 December 1631: some 4,000 dead.']],
+      [1649, 1, -5.98, 37.39, 2, 'peste', ['La gran peste de Sevilla', 'The great plague of Seville'], ['La peste entra por el puerto de Sevilla, la ciudad más rica de las Españas: en unos meses muere la mitad.', 'Plague comes in through the port of Seville, the richest city of the Spains: within months half of it dies.'], ['1649: Sevilla perdió cerca de 60.000 habitantes y nunca recuperó su esplendor.', '1649: Seville lost some 60,000 people and never regained its splendour.']],
+    ];
+    function histTick() {
+      if (G.rand || G.turn <= PRE_T) return;
+      const s = S(), h = G.human;
+      HIST.forEach((H, i) => {
+        const [y, q, lon, lat, r, type, ti, tx, hi] = H, t = Qt(y, q), id = 'h' + i;
+        if (s.done[id] || G.turn < t) return;
+        s.done[id] = G.turn;
+        if (G.turn > t + 3 || (G.t0 || 0) > t) return;   // partida empezada después: ya pasó
+        const cs = G.cities.filter((c) => !c.dead && near(c.x, c.y, lon, lat, r));
+        const hasShips = G.units.some((u) => !u.dead && UNITS[u.type] && UNITS[u.type].kind === 'sea' && near(u.x, u.y, lon, lat, r));
+        if (!cs.length && !((type === 'huracan' || type === 'maremoto') && hasShips)) return;   // nada allí: no se cuenta
+        const dmg = hit(type, cs, lon, lat, r);
+        const owners = [...new Set(cs.map((c) => c.owner))];
+        const mineD = dmg.filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
+        const c0 = cs.find((c) => c.owner === h) || cs[0];
+        if (mineD.length) { s.last = G.turn; humanWindow(type, L(ti), L(tx), mineD, L(hi), c0 ? c0.x : lonToX(lon), c0 ? c0.y : latToY(lat)); }
+        else { const f = owners.find((o) => alive(o)); if (f != null) worldWindow(type, f, L(ti), L(tx), dmg.filter((d) => d.c && d.c.owner === f).map((d) => d.txt)); }
+      });
+    }
+
+    // ================= 2. riesgo por región para tus ciudades =================
+    const HUR = [[-100, -55, 8, 32], [80, 100, 8, 24], [105, 145, 8, 40]];
+    const inB = (lo, la, B) => B.some((b) => lo >= b[0] && lo <= b[1] && la >= b[2] && la <= b[3]);
+    const TXT = {
+      terremoto: [(c) => tz(`La tierra tiembla bajo ${c.name}: se agrietan los muros y se derrumban casas.`, `The earth shakes beneath ${c.name}: walls crack and houses collapse.`)],
+      volcan: [(c, v) => tz(`${v[0][0].toUpperCase() + v[0].slice(1)} entra en erupción: la ceniza cae sobre ${c.name} y sus campos.`, `${v[0].replace(/^el |^la /, '')} erupts: ash falls on ${c.name} and its fields.`)],
+      huracan: [(c) => tz(`Un huracán azota ${c.name}: el viento arranca tejados y el mar entra en el puerto.`, `A hurricane lashes ${c.name}: the wind tears off roofs and the sea floods the harbour.`)],
+      peste: [(c) => tz(`La peste ha llegado a ${c.name}: se cierran las puertas y se encienden hogueras en las calles.`, `Plague has come to ${c.name}: the gates are shut and bonfires lit in the streets.`)],
+      incendio: [(c) => tz(`Un gran incendio prende en ${c.name} y salta de tejado en tejado durante tres días.`, `A great fire breaks out in ${c.name} and leaps from roof to roof for three days.`)],
+      hambre: [(c) => tz(`Las cosechas se pierden alrededor de ${c.name}: el pan escasea y sube de precio cada semana.`, `The harvests fail around ${c.name}: bread grows scarce and dearer every week.`)],
+    };
+    function riskTick() {
+      const h = G.human, s = S(); if (h < 0 || !alive(h)) return;
+      if (G.turn - s.last < 14 || G.turn < (G.t0 || 0) + 6) return;
+      if (G.rng() > 0.05) return;
+      const opts = [];
+      for (const c of G.cities) {
+        if (c.dead || c.owner !== h) continue; const lo = lonOf(c), la = latOf(c);
+        if (!G.rand && typeof SEISMIC !== 'undefined' && inBoxes(lo, la, SEISMIC)) opts.push(['terremoto', c, 3]);
+        if (!G.rand && typeof VOLCANOES !== 'undefined') { const v = VOLCANOES.find((v) => Math.abs(v[1] - lo) < 2.5 && Math.abs(v[2] - la) < 2.5); if (v) opts.push(['volcan', c, 2, v]); }
+        if (!G.rand && isCoastal(c.x, c.y) && inB(lo, la, HUR) && (G.turn <= PRE_T || quarter() >= 2)) opts.push(['huracan', c, 4]);
+        if (c.size >= 5) opts.push(['peste', c, 1.2]);
+        if (c.size >= 6) opts.push(['incendio', c, 0.8]);
+        opts.push(['hambre', c, 0.6]);
+      }
+      if (!opts.length) return;
+      const lastT = s.lt; let tot = 0; for (const o of opts) { if (o[0] === lastT) o[2] *= 0.25; tot += o[2]; }
+      let r = G.rng() * tot, pick = opts[0]; for (const o of opts) { r -= o[2]; if (r <= 0) { pick = o; break; } }
+      const [type, c, , v] = pick;
+      const cs = type === 'hambre' ? G.cities.filter((o) => !o.dead && o.owner === h && Math.abs(xToLon(o.x) - lonOf(c)) < 3 && Math.abs(yToLat(o.y) - latOf(c)) < 3).slice(0, 3) : [c];
+      const dmg = hit(type, cs, lonOf(c), latOf(c), 3).filter((d) => (d.c && d.c.owner === h) || d.f === h).map((d) => d.txt);
+      s.last = G.turn; s.lt = type;
+      humanWindow(type, L(KN[type]) + tz(' en ', ' in ') + c.name, TXT[type][0](c, v), dmg, '', c.x, c.y);
+    }
+
+    // ================= 3. las catástrofes del juego base que tocan una ciudad tuya ya no se quedan en el registro =================
+    const BASE = { ev_terremoto: 'terremoto', ev_tsunami: 'maremoto', ev_volcan: 'volcan', ev_peste: 'peste', ev_hambre: 'hambre', ev_incendio: 'incendio' };
+    const _ep = evPush;
+    evPush = function (ev) {
+      try {
+        if (ev && !ev.kicker && !ev.__dsa && BASE[ev.kind] && G && G.human >= 0) {
+          const c = ev.city != null ? cityById(ev.city) : null;
+          if (c && c.owner === G.human) {
+            const type = BASE[ev.kind], h = G.human, cost = reliefCost(h); S().last = G.turn;
+            Object.assign(ev, { e32: 'p0', __dsa: 1, kicker: tz('Catástrofe · ', 'Disaster · ') + L(KN[type]) + ' · ' + dateLabel(),
+              opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
+                { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
+              fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
+          }
+        }
+      } catch (e) { console.error('[desastres]', e); }
+      return _ep.apply(this, arguments);
+    };
+
+    const _ct = campTurn;
+    campTurn = function () { const r = _ct.apply(this, arguments); try { cleanRuins(); if (G && G.human >= 0) { histTick(); riskTick(); } } catch (e) { console.error('[desastres]', e); } return r; };
+
+    // ================= 4. todo daño en tus ciudades se avisa (Sofía, 21-dic: «si hubo terremoto o algo, no vi notificación») =================
+    // Algunas catástrofes del juego base dañaban la ciudad sin ventana (el volcán no lleva ciudad; otras iban solo al registro).
+    // Se anota cada daño a una ciudad tuya; si en ese mismo momento no sale ninguna ventana que la nombre, sale una.
+    const pend = [];
+    let flushT = 0;
+    const isMine = (c) => c && !c.dead && G && G.human >= 0 && c.owner === G.human;
+    function covers(ev, p) {
+      if (!ev) return false;
+      if (ev.city != null && ev.city === p.c.id) return true;
+      const s = String(ev.title || '') + ' ' + String(ev.text || '');
+      return s.indexOf(p.c.name) >= 0;
+    }
+    function flush() {
+      flushT = 0;
+      const now = pend.splice(0);
+      for (const p of now) {
+        if (p.seen || !isMine(p.c)) continue;
+        const c = p.c, h = G.human, cost = reliefCost(h), o = p.o || {};
+        const bits = [];
+        if (p.lost && p.lost.length) bits.push(tz('se pierde: ', 'lost: ') + p.lost.join(', '));
+        if (o.size) bits.push(tz('población −', 'population −') + o.size);
+        if (o.food) bits.push(tz('graneros vacíos', 'granaries empty'));
+        if (o.stock) bits.push(tz('se pierde la producción acumulada', 'stored production lost'));
+        const type = o.food && o.stock ? 'volcan' : o.food ? 'hambre' : o.size >= 2 ? 'maremoto' : o.bld >= 2 || (o.bld && o.stock && !o.size) ? 'incendio' : 'terremoto';
+        S().last = G.turn;
+        _ep({ kind: IMG[type], img: IMG[type], e32: 'p0', __dsa: 1, city: c.id, x: c.x, y: c.y,
+          kicker: tz('Catástrofe · ', 'Disaster · ') + dateLabel(), title: tz(`Daños en ${c.name}`, `Damage in ${c.name}`),
+          text: tz(`${c.name} ha sufrido una desgracia`, `${c.name} has been struck by disaster`) + (bits.length ? ': ' + bits.join(' · ') + '.' : '.') +
+            '\n\n' + tz('Las casillas dañadas alrededor de la ciudad rinden menos hasta que un obrero las limpie.', 'The damaged tiles around the city yield less until a worker clears them.'),
+          opts: [{ n: tz('Socorrer a los damnificados', 'Relieve the victims'), d: `<span class="dec-fx">−${cost} ${tz('oro', 'gold')} · ${tz('ánimo +1 en tus ciudades (6 turnos)', 'morale +1 in your cities (6 turns)')}</span>` },
+            { n: tz('Que cada cual se las arregle', 'Let everyone fend for themselves'), d: `<span class="dec-fx">${tz('ánimo −1 en tus ciudades (6 turnos)', 'morale −1 in your cities (6 turns)')}</span>` }],
+          fns: [() => { G.fac[h].gold = Math.max(0, G.fac[h].gold - cost); mood(h, 1, 6); }, () => mood(h, -1, 6)] });
+      }
+    }
+    const _dc = damageCity;
+    damageCity = function (c, o) {
+      const r = _dc.apply(this, arguments);
+      try { if (isMine(c) && !G.rand) { pend.push({ c, o, lost: Array.isArray(r) ? r.slice() : [] }); if (!flushT) flushT = setTimeout(flush, 0); } } catch (e) { console.error('[desastres]', e); }
+      return r;
+    };
+    const _ep2 = evPush;
+    evPush = function (ev) {
+      try {
+        if (ev && pend.length) {
+          let hit = null; for (const p of pend) if (!p.seen && covers(ev, p)) { p.seen = 1; hit = hit || p; }
+          // una catástrofe del juego base que nombra una ciudad tuya (p. ej. el volcán, que no lleva ciudad) sale en ventana
+          if (hit && !ev.kicker && BASE[ev.kind] && ev.city == null) ev.city = hit.c.id;   // el apartado 3 la convierte en ventana con socorro
+        }
+      } catch (e) { console.error('[desastres]', e); }
+      return _ep2.apply(this, arguments);
+    };
+
+    // ================= 5. no hay «Ruinas de X» junto a una X que sigue en pie =================
+    const RN = /^(Ruinas de |Ruins of )/;
+    const livingNamed = (nm) => G.cities.some((c) => !c.dead && c.name === nm);
+    const _ra = ruinAdd;
+    ruinAdd = function (x, y, kind, name) {
+      try { if (kind === 'disaster' && RN.test(String(name || '')) && livingNamed(String(name).replace(RN, ''))) return null; } catch (e) { }
+      return _ra.apply(this, arguments);
+    };
+    function cleanRuins() { try { if (G && G.ruins) G.ruins = G.ruins.filter((r) => !(r.kind === 'disaster' && RN.test(String(r.name || '')) && livingNamed(String(r.name).replace(RN, '')))); } catch (e) { } }
+
+    // ================= 6. daños en el terreno pintados (escombros, ceniza, cieno, contaminación), sin la X =================
+    const SPR = {}, SZ = 96;
+    function sprite(kind, v) {
+      const key = kind + v; if (SPR[key]) return SPR[key];
+      const cv = document.createElement('canvas'); cv.width = cv.height = SZ; const g = cv.getContext('2d');
+      let sd = 1 + v * 97 + kind.length * 13; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+      const C = SZ / 2;
+      const base = kind === 'contaminacion' ? [74, 82, 40] : kind === 'ceniza' ? [96, 94, 92] : kind === 'anegado' ? [112, 92, 62] : [118, 98, 74];
+      // mancha orgánica de bordes suaves
+      for (let k = 0; k < 7; k++) {
+        const x = C + (rnd() - .5) * SZ * .4, y = C + (rnd() - .5) * SZ * .34, rx = SZ * (.16 + rnd() * .14), ry = rx * (.55 + rnd() * .3);
+        const gr = g.createRadialGradient(x, y, 0, x, y, rx); gr.addColorStop(0, `rgba(${base},.34)`); gr.addColorStop(1, `rgba(${base},0)`);
+        g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, rx, ry, rnd() * 3, 0, 6.3); g.fill();
+      }
+      if (kind === 'anegado') {
+        for (let k = 0; k < 3; k++) {
+          const x = C + (rnd() - .5) * SZ * .42, y = C + (rnd() - .5) * SZ * .3, rx = SZ * (.07 + rnd() * .07), ry = rx * .45;
+          g.fillStyle = 'rgba(70,64,48,.55)'; g.beginPath(); g.ellipse(x, y + 1.5, rx * 1.08, ry * 1.15, 0, 0, 6.3); g.fill();
+          g.fillStyle = 'rgba(118,138,140,.8)'; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 6.3); g.fill();
+          g.strokeStyle = 'rgba(214,226,222,.7)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x - rx * .15, y - ry * .2, rx * .55, ry * .35, 0, 3.6, 5.6); g.stroke();
+        }
+      } else if (kind === 'ceniza') {
+        for (let k = 0; k < 70; k++) { const a = rnd() * 6.3, d = Math.sqrt(rnd()) * SZ * .3; g.fillStyle = rnd() < .5 ? 'rgba(52,50,50,.55)' : 'rgba(170,168,164,.55)'; g.fillRect(C + Math.cos(a) * d, C + Math.sin(a) * d * .7, 1.6, 1.6); }
+        for (let k = 0; k < 2; k++) { const x = C + (rnd() - .5) * SZ * .4, y = C + (rnd() - .3) * SZ * .25; g.strokeStyle = 'rgba(38,30,26,.85)'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 3, y - SZ * (.08 + rnd() * .06)); g.stroke(); }
+      } else if (kind === 'contaminacion') {
+        for (let k = 0; k < 3; k++) { const x = C + (rnd() - .5) * SZ * .36, y = C + (rnd() - .5) * SZ * .26, rx = SZ * (.06 + rnd() * .06); g.fillStyle = 'rgba(34,36,24,.6)'; g.beginPath(); g.ellipse(x, y, rx, rx * .5, 0, 0, 6.3); g.fill(); g.strokeStyle = 'rgba(150,120,170,.35)'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, rx * .6, rx * .25, 0, 0, 6.3); g.stroke(); }
+      } else {
+        // escombros: piedras y una viga rota
+        for (let k = 0; k < 9; k++) {
+          const x = C + (rnd() - .5) * SZ * .46, y = C + (rnd() - .5) * SZ * .3, r = SZ * (.025 + rnd() * .035), n = 5, pts = [];
+          for (let j = 0; j < n; j++) { const a = j / n * 6.3 + rnd() * .5, d = r * (.7 + rnd() * .5); pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d * .75]); }
+          g.fillStyle = 'rgba(40,32,24,.4)'; g.beginPath(); pts.forEach((p, j) => j ? g.lineTo(p[0] + 1.5, p[1] + 2) : g.moveTo(p[0] + 1.5, p[1] + 2)); g.fill();
+          const t = 150 + rnd() * 50 | 0; g.fillStyle = `rgb(${t},${t - 10},${t - 28})`; g.beginPath(); pts.forEach((p, j) => j ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill();
+          g.fillStyle = 'rgba(255,248,230,.25)'; g.beginPath(); g.arc(x - r * .25, y - r * .25, r * .35, 0, 6.3); g.fill();
+        }
+        const x = C + (rnd() - .5) * SZ * .2, y = C + (rnd() - .5) * SZ * .15; g.save(); g.translate(x, y); g.rotate((rnd() - .5) * 1.2);
+        g.fillStyle = 'rgba(40,30,20,.35)'; g.fillRect(-SZ * .14 + 1.5, -2 + 2, SZ * .28, 4.5); g.fillStyle = '#6e4e30'; g.fillRect(-SZ * .14, -2, SZ * .28, 4.5); g.fillStyle = '#8a6440'; g.fillRect(-SZ * .14, -2, SZ * .28, 1.5); g.restore();
+      }
+      return (SPR[key] = cv);
+    }
+    const _ddm = drawDamageMarks;
+    drawDamageMarks = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
+      const d = G && G.dmg; if (!d) return _ddm.apply(this, arguments);
+      G.dmg = null; try { _ddm.apply(this, arguments); } finally { G.dmg = d; }   // fronteras y lo demás de la cadena, sin las X
+      if (ts < 6) return;
+      try {
+        const s = ts * 1.25, o = (s - ts) / 2;
+        for (const k in d) { const i = Number(k), x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0 || x > x1 || y < y0 || y > y1 || !G.explored[i]) continue;
+          const v = ((x * 73856093) ^ (y * 19349663)) >>> 0; ctx.drawImage(sprite(d[k] || 'escombros', v % 3), sx(x) - o, sy(y) - o, s, s); }
+      } catch (e) { }
+    };
+    window.__DSA = { HIST, histTick, riskTick, hit, flush, cleanRuins, sprite };
+  } catch (e) { console.error('[desastres]', e); }
+})();
+/* [/desastres] */
+/* [consejo] */
+/* [consejo] Consejo de asesores en mesa redonda (Sofía, 21-dic: «los asesores son pasivos, hazlos activos… que lo hagan en
+   mesa redonda»). Cuando hay oro para dos o más propuestas, el Consejo se reúne en UNA sola ventana: cada asesor defiende su
+   propia acción con su precio (Fe: misión o festividad · Obras: acelerar producción o invertir en una gran obra · Comercio:
+   financiar una expedición, enviar un diplomático o pagar escolta · Mayordomo de palacio: fiesta, cuadro o pieza · Guerra y
+   Ciencia: comprar ya su unidad o su edificio). El orden de los asientos rota en cada reunión para que ninguno hable siempre
+   primero. «Guardar el oro» aplaza el Consejo 12 turnos. También se convoca a mano desde Asesores («Reunir el consejo»).
+   ES/EN (window.IMP_LANG). Estado: G.consejo = { t, skip, n, pend }. Se aplica con aplicar_consejo.js (al final, reaplicable). */
+(function () {
+  try {
+    const EN = window.IMP_LANG === 'en';
+    const L = (es, en) => (EN ? en : es);
+    const GOLD = '<i class="ic ic-oro"></i>';
+    const QO = EN ? '“' : '«', QC = EN ? '”' : '»';
+    const GAP = 8, SKIP = 12, MINSEATS = 2;
+    HIST_IMG.consejo_mesa = HIST_IMG.consejo_mesa || 'arte/consejo_mesa.webp';
+    HIST_IMG.adv_mayordomo = HIST_IMG.adv_mayordomo || 'arte/adv_mayordomo.webp';
+    const MAY = { name: L('El mayordomo de palacio', 'The palace steward'), title: L('mayordomo mayor de la casa real', 'high steward of the royal household'), field: L('Palacio y corte', 'Palace and court') };
+
+    const css = document.createElement('style');
+    css.textContent = `
+#modal-box .evt.cj .evt-img{flex:0 0 270px}
+#modal-box .evt.cj .evt-img .portrait{width:270px;height:auto}
+#modal-box .evt.cj .evt-body{min-width:0}
+#modal-box .cj-seats{display:flex;flex-direction:column;gap:8px;margin:10px 0 6px}
+#modal-box .cj-seat{display:flex;align-items:center;gap:12px;background:#0006;border:1px solid #b8923a55;border-radius:8px;padding:7px 10px}
+#modal-box .cj-seat.done{opacity:.6}
+#modal-box .cj-seat.off .btn{opacity:.55}
+#modal-box .cj-por canvas{width:52px;height:61px;border-radius:6px;border:2px solid #b8923a;display:block}
+#modal-box .cj-txt{flex:1;min-width:0}
+#modal-box .cj-who{font-size:13px;color:#e8dcc0}
+#modal-box .cj-who .dim{font-size:12px}
+#modal-box .cj-q{font-size:13.5px;line-height:1.35;font-style:italic;color:#d9cfb6;margin-top:2px}
+#modal-box .cj-seat .btn{flex:0 0 196px;width:196px;text-align:center;white-space:normal;text-transform:none;letter-spacing:0;font-size:14px;line-height:1.25;padding:8px 10px}
+#modal-box .cj-seat .btn.primary .dim{color:#3b2a0c;font-weight:bold}
+#modal-box .cj-seat .btn .dim .ic{vertical-align:-2px}
+#modal-box .cj-ok{color:#81c784;font-weight:bold;flex:0 0 196px;text-align:center}
+#modal-box .evt.cj .mrow{justify-content:flex-end;gap:8px;flex-wrap:wrap}
+body.movil #modal-box .cj-seat{flex-wrap:wrap}
+body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
+    document.head.appendChild(css);
+
+    const A = () => window.ASESORES || {};
+    const myCities = (f) => G.cities.filter((c) => c.owner === f);
+    const turnsLeft = (c) => { try { return turnsFor(c, cityItemCost(c, c.build.kind, c.build.key)); } catch (e) { return 1; } };
+    const isMilU = (k) => UNITS[k] && UNITS[k].a > 0;
+    const isSciB = (k) => BUILDINGS[k] && /cienc|scien/i.test(BUILDINGS[k].desc || '');
+    const enemies = (f) => G.fac.filter((x) => x.alive && x.id !== f && !isNeutral(x.id) && G.contact[f] && G.contact[f][x.id] && atWar(f, x.id)).map((x) => x.id);
+    const lc = (n) => String(n).replace(/^(El|La|Los|Las|The) /, (m) => m.toLowerCase());
+    const nm = (c) => { try { return itemName(c, c.build.kind, c.build.key); } catch (e) { return ''; } };
+
+    // mejor compra de producción entre las ciudades que cumplan test()
+    function bestBuy(f, gold, test) {
+      let best = null;
+      for (const c of myCities(f)) {
+        if (!c.build || c.build.kind === 'wealth' || !test(c)) continue;
+        const cost = buyCost(c), tl = turnsLeft(c);
+        if (cost <= 0 || cost > gold || tl < 3) continue;
+        const sc = tl * 10 - cost / 20;
+        if (!best || sc > best.sc) best = { c, cost, tl, sc };
+      }
+      return best;
+    }
+    const buyRun = (c) => () => { if (!buyBuild(c)) return L('No hay oro suficiente.', 'Not enough gold.'); return null; };
+
+    // ---- cada asiento propone su mejor acción pagable (o null)
+    function seatFe(f, gold) {
+      const r = G.rel && G.rel.state[f]; if (!r || !A().faithMap) return null;
+      const fm = A().faithMap(f), mc = A().missionCost, dm = A().doMission;
+      const free = (c) => !((c.misT || 0) > G.turn);
+      if (mc && dm) {
+        const rk = fm.risk.find((x) => free(x.c) && mc(f, x.c) <= gold);
+        if (rk) return { act: L(`Misión en ${rk.c.name}`, `Mission to ${rk.c.name}`), cost: mc(f, rk.c),
+          q: rk.ok ? L(`En ${rk.c.name} nuestra fe flaquea (${Math.round(rk.me)} %) frente a ${rk.ok}: una misión la afianza (+25) y frena a la rival.`, `In ${rk.c.name} our faith is weak (${Math.round(rk.me)}%) against ${rk.ok}: a mission strengthens it (+25) and holds back the rival.`)
+            : L(`En ${rk.c.name} la fe es tibia (${Math.round(rk.me)} %): una misión la afianza (+25).`, `In ${rk.c.name} faith is lukewarm (${Math.round(rk.me)}%): a mission strengthens it (+25).`),
+          run: () => dm(f, rk.c) };
+        const gn = fm.gain.find((x) => free(x.c) && mc(f, x.c) <= gold);
+        if (gn) return { act: L(`Misión en ${gn.c.name}`, `Mission to ${gn.c.name}`), cost: mc(f, gn.c),
+          q: L(`${gn.c.name}, de ${FACTIONS[gn.c.owner].name}, puede abrazar nuestra fe: una misión suma +20 (su corte lo llevará algo mal).`, `${gn.c.name}, of ${FACTIONS[gn.c.owner].name}, could embrace our faith: a mission adds +20 (their court will mind a little).`),
+          run: () => dm(f, gn.c) };
+      }
+      const fs = G.fac[f], fc = A().festCost, fd = A().festDo;
+      if (fc && fd && !((fs.festT || 0) > G.turn) && fc(f) <= gold)
+        return { act: L('Celebrar una festividad', 'Hold a festival'), cost: fc(f), q: L('Una festividad religiosa: 6 turnos de alivio en todas las ciudades y +5 de fe en cada una.', 'A religious festival: 6 turns of relief in every city and +5 faith in each.'), run: () => fd(f) };
+      return null;
+    }
+    function seatObr(f, gold) {
+      const b = bestBuy(f, gold, (c) => !(c.build.kind === 'unit' && isMilU(c.build.key)) && !(c.build.kind === 'building' && isSciB(c.build.key)));
+      if (b) return { act: L(`Acelerar ${nm(b.c)} en ${b.c.name}`, `Rush ${nm(b.c)} in ${b.c.name}`), cost: b.cost,
+        q: L(`${b.c.name} tardará ${b.tl} turnos en terminar ${nm(b.c)}. Si pagamos, estará listo el próximo turno.`, `${b.c.name} needs ${b.tl} turns to finish ${nm(b.c)}. If we pay, it will be ready next turn.`), run: buyRun(b.c) };
+      for (const id of prjActive(f)) {
+        const p = PRJ_BY[id]; if (!p || p.wp || prjState(id).st !== 'open') continue;
+        const amt = Math.ceil(p.gold * 0.1); if (amt > gold || amt <= 0) continue;
+        const st = prjStats ? (() => { try { return prjStats(f, p); } catch (e) { return null; } })() : null;
+        return { act: L(`Invertir en ${lc(p.n)}`, `Invest in ${lc(p.n)}`), cost: amt,
+          q: L(`${p.n} avanza despacio: con ${amt} de oro compramos materiales para un 10 % de la obra.`, `${p.n} is going slowly: ${amt} gold buys materials for 10% of the work.`), run: () => (prjFund(f, id) ? null : L('No hay oro que invertir.', 'No gold to invest.')) };
+      }
+      return null;
+    }
+    function seatNav(f, gold) {
+      const act = prjActive(f);
+      const ex = PRJ.filter((p) => (p.kind === 'S' || p.kind === 'L') && p.wp && !act.includes(p.id) && (() => { try { return prjAvailable(f, p); } catch (e) { return false; } })())
+        .map((p) => { let c = 1e9; try { c = prjCost(f, p); } catch (e) { } return { p, c }; }).filter((x) => x.c <= gold).sort((a, b) => a.p.era - b.p.era || a.c - b.c)[0];
+      if (ex) return { act: L(`Financiar ${lc(ex.p.n)}`, `Fund ${lc(ex.p.n)}`), cost: ex.c,
+        q: L(`Si pagamos hoy, ${ex.p.kind === 'S' ? 'la nave zarpa' : 'la columna sale'} ya y le ganamos la carrera a los demás: premio de oro, saber y el mapa de la ruta.`, `If we pay today, the ${ex.p.kind === 'S' ? 'ship sails' : 'column sets out'} at once and we beat the others to it: a prize of gold, knowledge and the route map.`),
+        run: () => { const e = prjStart(f, ex.p.id); return e || null; }, ok: L(`${ex.p.n} en marcha.`, `${ex.p.n} under way.`) };
+      // diplomático hacia quien tenga un lujo que no podemos negociar sin él
+      if (typeof trainEnvoy === 'function' && typeof hasWriting === 'function' && hasWriting(f)) {
+        let best = null;
+        for (const o of G.fac.map((x) => x.id)) {
+          if (o === f || !G.fac[o].alive || isNeutral(o) || !G.contact[f][o] || atWar(f, o) || envoyOf(f, o) || (G.envQ || []).some((q) => q.a === f && q.b === o)) continue;
+          const cost = envoyCost(f, o); if (cost > gold) continue;
+          let want = null; try { const sw = A().bestSwap && A().bestSwap(f, o); if (sw && sw.err && /diplom/i.test(sw.err)) want = sw.want; } catch (e) { }
+          if (!want) continue;
+          if (!best || cost < best.cost) best = { o, cost, want };
+        }
+        if (best) return { act: L(`Diplomático a ${FACTIONS[best.o].name}`, `Diplomat to ${FACTIONS[best.o].name}`), cost: best.cost,
+          q: L(`${FACTIONS[best.o].name} tiene ${RES[best.want] ? RES[best.want].n : best.want} y sin diplomático no lo cambia: enviemos uno y abramos ese comercio.`, `${FACTIONS[best.o].name} has ${RES[best.want] ? RES[best.want].n : best.want} and won't trade it without a diplomat: let's send one and open that trade.`),
+          run: () => trainEnvoy(f, best.o) };
+      }
+      const ri = A().raidInfo && A().raidInfo(f), ec = A().escortCost;
+      if (ri && ec && !G.fac[f].escolta && ec(f) * 10 <= gold)
+        return { act: L(`Pagar escolta · ${ec(f)}/turno`, `Pay escort · ${ec(f)}/turn`), cost: 0, per: ec(f),
+          q: L(`Los corsarios asaltarán las especias en ${ri.left || ri.gap} turnos: una escolta rechaza a la mayoría.`, `Corsairs will raid the spices in ${ri.left || ri.gap} turns: an escort drives most of them off.`),
+          run: () => { G.fac[f].escolta = true; return null; } };
+      return null;
+    }
+    function seatPal(f, gold) {
+      if (typeof window.PAL_ACT !== 'function') return null;
+      const sad = myCities(f).filter((c) => c.hap && (c.hap.u > c.hap.h || c.hap.riot)).length;
+      const order = sad ? ['trono', 'galeria', 'tesoros'] : ['galeria', 'tesoros', 'trono'];
+      for (const id of order) {
+        let a = null; try { a = window.PAL_ACT(id, f); } catch (e) { a = null; }
+        if (!a || a.off || a.wait || a.cost > gold) continue;
+        const q = id === 'trono' ? (sad ? L(`${sad} ${sad === 1 ? 'ciudad está descontenta' : 'ciudades están descontentas'}: una fiesta en la corte quita un descontento en todas durante 3 turnos.`, `${sad} ${sad === 1 ? 'city is' : 'cities are'} unhappy: a court festival removes one unhappy citizen everywhere for 3 turns.`) : a.txt)
+          : id === 'galeria' ? L(`${a.txt} Más cuadros suben la galería y el prestigio del palacio.`, `${a.txt} More paintings raise the gallery and the palace's prestige.`)
+          : L(`${a.txt} Llena el gabinete del palacio.`, `${a.txt} It fills the palace cabinet.`);
+        return { act: a.lbl, cost: a.cost, q, run: () => { const P = G.palace; if (G.fac[f].gold < a.cost) return L('No hay oro suficiente.', 'Not enough gold.'); G.fac[f].gold -= a.cost; P.cd = P.cd || {}; P.cd[id] = G.turn; const m = a.go(); try { if (m) note(f, m); } catch (e) { } return null; }, ok: null };
+      }
+      return null;
+    }
+    function seatMil(f, gold) {
+      const en = enemies(f); if (!en.length) return null;
+      const b = bestBuy(f, gold, (c) => c.build.kind === 'unit' && isMilU(c.build.key)); if (!b) return null;
+      return { act: L(`Reclutar ya ${nm(b.c)}`, `Recruit ${nm(b.c)} now`), cost: b.cost,
+        q: L(`Estamos en guerra con ${FACTIONS[en[0]].name}: ${b.c.name} tardaría ${b.tl} turnos en armar ${nm(b.c)}; pagando, sale el próximo.`, `We are at war with ${FACTIONS[en[0]].name}: ${b.c.name} would need ${b.tl} turns to raise ${nm(b.c)}; if we pay, it is ready next turn.`), run: buyRun(b.c) };
+    }
+    function seatCie(f, gold) {
+      const b = bestBuy(f, gold, (c) => c.build.kind === 'building' && isSciB(c.build.key)); if (!b) return null;
+      return { act: L(`Terminar ${nm(b.c)} en ${b.c.name}`, `Finish ${nm(b.c)} in ${b.c.name}`), cost: b.cost,
+        q: L(`Faltan ${b.tl} turnos para ${nm(b.c)} en ${b.c.name}: cada turno que ganemos es ciencia para el reino.`, `${nm(b.c)} in ${b.c.name} needs ${b.tl} more turns: every turn we gain is science for the realm.`), run: buyRun(b.c) };
+    }
+    const SEATS = [['fe', seatFe], ['obr', seatObr], ['nav', seatNav], ['pal', seatPal], ['mil', seatMil], ['cie', seatCie]];
+
+    function seats(f) {
+      const gold = Math.floor(G.fac[f].gold), out = [];
+      for (const [k, fn] of SEATS) { let s = null; try { s = fn(f, gold); } catch (e) { console.error('[consejo]', k, e); } if (s) { s.k = k; out.push(s); } }
+      return out;
+    }
+    const st = () => (G.consejo = G.consejo || { t: G.turn, skip: 0, n: 0 });
+
+    function seatWho(f, k) {
+      if (k === 'pal') return { name: MAY.name, sub: MAY.title, field: MAY.field };
+      const a = advisorOf(f, k); return { name: a.name, sub: a.title, field: ADV_FIELDS[k] ? ADV_FIELDS[k].n : '' };
+    }
+    function seatPor(f, k) {
+      if (k === 'pal') return histCanvas('adv_mayordomo', 104, 122, (c) => advPlaque(c, MAY.name));
+      return portraitCanvas(f, k, 104, 122);
+    }
+
+    function openConsejo(manual) {
+      const f = G.human; if (f < 0 || !G.fac[f]) return;
+      const S = st(); S.n = (S.n | 0) + 1; S.t = G.turn; S.pend = false;
+      const done = {}; let msg = '';
+      const rot = S.n;
+      const draw = () => {
+        const fs = G.fac[f], gold = Math.floor(fs.gold);
+        let list = seats(f);
+        const fresh = list.filter((s) => !done[s.k]);
+        for (const k in done) list = list.filter((s) => s.k !== k);
+        const shift = fresh.length ? rot % fresh.length : 0, ordered = fresh.slice(shift).concat(fresh.slice(0, shift));
+        const eco = advisorOf(f, 'eco'); let inc = fs.income; if (inc == null) try { inc = factionIncome(f).net; } catch (e) { inc = 0; }
+        const rows = ordered.map((s, i) => { const w = seatWho(f, s.k); return `<div class="cj-seat" data-k="${s.k}"><div class="cj-por" data-k="${s.k}"></div><div class="cj-txt"><div class="cj-who"><b>${w.name}</b> <span class="dim">· ${w.field}</span></div><div class="cj-q">${QO}${s.q}${QC}</div></div><button class="btn primary" data-cj="${i}"><b>${s.act}</b><br><span class="dim">${s.per ? L('sin pago ahora', 'nothing up front') : `${s.cost} ${GOLD}`}</span></button></div>`; })
+          .concat(Object.keys(done).map((k) => { const w = seatWho(f, k); return `<div class="cj-seat done" data-k="${k}"><div class="cj-por" data-k="${k}"></div><div class="cj-txt"><div class="cj-who"><b>${w.name}</b> <span class="dim">· ${w.field}</span></div><div class="cj-q">${done[k]}</div></div><div class="cj-ok">✓ ${L('Aprobado', 'Approved')}</div></div>`; })).join('');
+        const none = !ordered.length;
+        const html = `<div class="evt cc-av cj"><div class="evt-img" id="ev-img"></div><div class="evt-body"><div class="evt-k">${L('Consejo de la corona', 'Royal council')} · ${dateLabel(G.turn)}</div><h2>${L('Mesa redonda', 'Round table')}</h2>
+          <p class="evt-say">${L(`${eco.name}, de Hacienda, abre la sesión: «Tenemos <b>${gold} ${GOLD}</b> (${inc >= 0 ? '+' : ''}${Math.round(inc)} por turno). Cada asesor defiende lo suyo; aprobad una propuesta o varias mientras alcance el oro.»`, `${eco.name}, of the Treasury, opens the session: "We have <b>${gold} ${GOLD}</b> (${inc >= 0 ? '+' : ''}${Math.round(inc)} per turn). Each adviser argues for their own plan; approve one or several while the gold lasts."`)}</p>
+          <div class="cj-seats">${rows}</div>
+          ${none ? `<p class="evt-note">${L('Con el oro que queda ningún asesor tiene nada más que proponer.', 'With the gold that is left no adviser has anything more to propose.')}</p>` : ''}${msg ? `<p class="evt-note">${msg}</p>` : ''}
+          <div class="mrow">${Object.keys(done).length ? '' : `<button class="btn" id="cj-save">${L('Guardar el oro', 'Keep the gold')}</button>`}<button class="btn${none || Object.keys(done).length ? ' primary' : ''}" id="cj-close">${L('Levantar la sesión', 'Close the session')}</button></div></div></div>`;
+        showModal(html, () => {
+          try { const im = document.getElementById('ev-img'); if (im) im.appendChild(histCanvas('consejo_mesa', 420, 280)); } catch (e) { }
+          document.querySelectorAll('#modal-box .cj-por').forEach((d) => { try { d.appendChild(seatPor(f, d.dataset.k)); } catch (e) { } });
+          document.querySelectorAll('#modal-box [data-cj]').forEach((b) => b.onclick = () => {
+            const s = ordered[+b.dataset.cj]; if (!s) return;
+            const fresh2 = seats(f).find((x) => x.k === s.k && x.act === s.act);
+            if (!fresh2) { msg = L('Esa propuesta ya no es posible.', 'That proposal is no longer possible.'); sfx('error'); draw(); return; }
+            let e = null; try { e = fresh2.run(); } catch (er) { console.error('[consejo]', er); e = L('No se pudo hacer.', 'It could not be done.'); }
+            if (e) { msg = `<span class="warn">${e}</span>`; sfx('error'); }
+            else { msg = ''; done[s.k] = `${s.act}${s.per ? '' : ` · ${s.cost} ${GOLD}`}${fresh2.ok ? ' · ' + fresh2.ok : ''}`; sfx('found'); }
+            try { updateTopbar(); refreshPanel(); } catch (er) { } UI.dirty = true; draw();
+          });
+          const fin = () => { closeModal(); try { refreshPanel(); updateTopbar(); } catch (e) { } UI.dirty = true; if (!manual) showAdvice(); };
+          const sv = document.getElementById('cj-save'); if (sv) sv.onclick = () => { st().skip = G.turn + SKIP; sfx('click'); fin(); };
+          document.getElementById('cj-close').onclick = () => { sfx('click'); fin(); };
+        }, true);
+        try { fitModal(); } catch (e) { }
+      };
+      draw();
+      try { if (typeof Music !== 'undefined') Music.stinger('advice'); } catch (e) { }
+    }
+    window.openConsejo = openConsejo;
+
+    // ¿se reúne? tras cada turno, si ha pasado el plazo y hay oro para dos propuestas o más
+    function check() {
+      if (!G || G.over || G.human < 0 || !G.fac[G.human] || !G.fac[G.human].alive) return;
+      const S = st(); if (G.turn - S.t < GAP || G.turn < (S.skip || 0)) return;
+      if (G.fac[G.human].gold < 60) return;
+      if (seats(G.human).length >= MINSEATS) S.pend = true;
+    }
+    const _et = endTurn;
+    endTurn = function () { const r = _et.apply(this, arguments); try { check(); } catch (e) { console.error('[consejo]', e); } return r; };
+    const _sa = showAdvice;
+    showAdvice = function () {
+      const r = _sa.apply(this, arguments);
+      try { if (G && G.consejo && G.consejo.pend && !UI.modal && !G.advice.length && !G.over) setTimeout(() => { try { if (G.consejo.pend && !UI.modal && !G.advice.length) openConsejo(false); } catch (e) { console.error('[consejo]', e); } }, 60); } catch (e) { }
+      return r;
+    };
+
+    // botón «Reunir el consejo» en la ventana de Asesores
+    const _sh = showAdvisors;
+    showAdvisors = function () {
+      const r = _sh.apply(this, arguments);
+      try {
+        const box = document.getElementById('modal-box'), fb = box && box.querySelector('.adv > .min-sub');
+        if (fb && !box.querySelector('#cj-open')) {
+          const d = document.createElement('div'); d.className = 'advops'; d.style.margin = '0 0 8px';
+          d.innerHTML = `<button class="btn primary" id="cj-open">${L('Reunir el consejo', 'Call the council')}</button> <span class="dim">${L('cada asesor propone en qué gastar el oro', 'each adviser proposes how to spend the gold')}</span>`;
+          fb.parentNode.insertBefore(d, fb.nextSibling);
+          d.querySelector('#cj-open').onclick = () => { sfx('click'); closeModal(); openConsejo(true); };
+        }
+      } catch (e) { console.error('[consejo] asesores', e); }
+      return r;
+    };
+  } catch (e) { console.error('[consejo]', e); }
+})();
+/* [/consejo] */
