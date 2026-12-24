@@ -11024,7 +11024,7 @@ function showIntro() {
   let pg = 0;
   const draw = () => {
     const P = PG[pg];
-    showModal(`<div class="st intro"><div class="st-top"><h1 class="cc-t"><small>Civilization</small>CHRONICLES</h1><div class="st-sub">Crónica de la humanidad</div></div>
+    showModal(`<div class="st intro"><div class="st-top"><h1 class="cc-t">CAUSA MUNDI</h1><div class="st-sub">Crónicas de la humanidad</div></div>
       <div class="in-body"><small class="in-k">${pg + 1} / ${PG.length}</small><h2>${P[0]}</h2><p class="in-p">${P[1]}</p>
       <div class="in-grid">${P[2].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div></div>
       <div class="st-act">${pg ? '<button class="mm-link" id="in-prev">‹ Anterior</button>' : ''}<button class="mm-go" id="in-next">${pg < PG.length - 1 ? 'Siguiente' : 'Elegir civilización'}</button>${saved && pg === PG.length - 1 ? '<button class="mm-link" id="in-load">Cargar partida</button>' : ''}<button class="mm-link" id="in-skip">${pg < PG.length - 1 ? 'Saltar' : ''}</button></div>
@@ -11063,7 +11063,7 @@ function showStart() {
   const saved = anySaved();
   const st = { sel: -1, diff: 1, era: 3, reg: 'Todas' };
   const list = () => FACTIONS.map((f, i) => [f, i]).filter(([f]) => !f.neutral);
-  const frame = (inner) => `<div class="st"><div class="st-top"><h1 class="cc-t"><small>Civilization</small>CHRONICLES</h1><div class="st-sub">Crónica de la humanidad</div><div class="st-steps"><span id="st-s1">1 · Civilización</span><i></i><span id="st-s2">2 · Época y objetivos</span></div></div>${inner}${creditHTML(true)}</div>`;
+  const frame = (inner) => `<div class="st"><div class="st-top"><h1 class="cc-t">CAUSA MUNDI</h1><div class="st-sub">Crónicas de la humanidad</div><div class="st-steps"><span id="st-s1">1 · Civilización</span><i></i><span id="st-s2">2 · Época y objetivos</span></div></div>${inner}${creditHTML(true)}</div>`;
   const finish = () => {
     const art = /* [caminos-lamina] */ (document.getElementById('st-eras') && window.campArt && campArt(st.sel, st.era)) || HIST_IMG.c_venecia || HIST_IMG.ev_magallanes; if (art) $('modal').style.background = `linear-gradient(rgba(8,8,10,.8),rgba(8,8,10,.94)), url(${art}) center/cover`;
     $('modal-box').classList.add('mmbox'); fitModal();
@@ -11334,12 +11334,12 @@ window.addEventListener('load', boot);
 
 /* Acabado: pantalla completa, créditos y licencia, y suelo de legibilidad para todo el texto de menús y paneles */
 'use strict';
-const GAME_NAME = 'Civilization Chronicles', GAME_SUB = 'Crónica de la humanidad', GAME_VER = '2.2';
+const GAME_NAME = 'Causa Mundi', GAME_SUB = 'Crónicas de la humanidad', GAME_VER = '2.2';
 const AUTHOR_URL = 'https://www.instagram.com/hugo.lisbona/';
 function creditHTML(compact) {
   const a = `<a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a>`;
   return compact
-    ? `<div class="credit">Civilization Chronicles v${window.IMP_VERSION || GAME_VER} · un juego de ${a} · Puedes jugarlo y compartirlo respetando la licencia Creative Commons del autor y mencionándolo.</div>`
+    ? `<div class="credit">Causa Mundi v${window.IMP_VERSION || GAME_VER} · un juego de ${a} · Puedes jugarlo y compartirlo respetando la licencia Creative Commons del autor y mencionándolo.</div>`
     : `<div class="credit big"><div class="orn"></div><p>${GAME_NAME}: ${GAME_SUB}</p><p>Creado por ${a} (LinkedIn).</p><p>Se puede jugar y compartir libremente, respetando la licencia Creative Commons del autor (atribución) y <b>mencionándolo siempre</b> como autor del juego.</p><p class="dim">Arte de terceros: Kenney (CC0); Freeciv, tilesets Amplio 2 (Erwan, CapTVK, Smiley) y Cimpletoon (YD), bajo GPL v2; vehículo pintado de Zuujis (CC0); Old Stone Buildings (CC0).</p></div>`;
 }
 function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
@@ -17358,9 +17358,9 @@ const COVER_IMG="img/850f22f934236222.jpg";
    Imagen a pantalla completa, título en oro, autor y licencia al pie. La primera pulsación pone el juego a pantalla completa. */
 (function () {
   const css = document.createElement('style'); css.textContent = `
-  #cover{position:fixed;inset:0;z-index:9000;background:#0d0b08 center/cover no-repeat;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;opacity:1;transition:opacity .9s ease}
+  #cover{position:fixed;inset:0;z-index:9000;background:#000f08;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;opacity:1;transition:opacity .9s ease}
   #cover.out{opacity:0;pointer-events:none}
-  #cover::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 40%,rgba(0,0,0,.55) 100%),linear-gradient(to bottom,rgba(8,6,4,.78) 0%,rgba(8,6,4,0) 30%,rgba(8,6,4,0) 68%,rgba(8,6,4,.85) 100%)}
+  #cover .cv-logo{flex:1 1 0;min-height:0;max-width:min(90vw,1100px);margin:4vh auto 5.5vh;object-fit:contain;user-select:none;-webkit-user-drag:none}
   #cover>*{position:relative}
   .cv-top{margin-top:15vh;text-align:center}
   .cv-top h1{margin:0;font-family:'Cinzel','Trajan Pro',Georgia,serif;font-weight:700;font-size:clamp(44px,7.4vw,124px);letter-spacing:.14em;line-height:1;
@@ -17368,8 +17368,8 @@ const COVER_IMG="img/850f22f934236222.jpg";
     filter:drop-shadow(0 3px 0 rgba(40,26,8,.85)) drop-shadow(0 8px 22px rgba(0,0,0,.7))}
   .cv-top .sub{margin-top:1.4vh;font-family:Georgia,serif;font-style:italic;font-size:clamp(18px,2.1vw,34px);color:#f2e3bd;letter-spacing:.08em;text-shadow:0 2px 10px rgba(0,0,0,.9)}
   .cv-top .rule{width:min(46vw,620px);height:1px;margin:2vh auto 0;background:linear-gradient(90deg,transparent,#d9b45d,transparent)}
-  .cv-foot{margin-bottom:4.5vh;text-align:center;color:#e9dcbc;font-family:Georgia,serif;text-shadow:0 2px 8px rgba(0,0,0,.95)}
-  .cv-go{font-size:clamp(22px,2.3vw,36px);letter-spacing:.22em;font-weight:600;text-transform:uppercase;color:#f3d88f;animation:cvpulse 2.2s ease-in-out infinite;margin-bottom:3vh}
+  .cv-foot{margin-bottom:4.5vh;text-align:center;color:#e9dcbc;font-family:Georgia,serif;}
+  .cv-go{font-size:clamp(22px,2.3vw,36px);letter-spacing:.22em;font-weight:600;text-transform:uppercase;color:#f3e4c4;animation:cvpulse 2.2s ease-in-out infinite;margin-bottom:3vh}
   .cv-by{font-size:clamp(16px,1.4vw,22px);opacity:.95}.cv-lic{font-size:clamp(13px,1.05vw,16px);opacity:.78;margin-top:.5vh}
   @keyframes cvpulse{0%,100%{opacity:.45}50%{opacity:1}}`;
   document.head.appendChild(css);
@@ -17377,8 +17377,8 @@ const COVER_IMG="img/850f22f934236222.jpg";
   showIntro = function () {
     if (shown) return _si.apply(this, arguments); shown = true;
     const self = this, args = arguments;
-    const d = document.createElement('div'); d.id = 'cover'; d.style.backgroundImage = `url(${COVER_IMG})`;
-    d.innerHTML = `<div class="cv-top"><h1 class="cc-t"><small>Civilization</small>CHRONICLES</h1><div class="rule"></div><div class="sub">Crónica de la humanidad</div></div>
+    const d = document.createElement('div'); d.id = 'cover';
+    d.innerHTML = `<img class="cv-logo" src="arte/logo_causa_mundi_es.webp?v=24l53" alt="Causa Mundi · Crónicas de la humanidad" draggable="false">
       <div class="cv-foot"><div class="cv-go">Pulsa para empezar</div><div class="cv-by">un juego de @hugo.lisbona</div><div class="cv-lic">Licencia Creative Commons BY-NC-SA 4.0</div></div>`;
     document.body.appendChild(d);
     let gone = false;
@@ -19664,7 +19664,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l52";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l53";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -27821,7 +27821,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   } catch (e) { console.error('mapa1492', e); }
 })();
 
-/* [cronica] 24L · Civilization Chronicles: los objetivos pasan a ser capítulos del Libro de la Crónica (ES/EN).
+/* [cronica] 24L · Causa Mundi: los objetivos pasan a ser capítulos del Libro de la Crónica (ES/EN).
    - El botón «Objetivo» desaparece: el Libro de la Crónica (📖) es la guía de la partida. Cada época es un volumen y cada
      etapa de campaña un capítulo con título y fechas; cada requisito de la etapa es una página escrita como pregunta abierta
      de la historia, que se rellena con lo que hizo el jugador y lleva al lado su versión histórica.
@@ -27829,7 +27829,7 @@ function vcResFormas(g, cut, k, B, W, H) {
      resumen y da la recompensa (el cronista periódico se desactiva). Los tres caminos rellenan páginas; los hechos del motor
      de causas y las decisiones (CRONICA.addPage) se escriben en el capítulo de su fecha.
    - Arreglo: una etapa ya no se da por cumplida en los primeros turnos con lo heredado y dos hitos (España 1492, turno 3).
-   - Nombre: Civilization CHRONICLES. Estado en G.cro (serializable). Se añade antes de lang.js con aplicar_cronica.js. */
+   - Nombre: Causa Mundi. Estado en G.cro (serializable). Se añade antes de lang.js con aplicar_cronica.js. */
 (function () {
   try {
     const EN = false;
@@ -28495,9 +28495,9 @@ function vcResFormas(g, cut, k, B, W, H) {
     const hook = () => { const b = document.getElementById('btn-cron'); if (b && !b.__cr) { b.__cr = true; b.onclick = () => { if (G && !UI.modal && G.human >= 0) openLibro(); }; } };
     hook(); setInterval(hook, 1500);
 
-    // ---------- Civilization Chronicles ----------
-    const SUB = L('Crónica de la humanidad', 'A chronicle of humankind');
-    try { document.title = 'Civilization Chronicles · ' + SUB; } catch (e) { }
+    // ---------- Causa Mundi ----------
+    const SUB = L('Crónicas de la humanidad', 'Chronicles of Humanity');
+    try { document.title = 'Causa Mundi · ' + SUB; } catch (e) { }
     const css = document.createElement('style');
     css.textContent = `#btn-goal{display:none!important}
     h1.cc-t{line-height:.95!important}h1.cc-t small{display:block;font-family:Georgia,serif;font-weight:400;font-size:.3em;letter-spacing:.42em;color:#efe3c4;-webkit-text-fill-color:#efe3c4;margin:0 0 .25em .42em;text-shadow:0 2px 8px #000c}
@@ -40408,10 +40408,10 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
 /* [partidas_archivo] exportar/importar partidas y aviso de almacenamiento lleno */
 function __slT() {
   const EN = window.IMP_LANG === 'en';
-  return EN ? { exp: 'Export to file', imp: 'Import from file', none: 'There are no saved games to export.', expOk: 'Saved games exported to imperios_partidas.json (Downloads folder).',
+  return EN ? { exp: 'Export to file', imp: 'Import from file', none: 'There are no saved games to export.', expOk: 'Saved games exported to causa_mundi_partidas.json (Downloads folder).',
       bad: 'That file does not contain saved games from this game.', impOk: n => n + ' saved game(s) imported.', full: 'Some games in the file do not fit in this browser\'s storage. You can play them straight from the file:',
       play: 'Play', auto: 'Autosave', slot: 'Slot ', fullT: 'The game could not be saved', fullP: 'The browser\'s storage is full (about 5 MB per site) and this game no longer fits, so the autosave still holds an older game. Export your games to a file now to keep this one safe.', later: 'Later' }
-    : { exp: 'Exportar a archivo', imp: 'Importar desde archivo', none: 'No hay partidas guardadas que exportar.', expOk: 'Partidas exportadas a imperios_partidas.json (carpeta Descargas).',
+    : { exp: 'Exportar a archivo', imp: 'Importar desde archivo', none: 'No hay partidas guardadas que exportar.', expOk: 'Partidas exportadas a causa_mundi_partidas.json (carpeta Descargas).',
       bad: 'Ese archivo no tiene partidas de este juego.', impOk: n => n + ' partida(s) importada(s).', full: 'Algunas partidas del archivo no caben en el almacenamiento de este navegador. Puedes jugarlas directamente desde el archivo:',
       play: 'Jugar', auto: 'Autoguardado', slot: 'Ranura ', fullT: 'No se pudo guardar la partida', fullP: 'El almacenamiento del navegador está lleno (unos 5 MB por sitio) y esta partida ya no cabe, así que el autoguardado sigue con una partida anterior. Exporta tus partidas a un archivo ahora para no perder esta.', later: 'Más tarde' };
 }
@@ -40421,7 +40421,7 @@ function __slExport() {
   // la partida en curso va siempre, aunque no haya cabido en el autoguardado
   try { if (G && G.started && !G.over) { const f = G.human >= 0 ? FACTIONS[G.human] : null; o['imperios1492.save.v1.enCurso'] = serializeGame(); o['imperios1492.save.v1.enCurso.meta'] = JSON.stringify({ civ: f ? f.name : 'Observador', col: f ? f.color : '#888', t: G.turn, date: dateLabel(), cities: G.cities.filter(c => __cH(c.owner)).length }); n++; } } catch (e) { console.error(e); }
   if (!n) return false;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'imperios_partidas.json';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'causa_mundi_partidas.json';
   document.body.appendChild(a); a.click(); setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 4000); return true;
 }
 function __slPlay(str) { closeModal(); try { deserializeGame(str); initAfterLoad(); } catch (e) { console.error(e); showModal('<h2>Error</h2><p>' + (window.IMP_LANG === 'en' ? 'That game could not be loaded.' : 'No se pudo cargar esa partida.') + '</p><div class="mrow"><button class="btn primary" id="m-close">OK</button></div>', () => { $('m-close').onclick = closeModal; }); } }

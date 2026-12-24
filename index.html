@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Civilization Chronicles · Crónica de la humanidad</title>
+<title>Causa Mundi · Crónicas de la humanidad</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icono-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--bg:#0b1118;--panel:#141f2b;--panel2:#1b2a39;--line:#2c3f54;--gold:#d9a93f;--gold2:#f2cf7a;--text:#e9e3d2;--dim:#aeb9c7;--red:#e57373;--green:#81c784}
 *{box-sizing:border-box}
@@ -575,13 +578,13 @@ addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('k
 })();
 </script>
 
-<div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1118;color:#f2cf7a;font:28px Georgia,serif;letter-spacing:.2em"><span style="font-size:12px;letter-spacing:.4em;color:#efe3c4">Civilization</span>CHRONICLES<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
+<div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000f08;color:#f3e4c4;font:28px Georgia,serif;letter-spacing:.2em"><img src="arte/icono_causa_mundi.webp" alt="" width="96" height="96">CAUSA MUNDI<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
 <script>
 (function () {
-  var V = '24l52', SW = navigator.serviceWorker, started = false, LANG = 'es';
+  var V = '24l53', SW = navigator.serviceWorker, started = false, LANG = 'es';
   try { var q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'es') localStorage.setItem('imp.lang', q); LANG = localStorage.getItem('imp.lang') || ((navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { LANG = (navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'; }
   var EN = LANG === 'en';
-  if (EN) { document.documentElement.lang = 'en'; document.title = 'Civilization Chronicles · A chronicle of humankind'; }
+  if (EN) { document.documentElement.lang = 'en'; document.title = 'Causa Mundi · Chronicles of Humanity'; }
   var TX = EN ? ['Loading…', 'The game could not be loaded. Reload the page.', 'This browser cannot load the game. Use an up-to-date Chrome, Edge, Firefox or Safari, outside private mode.', 'The game could not be prepared: ', 'This is taking longer than usual. Reload the page.']
               : ['Cargando…', 'No se pudo cargar el juego. Recarga la página.', 'Este navegador no puede cargar el juego. Usa Chrome, Edge, Firefox o Safari actualizados, fuera del modo privado.', 'No se pudo preparar el juego: ', 'Está tardando más de lo normal. Recarga la página.'];
   function msg(t) { var e = document.getElementById('imp-load-t'); if (e) e.textContent = t; }
