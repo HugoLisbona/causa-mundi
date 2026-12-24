@@ -10707,7 +10707,7 @@ function renderCityPanel(p, c) {
   if (c.build) {
     const turns = cost ? Math.max(1, Math.ceil((cost - c.stock) / Math.max(1, c.yp))) : 0;
     const nm = itemName(c, c.build.kind, c.build.key);
-    if (c.build.kind === 'wealth') card.appendChild(el('div', 'dim', `Produciendo: <b>Riqueza</b> (+${Math.round(c.yp * .4)} <i class="ic ic-oro"></i> por turno)`));
+    if (c.build.kind === 'wealth') card.appendChild(el('div', 'dim', `Produciendo: <b>Riqueza</b> (+${Math.round(c.yp)} <i class="ic ic-oro"></i> por turno)`));
     else { card.appendChild(el('div', 'dim', `Produciendo: <b>${nm}</b> ${c.stock}/${cost} (${c.stock >= cost ? 'listo' : turns + ' t.'})`));
     card.appendChild(el('div', 'bar', `<i style="width:${Math.min(100, c.stock / cost * 100)}%;background:#ffb74d"></i>`)); }
     if (c.fvTxt) card.appendChild(el('div', 'dim', c.fvTxt));
@@ -10735,7 +10735,7 @@ function renderCityPanel(p, c) {
   list.appendChild(el('h4', 'pit-h', 'Unidades'));
   for (const key of UNIT_ORDER) if (canBuildBase(c, 'unit', key)) mk('unit', key, UNITS[key].n, cityItemCost(c, 'unit', key), UNITS[key].settler ? '(−1 pob.)' : '', itemMissing(c, 'unit', key));
   if (window.__prodFalta) for (const q of __prodFalta(c, 'unit')) mk(q[0], q[1], q[2], 0, '', q[5]);
-  { const wb = el('button', 'btn item' + (c.build && c.build.kind === 'wealth' ? ' on' : ''), '<span class="pit-c"><i class="ic ic-prod"></i>→<i class="ic ic-oro"></i></span>'); wb.title = 'Riqueza: el 40 % de la producción se convierte en oro'; try { const ic = itemIcon('wealth', 'riqueza', FACTIONS[c.owner].key, 96); ic.removeAttribute('class'); ic.classList.add('pit-i'); wb.insertBefore(ic, wb.firstChild); } catch (e) { } wb.onclick = (e) => { e.stopPropagation(); c.build = { kind: 'wealth', key: 'riqueza' }; refreshPanel(); }; list.appendChild(wb); }
+  { const wb = el('button', 'btn item' + (c.build && c.build.kind === 'wealth' ? ' on' : ''), '<span class="pit-c"><i class="ic ic-prod"></i>→<i class="ic ic-oro"></i></span>'); wb.title = 'Riqueza: toda la producción se convierte en oro'; try { const ic = itemIcon('wealth', 'riqueza', FACTIONS[c.owner].key, 96); ic.removeAttribute('class'); ic.classList.add('pit-i'); wb.insertBefore(ic, wb.firstChild); } catch (e) { } wb.onclick = (e) => { e.stopPropagation(); c.build = { kind: 'wealth', key: 'riqueza' }; refreshPanel(); }; list.appendChild(wb); }
   p.appendChild(list);
   const have = Object.keys(c.bld);
   const bl = el('div', 'card'); bl.innerHTML = `<h3>Edificios</h3><div class="dim">${have.length ? have.map(k => bName(c, k)).join(', ') : 'Ninguno'}</div>`;
@@ -16768,7 +16768,7 @@ const GOAL_DEF = {   // [obras propias], [[civ, época] que abre cada una]
 // objetivos propios: sustituyen a la lista anterior (Polonia conserva las 3 obras más cercanas)
 /* [puntos_flojos] */ GOAL_DEF.pol[0] = ['wieliczka', 'socorro_viena', 'gdynia'];
 /* [civ_cartago] */ GOAL_DEF.car = [['puerto_cartago', 'anibal_alpes', 'mezquita_cordoba'], [['car', 0], ['ita', 1], ['cat', 2]]];
-/* [civs_nuevas] */ GOAL_DEF.inc = [["caral","qhapaq_nan","machu_picchu"],[["inc",3],["inc",1],["may",1]]]; GOAL_DEF.may = [["danta_mirador","templo_inscripciones","castillo_chichen"],[["may",3],["may",1],["mes",2]]]; GOAL_DEF.mon = [["karakorum_obra","yam"],[["mon",3],["mon",1],["bud",2]]]; GOAL_DEF.zul = [["mapungubwe","kwabulawayo"],[["zul",5],["zul",2],["afr",2]]]; if (GOAL_DEF.mes && GOAL_DEF.mes[0]) GOAL_DEF.mes[0] = GOAL_DEF.mes[0].map(id => id === 'machu_picchu' ? 'templo_mayor' : id);
+/* [civs_nuevas] */ GOAL_DEF.inc = [["caral","qhapaq_nan","machu_picchu"],[["inc",4],["inc",2],["may",1]]]; GOAL_DEF.may = [["danta_mirador","templo_inscripciones","castillo_chichen"],[["may",3],["may",1],["mes",2]]]; GOAL_DEF.mon = [["karakorum_obra","yam"],[["mon",3],["mon",1],["bud",2]]]; GOAL_DEF.zul = [["mapungubwe","kwabulawayo"],[["zul",6],["zul",4],["afr",2]]]; if (GOAL_DEF.mes && GOAL_DEF.mes[0]) GOAL_DEF.mes[0] = GOAL_DEF.mes[0].map(id => id === 'machu_picchu' ? 'templo_mayor' : id);
 for (const k in GOAL_DEF) { const L = GOAL_DEF[k][0]; if (L) CIV_GOALS[k] = L.filter(id => PRJ_BY[id]); else delete CIV_GOALS[k]; }
 const STAR_KEY = 'imperios.stars.v1', STAR_REW = [[5, 'Mundo aleatorio'], [15, 'Dificultad Maestro'], [25, 'Dificultad Emperador'], [50, 'Una civilización a tu elección en todas sus épocas'], [100, 'Todas las civilizaciones en todas sus épocas']];
 const STARS = { d: null };
@@ -17958,7 +17958,7 @@ if (typeof ART2 !== "undefined") Object.assign(ART2.imp, {
   // ---- desglose de ingresos y gastos
   function breakdown(f) {
     const cs = G.cities.filter(c => c.owner === f), S = TURN_ECON; let bld = 0, wealth = 0;
-    for (const c of cs) { for (const b in c.bld) bld += (BUILDINGS[b] ? BUILDINGS[b].upkeep : 0) * S; if (c.build && c.build.kind === 'wealth') wealth += c.wealthGold || 0; }
+    for (const c of cs) { for (const b in c.bld) bld += (BUILDINGS[b] ? BUILDINGS[b].upkeep : 0) * S; if (c.build && c.build.kind === 'wealth') wealth += Math.round(c.yp || 0); }
     const free = cs.length * 3 + 2, nU = G.units.filter(u => u.owner === f).length, army = Math.max(0, nU - free) * S * (eraOf(f) >= 3 ? 1.5 : 1), admin = Math.max(0, cs.length - 3) * 1.5 * S;
     let works = 0; for (const id in (G.proj || {})) { const s = G.proj[id], p = PRJ_BY[id]; if (s.st === 'done' && s.owner === f && p && p.upk) works += p.upk; }
     const loan = G.fac[f].loan && G.fac[f].loan.left > 0 ? (G.fac[f].loan.pay || 0) : 0;
@@ -17972,13 +17972,13 @@ if (typeof ART2 !== "undefined") Object.assign(ART2.imp, {
       const row = (a, v, cls) => `<tr><td>${a}</td><td style="text-align:right" class="${cls || ''}">${v}</td></tr>`;
       h += `<div class="minfn eco-bk"><h3>Cuentas del turno</h3><table class="dip" style="width:100%">
         ${row('Ingresos brutos (con impuestos al ' + t.n + ')', '+' + inc.gold)}
-        ${b.wealth ? row('· de ello, ciudades produciendo riqueza', '+' + b.wealth) : ''}
+        ${b.wealth ? row('Ciudades que producen riqueza', '+' + b.wealth) : ''}
         ${row('Mantenimiento de edificios', '−' + b.bld)}
         ${row(`Ejército (${b.nU} unidades${b.nU <= b.free ? ', todas sin coste: caben ' + b.free : ', ' + b.free + ' sin coste'})`, '−' + b.army)}
         ${row(`Administración (${cs.length} ciudades, 3 sin coste)`, '−' + b.admin)}
         ${b.works ? row('Grandes obras', '−' + b.works) : ''}
         ${b.loan ? row('Préstamo de guerra', '−' + b.loan) : ''}
-        ${row('<b>Saldo</b>', `<b>${inc.net - b.works >= 0 ? '+' : ''}${inc.net - b.works}</b>`)}</table>
+        ${row('<b>Saldo</b>', `<b>${inc.net - b.works + b.wealth >= 0 ? '+' : ''}${inc.net - b.works + b.wealth}</b>`)}</table>
         <p class="dim" style="margin:6px 0 0">Impuestos al ${t.n}: ${t.c > 0 ? '+' + t.c + ' contento por ciudad' : t.c < 0 ? (-t.c) + ' descontento' + (t.c < -1 ? 's' : '') + ' más por ciudad' : 'sin efecto en el ánimo'}.${riots ? ` <b style="color:#ef9a9a">${riots} ciudad${riots > 1 ? 'es' : ''} en disturbios: solo pagan la mitad y no producen.</b>` : ''}</p></div>`;
     } catch (e) { }
     return h;
@@ -19664,7 +19664,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l53";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l55";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -27318,7 +27318,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   try {
     const EN = false;
     // ---- Hacienda: el saldo que se muestra en todas partes ya descuenta el mantenimiento de las grandes obras
-    window.__l1w = function (f) { try { return (window.econBreakdown ? econBreakdown(f).works : 0) || 0; } catch (e) { return 0; } };
+    window.__l1w = function (f) { try { const b = window.econBreakdown ? econBreakdown(f) : null; return b ? (b.works || 0) - (b.wealth || 0) : 0; } catch (e) { return 0; } };   // obras que se pagan menos el oro de las ciudades en Riqueza
     window.__l1s = function (inc) { const v = Math.round((inc && inc.net || 0) - __l1w(G.human)); return (v >= 0 ? '+' : '') + v; };
 
     // ---- Granada: la caída ya la cuenta la apertura de 1492; fuera el acontecimiento repetido
@@ -28262,7 +28262,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         else rows.push([p.turn, 1, entry(p.turn, ICO.fact, `<b>${esc(p.title)}</b>${p.text ? ' · ' + esc(p.text) : ''} ${sealHTML(p)}${p.histText ? `<div class="lb-hn">${L('En la historia', 'In history')}: ${esc(p.histText)}</div>` : ''}`, 'fact')]);
       }
       const shown = acts.slice(-16);
-      for (const a of shown) rows.push([a.t, 2, entry(a.t, ICO[a.k] || '·', esc(a.txt), 'act')]);
+      for (const a of shown) { const z = a.k === 'sea' && window.__czSello ? __czSello(a.txt) : null; rows.push([a.t, 2, entry(a.t, ICO[a.k] || '·', esc(a.txt) + (z ? ` ${sealHTML({ hist: z.same })}<div class="lb-hn">${L('En la historia', 'In history')}: ${esc(z.txt)}.</div>` : ''), 'act')]); }
       rows.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
       const more = acts.length - shown.length;
       return (more > 0 ? `<li class="lb-e act dim"><span class="lb-yr"></span><span class="lb-ic">…</span><div class="lb-tx">${L(`y ${more} hechos más al principio del capítulo`, `and ${more} more events earlier in the chapter`)}</div></li>` : '') + rows.map((r) => r[2]).join('');
@@ -30830,12 +30830,6 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       return _sb.call(this, c, kind, key);
     };
   } catch (e) { console.error('civs_nuevas/unidades', e); }
-
-  // ---------- 6. abiertas desde el principio ----------
-  try {
-    const _po = progOpen;
-    progOpen = function (i, e) { const F = FACTIONS[i]; if (F && KEYS.includes(F.key) && civEras(F).includes(e)) return true; return _po.apply(this, arguments); };
-  } catch (e) { console.error('civs_nuevas/progOpen', e); }
 })();
 /* [/civs_nuevas] */
 /* [rotulos] Rótulos de las ciudades quietos en la vista de campo (24l2).
@@ -36616,6 +36610,82 @@ window.__btCoast = function (bd, W, H, side, ev) {
   showIntelArchive.__spy = 1;
 })();
 /* [/espia_archivo] */
+/* [espia_al_dia] Un informe de espías vale 10 turnos: mientras vale se consulta gratis y no se puede volver a pagar.
+   Al renovarlo dice qué ha cambiado; si no ha cambiado nada, no se cobra. Y el saldo de la barra se pone al día al cambiar la producción. */
+(function () {
+  if (typeof sendSpies !== 'function' || sendSpies.__dia) return;
+  const LL = (a, b) => window.IMP_LANG === 'en' ? b : a, VALE = 10;
+  const quedan = (f, e) => { const it = G.fac[f].intel && G.fac[f].intel[e]; return it ? Math.max(0, VALE - (G.turn - it.t)) : 0; };
+  const nT = (n) => LL(`${n} turno${n === 1 ? '' : 's'}`, `${n} turn${n === 1 ? '' : 's'}`);
+  const CAMPOS = [['cities', LL('ciudades', 'cities')], ['land', LL('unidades de tierra', 'land units')], ['ships', LL('barcos', 'ships')], ['air', LL('aviones', 'aircraft')], ['techs', LL('tecnologías', 'technologies')], ['era', LL('época', 'era')], ['research', LL('investigan', 'researching')]];
+  const _ss = sendSpies;
+  sendSpies = function (f, e) {
+    if (!__cH(f)) return _ss.apply(this, arguments);
+    if (quedan(f, e)) return false;
+    const fs = G.fac[f], old = fs.intel && fs.intel[e], oro = fs.gold, r = _ss.apply(this, arguments);
+    if (r && old) {
+      const it = fs.intel[e], chg = CAMPOS.filter(([k]) => old[k] !== it[k]).map(([k, n]) => `${n}: ${old[k]} → ${it[k]}`);
+      if (!!old.war !== !!it.war) chg.push(it.war ? LL('ahora estáis en guerra', 'you are now at war') : LL('ya no estáis en guerra', 'you are no longer at war'));
+      it.prev = old.t; it.chg = chg; if (!chg.length) { fs.gold = oro; it.cost = 0; }
+    }
+    return r;
+  };
+  sendSpies.__dia = 1;
+  function cambios(it) {
+    if (!it || it.prev == null) return '';
+    return `<p class="spy-chg" style="margin:8px 0">${it.chg && it.chg.length ? `<b>${LL('Novedades desde el turno ', 'New since turn ')}${it.prev}:</b> ${it.chg.join(' · ')}.` : LL(`Nada ha cambiado desde el turno ${it.prev}: tus espías no cobran esta misión.`, `Nothing has changed since turn ${it.prev}: your spies do not charge for this mission.`)}</p>`;
+  }
+  const _ai = archiveIntel;
+  archiveIntel = function (f, e) { const fs = G.fac[f], it = fs.intel && fs.intel[e], h = fs.intelHist && fs.intelHist[e]; if (it && h && h[0] && h[0].t === it.t) return; return _ai.apply(this, arguments); };
+  const _ro = runSpyOp;
+  runSpyOp = function (f, e, id) {
+    if (id === 'informe' && __cH(f) && quedan(f, e)) return { ok: false, msg: LL(`Ya tienes un informe al día: podrás enviar otro espía dentro de ${nT(quedan(f, e))}.`, `Your report is still current: you can send another spy in ${nT(quedan(f, e))}.`) };
+    return _ro.apply(this, arguments);
+  };
+  const _sr = showSpyReport;
+  showSpyReport = function (f, e) {
+    const r = _sr.apply(this, arguments);
+    try { const it = G.fac[f].intel[e], t = document.querySelector('#modal-box table.dip'); if (t && it) t.insertAdjacentHTML('beforebegin', cambios(it)); } catch (er) { console.error('[espia]', er); }
+    return r;
+  };
+  const _sa = showAdvisors;
+  showAdvisors = function () {
+    const r = _sa.apply(this, arguments);
+    try {
+      const sel = document.getElementById('spysel'), go = document.getElementById('spygo'), f = G.human;
+      if (sel && go) {
+        for (const o of sel.options) { const q = quedan(f, +o.value); if (q) o.textContent = `${FACTIONS[+o.value].name} · ${LL('informe al día', 'report is current')} (${nT(q)})`; }
+        const txt = go.textContent, pagar = go.onclick, pinta = () => { go.textContent = quedan(f, +sel.value) ? LL('Ver informe', 'View report') : txt; };
+        go.onclick = function () { const e = +sel.value; if (quedan(f, e)) { closeModal(); showSpyReport(f, e, showAdvisors); } else pagar.apply(this, arguments); };
+        sel.addEventListener('change', pinta); pinta();
+      }
+    } catch (er) { console.error('[espia]', er); }
+    return r;
+  };
+  const _ia = showIntelArchive;
+  showIntelArchive = function (f) {
+    const r = _ia.apply(this, arguments);
+    try {
+      const tab = document.querySelector('#modal-box [data-arch].primary'); if (!tab) return r; const e = +tab.dataset.arch, fs = G.fac[f], q = quedan(f, e);
+      for (const b of document.querySelectorAll('#modal-box [data-op]')) {
+        const cd = b.dataset.op === 'informe' ? q : Math.max(0, ((fs.spyCd || {})[e + ':' + b.dataset.op] || 0) - G.turn);
+        if (cd) { b.disabled = true; b.textContent = (b.dataset.op === 'informe' ? LL('Al día · ', 'Current · ') : LL('En espera · ', 'Waiting · ')) + nT(cd); }
+        else if (b.dataset.op === 'informe') { const c = spyCost(f, e); b.disabled = fs.gold < c; b.textContent = c + LL(' oro', ' gold'); }
+      }
+      const it = fs.intel && fs.intel[e], t = document.querySelector('#modal-box table.dip'); if (it && t) t.insertAdjacentHTML('afterend', cambios(it));
+    } catch (er) { console.error('[espia]', er); }
+    return r;
+  };
+  // el saldo cambia en cuanto una ciudad empieza o deja de producir Riqueza, desde cualquier ventana
+  let firma = '';
+  const mira = () => setTimeout(() => { try {
+    if (typeof G === 'undefined' || !G || G.human < 0) return; let s = G.human + ':' + G.turn; for (const c of G.cities) if (c.owner === G.human && c.build && c.build.kind === 'wealth') s += ',' + c.id;
+    if (s !== firma) { firma = s; updateTopbar(); }
+  } catch (e) { } }, 0);
+  document.addEventListener('click', mira, true); document.addEventListener('change', mira, true);
+})();
+/* [/espia_al_dia] */
+
 /* [general_ciudad] */
 function __genGuard(B, S) {   /* ¿quedan en la casilla tropas propias vivas que no lucharon? entonces el general sigue al mando */
   try { return unitsAt(gi(B.x, B.y)).some(v => v.owner === S.owner && v !== S.lead && !v.dead && v.hp > 0 && UNITS[v.type] && UNITS[v.type].a > 0 && !stkLead(v) && !S.units.some(e => e.u === v)); } catch (e) { return false; }
@@ -41539,7 +41609,7 @@ try { (function () {
   function claimByMap(f, pid, place, how, own) {
     const s = prjState(pid), p = PRJ_BY[pid]; if (!p || s.st !== 'open' || f == null || f < 0 || !G.fac[f] || !G.fac[f].alive) return false;
     nameByMap(f, pid, place);
-    const y = turnYear(G.turn), hist = HIST_TXT[pid] || (p.d ? tz('en la historia: ', 'in history: ') + p.d.split(/\s*(Efecto|Effect):/)[0].replace(/\.\s*$/, '') + (YR[pid] != null ? ` (${yrTxt(YR[pid])})` : '') : '');
+    const y = turnYear(G.turn), hist = HIST_TXT[pid] || (p.d ? (WHO[pid] ? tz('en la historia fue cosa de ', 'in history it was the work of ') + whoTxt(pid) + ': ' : tz('en la historia: ', 'in history: ')) + p.d.split(/\s*(Efecto|Effect):/)[0].replace(/\.\s*$/, '') + (YR[pid] != null ? ` (${yrTxt(YR[pid])})` : '') : '');
     const ck = CAMP_PRJ.has(pid) ? (CS()[f] || null) : null, took = ck && ck.cities.length ? tz(` tras tomar ${yList(ck.cities.slice(0, 5))},`, ` after taking ${yList(ck.cities.slice(0, 5))},`) : '';
     const txt = tz(`${CAMP_PRJ.has(pid) ? 'El ejército' : how === 'tierra' ? 'Los exploradores' : 'Las naves'} de ${fnm(f)} ${CAMP_PRJ.has(pid) ? 'llega' : 'llegan'} a ${place}${took} en ${yrTxt(y)}: «${p.n}» queda a su nombre.`, `${CAMP_PRJ.has(pid) ? 'The army' : how === 'tierra' ? 'The explorers' : 'The ships'} of ${fnm(f)} ${CAMP_PRJ.has(pid) ? 'reaches' : 'reach'} ${place}${took} in ${yrTxt(y)}: “${p.n}” is theirs.`) + (hist ? ' ' + hist.charAt(0).toUpperCase() + hist.slice(1) + '.' : '');
     const txt2 = own || txt;
@@ -41590,7 +41660,7 @@ try { (function () {
   }
   function nearOwn(f, x, y) { let bd = 1e9; for (const c of G.cities) if (c.owner === f) { const d = cheb(c.x, c.y, x, y); if (d < bd) bd = d; } return bd; }
   function reachCheck(u) {
-    const f = u.owner, U = UNITS[u.type]; if (!U || f < 0 || (typeof isNeutral === 'function' && isNeutral(f))) return;
+    const f = u.owner, U = UNITS[u.type]; if (!U || U.envoy || u.envoy || U.cargoOnly || f < 0 || (typeof isNeutral === 'function' && isNeutral(f))) return;
     for (const id in DEST) {
       const s = G.proj && G.proj[id]; if (s && s.st !== 'open') continue; if (u.expe === id) continue;
       const p = PRJ_BY[id], w = DEST[id], dx = lonToX(w[1]), dy = latToY(w[2]); if (cheb(u.x, u.y, dx, dy) > KS(3)) continue;
@@ -41598,7 +41668,7 @@ try { (function () {
       const noCamp = CAMP_PRJ.has(id) && ((!(U.a > 0) || U.settler || U.worker || U.leader && !U.a) || !(CS()[f] && CS()[f].cities.length));   // una campaña la cumple un ejército que ha tomado ciudades; llegar sin más se cuenta en el Libro
       if (nearOwn(f, dx, dy) <= KS(20)) continue;   // llegar a la puerta de casa no es una hazaña
       // si el juego deja llegar, se ha llegado: con lo que tenga y venga de donde venga (las fechas y la técnica valen solo para lo que se ofrece)
-      let pl = w[0]; { let bd = KS(6) + 1; for (const c of G.cities) { const d = cheb(c.x, c.y, dx, dy); if (d < bd) { bd = d; pl = c.name; } } }   // el lugar con el nombre que tiene en esta partida
+      let pl = w[0]; { let bd = KS(2) + 1; for (const c of G.cities) { const d = cheb(c.x, c.y, dx, dy); if (d < bd) { bd = d; pl = c.name; } } }   // el lugar con el nombre que tiene en esta partida
       // llegar se cuenta siempre; pero recorrer tu propio continente no gasta la entrada de otro (De Soto, Coronado…), ni una marcha sin conquistas es una campaña: queda en el Libro, con premio pequeño
       const own = COLONIAL.has(id) && AMER.has(FACTIONS[f].key);   // quien llega antes, aunque sea siglos antes, es el primero: se lleva la obra entera
       if (own || noCamp) { const F = FX1(), k = 'v' + f + '_' + id; if (!F[k]) { F[k] = G.turn; try { G.fac[f].gold += 15; influence(f, 3); } catch (e) { } if (f === G.human || (G.contact && G.contact[G.human] && G.contact[G.human][f])) page('fx1_' + k, f, p.kind === 'S' ? tz(`Una nave de ${fnm(f)} llega a ${pl}, en ${yrTxt(turnYear(G.turn))}.`, `A ship of ${fnm(f)} reaches ${pl}, in ${yrTxt(turnYear(G.turn))}.`) : tz(`Gente de ${fnm(f)} llega a ${pl}, en ${yrTxt(turnYear(G.turn))}.`, `People of ${fnm(f)} reach ${pl}, in ${yrTxt(turnYear(G.turn))}.`)); } continue; }
@@ -41607,7 +41677,8 @@ try { (function () {
   }
   if (typeof exploreMilestones === 'function') {
     const _em = exploreMilestones;
-    exploreMilestones = function (u) { const r = _em.apply(this, arguments); try { const t0 = performance.now(); firstsTick(); vueltaMove(u); reachCheck(u); balmisMove(u); shortFirst(u); window.__czmMs = (window.__czmMs || 0) + performance.now() - t0; } catch (e) { console.error('[cronica_motor] mapa', e); } return r; };
+    exploreMilestones = function (u) { const U0 = UNITS[u.type] || {}; if (u.envoy || U0.envoy || U0.cargoOnly && !u.expe && !unitsAt(gi(u.x, u.y)).some(v => v.expe && !v.dead && v.owner === u.owner)) { try { shortFirst(u); } catch (e) { } return; }   // ni un diplomático ni un transporte vacío descubren ni ganan viajes; el transporte que lleva a los de una expedición, sí
+      const r = _em.apply(this, arguments); try { const t0 = performance.now(); firstsTick(); vueltaMove(u); reachCheck(u); balmisMove(u); shortFirst(u); window.__czmMs = (window.__czmMs || 0) + performance.now() - t0; } catch (e) { console.error('[cronica_motor] mapa', e); } return r; };
   }
   // nadie borra al primero: G.firsts no se sobrescribe una vez puesto (sefTick daba América a Castilla aunque otro llegara antes)
   try {
@@ -41621,6 +41692,19 @@ try { (function () {
   // quien hace un viaje que en la historia hizo otro pueblo le da su propio nombre (la crónica cuenta la partida, no el libro)
   const NATIVE = { colon: 'cat', ruta_cabo: 'por', balboa: 'cat', vuelta_mundo: 'cat', marco_polo: 'ita', zheng_he: 'bud', odisea: 'gre', periplo: 'car', anabasis: 'gre', anibal_alpes: 'car', socorro_viena: 'pol', ruta_guinea: 'por', tornaviaje: 'cat', golfo_retorno: 'cat',
     cook: 'ing', lewis_clark: 'usa', beagle: 'ing', ponce_leon: 'cat', orellana: 'cat', hernando_soto: 'cat', coronado: 'cat', cartier: 'fra', bering_exp: 'rus', condamine: 'fra', malaspina: 'cat', humboldt: 'pro', la_salle: 'fra', cable_atlantico: 'ing', vuelo_atlantico: 'ing', transcontinental: 'usa', transiberiano: 'rus', panamericana: 'usa' };
+
+  // de quién fue cada viaje en la historia, y si el de la partida es el mismo (mismo pueblo y a menos de 150 años)
+  const WHO = { colon: ['Castilla', 'Castile'], ruta_cabo: ['Portugal', 'Portugal'], balboa: ['Castilla', 'Castile'], vuelta_mundo: ['Castilla', 'Castile'], marco_polo: ['los venecianos', 'the Venetians'], zheng_he: ['la China Ming', 'Ming China'],
+    odisea: ['los griegos', 'the Greeks'], periplo: ['los fenicios', 'the Phoenicians'], anabasis: ['los macedonios y los griegos', 'the Macedonians and Greeks'], anibal_alpes: ['los cartagineses', 'the Carthaginians'], ruta_guinea: ['Portugal', 'Portugal'],
+    tornaviaje: ['España', 'Spain'], golfo_retorno: ['España', 'Spain'], cook: ['Gran Bretaña', 'Britain'], lewis_clark: ['Estados Unidos', 'the United States'], beagle: ['Gran Bretaña', 'Britain'], ponce_leon: ['España', 'Spain'], orellana: ['España', 'Spain'],
+    hernando_soto: ['España', 'Spain'], coronado: ['España', 'Spain'], cartier: ['Francia', 'France'], bering_exp: ['Rusia', 'Russia'], condamine: ['Francia y España', 'France and Spain'], malaspina: ['España', 'Spain'], la_salle: ['Francia', 'France'], transcontinental: ['Estados Unidos', 'the United States'], transiberiano: ['Rusia', 'Russia'] };
+  const whoTxt = (pid) => WHO[pid] ? tz(WHO[pid][0], WHO[pid][1]) : '';
+  window.__czSello = function (txt) {
+    for (const pid in WHO) { const p = PRJ_BY[pid], s = G.proj && G.proj[pid]; if (!p || !s || s.st !== 'done' || !__cH(s.owner) || !String(txt).includes(p.n)) continue;
+      const y = turnYear(s.turn != null ? s.turn : G.turn), same = FACTIONS[s.owner].key === NATIVE[pid] && (YR[pid] == null || Math.abs(y - YR[pid]) <= 150);
+      return { same, txt: tz('fue cosa de ', 'it was the work of ') + whoTxt(pid) + (YR[pid] != null ? tz(', hacia ', ', around ') + yrTxt(YR[pid]) : '') }; }
+    return null;
+  };
   function nameByMap(f, pid, place) { const k = NATIVE[pid], p = PRJ_BY[pid]; if (!k || !p || pid === 'socorro_viena') return; if (FACTIONS[f].key === k && !(YR[pid] != null && Math.abs(turnYear(G.turn) - YR[pid]) > 150)) return;   /* el pueblo histórico, pero siglos antes: lleva su propio nombre */ G.czw = G.czw || {}; const W = G.czw.__nm = G.czw.__nm || {}; if (W[pid]) return nameApply();
     if (pid === 'anabasis') { W[pid] = tz(`Marcha de ${fnm(f)} hasta el Indo`, `March of ${fnm(f)} to the Indus`); return nameApply(); }
     if (pid === 'anibal_alpes') { W[pid] = tz(`Cruce de los Alpes de ${fnm(f)}`, `${fnm(f)} crossing of the Alps`); return nameApply(); }
