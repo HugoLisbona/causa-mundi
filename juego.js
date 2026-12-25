@@ -16817,7 +16817,7 @@ function eraSetup(E) {
         for (const c of mine) { let dx = Math.abs(lo - xToLon(c.x)); dx = Math.min(dx, 360 - dx); if (Math.hypot(dx * Math.cos(la * .01745), la - yToLat(c.y)) <= (c.colonial ? 6 : R)) { mark(i); break; } }
       } }
     // rutas oceánicas hacia las colonias (desde la Luces)
-    if (E >= 4) { const cap = mine[0]; if (cap) for (const c of mine) if (c.colonial) eraLine(h, cap.x, cap.y, c.x, c.y, i => { const x = i % W, y = (i / W) | 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = nrmX(x + dx), yy = y + dy; if (inB(xx, yy)) ex[gi(xx, yy)] = 1; } }); }
+    if (E >= 4 && !(window.__conoce && __conoce(E, key))) { const cap = mine[0]; if (cap) for (const c of mine) if (c.colonial) eraLine(h, cap.x, cap.y, c.x, c.y, i => { const x = i % W, y = (i / W) | 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = nrmX(x + dx), yy = y + dy; if (inB(xx, yy)) ex[gi(xx, yy)] = 1; } }); }
   }
   try { updateVisibility(); } catch (e) { }
 }
@@ -19776,7 +19776,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l61";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l62";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -34437,6 +34437,271 @@ window.__btCoast = function (bd, W, H, side, ev) {
   return c;
 };
 /* [/costa] */
+/* [ciudades_epocas] Ciudades de partida en las Luces (1650) y la Industrial (1780): quién gobernaba cada una y las que faltaban. ES/EN.
+   Antes, un cupo dejaba a España con una parte de sus ciudades de América, y Lima, Potosí, Quito o México salían en manos de
+   «Pueblos andinos» y «Mayas libres». Aquí, al final de initNeutral, la lista de cada año manda: si la ciudad ya está, pasa a quien
+   la gobernaba; si falta y cabe a la distancia mínima, se funda. Si llevas a los incas, los mayas,
+   los mexicas o Italia, conservas tu partida de siempre. También el mundo que cada potencia conocía ya, y el Galeón de Manila. México, Perú y los cruzoob, si los lleva la IA, nacen en su año (1821, 1824 y 1847).
+   Solo partidas nuevas. Formato: 'Nombre|inglés', lon, lat, tamaño. El orden es la prioridad. */
+try { (function () {
+  const EN = false;
+  if (typeof initNeutral !== 'function' || typeof foundCity !== 'function') return;
+  const T4 = {   // 1650
+    cat: [['Ciudad de México|Mexico City', -99.13, 19.43, 5], ['Lima', -77.04, -12.05, 5], ['Potosí', -65.75, -19.58, 5], ['Cuzco|Cusco', -71.97, -13.53, 4], ['Quito', -78.51, -0.22, 4], ['Bogotá', -74.07, 4.6, 3],
+      ['Nápoles|Naples', 14.25, 40.85, 5], ['Milán|Milan', 9.19, 45.46, 5], ['Palermo', 13.36, 38.12, 4], ['Cagliari', 9.11, 39.22, 2], ['Bari', 16.87, 41.12, 2], ['Bruselas|Brussels', 4.35, 50.85, 4],
+      ['La Habana|Havana', -82.37, 23.13, 3], ['Santo Domingo', -69.9, 18.5, 3], ['San Juan', -66.1, 18.47, 2], ['Santiago de Cuba', -75.82, 20.02, 2], ['Veracruz', -96.13, 19.2, 3], ['Guadalajara', -103.35, 20.67, 3], ['Zacatecas', -102.57, 22.77, 3], ['Durango', -104.66, 24.02, 2], ['Oaxaca', -96.72, 17.07, 3], ['Mérida', -89.62, 20.97, 3], ['Acapulco', -99.9, 16.85, 2], ['Santa Fe', -105.94, 35.69, 1], ['San Agustín|St. Augustine', -81.3, 29.9, 1],
+      ['Guatemala', -90.73, 14.56, 3], ['León de Nicaragua', -86.88, 12.43, 2], ['Comayagua', -87.64, 14.45, 2], ['Panamá|Panama', -79.5, 9.0, 3], ['Cartagena de Indias', -75.5, 10.4, 3], ['Caracas', -66.9, 10.5, 2], ['Maracaibo', -71.6, 10.65, 2], ['Guayaquil', -79.9, -2.2, 2], ['Trujillo', -79.03, -8.11, 2], ['Arequipa', -71.54, -16.4, 3], ['La Paz', -68.15, -16.5, 3], ['Santa Cruz de la Sierra', -63.18, -17.78, 1], ['Santiago de Chile', -70.65, -33.45, 2], ['Concepción', -73.05, -36.83, 2], ['Buenos Aires', -58.4, -34.6, 2], ['Córdoba del Tucumán', -64.18, -31.42, 2], ['San Miguel de Tucumán', -65.2, -26.8, 1], ['Asunción', -57.6, -25.3, 2],
+      ['Manila', 120.98, 14.6, 3], ['Cebú|Cebu', 123.9, 10.3, 2], ['Orán|Oran', -0.64, 35.7, 2], ['Santa Cruz de Tenerife', -16.25, 28.47, 2]],
+    por: [['Salvador de Bahía', -38.5, -12.97, 4], ['Río de Janeiro|Rio de Janeiro', -43.2, -22.9, 3], ['São Paulo', -46.63, -23.55, 1], ['Belém', -48.5, -1.45, 2], ['São Luís', -44.3, -2.53, 2], ['Vitória', -40.3, -20.3, 1], ['Luanda', 13.23, -8.84, 2], ['Tánger|Tangier', -5.8, 35.8, 2], ['Colombo', 79.86, 6.93, 3], ['Mombasa', 39.67, -4.05, 2], ['Benguela', 13.4, -12.58, 1], ],
+    ned: [['Recife', -34.9, -8.05, 3], ['Malaca|Malacca', 102.25, 2.2, 3], ['Elmina', -1.35, 5.08, 2], ['Batavia', 106.82, -6.2, 3], ['Ambon', 128.18, -3.7, 1], ['Zeelandia', 120.16, 23.0, 1], ['Willemstad', -68.93, 12.1, 1]],
+    fra: [['Quebec', -71.2, 46.8, 1], ['Montreal', -73.57, 45.5, 1], ['Nantes', -1.55, 47.22, 3], ['Toulouse', 1.44, 43.6, 3], ['Estrasburgo|Strasbourg', 7.75, 48.58, 3]],
+    ita: [['Candia', 25.13, 35.34, 2], ['Corfú|Corfu', 19.92, 39.62, 2]],
+    pro: [['Praga|Prague', 14.42, 50.09, 4], ],
+    pol: [['Gdansk', 18.65, 54.35, 4], ['Vilna|Vilnius', 25.28, 54.69, 4], ['Leópolis|Lviv', 24.03, 49.84, 3]],
+    rus: [['Arcángel|Arkhangelsk', 40.5, 64.54, 2], ['Kazán|Kazan', 49.1, 55.8, 3], ['Astracán|Astrakhan', 48.0, 46.35, 2], ['Tobolsk', 68.25, 58.2, 1], ['Yakutsk', 129.7, 62.0, 1]],
+    isl: [['Alejandría|Alexandria', 29.9, 31.2, 3], ['Argel|Algiers', 3.06, 36.75, 4], ['Túnez|Tunis', 10.18, 36.8, 4], ['Trípoli|Tripoli', 13.18, 32.88, 2], ['Belgrado|Belgrade', 20.46, 44.8, 3], ['Buda', 19.04, 47.5, 3], ['Sofía|Sofia', 23.32, 42.7, 2], ['Salónica|Thessaloniki', 22.94, 40.64, 3], ['Atenas|Athens', 23.73, 37.98, 2], ['Esmirna|Smyrna', 27.14, 38.42, 3], ['Erzurum', 41.27, 39.9, 2]],
+    ind: [['Kabul', 69.2, 34.53, 3], ['Ahmedabad', 72.58, 23.03, 4], ['Daca|Dhaka', 90.4, 23.72, 4], ],
+    bud: [['Shenyang', 123.43, 41.8, 3], ['Fuzhou', 119.3, 26.07, 3], ['Kunming', 102.7, 25.04, 3], ['Jinan', 117.0, 36.65, 3]],
+    jap: [['Kagoshima', 130.55, 31.6, 2]],
+    neu: [['Fez', -5.0, 34.03, 4, 'isl'], ['Marrakech|Marrakesh', -8.0, 31.63, 3, 'isl'], ['Copenhague|Copenhagen', 12.57, 55.68, 3, 'pro'], ['Bergen', 5.32, 60.39, 2, 'pro'], ['Riga', 24.1, 56.95, 3, 'pro'], ['Iași', 27.6, 47.16, 2, 'pro'], ['Bujara|Bukhara', 64.42, 39.77, 3, 'isl'], ['Yarkand', 77.24, 38.42, 2, 'isl'], ['Tiflis|Tbilisi', 44.8, 41.7, 2, 'isl'],
+      ['Mascate|Muscat', 58.4, 23.6, 2, 'isl'], ['Saná|Sanaa', 44.2, 15.35, 3, 'isl'], ['Katmandú|Kathmandu', 85.32, 27.72, 2, 'bud'], ['Aceh', 95.32, 5.55, 3, 'bud'], ['Makassar', 119.42, -5.14, 3, 'bud'], ['Mataram', 110.4, -7.8, 3, 'bud'], ['Palembang', 104.76, -2.99, 2, 'bud'], ['Brunéi|Brunei', 114.94, 4.9, 2, 'bud'], ['Vientián|Vientiane', 102.6, 17.97, 2, 'bud'],
+      ['Mbanza Kongo', 14.25, -6.27, 3, 'isl'], ['Ngazargamu', 12.4, 12.9, 3, 'isl'], ['Agadez', 7.99, 16.97, 2, 'isl'], ['Antananarivo', 47.52, -18.9, 1, 'isl'], ['Boroa', -72.87, -38.95, 2, 'cat']]
+  };
+  const T5 = {   // 1780
+    cat: [['Ciudad de México|Mexico City', -99.13, 19.43, 6], ['Lima', -77.04, -12.05, 5], ['Potosí', -65.75, -19.58, 4], ['Cuzco|Cusco', -71.97, -13.53, 4], ['Quito', -78.51, -0.22, 4], ['Bogotá', -74.07, 4.6, 4], ['Buenos Aires', -58.4, -34.6, 4], ['Montevideo', -56.2, -34.9, 2], ['Santiago de Chile', -70.65, -33.45, 3], ['Caracas', -66.9, 10.5, 4],
+      ['La Habana|Havana', -82.37, 23.13, 5], ['Santo Domingo', -69.9, 18.5, 3], ['San Juan', -66.1, 18.47, 2], ['Santiago de Cuba', -75.82, 20.02, 3], ['Veracruz', -96.13, 19.2, 3], ['Guadalajara', -103.35, 20.67, 4], ['Zacatecas', -102.57, 22.77, 4], ['Durango', -104.66, 24.02, 3], ['Oaxaca', -96.72, 17.07, 3], ['Mérida', -89.62, 20.97, 4], ['Acapulco', -99.9, 16.85, 2], ['Chihuahua', -106.09, 28.63, 2], ['Santa Fe', -105.94, 35.69, 2], ['San Antonio', -98.5, 29.4, 1], ['Tucsón|Tucson', -110.97, 32.22, 1], ['San Diego', -117.16, 32.72, 1], ['Monterrey de California|Monterey', -121.9, 36.6, 1], ['Nueva Orleans|New Orleans', -90.07, 29.95, 2], ['San Luis|St. Louis', -90.2, 38.63, 1],
+      ['Guatemala', -90.5, 14.6, 4], ['León de Nicaragua', -86.88, 12.43, 2], ['Comayagua', -87.64, 14.45, 2], ['Panamá|Panama', -79.5, 9.0, 3], ['Cartagena de Indias', -75.5, 10.4, 4], ['Maracaibo', -71.6, 10.65, 2], ['Guayaquil', -79.9, -2.2, 3], ['Trujillo', -79.03, -8.11, 3], ['Arequipa', -71.54, -16.4, 4], ['La Paz', -68.15, -16.5, 4], ['Santa Cruz de la Sierra', -63.18, -17.78, 2], ['Concepción', -73.05, -36.83, 2], ['Mendoza', -68.84, -32.89, 2], ['Córdoba del Tucumán', -64.18, -31.42, 3], ['San Miguel de Tucumán', -65.2, -26.8, 2], ['Asunción', -57.6, -25.3, 2],
+      ['Manila', 120.98, 14.6, 4], ['Cebú|Cebu', 123.9, 10.3, 2], ['Orán|Oran', -0.64, 35.7, 2], ['Santa Cruz de Tenerife', -16.25, 28.47, 3]],
+    por: [['Río de Janeiro|Rio de Janeiro', -43.2, -22.9, 5], ['Salvador de Bahía', -38.5, -12.97, 5], ['Recife', -34.9, -8.05, 4], ['São Paulo', -46.63, -23.55, 2], ['Belém', -48.5, -1.45, 3], ['São Luís', -44.3, -2.53, 3], ['Vila Rica', -43.5, -20.4, 4], ['Porto Alegre', -51.23, -30.03, 2], ['Cuiabá', -56.1, -15.6, 2], ['Goiás', -50.1, -15.9, 2], ['Luanda', 13.23, -8.84, 2], ['Benguela', 13.4, -12.58, 1], ],
+    ing: [['Calcuta|Calcutta', 88.36, 22.57, 4], ['Madrás|Madras', 80.27, 13.08, 4], ['Bombay', 72.88, 19.07, 3], ['Montreal', -73.57, 45.5, 2], ['Detroit', -83.05, 42.33, 1], ['Pensacola', -87.2, 30.4, 1], ['San Agustín|St. Augustine', -81.3, 29.9, 1], ],
+    ned: [['Malaca|Malacca', 102.25, 2.2, 3], ['Colombo', 79.86, 6.93, 3], ['Elmina', -1.35, 5.08, 2], ['Makassar', 119.42, -5.14, 2], ['Ambon', 128.18, -3.7, 1], ['Semarang', 110.42, -6.97, 3]],
+    fra: [['Nantes', -1.55, 47.22, 4], ['Toulouse', 1.44, 43.6, 3], ['Estrasburgo|Strasbourg', 7.75, 48.58, 3], ['Saint-Louis', -16.5, 16.03, 1], ['Port-Louis', 57.5, -20.16, 1]],
+    pro: [['Bruselas|Brussels', 4.35, 50.85, 4], ['Praga|Prague', 14.42, 50.09, 4], ['Leópolis|Lviv', 24.03, 49.84, 3]],
+    pol: [['Gdansk', 18.65, 54.35, 3], ['Vilna|Vilnius', 25.28, 54.69, 3]],
+    rus: [['San Petersburgo|Saint Petersburg', 30.3, 59.94, 6], ['Kiev', 30.52, 50.45, 3], ['Riga', 24.1, 56.95, 3], ['Kazán|Kazan', 49.1, 55.8, 3], ['Astracán|Astrakhan', 48.0, 46.35, 3], ['Arcángel|Arkhangelsk', 40.5, 64.54, 2], ['Irkutsk', 104.3, 52.29, 2], ['Yakutsk', 129.7, 62.0, 1]],
+    isl: [['Alejandría|Alexandria', 29.9, 31.2, 2], ['Argel|Algiers', 3.06, 36.75, 3], ['Túnez|Tunis', 10.18, 36.8, 4], ['Belgrado|Belgrade', 20.46, 44.8, 3], ['Sofía|Sofia', 23.32, 42.7, 2], ['Bucarest|Bucharest', 26.1, 44.43, 3], ['Esmirna|Smyrna', 27.14, 38.42, 4], ['Erzurum', 41.27, 39.9, 2]],
+    ind: [['Lucknow', 80.95, 26.85, 4], ['Hyderabad', 78.47, 17.38, 4], ['Ahmedabad', 72.58, 23.03, 3], ],
+    bud: [['Shenyang', 123.43, 41.8, 3], ['Fuzhou', 119.3, 26.07, 4], ['Changsha', 112.94, 28.23, 4], ['Jinan', 117.0, 36.65, 3], ['Tainan', 120.2, 23.0, 2], ['Kashgar', 75.99, 39.47, 2]],
+    neu: [['Fez', -5.0, 34.03, 4, 'isl'], ['Marrakech|Marrakesh', -8.0, 31.63, 3, 'isl'], ['Copenhague|Copenhagen', 12.57, 55.68, 4, 'pro'], ['Bergen', 5.32, 60.39, 2, 'pro'], ['Kabul', 69.2, 34.53, 3, 'isl'], ['Kandahar', 65.7, 31.6, 3, 'isl'], ['Bujara|Bukhara', 64.42, 39.77, 3, 'isl'], ['Tiflis|Tbilisi', 44.8, 41.7, 2, 'isl'],
+      ['Mascate|Muscat', 58.4, 23.6, 2, 'isl'], ['Saná|Sanaa', 44.2, 15.35, 3, 'isl'], ['Diriyah', 46.57, 24.73, 2, 'isl'], ['Katmandú|Kathmandu', 85.32, 27.72, 3, 'bud'], ['Aceh', 95.32, 5.55, 2, 'bud'], ['Palembang', 104.76, -2.99, 2, 'bud'], ['Brunéi|Brunei', 114.94, 4.9, 2, 'bud'], ['Vientián|Vientiane', 102.6, 17.97, 2, 'bud'],
+      ['Kumasi', -1.62, 6.69, 3, 'isl'], ['Ngazargamu', 12.4, 12.9, 3, 'isl'], ['Agadez', 7.99, 16.97, 2, 'isl'], ['Antananarivo', 47.52, -18.9, 2, 'isl'], ['Boroa', -72.87, -38.95, 2, 'cat']]
+  };
+  // pueblos que en esos años estaban bajo la Corona (o que no existían como Estado): con la IA esperan a su independencia
+  const NACE = {
+    mes: { year: 1821, min: 2, region: [-118, -86, 14.9, 34], n: EN ? 'Mexico' : 'México', nom: EN ? 'Independent Mexico' : 'México independiente', txt: EN ? 'After eleven years of war, the Army of the Three Guarantees enters Mexico City: Mexico is independent.' : 'Tras once años de guerra, el Ejército Trigarante entra en la Ciudad de México: México es independiente.' },
+    inc: { year: 1824, min: 2, region: [-82, -66, -19, -3.3], n: EN ? 'Peru' : 'Perú', txt: EN ? 'Victory at Ayacucho secures the independence of Peru.' : 'La victoria de Ayacucho asegura la independencia del Perú.' },
+    may: { year: 1847, min: 1, region: [-91, -86.5, 17.5, 21.8], n: EN ? 'the Cruzo\'ob Maya' : 'los mayas cruzoob', txt: EN ? 'The Maya of Yucatán rise in the Caste War and rule themselves from the east of the peninsula.' : 'Los mayas de Yucatán se alzan en la Guerra de Castas y se gobiernan solos desde el oriente de la península.' }
+  };
+  // ciudades de la lista vieja que ese año no existían o estaban en el sitio de otra más importante
+  const FUERA = { 4: ['Mossel Bay', 'Taos', 'Prey Nokor II'], 5: ['Taos', 'Nóvgorod', 'Novgorod'] };   // Nóvgorod deja sitio a San Petersburgo, la capital
+  const nk = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const fk = (k) => (k === 'neu' ? NEUTRAL : FACTIONS.findIndex((F) => F.key === k));
+  const isH = (f) => f >= 0 && !isNeutral(f) && __cH(f);
+  const deJug = (f) => isH(f) && /^(inc|may|mes|ita)$/.test(FACTIONS[f].key);   // si los llevas tú, conservan sus ciudades
+  const MD = () => (typeof MIN_CITY_DIST === 'number' ? MIN_CITY_DIST : 5);
+  const at = (c) => unitsAt(gi(c.x, c.y)).slice();
+  function garrison(c, E) { for (const t of (isNeutral(c.owner) ? ['lancero', 'arquero'] : START_GARRISON[E].slice(0, 1))) { const u = addUnit(c.owner, t, c.x, c.y); if (u && isH(c.owner)) u.fort = true; } }
+  function drop(c) {
+    for (const u of at(c)) removeUnit(u);
+    __mw(G.cmap).delete(gi(c.x, c.y)); if (G.road) __mw(G.road)[gi(c.x, c.y)] = 0; c.dead = true; G.cities.splice(G.cities.indexOf(c), 1);
+  }
+  function give(c, f, E) {
+    const o = c.owner, back = G.cities.find((q) => q.owner === o && q !== c);
+    for (const u of at(c)) { if (back && !isNeutral(o) && !UNITS[u.type].a) relocate(u, back.x, back.y); else removeUnit(u); }
+    c.owner = f; c.build = null; delete c.style; delete c.tl; garrison(c, E);
+    G.cities.splice(G.cities.indexOf(c), 1); G.cities.push(c);   // la capital es la primera ciudad de cada pueblo: la recibida va detrás
+  }
+  function spot(lon, lat, R) {
+    const cx = lonToX(lon), cy = latToY(lat), md = MD(); let sea = false, best = null, bs = 1e9;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (inB(cx + dx, cy + dy) && isWaterT(G.terrain[gi(nrmX(cx + dx), cy + dy)])) sea = true;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = nrmX(cx + dx), y = cy + dy; if (!inB(x, y)) continue; const t = G.terrain[gi(x, y)];
+      if (isWaterT(t) || t === T.SNOW || t === T.MOUNTAIN || G.cities.some((c) => cheb(c.x, c.y, x, y) < md)) continue;
+      const us = unitsAt(gi(x, y)); if (us.length) continue;
+      const s = Math.hypot(dx, dy) + (sea && !isCoastal(x, y) ? 1.5 : 0); if (s < bs) { bs = s; best = [x, y]; }
+    }
+    return best;
+  }
+  function apply(E) {
+    const TB = E === 4 ? T4 : T5, R = { pasa: [], nuevas: [], nocabe: [], fuera: [], obra: [] };
+    // 1. México, Perú y los mayas de la IA: en 1650 solo quedaba libre el Petén
+    for (const k in NACE) {
+      const f = fk(k); if (f < 0 || isH(f) || !G.fac[f] || !G.fac[f].alive) continue;
+      const libre = E === 4 && k === 'may' ? G.cities.find((c) => c.owner === f && nk(c.name) === 'nojpeten') : null;
+      for (const c of G.cities.filter((c) => c.owner === f && c !== libre)) { R.fuera.push(c.name); drop(c); }
+      if (libre) { for (const u of G.units.slice()) if (u.owner === f && !(u.x === libre.x && u.y === libre.y)) removeUnit(u); if (!at(libre).length) garrison(libre, E); continue; }
+      for (const u of G.units.slice()) if (u.owner === f) removeUnit(u);
+      G.fac[f].alive = false; G.fac[f].dormant = true; (G.nacen = G.nacen || {})[k] = 1; FACTIONS[f].name = NACE[k].nom || NACE[k].n;
+    }
+    for (const n of FUERA[E]) { const c = G.cities.find((q) => nk(q.name) === nk(n) && !deJug(q.owner)); if (c && G.cities.filter((q) => q.owner === c.owner).length > 1) { R.fuera.push(c.name); drop(c); } }
+    // el valle central de Chile: en el mapa era todo montaña y Santiago no tenía dónde estar
+    { const x = lonToX(-70.65) - 1, y = latToY(-33.45); for (let d = -1; d <= 1; d++) { const i = gi(x, y + d); if (G.terrain[i] === T.MOUNTAIN) { __mw(G.terrain)[i] = d ? T.PLAINS : T.GRASS; if (G.tbase) G.tbase[i] = G.terrain[i]; } } }
+    // 2. lo que ya está pasa a quien lo gobernaba
+    const L = []; for (const k in TB) { const f = fk(k); if (f < 0 || !(isNeutral(f) || (G.fac[f] && G.fac[f].alive))) continue; TB[k].forEach((r, i) => L.push({ f, r, i })); }
+    L.sort((a, b) => a.i - b.i);
+    const used = new Set(), falta = [];
+    for (const q of L) {
+      const N = q.r[0].split('|').map(nk), lon = q.r[1], lat = q.r[2];
+      const c = G.cities.find((c) => !used.has(c) && N.includes(nk(c.name)) && cheb(c.x, c.y, lonToX(lon), latToY(lat)) <= 6);
+      if (!c) { falta.push(q); continue; }
+      used.add(c); c.size = Math.max(c.size, q.r[3]); if (c.owner === q.f && !isNeutral(q.f)) c.colonial = true; if (c.owner === q.f || deJug(c.owner)) continue;
+      if (!isNeutral(c.owner) && G.cities.filter((o) => o.owner === c.owner).length <= 1) continue;   // nadie se queda sin su última ciudad
+      R.pasa.push(c.name); give(c, q.f, E); c.colonial = true; if (isNeutral(q.f)) c.style = q.r[4];
+    }
+    // 3. lo que falta se funda en su sitio, si cabe
+    for (const { f, r } of falta) {
+      const p = spot(r[1], r[2], r[3] >= 4 || r[0] === 'Santiago de Chile' ? 3 : 2), nm = r[0].split('|'), name = EN ? nm[1] || nm[0] : nm[0]; if (!p) { R.nocabe.push(nm[0]); continue; }
+      const c = { id: G.nextId++, name, owner: f, x: p[0], y: p[1], size: r[3], foodBox: 0, stock: 0, build: null, bld: { templo: 1, granero: 1 }, yf: 0, yp: 0, yg: 0, worked: [], founded: G.turn };
+      if (isCoastal(c.x, c.y)) c.bld.puerto = 1; if (r[3] >= 4) c.bld.mercado = 1; c.colonial = true;
+      if (isNeutral(f)) { c.style = r[4]; c.tl = neutralLevelOf(name); delete c.bld.granero; }
+      G.cities.push(c); __mw(G.cmap).set(gi(c.x, c.y), c); __mw(G.road)[gi(c.x, c.y)] = 1; garrison(c, E); R.nuevas.push(nm[0]); if (isH(f)) R.obra.push(c);
+    }
+    // las que están en el continente de su capital no son colonias: tendrán su camino como las demás
+    for (const c of G.cities) if (c.colonial && !isNeutral(c.owner)) { const cap = G.cities.find((q) => q.owner === c.owner); if (cap && cap !== c && G.landId[gi(c.x, c.y)] === G.landId[gi(cap.x, cap.y)] && cheb(c.x, c.y, cap.x, cap.y) < 45) delete c.colonial; }
+    computeTerritory(); for (const c of G.cities) try { computeCity(c); } catch (e) { }
+    G._rc = null; window.__ciuEp = R;
+  }
+  // ---------- mundo conocido al empezar: 1650 y 1780 ----------
+  // Antes, en 1780 las potencias de ultramar veían todas las costas del mundo (Hawái incluida, recién hallada por Cook) y ningún océano. Ahora cada una
+  // ve los mares que surcaban sus barcos. Derroteros en grados [lon, lat]; más allá de ±180 se sigue contando para no cortar el Pacífico.
+  const GAL_O = [[-99.9, 16.5], [-107, 14.5], [-125, 13], [-150, 12.5], [-180, 13], [-215.2, 13.4], [-235.5, 12.6], [-239, 13.8]];   // Galeón de Manila, ida: Acapulco – Guam – Manila (desde 1565)
+  const GAL_E = [[121, 14], [124.4, 12.6], [129, 17], [139, 26], [150, 33], [165, 37], [185, 39.5], [210, 40], [235.5, 39.5], [239, 34], [245, 28], [250, 22.5], [260.1, 16.5]];   // el tornaviaje, por el norte
+  const MAR_SUR = [[-99.9, 16.5], [-92, 12.5], [-84, 6], [-80.5, -2], [-78.5, -12], [-72.5, -20], [-73.5, -33], [-75.5, -43], [-76, -52], [-68, -57], [-62, -52], [-58, -40]];
+  const ASIA = [[107, -6], [109, 5], [113.5, 21], [122, 27], [129.5, 32.5]];
+  const TASMAN = [[57, -20], [90, -44], [147, -44], [171, -42], [173, -34], [185, -21], [178, -17], [155, -4], [135, -1], [125, -5]], BROUWER = [[18, -36], [75, -39], [112, -27], [106, -7]];
+  const VIAJES = {
+    4: { cat: [[GAL_O, 6], [GAL_E, 6], [MAR_SUR, 6], [[[-79, -1], [-91, -.5]], 4], [[[-78, -12], [-110, -10], [-139, -9.5], [-166, -10.7], [-194, -10.5], [-201, -9]], 3]],   // Mendaña y Quirós: Marquesas, Santa Cruz, Salomón
+      ned: [[TASMAN, 3], [BROUWER, 4], [ASIA, 4], [MAR_SUR.slice(8), 4]], por: [[ASIA, 4]], ing: [[MAR_SUR.slice(8), 4]], rus: [] },
+    5: { cat: [[GAL_O, 6], [GAL_E, 6], [MAR_SUR, 6], [[[-79, -1], [-91, -.5]], 4], [[[-78, -12], [-110, -10], [-139, -9.5], [-166, -10.7], [-194, -10.5], [-201, -9]], 3],
+        [[[-78, -12], [-95, -22], [-109.4, -27.1]], 3], [[[-78, -12], [-115, -16], [-149.5, -17.6], [-130, -27], [-95, -34], [-72, -33]], 3],   // González en Pascua (1770), Boenechea en Tahití (1772-1775)
+        [[[-124.5, 40], [-128, 47], [-135, 54], [-140, 58.5], [-147, 60.5], [-152, 58.5]], 4.5]],   // Pérez, Hezeta, Bodega y Arteaga: costa noroeste hasta Alaska (1774-1779)
+      ing: [[GAL_O, 3.5], [GAL_E, 3.5], [MAR_SUR.slice(6), 4], [ASIA, 4], [[[-76, -56], [-110, -35], [-149.5, -17.6], [-152, -38], [-185, -41], [-210, -36], [-206, -25], [-217, -10.5], [-253, -6]], 3.5],   // Anson publicó la carta del galeón en 1748; Cook, tres viajes (1768-1780)
+        [[[30, -48], [70, -50], [147, -44], [174, -41], [185, -21], [210.5, -17.6], [204, 20], [233, 48], [212, 59], [193, 54], [192, 66]], 3.5], [[[158, 53], [150, 40], [125, 21], [113.5, 21]], 3]],
+      fra: [[GAL_O, 3.5], [GAL_E, 3.5], [ASIA, 4], [[[-62, -52], [-75, -53], [-110, -25], [-149.5, -17.6], [-172, -14], [-192, -15], [-207, -14], [-209, -5], [-225, -1], [-253, -6]], 3.5]],   // Bougainville (1766-1769)
+      ned: [[GAL_O, 3], [TASMAN, 3], [BROUWER, 4], [ASIA, 4], [[[-76, -56], [-109.4, -27.1], [-140, -16], [-172, -14], [-209, -4], [-253, -6]], 3]],   // Roggeveen (1722)
+      por: [[ASIA, 4]], rus: [[[[159, 53], [175, 52.5], [190, 53], [205, 56], [212, 59]], 4]] }   // Bering y los peleteros
+  };
+  const OCEANOS = [[-62, 20, -42, 62], [-98, -62, 8, 46], [20, 78, -42, 25], [78, 109, -38, 24], [105, 124, -9, 24]];   // Atlántico e Índico: ya cruzados por las cinco potencias de ultramar
+  const TIERRAS = { rus: { 4: [[60, 142, 52, 73]], 5: [[60, 180, 50, 73]] } };   // Siberia: el Pacífico en 1639, el estrecho de Bering en 1648
+  // costas que esa potencia aún no conocía ese año [lon0, lon1, lat0, lat1]
+  const IGNOTA = { 4: (k) => [[-180, -100, 43, 70], k === 'ned' ? [143.5, 154, -39, -11] : [112, 155, -45, -11]],
+    5: (k) => (k === 'ing' ? [] : [[-167, -149, 15.5, 27], [-180, k === 'cat' ? -153 : -130, 54, 72]]) };
+  const ULTRAMAR = ['cat', 'por', 'ing', 'fra', 'ned'];
+  window.__conoce = (E, k) => (E === 4 || E === 5) && ULTRAMAR.includes(k);   // sustituye a las franjas rectas de la capital a cada colonia, que cruzaban Asia y el Amazonas
+  const grueso = (x, y) => (typeof vnoise === 'function' ? .8 + .45 * vnoise(x * .09, y * .09, 93) : 1);
+  function conocido(E) {
+    const h = G.human; if (h < 0 || !G.fac[h] || !G.fac[h].alive) return; const k = FACTIONS[h].key, ex = __mw(G.explored), V = VIAJES[E][k], Q = MAP_W / 360; if (!V) return;
+    const en = (B, lo, la) => B.some((b) => lo >= b[0] && lo <= b[1] && la >= b[2] && la <= b[3]), mar = ULTRAMAR.includes(k), ig = mar ? IGNOTA[E](k) : [], ti = (TIERRAS[k] || {})[E] || [];
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      const i = y * MAP_W + x, lo = xToLon(x), la = yToLat(y), nz = (grueso(x, y) - 1) * 14;
+      if (en(ig, lo + nz * .4, la + nz * .3)) ex[i] = 0; else if (!ex[i] && ((mar && isWaterT(G.terrain[i]) && en(OCEANOS, lo + nz, la + nz * .6)) || en(ti, lo + nz, la))) ex[i] = 1;
+    }
+    const disco = (lon, lat, r) => { const cx = Math.round(lonToX(lon)), cy = Math.round(latToY(lat)), R = Math.ceil(r * Q * 1.3); for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = nrmX(cx + dx), y = cy + dy; if (!inB(x, y)) continue; const m = r * Q * grueso(x, y); if (dx * dx + dy * dy <= m * m) ex[gi(x, y)] = 1; } };
+    for (const [P, r] of V) for (let q = 0; q < P.length - 1; q++) { const [a, b] = P[q], [c, d] = P[q + 1], n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 1.2)); for (let t = 0; t <= n; t++) disco(a + (c - a) * t / n, b + (d - b) * t / n, r); }
+    G.explored = ex; try { updateVisibility(); } catch (e) { }
+  }
+
+  // ---------- el Galeón de Manila como ruta de comercio ----------
+  // Manila comercia con Acapulco, y no con la Península; de Acapulco la carga sigue por tierra a Ciudad de México y Veracruz. La ruta usa las reglas de siempre: escolta, corsarios y bloqueos.
+  const cerca = (c, lon, lat) => !!c && cheb(c.x, c.y, lonToX(lon), latToY(lat)) <= 4;
+  const esMan = (c) => cerca(c, 120.98, 14.6), esAca = (c) => cerca(c, -99.9, 16.85), conGal = () => G && (G.startEra === 4 || G.startEra === 5);
+  window.__puertoDe = (p, P) => (conGal() && esMan(p) ? P.find((c) => esAca(c)) : null);
+  let gk = '', gp = null;
+  function galeon() {   // casillas de agua de Manila a Acapulco, siguiendo el tornaviaje
+    const k = G.seed + ':' + G.startEra; if (k === gk) return gp; gk = k; gp = null;
+    const W = GAL_E.slice(1).map(([lo, la]) => [nrmX(Math.round(lonToX(lo))), Math.round(latToY(la))]);
+    const agua = (i) => isWaterT(G.terrain[i]);
+    const tramo = (s, t) => { const prev = new Map([[s, -1]]), q = [s]; for (let h = 0; h < q.length && q.length < 60000; h++) { const i = q[h]; if (i === t) { const o = []; for (let j = t; j !== -1; j = prev.get(j)) o.push(j); return o.reverse(); } const x = i % MAP_W, y = (i / MAP_W) | 0; for (const [dx, dy] of DIRS8) { if (!inB(nrmX(x + dx), y + dy)) continue; const j = gi(nrmX(x + dx), y + dy); if (prev.has(j) || !(agua(j) || j === t)) continue; prev.set(j, i); q.push(j); } } return null; };
+    const A = G.cities.find(esMan), B = G.cities.find(esAca); if (!A || !B) { gk = ''; return null; }
+    const pts = [gi(A.x, A.y), ...W.slice(0, -1).map(([x, y]) => gi(x, y)).filter(agua), gi(B.x, B.y)]; let out = [];
+    for (let q = 0; q < pts.length - 1; q++) { let r = null; const y0 = (pts[q] / MAP_W) | 0, x0 = pts[q] % MAP_W, y1 = (pts[q + 1] / MAP_W) | 0, x1 = pts[q + 1] % MAP_W;
+      const l = []; eraLine(0, x0, y0, x1, y1, (i) => l.push(i)); r = l.slice(q ? 0 : 1, q === pts.length - 2 ? -1 : undefined).every(agua) ? l : tramo(pts[q], pts[q + 1]); if (!r) return null; out = out.concat(q ? r.slice(1) : r); }
+    return (gp = out.filter(agua));
+  }
+  // las cuentas de fin de turno preguntan miles de veces si un recurso llega por mar: dentro de ellas, la respuesta se guarda y al acabar se olvida
+  let memo = null;
+  function deprisa() {
+    if (typeof worldUpdate !== 'function' || typeof resSupply !== 'function' || resSupply.__ce) return;
+    const _wu = worldUpdate; worldUpdate = function () { const m0 = memo; memo = new Map(); try { return _wu.apply(this, arguments); } finally { memo = m0; } };
+    const _rs = resSupply; resSupply = function (from, to, key) { if (!memo) return _rs.apply(this, arguments); const k = from + ':' + to + ':' + key; if (memo.has(k)) return memo.get(k); const r = _rs.apply(this, arguments); memo.set(k, r); return r; };
+    resSupply.__ce = 1;
+  }
+  function engancha() {   // __rutaMar nace más abajo en el archivo (parte «mares»): se envuelve al empezar o cargar
+    const _rm = window.__rutaMar; if (typeof _rm !== 'function' || _rm.__gal) return;
+    window.__rutaMar = function (a, b) {
+      if (conGal() && a && b) try { const ida = esMan(a) && esAca(b); if (ida || (esAca(a) && esMan(b))) { const p = galeon(); if (p && p.length > 2) return { path: ida ? p.slice() : p.slice().reverse(), tipo: 'oceano' }; } } catch (e) { console.error('ciudades_epocas/galeon', e); }
+      return _rm.apply(this, arguments); };
+    window.__rutaMar.__gal = 1;
+  }
+  setTimeout(() => { engancha(); deprisa(); }, 0);
+  function caminoReal() { const f = (lo, la) => G.cities.find((c) => cerca(c, lo, la)), A = f(-99.9, 16.85), M = f(-99.13, 19.43), V = f(-96.13, 19.2);
+    if (A && M && V && A !== M) for (const [a, b] of [[A, M], [M, V]]) if (a.owner === b.owner) eraLine(a.owner, a.x, a.y, b.x, b.y, (i) => { if (!isWaterT(G.terrain[i])) __mw(G.road)[i] = 1; }); G._rc = null; G.terrV = (G.terrV || 0) + 1; }
+  if (typeof ERA_DIPLO !== 'undefined' && !ERA_DIPLO[4].deal.some((d) => d[0] === 'cat' && d[1] === 'bud')) ERA_DIPLO[4].deal.push(['cat', 'bud']);   // plata por seda en Manila
+  // mientras no nacen, México y Perú llevan su nombre de nación y no el de otro pueblo
+  const nombres = () => { try { if (G && G.nacen) for (const k in G.nacen) { const F = FACTIONS[fk(k)]; if (F && NACE[k]) F.name = NACE[k].nom || NACE[k].n; } } catch (e) { } };
+  for (const n of ['applySkin', 'initAfterLoad']) if (typeof window[n] === 'function') { const o = window[n]; window[n] = function () { const r = o.apply(this, arguments); nombres(); return r; }; }
+  const mias = () => G.cities.filter((c) => c.owner === G.human).length;
+  // la meta de ciudades de la campaña crece con las que se añaden al empezar (si no, España la tendría cumplida el primer turno)
+  if (typeof ERA_CAMP !== 'undefined') for (const k in ERA_CAMP) for (const E of [4, 5]) for (const st of ((ERA_CAMP[k] || [])[E] || {}).stages || []) {
+    const it = st.items && st.items[0]; if (!it || typeof it.need !== 'number') continue; const n0 = it.need;
+    Object.defineProperty(it, 'need', { enumerable: true, configurable: true, get: () => n0 + (typeof G !== 'undefined' && G && G.startEra === E && G.ciuMas > 0 ? G.ciuMas : 0) });
+  }
+  const _in = initNeutral;
+  initNeutral = function () {
+    const r = _in.apply(this, arguments);
+    try { const E = G.startEra | 0; if ((E === 4 || E === 5) && !(typeof RAND !== 'undefined' && RAND.on)) { const n = mias(); apply(E); G.ciuMas = Math.max(0, mias() - n); } } catch (e) { console.error('ciudades_epocas', e); }
+    return r;
+  };
+  // las ciudades añadidas al jugador empiezan ya con una obra en marcha (se puede cambiar): si no, el primer turno serían cincuenta preguntas
+  const _sg = startGame;
+  startGame = function () {
+    engancha(); deprisa(); window.__ciuEp = null; const r = _sg.apply(this, arguments);
+    try { const E = G && (G.startEra | 0); if ((E === 4 || E === 5) && !(typeof RAND !== 'undefined' && RAND.on)) { caminoReal(); conocido(E); nombres(); for (const c of G.cities) computeCity(c); UI.terrOv = null; UI.dirty = true; } } catch (e) { console.error('ciudades_epocas/mapa', e); }
+    try {
+      const L = window.__ciuEp && window.__ciuEp.obra; window.__ciuEp && delete window.__ciuEp.obra;
+      if (L) L.forEach((c, i) => { if (c.dead || c.build) return; const B = ['mercado', 'biblioteca', 'murallas', 'cuartel', 'acueducto'], k = i % B.length; for (const b of B.slice(k).concat(B.slice(0, k))) if (BUILDINGS[b] && !c.bld[b] && canBuild(c, 'building', b)) { c.build = { kind: 'building', key: b }; break; } });
+      if (L && typeof updateTopbar === 'function') updateTopbar();
+    } catch (e) { console.error('ciudades_epocas/obras', e); }
+    return r;
+  };
+  // gobernar muchas plazas al otro lado del mar: a la Corona le llega una parte menor cuantas más son, y la ciencia de todo el reino baja igual. Hasta 8, todo; con 45, algo más de un tercio
+  let key = '', num = {};
+  const plazas = (f) => { const k = G.turn + ':' + G.cities.length + ':' + G.seed; if (k !== key) { key = k; num = {}; } if (num[f] == null) { let n = 0; for (const c of G.cities) if (c.owner === f && c.colonial) n++; num[f] = n; } return num[f]; };
+  const _cc = computeCity;
+  computeCity = function (c) {
+    const r = _cc.apply(this, arguments);
+    try {
+      if (c && !isNeutral(c.owner) && (G.startEra === 4 || G.startEra === 5)) {
+        const n = plazas(c.owner);
+        if (n > 8) {
+          const m = 22 / (14 + n), q = Math.round(m * 100); c.ys = Math.round((c.ys || 0) * m);
+          if (c.colonial) { c.yp = Math.max(1, Math.round(c.yp * m)); c.yg = Math.round(c.yg * m); }
+          const t = c.colonial ? (EN ? `Overseas: with ${n} towns across the sea, the Crown receives ${q}% of their production, gold and science` : `Ultramar: con ${n} plazas al otro lado del mar, a la Corona le llega el ${q} % de su producción, su oro y su ciencia`)
+            : (EN ? `Overseas: governing ${n} towns across the sea takes up the scholars of the realm: ${q}% of its science remains` : `Ultramar: gobernar ${n} plazas al otro lado del mar ocupa a los letrados del reino: queda el ${q} % de su ciencia`);
+          const p = String(c.fvTxt || '').split(' · ').filter((x) => x && !/^(Ultramar|Overseas):/.test(x)); c.fvTxt = p.concat(t).join(' · ');
+        }
+      }
+    } catch (e) { console.error('ciudades_epocas/ultramar', e); }
+    return r;
+  };
+  if (typeof emergenceTurn === 'function' && typeof DORMANT !== 'undefined') {
+    const _et = emergenceTurn;
+    emergenceTurn = function () {
+      try {
+        if (G.nacen) for (const k in G.nacen) {
+          const D = NACE[k], f = fk(k); if (!D || f < 0 || turnYear() < D.year) continue;
+          if (G.fac[f].alive || !G.fac[f].dormant) { delete G.nacen[k]; continue; }
+          const P = ['cat', 'neu'].concat(k === 'may' ? ['mes'] : []).map(fk).filter((i) => i >= 0);
+          if (G.cities.filter((c) => P.includes(c.owner) && !isH(c.owner) && inRegion(c, D.region)).length < D.min) continue;   // si América es del jugador, no se la quita nadie por calendario
+          DORMANT[k] = Object.assign({ parents: ['cat', 'neu'].concat(k === 'may' ? ['mes'] : []) }, D);
+          try { if (emergeCiv(f)) { delete G.nacen[k]; if (typeof applySkin === 'function') applySkin(f, G.fac[f].era | 0); } } finally { delete DORMANT[k]; }
+        }
+      } catch (e) { console.error('ciudades_epocas/nacen', e); }
+      return _et.apply(this, arguments);
+    };
+  }
+})(); } catch (e) { console.error('ciudades_epocas', e); }
+/* [/ciudades_epocas] */
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -39286,7 +39551,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
     const laneName = l => TX.lanes[l];
     /* frente como icono: tres franjas, la suya encendida */
-    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px"><title>${TX.lanes[l]}</title>${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
+    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px" title="${TX.lanes[l]}">${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
     const yOfLane = l => LY[laneScreen(l)], kOfLane = l => LK[laneScreen(l)];
     const dirOf = side => side === hs ? 1 : -1;   // el jugador siempre a la izquierda, mirando a la derecha
     const cx = LW / 2;
@@ -44127,7 +44392,7 @@ try { (function () {
     const sets = cityResSets();
     for (const f in porF) { const cap = capitalOf(+f); if (!cap) continue; const net = roadReach(cap), hub = porF[f].filter((p) => p === cap || net.has(p.id)); if (!hub.length) continue; const seen = new Set();
       for (const p of porF[f]) { if (hub.includes(p) || seen.has(p.id)) continue; const g = cityTrade(p).g; for (const id of roadReach(p)) seen.add(id);
-        if (g > 0) add(p, near(hub, p)[0], { [f]: g * TURN_ECON }, [...(sets.get(p.id) || [])].slice(0, 4)); } }
+        if (g > 0) add(p, window.__puertoDe && __puertoDe(p, porF[f]) || near(hub, p)[0], { [f]: g * TURN_ECON }, [...(sets.get(p.id) || [])].slice(0, 4)); } }
     const L = []; for (const r of M.values()) { let q = null; try { q = window.__rutaMar && __rutaMar(r.a, r.b, r.a.owner); } catch (e) { console.error('[piratas] ruta', e); } if (!q || !q.path || q.path.length < 3) continue; r.path = q.path; r.tipo = q.tipo; r.sp = r.res.some((k) => SPICES.includes(k)); L.push(r); }
     C = { g: G, s: sig(), L, by: new Map(L.map((r) => [r.k, r])) }; return L;
   }
@@ -46148,3 +46413,66 @@ try { (function () {
     });
   };
 })(); } catch (e) { console.error(e); }
+/* [notas] Hugo, 25-dic: fuera los carteles blancos del navegador (title). Todo lo que tenga title enseña su texto en una nota
+   oscura como la de la ficha; el title se aparta mientras el ratón está encima y vuelve al salir, para que nada que lo lea falle.
+   Si el texto ya se lee en el propio botón, no sale nada. Con el dedo no cambia nada. */
+(function () {
+  if (typeof document === 'undefined' || !document.head || window.__notas) return; window.__notas = 1;
+  const css = document.createElement('style');
+  css.textContent = `#nota-osc{position:fixed;left:0;top:0;z-index:2147483647;max-width:300px;width:max-content;box-sizing:border-box;padding:7px 12px;pointer-events:none;visibility:hidden;background:#15171cf5;border:1px solid #6b5a30;border-radius:6px;box-shadow:0 6px 18px #0008;font:italic 13.5px/1.35 Georgia,serif;color:#d9cfb4;white-space:pre-line;text-align:left;text-transform:none;letter-spacing:0}#nota-osc.si{visibility:visible}`;
+  document.head.appendChild(css);
+  const N = document.createElement('div'); N.id = 'nota-osc'; N.setAttribute('role', 'tooltip');
+  let el = null, quit = [], t = 0;
+  const plano = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}%+−-]+/gu, ' ').trim();
+  const yaSeLee = (s, e) => { const v = ' ' + plano(e.innerText) + ' '; return v.length > 2 && plano(s).split(' ').every(w => v.includes(' ' + w + ' ')); };
+  // la orden de la ficha tiene su nota fija debajo (ficha_mapa)
+  const enFicha = e => !!(window.__ficha && window.__ficha() && e.closest('#panel .ibtn'));
+  const sinTitulo = e => { const s = e.getAttribute('title'); if (s === null) return null; e.removeAttribute('title'); const q = quit.find(k => k[0] === e); if (q) q[1] = s; else quit.push([e, s]); return s; };
+  // un cambio de title con el ratón encima (contadores, botones que cambian de estado) se recoge al momento
+  const mo = new MutationObserver(L => { for (const m of L) if (m.target.hasAttribute('title')) { const s = sinTitulo(m.target); if (m.target === el) { el.__nota = s; if (N.classList.contains('si')) pinta(); } } });
+  function fuera() {
+    clearTimeout(t); mo.disconnect(); N.classList.remove('si');
+    for (const [e, s] of quit) if (!e.hasAttribute('title')) e.setAttribute('title', s);
+    quit = []; el = null; document.querySelectorAll('.nota-mas').forEach(e => e.remove());
+  }
+  // vista de ciudad: el edificio o la unidad ya tiene su nota junto a la ficha; solo se le añade lo que le falte (coste)
+  function enCiudad(e, s) {
+    if (!e.closest('#cv-prod .item,.cv-chip')) return false;
+    const n = document.querySelector('#mz .cvp-nota:not(.cvp-lug)'); if (!n || getComputedStyle(n).visibility !== 'visible') return false;
+    const v = plano(n.innerText), r = s.split(/ — | · /).map(x => x.trim()).filter(x => x && !v.includes(plano(x)));
+    document.querySelectorAll('.nota-mas').forEach(q => q.remove());
+    if (r.length) { const i = document.createElement('i'); i.className = 't no nota-mas'; i.textContent = r.join(' · '); n.appendChild(i); }
+    return true;
+  }
+  function pinta() {
+    if (!el || !el.isConnected) return fuera();
+    const s = String(el.__nota || '').replace(/[ \t]+/g, ' ').replace(/[\s·—]+$/, '').trim();
+    if (!s || enCiudad(el, s) || yaSeLee(s, el)) return N.classList.remove('si');
+    const pa = document.fullscreenElement || document.body; if (N.parentNode !== pa) pa.appendChild(N);
+    N.textContent = s; N.classList.add('si');
+    const r = el.getBoundingClientRect(), w = N.offsetWidth, h = N.offsetHeight, W = innerWidth, H = innerHeight, m = 8, f = el.closest('#ficha');
+    let x, y;
+    if (f && f.getBoundingClientRect().left > w + 2 * m) { x = f.getBoundingClientRect().left - w - m; y = r.top + r.height / 2 - h / 2; }   // a la izquierda de la ficha: no tapa la lista
+    else { x = r.left + r.width / 2 - w / 2; y = r.bottom + m; if (y + h > H - 4) y = r.top - h - m; }
+    N.style.left = Math.round(Math.max(4, Math.min(W - w - 4, x))) + 'px'; N.style.top = Math.round(Math.max(4, Math.min(H - h - 4, y))) + 'px';
+  }
+  document.addEventListener('pointerover', ev => {
+    if (ev.pointerType !== 'mouse') { if (el) fuera(); return; }
+    const o = ev.target && ev.target.closest ? ev.target : null; if (!o) return;
+    if (el && el.contains(o) && !o.closest('[title]')) return;
+    const c = o.closest('[title]'); if (el && (!c || !el.contains(c))) { const s = el; if (!s.contains(o)) fuera(); }
+    if (el && c && el.contains(c)) fuera();
+    const d = o.closest('[title]'); if (!d) return;
+    // se apartan también los title de los padres: si no, el navegador enseñaría el siguiente
+    const sale = !enFicha(d);
+    for (let e = d; e; e = e.parentElement) if (e.hasAttribute('title') && !enFicha(e)) { const s = sinTitulo(e); if (e === d) d.__nota = s; mo.observe(e, { attributes: true, attributeFilter: ['title'] }); }
+    if (!sale) return;
+    el = d; clearTimeout(t); t = setTimeout(pinta, 220);
+  }, true);
+  document.addEventListener('pointerout', ev => { if (!el && !quit.length) return; const a = ev.relatedTarget; if (a && a.nodeType === 1 && el && el.contains(a)) return; fuera(); }, true);
+  document.addEventListener('pointerdown', () => { clearTimeout(t); N.classList.remove('si'); }, true);
+  document.addEventListener('scroll', () => { if (el) { clearTimeout(t); N.classList.remove('si'); } }, true);
+  // si la pantalla se rehace bajo el ratón, la nota de lo que ya no está se quita
+  setInterval(() => { if (el && !el.isConnected) fuera(); }, 250);
+})();
+/* [/notas] */
