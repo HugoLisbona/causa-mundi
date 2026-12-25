@@ -123,7 +123,7 @@ const FACTIONS = [
     bonus: "Trade: +20 % gold and Knights 20 % cheaper.",
     capital: "Cairo",
     start: [["Istanbul", 29, 41], ["Cairo", 31.2, 30], ["Baghdad", 44.4, 33.3]],
-    names: ["Damascus", 'Meca', 'Fez', 'Trípoli', "Alexandria", 'Ankara', 'Tabriz', 'Basora', 'Alepo', 'Túnez', 'Argel', 'Isfahán', 'Mosul', 'Medina', "Jerusalem", 'Samarcanda', 'Bursa', 'Adrianópolis', 'Salónica', 'Kairuán', 'Marrakech', 'Shiraz'] },
+    names: ["Damascus", "Mecca", 'Fez', 'Trípoli', "Alexandria", 'Ankara', 'Tabriz', 'Basora', 'Alepo', 'Túnez', 'Argel', 'Isfahán', 'Mosul', 'Medina', "Jerusalem", 'Samarcanda', 'Bursa', 'Adrianópolis', 'Salónica', 'Kairuán', 'Marrakech', 'Shiraz'] },
   { key: 'bud', name: 'China', adj: 'china', color: '#f9a825', light: '#fff59d', temple: 'Pagoda',
     bonus: "Harmony: cities grow 15 % faster.",
     capital: "Beijing",
@@ -364,7 +364,7 @@ function civSpecial(f) { const F = FACTIONS[f]; if (!F || F.neutral || typeof G 
 { // pieles por época de las civilizaciones separadas y correcciones de las existentes
   const K = (name, adj, color, light, temple, start, leader) => ({ name, adj, color, light, temple, start, leader });
   SKINS.cat = [K("Iberians and Tartessians", 'ibera', '#a1572b', '#e0b08a', "Shrine", ['Tartessos', 'Gadir', 'Sagunto'], "Arganthonios"), K("Iberians and Celtiberians", 'ibera', '#b5651d', '#e8c08c', "Shrine", ['Sagunto', 'Numancia', 'Gadir'], "Viriathus"), K("Visigoths and Christian kingdoms", 'visigoda', '#ad1457', '#f48fb1', "Church", ['Toledo', 'Mérida', 'Cartagena'], "Reccared")];
-  SKINS.isl = [K("Peoples of Arabia", "Arab", '#8d6e2a', '#e6d28a', "Shrine", ['Marib', 'Dedán', 'Tarut'], "Queen of Sheba"), K("Nabataeans and Sabaeans", 'nabatea', '#a1743a', '#f0d9a8', "Temple", ['Petra', 'Marib', 'Gerrha'], 'Aretas III'), K("Caliphate", 'califal', '#2e7d32', '#a5d6a7', "Mosque", ['Meca', 'Medina', "Damascus"], 'Harún al-Rashid')];
+  SKINS.isl = [K("Peoples of Arabia", "Arab", '#8d6e2a', '#e6d28a', "Shrine", ['Marib', 'Dedán', 'Tarut'], "Queen of Sheba"), K("Nabataeans and Sabaeans", 'nabatea', '#a1743a', '#f0d9a8', "Temple", ['Petra', 'Marib', 'Gerrha'], 'Aretas III'), K("Caliphate", 'califal', '#2e7d32', '#a5d6a7', "Mosque", ["Mecca", 'Medina', "Damascus"], 'Harún al-Rashid')];
   SKINS.pro = [K("Baltic peoples", 'germana', '#546e7a', '#b0bec5', "Stone circle", ['Hedeby', 'Biskupin', 'Tollense'], "Chief of the Cimbri"), K("Germanic peoples", 'germana', '#37474f', '#b0bec5', "Shrine", ['Teutoburgo', 'Carnuntum', 'Colonia Agrippina'], "Arminius"), SKINS.pro[2]];
   SKINS.fra = [K("Celts", 'celta', '#5c6bc0', '#c5cae9', "Shrine", ['Alesia', 'Hallstatt', 'Heuneburg'], "Brennus"), K("Gauls", "Gallic", '#3949ab', '#9fa8da', "Temple", ['Alesia', 'Manching', 'Bibracte'], "Vercingetorix"), SKINS.fra[2]];
   SKINS.sea = [K("Ban Chiang and Funan", 'funanesa', '#827717', '#e6ee9c', 'Altar', ['Ban Chiang', 'Óc Eo', 'Kedah'], 'Hun Tian'), K("Funan and Champa", 'champa', '#9e9d24', '#f0f4c3', "Temple", ['Óc Eo', 'Nakhon Pathom', 'Srivijaya'], 'Jayavarman'), K("Khmer Empire", 'jemer', '#c0ca33', '#f0f4c3', "Temple", ['Sambor Prei Kuk', 'Nakhon Pathom', 'Sri Ksetra'], 'Suryavarman II')];
@@ -471,7 +471,7 @@ Object.assign(LATE, {
   pol: [["Kingdom of Poland", "Polish", "Sigismund I the Old"], ["Polish-Lithuanian Commonwealth", "Polish", "Juan II Casimiro"], ["Polish-Lithuanian Commonwealth", "Polish", "Estanislao Poniatowski"], ["Reborn Poland", "Polish", "Józef Piłsudski"], ["Poland", "Polish", "Władysław Gomułka"]],
 });
 /* [civ_cartago] */ LATE.car = [["Saadian Morocco","Saadian","Ahmad al-Mansur"],["Alaouite Morocco","Alaouite","Moulay Ismail"],["Sultanate of Morocco","Moroccan","Hassan I"],["Morocco","Moroccan","Abd el-Krim"],["Morocco","Moroccan","Hassan II"]];
-/* [civs_nuevas] */ LATE.inc = [["Tawantinsuyu","Inca","Topa Inca Yupanqui"],["Andean peoples","Andean","Juan Santos Atahualpa"],["Andean peoples","Andean","Túpac Amaru II"],["Peru","Peruvian","Augusto B. Leguía"],["Peru","Peruvian","Juan Velasco Alvarado"]]; LATE.may = [["Maya city-states","Maya","Ajaw Kan Ek'"],["Free Maya of the Petén","Maya","Ajaw Kan Ek'"],["Maya of Yucatán and Guatemala","Maya","Atanasio Tzul"],["Guatemala and Yucatán","Maya","Felipe Carrillo Puerto"],["Guatemala","Guatemalan","Rigoberta Menchú"]]; LATE.mon = [["Northern Yuan","Mongol","Dayan Khan"],["Khalkha Mongols","Mongol","Zanabazar"],["Qing Mongolia","Mongol","Danzanravjaa"],["Qing Mongolia","Mongol","Bogd Khan"],["Mongolia","Mongolian","Yumjaagiin Tsedenbal"]]; LATE.zul = [["Nguni peoples","Nguni","Malandela"],["Nguni chiefdoms","Nguni","Jama kaNdaba"],["Mthethwa paramountcy","Nguni","Dingiswayo"],["Zululand and Natal","Zulu","Dinuzulu"],["South Africa","South African","Albert Luthuli"]];
+/* [civs_nuevas] */ LATE.inc = [["Tawantinsuyu","Inca","Topa Inca Yupanqui"],["Andean peoples","Andean","Juan Santos Atahualpa"],["Andean peoples","Andean","Túpac Amaru II"],["Peru","Peruvian","Augusto B. Leguía"],["Peru","Peruvian","Juan Velasco Alvarado"]]; LATE.may = [["Maya city-states","Maya","Ajaw Kan Ek'"],["Free Maya of the Petén","Maya","Ajaw Kan Ek'"],["Maya of Yucatán and Guatemala","Maya","Atanasio Tzul"],["Guatemala and Yucatán","Maya","Felipe Carrillo Puerto"],["Guatemala","Guatemalan","Rigoberta Menchú"]]; LATE.mon = [["Northern Yuan","Mongol","Dayan Khan"],["Khalkha Mongols","Mongol","Zanabazar"],["Qing Mongolia","Mongol","Danzanravjaa"],["Qing Mongolia","Mongol","Bogd Khan"],["Mongolia","Mongolian","Anandyn Amar"]]; LATE.zul = [["Nguni peoples","Nguni","Malandela"],["Nguni chiefdoms","Nguni","Jama kaNdaba"],["Mthethwa paramountcy","Nguni","Dingiswayo"],["Zululand and Natal","Zulu","Dinuzulu"],["South Africa","South African","Albert Luthuli"]];
 for (const k of Object.keys(LATE)) LATE[k].forEach((q, i) => { SKINS[k][3 + i] = Object.assign({}, SKIN_BASE[k], { name: q[0], adj: q[1], leader: q[2] }); });
 for (const k of Object.keys(SKINS)) if (SKINS[k][6] && !SKINS[k][7]) SKINS[k][7] = SKINS[k][6];
 // aplica la civilización que corresponde a la época; devuelve la anterior para anunciar el cambio
@@ -672,7 +672,7 @@ const ERA_STARTS = {
 Object.assign(ERA_STARTS, {
   cat: { startE: [[['Tartessos', -6.2, 37.2], ['Gadir', -6.3, 36.5], ['Sagunto', -0.27, 39.68]], [['Sagunto', -0.27, 39.68], ['Gadir', -6.3, 36.5], ['Numancia', -2.45, 41.78]], [['Toledo', -4.0, 39.9], ['Mérida', -6.34, 38.92], ['Cartagena', -1.0, 37.6], ['Barcelona', 2.17, 41.4]]],
     namesE: ['Tarraco', 'Itálica', 'Corduba', 'Emerita', 'Bracara', 'Pompaelo', 'Caesaraugusta', 'Olisipo', 'Valentia', 'Asturica', 'Lucus', 'Segóbriga', "Malacca", 'Ilerda', 'Hispalis', 'Calagurris'] },
-  isl: { startE: [[['Marib', 45.35, 15.43], ['Dedán', 37.93, 26.62], ['Tarut', 50.05, 26.57]], [['Petra', 35.44, 30.33], ['Marib', 45.35, 15.43], ['Gerrha', 49.9, 25.9]], [['Meca', 39.83, 21.42], ['Medina', 39.6, 24.5], ["Damascus", 36.3, 33.5], ['Najrán', 44.1, 17.5]]],
+  isl: { startE: [[['Marib', 45.35, 15.43], ['Dedán', 37.93, 26.62], ['Tarut', 50.05, 26.57]], [['Petra', 35.44, 30.33], ['Marib', 45.35, 15.43], ['Gerrha', 49.9, 25.9]], [["Mecca", 39.83, 21.42], ['Medina', 39.6, 24.5], ["Damascus", 36.3, 33.5], ['Najrán', 44.1, 17.5]]],
     namesE: ['Saba', 'Hegra', 'Taima', 'Najrán', 'Sana', 'Adén', 'Jaybar', 'Kufa', 'Basora', 'Bostra', "Palmyra", 'Alepo', 'Mosul', 'Fustat', 'Kairuán', 'Córdoba', 'Samarra'] },
   pro: { startE: [[['Goseck', 11.88, 51.2], ['Carnac', -3.08, 47.58], ['Tollense', 13.1, 53.7]], [['Hallstatt', 13.65, 47.56], ['Biskupin', 17.7, 52.8], ['Heuneburg', 9.43, 48.07]], ERA_STARTS.pro.startE[2]], namesE: ERA_STARTS.pro.namesE },
   fra: { startE: [[['Alesia', 4.5, 47.54], ['Hallstatt', 13.65, 47.56], ['Heuneburg', 9.43, 48.07]], [['Alesia', 4.5, 47.54], ['Manching', 11.5, 48.7], ['Bibracte', 4.03, 46.93]], ERA_STARTS.fra.startE[2]], namesE: ERA_STARTS.fra.namesE },
@@ -700,7 +700,7 @@ for (const F of FACTIONS) { const E = ERA_STARTS[F.key]; if (E) { F.startE = E.s
 
 const REAL_CITIES = {
   cat: [['Madrid', -3.7, 40.4], ['Burgos', -3.7, 42.34], ['Zaragoza', -0.9, 41.65], ['Barcelona', 2.17, 41.4], ['Toledo', -4.0, 39.9], ['Granada', -3.6, 37.2], ['Bilbao', -2.93, 43.26], ['León', -5.57, 42.6], ['Nápoles', 14.25, 40.85], ['Palermo', 13.36, 38.1], ['Génova', 8.93, 44.4], ['Florencia', 11.25, 43.77], ['Milán', 9.19, 45.46], ["Venice", 12.3, 45.44], ['Santiago', -8.54, 42.88], ['Valladolid', -4.72, 41.65], ['Córdoba', -4.78, 37.88], ['Palma', 2.65, 39.57], ['Cagliari', 9.1, 39.2], ['Turín', 7.68, 45.07], ['Santo Domingo', -69.9, 18.5, 4], ["Havana", -82.4, 23.1, 4], ['Lima', -77.04, -12.05, 4], ['Manila', 120.98, 14.6, 4]],
-  isl: [["Damascus", 36.3, 33.5], ['Meca', 39.8, 21.4], ['Medina', 39.6, 24.5], ['Alepo', 37.16, 36.2], ["Jerusalem", 35.2, 31.8], ["Alexandria", 29.9, 31.2], ['Trípoli', 13.2, 32.9], ['Túnez', 10.2, 36.8], ['Argel', 3.06, 36.75], ['Fez', -5, 34], ['Marrakech', -8, 31.6], ['Ankara', 32.85, 39.9], ['Bursa', 29.06, 40.2], ['Adrianópolis', 26.55, 41.67], ['Salónica', 22.95, 40.64], ['Basora', 47.8, 30.5], ['Mosul', 43.1, 36.3], ['Tabriz', 46.3, 38.1], ['Isfahán', 51.7, 32.65], ['Samarcanda', 66.97, 39.65], ['Shiraz', 52.5, 29.6]],
+  isl: [["Damascus", 36.3, 33.5], ["Mecca", 39.8, 21.4], ['Medina', 39.6, 24.5], ['Alepo', 37.16, 36.2], ["Jerusalem", 35.2, 31.8], ["Alexandria", 29.9, 31.2], ['Trípoli', 13.2, 32.9], ['Túnez', 10.2, 36.8], ['Argel', 3.06, 36.75], ['Fez', -5, 34], ['Marrakech', -8, 31.6], ['Ankara', 32.85, 39.9], ['Bursa', 29.06, 40.2], ['Adrianópolis', 26.55, 41.67], ['Salónica', 22.95, 40.64], ['Basora', 47.8, 30.5], ['Mosul', 43.1, 36.3], ['Tabriz', 46.3, 38.1], ['Isfahán', 51.7, 32.65], ['Samarcanda', 66.97, 39.65], ['Shiraz', 52.5, 29.6]],
   bud: [['Xi\'an', 108.9, 34.3], ['Luoyang', 112.45, 34.6], ['Hangzhou', 120.15, 30.27], ["Canton", 113.26, 23.13], ['Wuhan', 114.3, 30.6], ['Kunming', 102.7, 25], ['Suzhou', 120.6, 31.3], ['Fuzhou', 119.3, 26.07], ['Shenyang', 123.4, 41.8], ['Lhasa', 91.1, 29.65], ['Jinan', 117, 36.65], ['Taiyuan', 112.55, 37.87], ['Datong', 113.3, 40.1], ['Lanzhou', 103.8, 36.06], ['Tianjin', 117.2, 39.1], ['Chongqing', 106.55, 29.56], ['Changsha', 112.9, 28.2], ['Xiamen', 118.1, 24.5], ['Harbin', 126.6, 45.75]],
   pro: [['Hamburgo', 9.99, 53.55], ['Múnich', 11.58, 48.14], ['Núremberg', 11.08, 49.45], ['Leipzig', 12.37, 51.34], ['Fráncfort', 8.68, 50.11], ['Dresde', 13.74, 51.05], ["Prague", 14.42, 50.08], ['Budapest', 19.04, 47.5], ['Salzburgo', 13.05, 47.8], ["Strasbourg", 7.75, 48.58], ['Stuttgart', 9.18, 48.78], ['Lübeck', 10.69, 53.87], ['Bremen', 8.8, 53.08], ['Königsberg', 20.5, 54.7], ['Zúrich', 8.54, 47.37], ["Amsterdam", 4.9, 52.37], ['Breslavia', 17.04, 51.1], ['Hannover', 9.73, 52.37], ['Magdeburgo', 11.63, 52.13]],
   mes: [['Texcoco', -98.9, 19.5], ['Cholula', -98.3, 19.06], ['Tikal', -89.62, 17.22], ['Calakmul', -89.8, 18.1], ['Palenque', -92, 17.5], ['Uxmal', -89.77, 20.36], ['Chichén Itzá', -88.57, 20.68], ['Tula', -99.34, 20.06], ['Tlaxcala', -98.2, 19.3], ['Copán', -89.15, 14.84], ['Mitla', -96.3, 16.9], ['Tulum', -87.43, 20.2], ['Cempoala', -96.4, 19.4], ['Kaminaljuyú', -90.5, 14.6]],
@@ -2728,7 +2728,7 @@ function impMigrateFac(s, CI) {
 }
 // ---------- ciudades neutras ----------
 // primera época en que existe cada ciudad neutra [época, nombre antiguo, primera época con ese nombre]; el resto aparece desde 1492
-const NEUTRAL_AGE = { 'Venecia': [2], 'Lisboa': [3, 'Olisipo', 1], 'Kiev': [2], 'Jerusalén': [0], 'La Meca': [3], 'Alejandría': [2], 'Tánger': [3, 'Tingis', 1], 'Adén': [1], 'Samarcanda': [3, 'Maracanda', 1], 'Cantón': [3, 'Panyu', 1], 'Lhasa': [2], 'Seúl': [3, 'Wirye', 2], 'Cahokia': [1, null, 1, 2], 'Tiahuanaco': [2, null, 2, 2], 'Chan Chan': [2, null, 2, 3], 'Gran Zimbabue': [3, null, 3, 3], 'Karakórum': [9], 'Sibir': [3, null, 3, 3], 'Estadacona': [3, null, 3, 3], 'Kazán': [3, null, 3, 3], 'Astracán': [3, null, 3, 3] };
+const NEUTRAL_AGE = { 'Venice': [2], 'Lisbon': [3, 'Olisipo', 1], 'Kiev': [2], 'Jerusalem': [0], 'Mecca': [3], 'Alexandria': [2], 'Tánger': [3, 'Tingis', 1], 'Adén': [1], 'Samarcanda': [3, 'Maracanda', 1], 'Canton': [3, 'Panyu', 1], 'Lhasa': [2], 'Seoul': [3, 'Wirye', 2], 'Cahokia': [1, null, 1, 2], 'Tiahuanaco': [2, null, 2, 2], 'Chan Chan': [2, null, 2, 3], 'Great Zimbabwe': [3, null, 3, 3], 'Karakórum': [9], 'Sibir': [3, null, 3, 3], 'Estadacona': [3, null, 3, 3], 'Kazán': [3, null, 3, 3], 'Astracán': [3, null, 3, 3] };
 function initNeutral() {
   G._md = KS(3);
   const E0 = G.startEra || 0;
@@ -6845,7 +6845,7 @@ function roadLinks(f) {
     const s = gi(c.x, c.y); if (seen.has(s)) continue; comps++;
     const q = [s]; seen.set(s, comps); let n = 0;
     while (q.length) { const i = q.pop(); if (G.cmap.has(i) && G.cmap.get(i).owner === f) n++; const x = i % MAP_W, y = (i / MAP_W) | 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = nrmX(x + dx), ny = y + dy; if (!inB(nx, ny)) continue; const j = gi(nx, ny); if (!seen.has(j) && (G.road[j] || G.cmap.has(j))) { seen.set(j, comps); q.push(j); } } }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = nrmX(x + dx), ny = y + dy; if (!inB(nx, ny)) continue; const j = gi(nx, ny); if (!seen.has(j) && (G.road[j] || G.cmap.has(j) || (G.lk && G.lk[j] === 1))) { seen.set(j, comps); q.push(j); } } }
     best = Math.max(best, n);
   }
   return { linked: best, total: cs.length, comps };
@@ -7820,9 +7820,10 @@ function prjFund(f, id) {
   const amt = Math.min(Math.floor(G.fac[f].gold), Math.ceil(p.gold * .1)); if (amt <= 0) return 0;
   G.fac[f].gold -= amt; s.prog[f] = (s.prog[f] || 0) + amt / p.gold * p.work; if (s.prog[f] >= p.work) prjComplete(f, id); return amt;
 }
+function __obraCiudad(f, p) { const [x, y] = prjTile(p); let b = null, bd = 1e9; for (const c of G.cities) { if (c.owner !== f) continue; const d = cheb(c.x, c.y, x, y); if (d < bd) { bd = d; b = c; } } return b ? b.id : null; }
 function prjComplete(f, id) {
   const p = PRJ_BY[id], s = prjState(id); if (s.st !== 'open') return;
-  s.st = 'done'; s.owner = f; s.paid = true; s.turn = G.turn;
+  s.st = 'done'; s.owner = f; s.paid = true; s.turn = G.turn; s.cid = __obraCiudad(f, p);
   for (let q = 0; q < G.fac.length; q++) prjDrop(q, id);
   influence(f, 20 + 4 * p.era + ((p.fx && p.fx.score) || 0));
   if ((p.kind === 'S' || p.kind === 'L') && p.wp) {   // premio de la expedición: oro, saber y el mapa de la ruta
@@ -10678,6 +10679,7 @@ function renderUnitPanel(p, u) {
     const can = !isWaterT(G.terrain[i]) && !G.road[i];
     row1.appendChild(ibtn('road', "Road", () => cmdRoad(u), can ? 'primary' : 'disabled', G.roadWork[i] ? G.roadWork[i] + '/' + roadNeed(i) : '', 'R'));
     row1.appendChild(ibtn('road', "Road to…", () => { UI.mode = 'roadto'; setStatus("Click the point the road will reach"); UI.dirty = true; }, 'primary', '→', "The worker advances building a road to the chosen point"));
+    if (window.__enlaceBtn) __enlaceBtn(row1, u);
     if (hasTech(u.owner, 'ferrocarril')) row1.appendChild(ibtn('rail', "Railroad", () => cmdRail(u), canRail(u) ? 'primary' : 'disabled', G.railWork[i] ? G.railWork[i] + '/4' : '', "Railroad on top of a road"));
     for (const key of Object.keys(IMPROV)) { const I = IMPROV[key], ok = canImprove(u, key), done = G.imp[i] === I.id; if (I.tech && !hasTech(u.owner, I.tech)) continue;
       row1.appendChild(ibtn(key, I.n, () => cmdImprove(u, key), ok ? 'primary' : 'disabled', G.impWork[i] && ok ? G.impWork[i] + '/' + I.work : '', done ? "Already built here" : (!ok && typeof impWhy === 'function' && impWhy(u, key)) ? I.d + " — Not possible here:" + impWhy(u, key) : I.d)); }
@@ -13826,7 +13828,7 @@ function lamPick(type, seed) {
 'use strict';
 // ---------- Panorama mundial por épocas, y la era contemporánea desde 1938 ----------
 ERA_TXT[7] = "It is 1936: the 1929 crash has broken the Versailles balance, Germany is rearming, Italy has conquered Ethiopia, Japan is pressing China and Spain is about to erupt into civil war. The Second World War, the atom, the Cold War, space, computers and global networks are coming. Whoever masters industry, science and alliances will dominate the century.";
-{ const L = { cat: ["Spain", 'Manuel Azaña'], isl: ["Turkey", 'İsmet İnönü'], bud: ['China', 'Chiang Kai-shek'], pro: ["Germany", 'Adolf Hitler'], mes: ["Mexico", 'Lázaro Cárdenas'], afr: ["Ethiopia", 'Haile Selassie'], ind: ['India', 'Mahatma Gandhi'], fra: ["France", 'Léon Blum'], ing: ["United Kingdom", "Edward VIII and Stanley Baldwin"], jap: ["Japan", 'Hirohito'], sea: ["Thailand", 'Plaek Phibunsongkhram'], ita: ["Italy", 'Benito Mussolini'], gre: ["Greece", 'Ioannis Metaxas'], per: ["Iran", 'Reza Pahlavi'], vie: ['Indochina', 'Bảo Đại'], mal: ["French Sudan", 'Mamadou Konaté'], usa: ["United States", 'Franklin D. Roosevelt'], bra: ["Brazil", 'Getúlio Vargas'], rus: ["Soviet Union", 'Iósif Stalin'], kor: ["Korea", 'Kim Ku'], por: ['Portugal', 'António Salazar'], ned: ["Netherlands", 'Guillermina'], pol: ["Poland", 'Ignacy Mościcki'] };
+{ const L = { cat: ["Spain", 'Manuel Azaña'], isl: ["Turkey", 'İsmet İnönü'], bud: ['China', 'Chiang Kai-shek'], pro: ["Germany", 'Adolf Hitler'], mes: ["Mexico", 'Lázaro Cárdenas'], afr: ["Ethiopia", 'Haile Selassie'], ind: ['India', 'Mahatma Gandhi'], fra: ["France", 'Léon Blum'], ing: ["United Kingdom", "Edward VIII and Stanley Baldwin"], jap: ["Japan", 'Hirohito'], sea: ["Thailand", 'Phraya Phahon'], ita: ["Italy", 'Benito Mussolini'], gre: ["Greece", 'Ioannis Metaxas'], per: ["Iran", 'Reza Pahlavi'], vie: ['Indochina', 'Bảo Đại'], mal: ["French Sudan", 'Mamadou Konaté'], usa: ["United States", 'Franklin D. Roosevelt'], bra: ["Brazil", 'Getúlio Vargas'], rus: ["Soviet Union", 'Joseph Stalin'], kor: ["Korea", 'Kim Ku'], por: ['Portugal', 'António Salazar'], ned: ["Netherlands", 'Wilhelmina'], pol: ["Poland", 'Ignacy Mościcki'] };
   for (const k in L) if (SKINS[k] && SKINS[k][7]) { SKINS[k][7].leader = L[k][1]; if (["Italy", 'Indochina'].includes(L[k][0])) SKINS[k][7].name = L[k][0]; } }
 
 const WW_AXIS = ['pro', 'ita', 'jap'], WW_ALLY = ['ing', 'fra', 'usa', 'ned', 'pol', 'gre', 'bud', 'ind', 'afr', 'rus'];
@@ -19443,9 +19445,9 @@ function formImg(owner, type) { const k = formClass(type); if (k < 0) return nul
     if (!G || !G.proj || !G.tileOwner) return;
     for (const id in G.proj) {
       const s = G.proj[id], p = PRJ_BY[id]; if (!p || p.kind !== 'W' || s.st !== 'done') continue;
-      const [x, y] = prjTile(p), i = gi(x, y), o = G.tileOwner[i];
-      if (o >= 0 && o !== s.owner) {
-        const old = s.owner; s.owner = o; s.held = true;
+      const [x, y] = prjTile(p), i = gi(x, y), o = G.tileOwner[i], suya = s.cid != null && G.cities.some(c => c.id === s.cid && c.owner === s.owner);
+      if (o >= 0 && o !== s.owner && !suya) {
+        const old = s.owner; s.owner = o; s.held = true; s.cid = __obraCiudad(o, p);
         if (!quiet) {
           if (__cH(o)) note(G.human, `${p.n} is now inside your borders: it is yours and you enjoy its effects!`, x, y);
           else if (__cH(old)) note(G.human, `You have lost ${p.n}: its lands now belong to ${FACTIONS[o].name}.`, x, y);
@@ -19453,7 +19455,7 @@ function formImg(owner, type) { const k = formClass(type); if (k < 0) return nul
           if (typeof influence === 'function') { try { influence(o, 5); } catch (e) { } }
         }
       } else {
-        const held = o >= 0 && o === s.owner;
+        const held = o >= 0 && (o === s.owner || suya);
         if (!quiet && s.held !== false && !held && __cH(s.owner)) note(G.human, `${p.n} is now outside your borders: its effects are suspended until you recover it.`, x, y);
         if (!quiet && s.held === false && held && __cH(s.owner)) note(G.human, `${p.n} is back in your territory: you recover its effects.`, x, y);
         s.held = held;
@@ -19823,7 +19825,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l62";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l63";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -25011,7 +25013,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       } catch (e) { return null; }
     }
     function pickCron(era) {
-      const L = CRON[Math.max(0, Math.min(CRON.length - 1, era))] || CRON[0], key = FACTIONS[G.human].key, n = (G.cron.n[era] = (G.cron.n[era] || 0));
+      G.cron = G.cron || {}; G.cron.n = G.cron.n || {}; const L = CRON[Math.max(0, Math.min(CRON.length - 1, era))] || CRON[0], key = FACTIONS[G.human].key, n = (G.cron.n[era] = (G.cron.n[era] || 0));
       const mine = L.filter(c => c.pref.includes(key)), rest = L.filter(c => !c.pref.includes(key)), ord = mine.concat(rest);
       G.cron.n[era]++; return ord[n % ord.length];
     }
@@ -30572,7 +30574,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
           // ni nombres que aún no existen (Cincinnati, 1788, fundada por los mexicas en 1495)
           const Y = turnYear(G.turn), FY = typeof H24_FOUND !== 'undefined' ? H24_FOUND : {}, GY = typeof H24_GONE !== 'undefined' ? H24_GONE : {};
           // ciudades de la Antigüedad abandonadas hace siglos (Meroe, fundada por el Magreb en 1504, y luego «Nueva Meroe»)
-          const GONE = { 'Meroe': 350, 'Napata': 350, 'Kerma': -1500, 'Cartago': 698, 'Nínive': -612, 'Babilonia': 200, 'Persépolis': 400, 'Ur': -400, 'Uruk': 400, 'Menfis': 1000, 'Troya': 500, 'Micenas': -1100, 'Cnosos': 400, 'Hattusa': -1180, 'Nimrud': -600, 'Petra': 700, 'Palmira': 1400, 'Leptis Magna': 700, 'Cirene': 700, 'Mohenjo-Daro': -1700, 'Harappa': -1700, 'Tikal': 950, 'Palenque': 800, 'Copán': 900, 'Calakmul': 900, 'Nabta Playa': -3000, 'Çatalhöyük': -5000, 'Gran Zimbabue': 1450, 'Ctesifonte': 900, 'Pasargada': 400, 'Tartessos': -500, 'Numancia': -133, 'Sardes': 1400, 'Éfeso': 1450, 'Pérgamo': 1400 };
+          const GONE = { 'Meroe': 350, 'Napata': 350, 'Kerma': -1500, 'Cartago': 698, 'Nínive': -612, 'Babilonia': 200, 'Persépolis': 400, 'Ur': -400, 'Uruk': 400, 'Menfis': 1000, 'Troya': 500, 'Micenas': -1100, 'Cnosos': 400, 'Hattusa': -1180, 'Nimrud': -600, 'Petra': 700, 'Palmira': 1400, 'Leptis Magna': 700, 'Cirene': 700, 'Mohenjo-Daro': -1700, 'Harappa': -1700, 'Tikal': 950, 'Palenque': 800, 'Copán': 900, 'Calakmul': 900, 'Nabta Playa': -3000, 'Çatalhöyük': -5000, 'Great Zimbabwe': 1450, 'Ctesifonte': 900, 'Pasargada': 400, 'Tartessos': -500, 'Numancia': -133, 'Sardes': 1400, 'Éfeso': 1450, 'Pérgamo': 1400 };
           const late = (n) => (FY[n] != null && FY[n] > Y) || (GY[n] != null && GY[n] <= Y) || (GONE[n] != null && GONE[n] <= Y);
           if (!usedN.has(norm(r)) && !late(r) && !(here && dist(here) > 6) && !(here && taken(here[0], here[1]))) return r;
           let best = null, bd = 1e9;
@@ -34484,7 +34486,7 @@ window.__btCoast = function (bd, W, H, side, ev) {
   return c;
 };
 /* [/costa] */
-/* [ciudades_epocas] Ciudades de partida en las Luces (1650) y la Industrial (1780): quién gobernaba cada una y las que faltaban. ES/EN.
+/* [ciudades_epocas] Ciudades de partida en las Luces (1650), la Industrial (1780) y la Moderna (1880): quién gobernaba cada una y las que faltaban. ES/EN.
    Antes, un cupo dejaba a España con una parte de sus ciudades de América, y Lima, Potosí, Quito o México salían en manos de
    «Pueblos andinos» y «Mayas libres». Aquí, al final de initNeutral, la lista de cada año manda: si la ciudad ya está, pasa a quien
    la gobernaba; si falta y cabe a la distancia mínima, se funda. Si llevas a los incas, los mayas,
@@ -34533,6 +34535,26 @@ try { (function () {
       ['Mascate|Muscat', 58.4, 23.6, 2, 'isl'], ['Saná|Sanaa', 44.2, 15.35, 3, 'isl'], ['Diriyah', 46.57, 24.73, 2, 'isl'], ['Katmandú|Kathmandu', 85.32, 27.72, 3, 'bud'], ['Aceh', 95.32, 5.55, 2, 'bud'], ['Palembang', 104.76, -2.99, 2, 'bud'], ['Brunéi|Brunei', 114.94, 4.9, 2, 'bud'], ['Vientián|Vientiane', 102.6, 17.97, 2, 'bud'],
       ['Kumasi', -1.62, 6.69, 3, 'isl'], ['Ngazargamu', 12.4, 12.9, 3, 'isl'], ['Agadez', 7.99, 16.97, 2, 'isl'], ['Antananarivo', 47.52, -18.9, 2, 'isl'], ['Boroa', -72.87, -38.95, 2, 'cat']]
   };
+  const T6 = {   // 1880
+    cat: [['Barcelona', 2.17, 41.38, 6], ['La Habana|Havana', -82.37, 23.13, 5], ['Bilbao', -2.93, 43.26, 4], ['Santiago de Cuba', -75.82, 20.02, 3], ['Santa Cruz de Tenerife', -16.25, 28.47, 3], ['La Coruña|A Coruña', -8.4, 43.36, 3]],
+    mes: [['Veracruz', -96.13, 19.2, 3], ['Guadalajara', -103.35, 20.67, 4], ['Mérida', -89.62, 20.97, 3], ['Monterrey', -100.32, 25.67, 3], ['Oaxaca', -96.72, 17.07, 3], ['Chihuahua', -106.09, 28.63, 2], ['Mazatlán', -106.42, 23.22, 2]],
+    may: [['Guatemala', -90.5, 14.6, 4]],
+    inc: [['Arequipa', -71.54, -16.4, 4], ['Trujillo', -79.03, -8.11, 3], ['Iquitos', -73.25, -3.75, 1]],
+    ing: [['Montreal', -73.57, 45.5, 5], ['Malaca|Malacca', 102.25, 2.2, 3], ['Pegu', 96.48, 17.33, 3], ['Colombo', 79.86, 6.93, 4], ['Adén|Aden', 45.03, 12.78, 2], ['Elmina', -1.35, 5.08, 2], ['Toronto', -79.38, 43.65, 4], ['Durban', 31.02, -29.86, 2], ['Auckland', 174.76, -36.85, 3], ['Brisbane', 153.02, -27.47, 3], ['Adelaida|Adelaide', 138.6, -34.93, 3], ['Perth', 115.86, -31.95, 2]],
+    fra: [['Saigón|Saigon', 106.7, 10.77, 3], ['Phnom Penh', 104.92, 11.56, 2], ['Tahití|Tahiti', -149.5, -17.6, 1], ['Orán|Oran', -0.64, 35.7, 3]],
+    ned: [['Semarang', 110.42, -6.97, 4], ['Makassar', 119.42, -5.14, 2]],
+    pro: [['Praga|Prague', 14.42, 50.09, 5], ['Gdansk', 18.65, 54.35, 4], ['Leópolis|Lviv', 24.03, 49.84, 4], ['Dubrovnik', 18.1, 42.65, 2]],
+    rus: [['Kiev', 30.52, 50.45, 4], ['Odesa', 30.73, 46.48, 5], ['Riga', 24.1, 56.95, 4], ['Taskent|Tashkent', 69.25, 41.3, 4], ['Tiflis|Tbilisi', 44.8, 41.7, 4], ['Kazán|Kazan', 49.1, 55.8, 4], ['Samarcanda|Samarkand', 66.97, 39.65, 3]],
+    isl: [['Salónica|Thessaloniki', 22.94, 40.64, 4], ['Esmirna|Smyrna', 27.14, 38.42, 5], ['Alejandría|Alexandria', 29.9, 31.2, 5], ['Basora|Basra', 47.8, 30.5, 2], ['Mosul', 43.13, 36.34, 3], ['Saná|Sanaa', 44.2, 15.35, 3], ['Heraclión|Heraklion', 25.13, 35.34, 2], ['Rodas|Rhodes', 28.22, 36.44, 2], ['Sennar', 33.6, 13.55, 2], ['Berber', 33.98, 18.02, 2]],
+    ind: [['Calicut', 75.78, 11.25, 3]],
+    bud: [['Jinan', 117.0, 36.65, 4], ['Changsha', 112.94, 28.23, 4]],
+    usa: [['Charleston', -79.93, 32.78, 3], ['Salt Lake City', -111.9, 40.76, 2], ['Santa Fe', -105.94, 35.69, 1]],
+    bra: [['Manaos|Manaus', -60.02, -3.12, 2], ['Cuiabá', -56.1, -15.6, 2]],
+    sea: [['Chiang Mai', 98.98, 18.79, 3], ['Songkhla', 100.6, 7.2, 2], ['Battambang', 103.2, 13.1, 2]],
+    neu: [['Buenos Aires', -58.4, -34.6, 6, 'cat'], ['Santiago de Chile', -70.65, -33.45, 5, 'cat'], ['Bogotá', -74.07, 4.6, 4, 'cat'], ['Caracas', -66.9, 10.5, 4, 'cat'], ['Montevideo', -56.2, -34.9, 4, 'cat'], ['Quito', -78.51, -0.22, 4, 'cat'], ['La Paz', -68.15, -16.5, 4, 'cat'], ['Santo Domingo', -69.9, 18.5, 3, 'cat'], ['Panamá|Panama', -79.5, 9.0, 3, 'cat'], ['Guayaquil', -79.9, -2.2, 3, 'cat'],
+      ['Asunción', -57.6, -25.3, 3, 'cat'], ['Cartagena de Indias', -75.5, 10.4, 3, 'cat'], ['Maracaibo', -71.6, 10.65, 3, 'cat'], ['Rosario', -60.64, -32.95, 3, 'cat'], ['Córdoba del Tucumán', -64.18, -31.42, 3, 'cat'], ['San Miguel de Tucumán', -65.2, -26.8, 3, 'cat'], ['Potosí', -65.75, -19.58, 3, 'cat'], ['Cochabamba', -66.16, -17.39, 3, 'cat'], ['Concepción', -73.05, -36.83, 3, 'cat'], ['Iquique', -70.14, -20.21, 2, 'cat'], ['Managua', -86.27, 12.13, 2, 'cat'], ['San José', -84.08, 9.93, 2, 'cat'], ['Tegucigalpa', -87.2, 14.1, 2, 'cat'], ['Puerto Príncipe|Port-au-Prince', -72.34, 18.54, 3, 'cat'],
+      ['Copenhague|Copenhagen', 12.57, 55.68, 5, 'pro'], ['Bruselas|Brussels', 4.35, 50.85, 5, 'pro'], ['Belgrado|Belgrade', 20.46, 44.8, 3, 'pro'], ['Bucarest|Bucharest', 26.1, 44.43, 4, 'pro'], ['Fez', -5.0, 34.03, 4, 'isl'], ['Túnez|Tunis', 10.18, 36.8, 4, 'isl'], ['Kabul', 69.2, 34.53, 3, 'isl'], ['Herat', 62.2, 34.35, 3, 'isl'], ['Antananarivo', 47.52, -18.9, 3, 'isl'], ['Mandalay', 96.08, 21.97, 4, 'bud'], ['Riad|Riyadh', 46.71, 24.63, 2, 'isl']]
+  };
   // pueblos que en esos años estaban bajo la Corona (o que no existían como Estado): con la IA esperan a su independencia
   const NACE = {
     mes: { year: 1821, min: 2, region: [-118, -86, 14.9, 34], n: EN ? 'Mexico' : 'México', nom: EN ? 'Independent Mexico' : 'México independiente', txt: EN ? 'After eleven years of war, the Army of the Three Guarantees enters Mexico City: Mexico is independent.' : 'Tras once años de guerra, el Ejército Trigarante entra en la Ciudad de México: México es independiente.' },
@@ -34540,14 +34562,15 @@ try { (function () {
     may: { year: 1847, min: 1, region: [-91, -86.5, 17.5, 21.8], n: EN ? 'the Cruzo\'ob Maya' : 'los mayas cruzoob', txt: EN ? 'The Maya of Yucatán rise in the Caste War and rule themselves from the east of the peninsula.' : 'Los mayas de Yucatán se alzan en la Guerra de Castas y se gobiernan solos desde el oriente de la península.' }
   };
   // ciudades de la lista vieja que ese año no existían o estaban en el sitio de otra más importante
-  const FUERA = { 4: ['Mossel Bay', 'Taos', 'Prey Nokor II'], 5: ['Taos', 'Nóvgorod', 'Novgorod'] };   // Nóvgorod deja sitio a San Petersburgo, la capital
+  const FUERA = { 4: ['Mossel Bay', 'Ciudad del Cabo', 'Cape Town', 'Taos', 'Prey Nokor II'], 5: ['Taos', 'Nóvgorod', 'Novgorod'],   // Nóvgorod deja sitio a San Petersburgo, la capital
+    6: ['Taos', 'Onondaga', 'Ormuz', 'Hormuz', 'Mitla', 'Cempoala', 'Tumipampa', 'Huánuco Pampa', 'Hatun Qolla', 'Maní', "Q'umarkaj", 'Oudong'] };   // ruinas, o el solar de otra ciudad que en 1880 ya era la importante
   const nk = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const fk = (k) => (k === 'neu' ? NEUTRAL : FACTIONS.findIndex((F) => F.key === k));
   const isH = (f) => f >= 0 && !isNeutral(f) && __cH(f);
-  const deJug = (f) => isH(f) && /^(inc|may|mes|ita)$/.test(FACTIONS[f].key);   // si los llevas tú, conservan sus ciudades
+  const deJug = (f) => isH(f) && (G.startEra === 6 ? /^(inc|may|mes|ita|gre|vie|sea)$/ : /^(inc|may|mes|ita)$/).test(FACTIONS[f].key);   // si los llevas tú, conservan sus ciudades
   const MD = () => (typeof MIN_CITY_DIST === 'number' ? MIN_CITY_DIST : 5);
   const at = (c) => unitsAt(gi(c.x, c.y)).slice();
-  function garrison(c, E) { for (const t of (isNeutral(c.owner) ? ['lancero', 'arquero'] : START_GARRISON[E].slice(0, 1))) { const u = addUnit(c.owner, t, c.x, c.y); if (u && isH(c.owner)) u.fort = true; } }
+  function garrison(c, E) { for (const t of (isNeutral(c.owner) ? (E === 6 ? ['fusilero', 'mosquetero'] : ['lancero', 'arquero']) : START_GARRISON[E].slice(0, 1))) { const u = addUnit(c.owner, t, c.x, c.y); if (u && isH(c.owner)) u.fort = true; } }
   function drop(c) {
     for (const u of at(c)) removeUnit(u);
     __mw(G.cmap).delete(gi(c.x, c.y)); if (G.road) __mw(G.road)[gi(c.x, c.y)] = 0; c.dead = true; G.cities.splice(G.cities.indexOf(c), 1);
@@ -34570,9 +34593,9 @@ try { (function () {
     return best;
   }
   function apply(E) {
-    const TB = E === 4 ? T4 : T5, R = { pasa: [], nuevas: [], nocabe: [], fuera: [], obra: [] };
+    const TB = { 4: T4, 5: T5, 6: T6 }[E], R = { pasa: [], nuevas: [], nocabe: [], fuera: [], obra: [] };
     // 1. México, Perú y los mayas de la IA: en 1650 solo quedaba libre el Petén
-    for (const k in NACE) {
+    if (E < 6) for (const k in NACE) {
       const f = fk(k); if (f < 0 || isH(f) || !G.fac[f] || !G.fac[f].alive) continue;
       const libre = E === 4 && k === 'may' ? G.cities.find((c) => c.owner === f && nk(c.name) === 'nojpeten') : null;
       for (const c of G.cities.filter((c) => c.owner === f && c !== libre)) { R.fuera.push(c.name); drop(c); }
@@ -34685,25 +34708,26 @@ try { (function () {
     if (A && M && V && A !== M) for (const [a, b] of [[A, M], [M, V]]) if (a.owner === b.owner) eraLine(a.owner, a.x, a.y, b.x, b.y, (i) => { if (!isWaterT(G.terrain[i])) __mw(G.road)[i] = 1; }); G._rc = null; G.terrV = (G.terrV || 0) + 1; }
   if (typeof ERA_DIPLO !== 'undefined' && !ERA_DIPLO[4].deal.some((d) => d[0] === 'cat' && d[1] === 'bud')) ERA_DIPLO[4].deal.push(['cat', 'bud']);   // plata por seda en Manila
   // mientras no nacen, México y Perú llevan su nombre de nación y no el de otro pueblo
-  const nombres = () => { try { if (G && G.nacen) for (const k in G.nacen) { const F = FACTIONS[fk(k)]; if (F && NACE[k]) F.name = NACE[k].nom || NACE[k].n; } } catch (e) { } };
+  let empieza = false;   // al preparar una partida nueva, G es todavía la anterior: sus nombres no valen
+  const nombres = () => { try { if (!empieza && G && G.nacen) for (const k in G.nacen) { const F = FACTIONS[fk(k)]; if (F && NACE[k]) F.name = NACE[k].nom || NACE[k].n; } } catch (e) { } };
   for (const n of ['applySkin', 'initAfterLoad']) if (typeof window[n] === 'function') { const o = window[n]; window[n] = function () { const r = o.apply(this, arguments); nombres(); return r; }; }
   const mias = () => G.cities.filter((c) => c.owner === G.human).length;
   // la meta de ciudades de la campaña crece con las que se añaden al empezar (si no, España la tendría cumplida el primer turno)
-  if (typeof ERA_CAMP !== 'undefined') for (const k in ERA_CAMP) for (const E of [4, 5]) for (const st of ((ERA_CAMP[k] || [])[E] || {}).stages || []) {
+  if (typeof ERA_CAMP !== 'undefined') for (const k in ERA_CAMP) for (const E of [4, 5, 6]) for (const st of ((ERA_CAMP[k] || [])[E] || {}).stages || []) {
     const it = st.items && st.items[0]; if (!it || typeof it.need !== 'number') continue; const n0 = it.need;
     Object.defineProperty(it, 'need', { enumerable: true, configurable: true, get: () => n0 + (typeof G !== 'undefined' && G && G.startEra === E && G.ciuMas > 0 ? G.ciuMas : 0) });
   }
   const _in = initNeutral;
   initNeutral = function () {
     const r = _in.apply(this, arguments);
-    try { const E = G.startEra | 0; if ((E === 4 || E === 5) && !(typeof RAND !== 'undefined' && RAND.on)) { const n = mias(); apply(E); G.ciuMas = Math.max(0, mias() - n); } } catch (e) { console.error('ciudades_epocas', e); }
+    try { const E = G.startEra | 0; if (E >= 4 && E <= 6 && !(typeof RAND !== 'undefined' && RAND.on)) { const n = mias(); apply(E); G.ciuMas = Math.max(0, mias() - n); } } catch (e) { console.error('ciudades_epocas', e); }
     return r;
   };
   // las ciudades añadidas al jugador empiezan ya con una obra en marcha (se puede cambiar): si no, el primer turno serían cincuenta preguntas
   const _sg = startGame;
   startGame = function () {
-    engancha(); deprisa(); window.__ciuEp = null; const r = _sg.apply(this, arguments);
-    try { const E = G && (G.startEra | 0); if ((E === 4 || E === 5) && !(typeof RAND !== 'undefined' && RAND.on)) { caminoReal(); conocido(E); nombres(); for (const c of G.cities) computeCity(c); UI.terrOv = null; UI.dirty = true; } } catch (e) { console.error('ciudades_epocas/mapa', e); }
+    engancha(); deprisa(); window.__ciuEp = null; empieza = true; let r; try { r = _sg.apply(this, arguments); } finally { empieza = false; }
+    try { const E = G && (G.startEra | 0); if (E >= 4 && E <= 6 && !(typeof RAND !== 'undefined' && RAND.on)) { if (E < 6) { caminoReal(); conocido(E); nombres(); } for (const c of G.cities) computeCity(c); UI.terrOv = null; UI.dirty = true; } } catch (e) { console.error('ciudades_epocas/mapa', e); }
     try {
       const L = window.__ciuEp && window.__ciuEp.obra; window.__ciuEp && delete window.__ciuEp.obra;
       if (L) L.forEach((c, i) => { if (c.dead || c.build) return; const B = ['mercado', 'biblioteca', 'murallas', 'cuartel', 'acueducto'], k = i % B.length; for (const b of B.slice(k).concat(B.slice(0, k))) if (BUILDINGS[b] && !c.bld[b] && canBuild(c, 'building', b)) { c.build = { kind: 'building', key: b }; break; } });
@@ -34718,7 +34742,7 @@ try { (function () {
   computeCity = function (c) {
     const r = _cc.apply(this, arguments);
     try {
-      if (c && !isNeutral(c.owner) && (G.startEra === 4 || G.startEra === 5)) {
+      if (c && !isNeutral(c.owner) && G.startEra >= 4 && G.startEra <= 6) {
         const n = plazas(c.owner);
         if (n > 8) {
           const m = 22 / (14 + n), q = Math.round(m * 100); c.ys = Math.round((c.ys || 0) * m);
@@ -34749,6 +34773,593 @@ try { (function () {
   }
 })(); } catch (e) { console.error('ciudades_epocas', e); }
 /* [/ciudades_epocas] */
+/* [regimenes] Cada pueblo lleva el nombre y el gobernante de su año, de 1517 a 1936. ES/EN.
+   Antes el nombre iba por épocas: en 1650 España ya era «borbónica» y en 1780 «liberal», y en 1880 salían Turquía o la China republicana.
+   Fila: año|nombre|inglés|gobernante|inglés|título|adjetivo/inglés. «=» repite el nombre anterior. «*» delante del año: cambio impuesto desde
+   fuera o que borra al pueblo del mapa; si lo llevas tú y no había ocurrido al empezar, no se te aplica. La fila de 1936 sale de la tabla de siempre. */
+try { (function () {
+  const EN = true;
+  if (typeof applySkin !== 'function' || typeof turnYear !== 'function') return;
+  const TIT = { R: 'rey/king', Q: 'reina/queen', E: 'emperador/emperor', I: 'emperatriz/empress', S: 'sultán/sultan', Z: 'zar/tsar', P: 'presidente/president', M: 'primer ministro/prime minister', H: 'sha/shah', J: 'jedive/khedive', G: 'shōgun/shōgun', C: 'canciller/chancellor', L: 'regente/regent', T: 'estatúder/stadtholder', W: 'gran pensionario/grand pensionary', N: 'negus/negus' };
+  const T = {
+    cat: ['hispánica/Hispanic', `1517|Monarquía Hispánica|Hispanic Monarchy|Carlos V|Charles V|E
+1556|=|=|Felipe II|Philip II|R
+1598|=|=|Felipe III|Philip III|R
+1621|=|=|Felipe IV|Philip IV|R
+1665|=|=|Carlos II|Charles II|R
+1700|España borbónica|Bourbon Spain|Felipe V|Philip V|R|borbónica/Bourbon
+1746|=|=|Fernando VI|Ferdinand VI|R
+1759|=|=|Carlos III|Charles III|R
+1788|=|=|Carlos IV|Charles IV|R
+1808|=|=|Fernando VII|Ferdinand VII|R
+1833|España liberal|Liberal Spain|Isabel II|Isabella II|Q|española/Spanish
+1870|=|=|Amadeo I|Amadeo I|R
+1873|Primera República Española|First Spanish Republic|Emilio Castelar|Emilio Castelar|P
+1874|España|Spain|Alfonso XII|Alfonso XII|R
+1886|=|=|Alfonso XIII|Alfonso XIII|R
+1931|República Española|Spanish Republic|Niceto Alcalá-Zamora|Niceto Alcalá-Zamora|P`],
+    isl: ['otomana/Ottoman', `1517|Imperio Otomano|Ottoman Empire|Selim I|Selim I|S
+1520|=|=|Solimán el Magnífico|Suleiman the Magnificent|S
+1566|=|=|Selim II|Selim II|S
+1574|=|=|Murad III|Murad III|S
+1603|=|=|Ahmed I|Ahmed I|S
+1623|=|=|Murad IV|Murad IV|S
+1648|=|=|Mehmed IV|Mehmed IV|S
+1687|=|=|Solimán II|Suleiman II|S
+1691|=|=|Ahmed II|Ahmed II|S
+1695|=|=|Mustafá II|Mustafa II|S
+1703|=|=|Ahmed III|Ahmed III|S
+1730|=|=|Mahmud I|Mahmud I|S
+1757|=|=|Mustafá III|Mustafa III|S
+1774|=|=|Abdülhamid I|Abdulhamid I|S
+1789|=|=|Selim III|Selim III|S
+1808|=|=|Mahmud II|Mahmud II|S
+1839|=|=|Abdülmecid I|Abdulmejid I|S
+1861|=|=|Abdülaziz|Abdulaziz|S
+1876|=|=|Abdülhamid II|Abdul Hamid II|S
+1909|=|=|Mehmed V|Mehmed V|S
+1923|Turquía|Turkey|Mustafa Kemal Atatürk|Mustafa Kemal Atatürk|P|turca/Turkish`],
+    bud: ['ming/Ming', `1517|Imperio Ming|Ming Empire|Emperador Zhengde|Zhengde Emperor|E
+1521|=|=|Emperador Jiajing|Jiajing Emperor|E
+1572|=|=|Emperador Wanli|Wanli Emperor|E
+1627|=|=|Emperador Chongzhen|Chongzhen Emperor|E
+1644|Imperio Qing|Qing Empire|Emperador Shunzhi|Shunzhi Emperor|E|qing/Qing
+1661|=|=|Emperador Kangxi|Kangxi Emperor|E
+1722|=|=|Emperador Yongzheng|Yongzheng Emperor|E
+1735|=|=|Emperador Qianlong|Qianlong Emperor|E
+1796|=|=|Emperador Jiaqing|Jiaqing Emperor|E
+1820|=|=|Emperador Daoguang|Daoguang Emperor|E
+1850|=|=|Emperador Xianfeng|Xianfeng Emperor|E
+1861|China Qing|Qing China|Cixi|Empress Dowager Cixi|emperatriz viuda/regent of the Qing
+1908|=|=|Puyi|Puyi|E
+1912|China republicana|Republican China|Yuan Shikai|Yuan Shikai|P|china/Chinese
+1928|=|=|Chiang Kai-shek|Chiang Kai-shek|P`],
+    pro: ['alemana/German', `1517|Sacro Imperio|Holy Roman Empire|Maximiliano I|Maximilian I|E
+1519|=|=|Carlos V|Charles V|E
+1556|=|=|Fernando I|Ferdinand I|E
+1576|=|=|Rodolfo II|Rudolf II|E
+1619|=|=|Fernando II|Ferdinand II|E
+1637|=|=|Fernando III|Ferdinand III|E
+1658|=|=|Leopoldo I|Leopold I|E
+1701|Prusia y Austria|Prussia and Austria|Federico I de Prusia|Frederick I of Prussia|rey en Prusia/king in Prussia|prusiana/Prussian
+1713|=|=|Federico Guillermo I de Prusia|Frederick William I of Prussia|R
+1740|=|=|Federico II el Grande|Frederick the Great|R
+1786|=|=|Federico Guillermo II de Prusia|Frederick William II of Prussia|R
+1797|=|=|Federico Guillermo III de Prusia|Frederick William III of Prussia|R
+1815|Confederación Germánica|German Confederation|Klemens von Metternich|Klemens von Metternich|C|alemana/German
+1848|=|=|Federico Guillermo IV de Prusia|Frederick William IV of Prussia|R
+1867|Alemania del Norte y Austria|North Germany and Austria|Otto von Bismarck|Otto von Bismarck|C
+1871|Imperio Alemán|German Empire|Otto von Bismarck|Otto von Bismarck|C
+1890|=|=|Guillermo II de Alemania|Wilhelm II|E
+1918|República de Weimar|Weimar Republic|Friedrich Ebert|Friedrich Ebert|P
+1925|=|=|Paul von Hindenburg|Paul von Hindenburg|P
+1933|Alemania|Germany|Adolf Hitler|Adolf Hitler|C`],
+    fra: ['francesa/French', `1517|Reino de Francia|Kingdom of France|Francisco I|Francis I|R
+1547|=|=|Enrique II de Francia|Henry II of France|R
+1560|=|=|Carlos IX de Francia|Charles IX of France|R
+1574|=|=|Enrique III de Francia|Henry III of France|R
+1589|=|=|Enrique IV de Francia|Henry IV of France|R
+1610|=|=|Luis XIII de Francia|Louis XIII|R
+1643|Francia de Luis XIV|France of Louis XIV|Luis XIV de Francia|Louis XIV|R
+1715|Reino de Francia|Kingdom of France|Luis XV de Francia|Louis XV|R
+1774|=|=|Luis XVI de Francia|Louis XVI|R
+1792|Primera República Francesa|First French Republic|Maximilien Robespierre|Maximilien Robespierre|jacobino/Jacobin
+1799|=|=|Napoleón Bonaparte|Napoleon Bonaparte|primer cónsul/First Consul
+1804|Imperio Francés|French Empire|Napoleón Bonaparte|Napoleon|E
+1815|Reino de Francia|Kingdom of France|Luis XVIII de Francia|Louis XVIII|R
+1824|=|=|Carlos X de Francia|Charles X|R
+1830|=|=|Luis Felipe I de Francia|Louis Philippe I|R
+1848|Segunda República Francesa|Second French Republic|Napoleón III|Louis-Napoléon Bonaparte|P
+1852|Segundo Imperio Francés|Second French Empire|Napoleón III|Napoleon III|E
+1870|Francia republicana|Republican France|Léon Gambetta|Léon Gambetta|M
+1879|=|=|Jules Grévy|Jules Grévy|P
+1887|=|=|Sadi Carnot|Sadi Carnot|P
+1895|=|=|Félix Faure|Félix Faure|P
+1899|=|=|Émile Loubet|Émile Loubet|P
+1906|=|=|Georges Clemenceau|Georges Clemenceau|M
+1913|=|=|Raymond Poincaré|Raymond Poincaré|P
+1920|=|=|Alexandre Millerand|Alexandre Millerand|P
+1924|=|=|Gaston Doumergue|Gaston Doumergue|P
+1932|=|=|Albert Lebrun|Albert Lebrun|P`],
+    jap: ['japonesa/Japanese', `1517|Japón de los Estados en guerra|Japan of the Warring States|Ashikaga Yoshitane|Ashikaga Yoshitane|G
+1560|=|=|Oda Nobunaga|Oda Nobunaga|daimio/daimyō
+1585|Japón de Toyotomi|Toyotomi Japan|Toyotomi Hideyoshi|Toyotomi Hideyoshi|L
+1603|Japón Tokugawa|Tokugawa Japan|Tokugawa Ieyasu|Tokugawa Ieyasu|G|tokugawa/Tokugawa
+1623|=|=|Tokugawa Iemitsu|Tokugawa Iemitsu|G
+1651|=|=|Tokugawa Ietsuna|Tokugawa Ietsuna|G
+1680|=|=|Tokugawa Tsunayoshi|Tokugawa Tsunayoshi|G
+1716|=|=|Tokugawa Yoshimune|Tokugawa Yoshimune|G
+1760|=|=|Tokugawa Ieharu|Tokugawa Ieharu|G
+1787|=|=|Tokugawa Ienari|Tokugawa Ienari|G
+1837|=|=|Tokugawa Ieyoshi|Tokugawa Ieyoshi|G
+1868|Imperio del Japón|Empire of Japan|Emperador Meiji|Emperor Meiji|E|japonesa/Japanese
+1912|=|=|Emperador Taishō|Emperor Taishō|E
+1926|=|=|Hirohito|Hirohito|E`],
+    sea: ['siamesa/Siamese', `1517|Ayutthaya y Malaca|Ayutthaya and Malacca|Ramathibodi II|Ramathibodi II|R|ayutthaya/Ayutthaya
+1590|Ayutthaya|Ayutthaya|Naresuan|Naresuan|R
+1629|=|=|Prasat Thong|Prasat Thong|R
+1656|=|=|Narai|Narai|R
+1688|=|=|Phetracha|Phetracha|R
+1733|=|=|Borommakot|Borommakot|R
+1767|Siam|Siam|Taksin|Taksin|R|siamesa/Siamese
+1782|=|=|Rama I|Rama I|R
+1809|=|=|Rama II|Rama II|R
+1824|=|=|Rama III|Rama III|R
+1851|=|=|Mongkut|Mongkut|R
+1868|=|=|Chulalongkorn|Chulalongkorn|R
+1910|=|=|Vajiravudh|Vajiravudh|R
+1925|=|=|Prajadhipok|Prajadhipok|R`],
+    ing: ['inglesa/English', `1517|Inglaterra de los Tudor|Tudor England|Enrique VIII|Henry VIII|R
+1558|=|=|Isabel I de Inglaterra|Elizabeth I|Q
+1603|Inglaterra de los Estuardo|Stuart England|Jacobo I de Inglaterra|James I|R
+1625|=|=|Carlos I de Inglaterra|Charles I|R
+1649|Mancomunidad de Inglaterra|Commonwealth of England|Oliver Cromwell|Oliver Cromwell|general/general
+1653|=|=|Oliver Cromwell|Oliver Cromwell|lord protector/Lord Protector
+1660|Inglaterra de los Estuardo|Stuart England|Carlos II de Inglaterra|Charles II|R
+1689|=|=|Guillermo III de Inglaterra|William III|R
+1702|=|=|Ana de Gran Bretaña|Anne|Q
+1707|Gran Bretaña|Great Britain|Ana de Gran Bretaña|Anne|Q|británica/British
+1714|=|=|Jorge I de Gran Bretaña|George I|R
+1727|=|=|Jorge II de Gran Bretaña|George II|R
+1760|=|=|Jorge III del Reino Unido|George III|R
+1801|Reino Unido|United Kingdom|Jorge III del Reino Unido|George III|R
+1820|=|=|Jorge IV del Reino Unido|George IV|R
+1830|=|=|Guillermo IV del Reino Unido|William IV|R
+1837|Imperio Británico|British Empire|Victoria del Reino Unido|Victoria|Q
+1901|=|=|Eduardo VII del Reino Unido|Edward VII|R
+1910|=|=|Jorge V del Reino Unido|George V|R`],
+    mes: ['mexicana/Mexican', `1821|México independiente|Independent Mexico|Agustín de Iturbide|Agustín de Iturbide|E
+1824|=|=|Guadalupe Victoria|Guadalupe Victoria|P
+1833|=|=|Antonio López de Santa Anna|Antonio López de Santa Anna|P
+1858|=|=|Benito Juárez|Benito Juárez|P
+1876|México|Mexico|Porfirio Díaz|Porfirio Díaz|P
+1911|=|=|Francisco I. Madero|Francisco I. Madero|P
+1917|=|=|Venustiano Carranza|Venustiano Carranza|P
+1920|=|=|Álvaro Obregón|Álvaro Obregón|P
+1924|=|=|Plutarco Elías Calles|Plutarco Elías Calles|P
+1928|=|=|Emilio Portes Gil|Emilio Portes Gil|P
+1930|=|=|Pascual Ortiz Rubio|Pascual Ortiz Rubio|P
+1932|=|=|Abelardo L. Rodríguez|Abelardo L. Rodríguez|P
+1934|=|=|Lázaro Cárdenas|Lázaro Cárdenas|P`],
+    inc: ['peruana/Peruvian', `1845|Perú|Peru|Ramón Castilla|Ramón Castilla|P
+1868|=|=|José Balta|José Balta|P
+1872|=|=|Manuel Pardo y Lavalle|Manuel Pardo|P
+1879|=|=|Nicolás de Piérola|Nicolás de Piérola|P
+1886|=|=|Andrés Avelino Cáceres|Andrés Avelino Cáceres|P
+1895|=|=|Nicolás de Piérola|Nicolás de Piérola|P
+1908|=|=|Augusto B. Leguía|Augusto B. Leguía|P
+1930|=|=|Luis Miguel Sánchez Cerro|Luis Miguel Sánchez Cerro|P
+1933|=|=|Óscar R. Benavides|Óscar R. Benavides|P`],
+    may: ['maya/Maya', `1873|Guatemala y Yucatán|Guatemala and Yucatán|Justo Rufino Barrios|Justo Rufino Barrios|P
+1898|=|=|Manuel Estrada Cabrera|Manuel Estrada Cabrera|P
+1922|=|=|Felipe Carrillo Puerto|Felipe Carrillo Puerto|gobernador de Yucatán/governor of Yucatán
+1931|=|=|Jorge Ubico|Jorge Ubico|P`],
+    afr: ['etíope/Ethiopian', `1517|Etiopía cristiana|Christian Ethiopia|Lebna Dengel|Lebna Dengel|N
+1540|=|=|Gelawdewos|Gelawdewos|N
+1563|=|=|Sarsa Dengel|Sarsa Dengel|N
+1607|=|=|Susenyos|Susenyos I|N
+1636|Etiopía gondarina|Gondarine Ethiopia|Fasilides|Fasilides|N
+1682|=|=|Iyasu I|Iyasu I|N
+1730|=|=|Iyasu II|Iyasu II|N
+1769|Etiopía de los príncipes|Ethiopia of the Princes|Mikael Sehul|Mikael Sehul|ras/ras
+1855|Etiopía imperial|Imperial Ethiopia|Teodoro II de Etiopía|Tewodros II|N
+1872|=|=|Yohannes IV|Yohannes IV|N
+1889|=|=|Menelik II|Menelik II|N
+1916|=|=|Zauditu|Zewditu|I
+1930|=|=|Haile Selassie|Haile Selassie|E`],
+    ind: ['india/Indian', `1517|Sultanato de Delhi|Delhi Sultanate|Ibrahim Lodi|Ibrahim Lodi|S|de Delhi/Delhi
+1526|Imperio Mogol|Mughal Empire|Babur|Babur|E|mogol/Mughal
+1530|=|=|Humayun|Humayun|E
+1556|=|=|Akbar|Akbar|E
+1605|=|=|Jahangir|Jahangir|E
+1628|=|=|Shah Jahan|Shah Jahan|E
+1658|=|=|Aurangzeb|Aurangzeb|E
+1707|Mogoles y Marathas|Mughals and Marathas|Shahu I|Shahu I|chhatrapati maratha/Maratha chhatrapati|mogol-maratha/Mughal-Maratha
+1749|=|=|Balaji Baji Rao|Balaji Baji Rao|peshwa maratha/Maratha peshwa
+1761|=|=|Mahadaji Shinde|Mahadaji Shinde|general maratha/Maratha general
+1794|=|=|Tipu Sultan|Tipu Sultan|sultán de Mysore/sultan of Mysore
+*1818|India de la Compañía|Company India|Ranjit Singh|Ranjit Singh|maharajá del Punjab/maharaja of the Punjab|india/Indian
+*1857|=|=|Rani Lakshmibai|Rani Lakshmibai|reina de Jhansi/queen of Jhansi
+*1858|India británica|British India|Dadabhai Naoroji|Dadabhai Naoroji|reformador/reformer
+*1920|=|=|Mahatma Gandhi|Mahatma Gandhi|líder del Congreso/leader of the Congress`],
+    ita: ['italiana/Italian', `1517|Estados italianos|Italian states|León X|Pope Leo X|papa/pope
+1537|=|=|Cosme I de Médici|Cosimo I de' Medici|duque de Florencia/duke of Florence
+1623|=|=|Urbano VIII|Pope Urban VIII|papa/pope
+1644|=|=|Inocencio X|Pope Innocent X|papa/pope
+1675|=|=|Víctor Amadeo II de Saboya|Victor Amadeus II|duque de Saboya/duke of Savoy
+1765|Italia ilustrada|Enlightened Italy|Pedro Leopoldo de Toscana|Peter Leopold of Tuscany|gran duque de Toscana/grand duke of Tuscany
+1796|Italia napoleónica|Napoleonic Italy|Eugène de Beauharnais|Eugène de Beauharnais|virrey/viceroy
+1815|Estados italianos|Italian states|Carlos Alberto de Cerdeña|Charles Albert of Sardinia|R
+1849|=|=|Camillo Benso, conde de Cavour|Count Cavour|M
+1861|Reino de Italia|Kingdom of Italy|Víctor Manuel II|Victor Emmanuel II|R
+1878|=|=|Humberto I de Italia|Umberto I|R
+1900|=|=|Víctor Manuel III|Victor Emmanuel III|R`],
+    gre: ['griega/Greek', `1517|Ciudades griegas del Egeo|Greek cities of the Aegean|Jeremías I|Jeremias I|patriarca/patriarch
+1572|=|=|Jeremías II|Jeremias II|patriarca/patriarch
+1621|=|=|Cirilo Lucaris|Cyril Lucaris|patriarca/patriarch
+1669|Los fanariotas|The Phanariotes|Alejandro Mavrocordato|Alexander Mavrocordatos|gran dragomán/grand dragoman
+1770|=|=|Alejandro Ypsilantis|Alexander Ypsilantis|príncipe de Valaquia/prince of Wallachia
+1821|Grecia insurrecta|Greece in revolt|Theodoros Kolokotronis|Theodoros Kolokotronis|general/general
+1832|Reino de Grecia|Kingdom of Greece|Otón de Grecia|Otto of Greece|R
+1863|=|=|Jorge I de Grecia|George I of Greece|R
+1910|=|=|Eleftherios Venizelos|Eleftherios Venizelos|M`],
+    per: ['persa/Persian', `1517|Persia safávida|Safavid Persia|Ismail I|Ismail I|H|safávida/Safavid
+1524|=|=|Tahmasp I|Tahmasp I|H
+1587|=|=|Abás el Grande|Abbas the Great|H
+1642|=|=|Abás II de Persia|Abbas II|H
+1666|=|=|Solimán I de Persia|Suleiman I of Persia|H
+1694|=|=|Husayn I|Sultan Husayn|H
+1736|Persia afsárida|Afsharid Persia|Nader Shah|Nader Shah|H|persa/Persian
+1751|Persia zand|Zand Persia|Karim Kan Zand|Karim Khan Zand|L
+1779|=|=|Alí Murad Kan Zand|Ali-Morad Khan Zand|L
+1789|Persia qayar|Qajar Persia|Agha Muhammad Kan|Agha Mohammad Khan Qajar|H
+1797|=|=|Fath Alí Shah|Fath-Ali Shah|H
+1834|=|=|Mohammad Shah Qayar|Mohammad Shah Qajar|H
+1848|=|=|Naser al-Din Shah|Naser al-Din Shah|H
+1896|=|=|Mozaffareddín Shah|Mozaffar ad-Din Shah|H
+1925|Persia Pahlavi|Pahlavi Persia|Reza Shah|Reza Shah|H
+1935|Irán|Iran|Reza Shah|Reza Shah|H|iraní/Iranian`],
+    egy: ['egipcia/Egyptian', `*1517|Egipto otomano|Ottoman Egypt|Hayır Bey|Hayır Bey|gobernador/governor
+*1760|=|=|Alí Bey al-Kabir|Ali Bey al-Kabir|señor de Egipto/ruler of Egypt
+*1773|=|=|Murad Bey|Murad Bey|jefe mameluco/Mamluk chief
+1805|Egipto de Muhammad Alí|Egypt of Muhammad Ali|Muhammad Alí de Egipto|Muhammad Ali|valí/wāli
+1849|=|=|Said de Egipto|Said Pasha|valí/wāli
+1867|Jedivato de Egipto|Khedivate of Egypt|Ismaíl Pachá|Isma'il Pasha|J
+1879|=|=|Tawfiq de Egipto|Tewfik Pasha|J
+1892|=|=|Abbas II de Egipto|Abbas II of Egypt|J
+*1914|Sultanato de Egipto|Sultanate of Egypt|Hussein Kamel|Hussein Kamel|S
+1922|Reino de Egipto|Kingdom of Egypt|Fuad I de Egipto|Fuad I|R`],
+    mso: ['mesopotámica/Mesopotamian', `*1534|Mesopotamia otomana|Ottoman Mesopotamia|Fuzuli|Fuzuli|poeta de Bagdad/poet of Baghdad
+*1704|=|=|Hasan Pachá|Hasan Pasha|gobernador de Bagdad/governor of Baghdad
+*1780|=|=|Solimán el Grande|Sulayman the Great|pachá de Bagdad/pasha of Baghdad
+*1816|=|=|Dawud Pachá|Dawud Pasha|pachá de Bagdad/pasha of Baghdad
+*1869|=|=|Midhat Pachá|Midhat Pasha|gobernador de Bagdad/governor of Baghdad
+1921|Irak|Iraq|Faisal I de Irak|Faisal I|R|iraquí/Iraqi
+1933|=|=|Ghazi de Irak|Ghazi|R`],
+    mal: ['maliense/Malian', `1517|Imperio Songhai|Songhai Empire|Askia Mohamed|Askia Muhammad|askia/askia|songhai/Songhai
+1549|=|=|Askia Daud|Askia Daoud|askia/askia
+*1591|Bajalato de Tombuctú|Pashalik of Timbuktu|Yuder Pachá|Judar Pasha|pachá/pasha|de Tombuctú/Timbuktu
+1712|Reinos de Segú y Massina|Kingdoms of Ségou and Massina|Biton Coulibaly|Bitòn Coulibaly|faama/faama|bambara/Bambara
+1766|=|=|Ngolo Diarra|Ngolo Diarra|faama/faama
+1818|Imperios del Níger|Empires of the Niger|Seku Amadu|Seku Amadu|almamy/almamy|sahelina/Sahelian
+1861|=|=|El Hadj Umar Tall|El Hadj Umar Tall|jeque/shaykh
+1878|=|=|Samory Touré|Samory Touré|almamy/almamy
+*1898|Sudán Francés|French Sudan|Samory Touré|Samory Touré|almamy/almamy|maliense/Malian`],
+    vie: ['vietnamita/Vietnamese', `1517|Đại Việt|Đại Việt|Lê Chiêu Tông|Lê Chiêu Tông|E
+1527|=|=|Mạc Đăng Dung|Mạc Đăng Dung|E
+1623|Đại Việt de los Trịnh y los Nguyễn|Đại Việt of the Trịnh and Nguyễn|Trịnh Tráng|Trịnh Tráng|señor del norte/lord of the north
+1657|=|=|Nguyễn Phúc Tần|Nguyễn Phúc Tần|señor del sur/lord of the south
+1778|Đại Việt de los Tây Sơn|Đại Việt of the Tây Sơn|Nguyễn Huệ|Nguyễn Huệ|E
+1802|Vietnam imperial|Imperial Vietnam|Gia Long|Gia Long|E
+1820|=|=|Minh Mạng|Minh Mạng|E
+1847|=|=|Tự Đức|Tự Đức|E
+*1887|Indochina|Indochina|Đồng Khánh|Đồng Khánh|E
+*1907|=|=|Phan Bội Châu|Phan Bội Châu|patriota/patriot
+*1925|=|=|Bảo Đại|Bảo Đại|E`],
+    usa: ['colonial/colonial', `1517|Colonias de Norteamérica|North American colonies|John Smith|John Smith|explorador/explorer
+1630|=|=|John Winthrop|John Winthrop|gobernador de Massachusetts/governor of Massachusetts
+1681|=|=|William Penn|William Penn|fundador de Pensilvania/founder of Pennsylvania
+1732|Trece Colonias|Thirteen Colonies|Benjamin Franklin|Benjamin Franklin|impresor y sabio/printer and scholar
+1776|Estados Unidos|United States|George Washington|George Washington|P|estadounidense/American
+1797|=|=|John Adams|John Adams|P
+1801|=|=|Thomas Jefferson|Thomas Jefferson|P
+1809|=|=|James Madison|James Madison|P
+1817|=|=|James Monroe|James Monroe|P
+1829|=|=|Andrew Jackson|Andrew Jackson|P
+1837|=|=|Martin Van Buren|Martin Van Buren|P
+1841|=|=|John Tyler|John Tyler|P
+1845|=|=|James K. Polk|James K. Polk|P
+1849|=|=|Zachary Taylor|Zachary Taylor|P
+1850|=|=|Millard Fillmore|Millard Fillmore|P
+1853|=|=|Franklin Pierce|Franklin Pierce|P
+1857|=|=|James Buchanan|James Buchanan|P
+1861|=|=|Abraham Lincoln|Abraham Lincoln|P
+1865|=|=|Andrew Johnson|Andrew Johnson|P
+1869|=|=|Ulysses S. Grant|Ulysses S. Grant|P
+1877|=|=|Rutherford B. Hayes|Rutherford B. Hayes|P
+1881|=|=|Chester A. Arthur|Chester A. Arthur|P
+1885|=|=|Grover Cleveland|Grover Cleveland|P
+1889|=|=|Benjamin Harrison|Benjamin Harrison|P
+1893|=|=|Grover Cleveland|Grover Cleveland|P
+1897|=|=|William McKinley|William McKinley|P
+1901|=|=|Theodore Roosevelt|Theodore Roosevelt|P
+1909|=|=|William Howard Taft|William Howard Taft|P
+1913|=|=|Woodrow Wilson|Woodrow Wilson|P
+1921|=|=|Warren G. Harding|Warren G. Harding|P
+1923|=|=|Calvin Coolidge|Calvin Coolidge|P
+1929|=|=|Herbert Hoover|Herbert Hoover|P
+1933|=|=|Franklin D. Roosevelt|Franklin D. Roosevelt|P`],
+    bra: ['colonial/colonial', `1517|Colonia portuguesa|Portuguese colony|Tomé de Sousa|Tomé de Sousa|gobernador general/governor-general
+1637|Brasil colonial|Colonial Brazil|Salvador de Sá|Salvador de Sá|gobernador/governor
+1763|=|=|Tiradentes|Tiradentes|patriota de Minas/patriot of Minas
+1808|Reino del Brasil|Kingdom of Brazil|Juan VI de Portugal|John VI|R|brasileña/Brazilian
+1822|Imperio del Brasil|Empire of Brazil|Pedro I de Brasil|Pedro I|E
+1831|=|=|Pedro II de Brasil|Pedro II|E
+1889|Brasil|Brazil|Deodoro da Fonseca|Deodoro da Fonseca|P
+1902|=|=|Rodrigues Alves|Rodrigues Alves|P
+1930|=|=|Getúlio Vargas|Getúlio Vargas|P`],
+    rus: ['rusa/Russian', `1517|Gran Principado de Moscú|Grand Principality of Moscow|Basilio III|Vasili III|gran príncipe/grand prince|moscovita/Muscovite
+1533|=|=|Iván el Terrible|Ivan the Terrible|gran príncipe/grand prince
+1547|Zarato ruso|Tsardom of Russia|Iván el Terrible|Ivan the Terrible|Z|rusa/Russian
+1598|=|=|Borís Godunov|Boris Godunov|Z
+1613|=|=|Miguel I de Rusia|Michael I|Z
+1645|=|=|Alejo I de Rusia|Alexis of Russia|Z
+1682|=|=|Pedro el Grande|Peter the Great|Z
+1721|Imperio Ruso|Russian Empire|Pedro el Grande|Peter the Great|E
+1725|=|=|Catalina I de Rusia|Catherine I|I
+1730|=|=|Ana I de Rusia|Anna of Russia|I
+1741|=|=|Isabel I de Rusia|Elizabeth of Russia|I
+1762|=|=|Catalina la Grande|Catherine the Great|I
+1796|=|=|Pablo I de Rusia|Paul I|E
+1801|=|=|Alejandro I de Rusia|Alexander I|E
+1825|=|=|Nicolás I de Rusia|Nicholas I|E
+1855|=|=|Alejandro II de Rusia|Alexander II|E
+1881|=|=|Alejandro III de Rusia|Alexander III|E
+1894|=|=|Nicolás II de Rusia|Nicholas II|E
+1917|Rusia soviética|Soviet Russia|Lenin|Vladimir Lenin|líder bolchevique/Bolshevik leader
+1922|Unión Soviética|Soviet Union|Lenin|Vladimir Lenin|líder bolchevique/Bolshevik leader|soviética/Soviet
+1924|=|=|Iósif Stalin|Joseph Stalin|secretario general/general secretary`],
+    kor: ['coreana/Korean', `1517|Reino de Joseon|Kingdom of Joseon|Jungjong|Jungjong|R
+1567|=|=|Seonjo|Seonjo|R
+1623|=|=|Injo|Injo|R
+1649|=|=|Hyojong|Hyojong|R
+1674|=|=|Sukjong|Sukjong|R
+1724|=|=|Yeongjo|Yeongjo|R
+1776|=|=|Jeongjo|Jeongjo|R
+1800|=|=|Sunjo|Sunjo|R
+1863|=|=|Gojong|Gojong|R
+1897|Imperio Coreano|Korean Empire|Gojong|Gojong|E
+*1910|Corea ocupada|Occupied Korea|Kim Ku|Kim Ku|líder de la resistencia/resistance leader`],
+    por: ['portuguesa/Portuguese', `1517|Imperio Portugués|Portuguese Empire|Manuel I de Portugal|Manuel I|R
+1521|=|=|Juan III de Portugal|John III|R
+1557|=|=|Sebastián I de Portugal|Sebastian|R
+*1580|Portugal de los Felipes|Portugal under the Philips|Antonio, prior de Crato|António, Prior of Crato|pretendiente/pretender
+1640|Portugal restaurado|Restoration Portugal|Juan IV de Portugal|John IV|R
+1656|=|=|Alfonso VI de Portugal|Afonso VI|R
+1683|Reino de Portugal|Kingdom of Portugal|Pedro II de Portugal|Pedro II|R
+1706|=|=|Juan V de Portugal|John V|R
+1750|=|=|José I de Portugal|Joseph I|R
+1777|=|=|María I de Portugal|Maria I|Q
+1816|=|=|Juan VI de Portugal|John VI|R
+1834|=|=|María II de Portugal|Maria II|Q
+1861|=|=|Luis I de Portugal|Luís I|R
+1889|=|=|Carlos I de Portugal|Carlos I|R
+1910|República Portuguesa|Portuguese Republic|Teófilo Braga|Teófilo Braga|P
+1932|=|=|António de Oliveira Salazar|António de Oliveira Salazar|M`],
+    ned: ['neerlandesa/Dutch', `1517|Países Bajos de los Habsburgo|Habsburg Netherlands|Margarita de Austria|Margaret of Austria|gobernadora/governor
+1531|=|=|María de Hungría|Mary of Hungary|gobernadora/governor
+1568|=|=|Guillermo de Orange|William of Orange|T
+1581|República Holandesa|Dutch Republic|Guillermo de Orange|William of Orange|T|holandesa/Dutch
+1585|=|=|Mauricio de Nassau|Maurice of Nassau|T
+1625|=|=|Federico Enrique de Orange-Nassau|Frederick Henry|T
+1647|=|=|Guillermo II de Orange-Nassau|William II of Orange|T
+1653|=|=|Johan de Witt|Johan de Witt|W
+1672|=|=|Guillermo III de Inglaterra|William III of Orange|T
+1702|=|=|Anthonie Heinsius|Anthonie Heinsius|W
+1747|=|=|Guillermo IV de Orange-Nassau|William IV of Orange|T
+1751|=|=|Guillermo V de Orange-Nassau|William V of Orange|T
+1795|República Bátava|Batavian Republic|Rutger Jan Schimmelpenninck|Rutger Jan Schimmelpenninck|W|neerlandesa/Dutch
+1806|Reino de Holanda|Kingdom of Holland|Luis Bonaparte|Louis Bonaparte|R
+1815|Reino de los Países Bajos|Kingdom of the Netherlands|Guillermo I de los Países Bajos|William I of the Netherlands|R
+1840|=|=|Guillermo II de los Países Bajos|William II of the Netherlands|R
+1849|=|=|Guillermo III de los Países Bajos|William III of the Netherlands|R
+1890|=|=|Guillermina de los Países Bajos|Wilhelmina of the Netherlands|Q`],
+    pol: ['polaca/Polish', `1517|Reino de Polonia|Kingdom of Poland|Segismundo I el Viejo|Sigismund I the Old|R
+1548|=|=|Segismundo II Augusto|Sigismund II Augustus|R
+1569|República de las Dos Naciones|Polish-Lithuanian Commonwealth|Segismundo II Augusto|Sigismund II Augustus|R
+1576|=|=|Esteban Báthory|Stephen Báthory|R
+1587|=|=|Segismundo III Vasa|Sigismund III Vasa|R
+1632|=|=|Vladislao IV Vasa|Władysław IV Vasa|R
+1648|=|=|Juan II Casimiro Vasa|John II Casimir Vasa|R
+1674|=|=|Juan III Sobieski|John III Sobieski|R
+1697|=|=|Augusto II de Polonia|Augustus II the Strong|R
+1733|=|=|Augusto III de Polonia|Augustus III of Poland|R
+1764|=|=|Estanislao II Poniatowski|Stanisław August Poniatowski|R
+*1795|Polonia de las particiones|Partitioned Poland|Tadeusz Kościuszko|Tadeusz Kościuszko|general/general
+1807|Ducado de Varsovia|Duchy of Warsaw|Józef Poniatowski|Józef Poniatowski|general/general
+*1815|Polonia del Congreso|Congress Poland|Adam Jerzy Czartoryski|Adam Jerzy Czartoryski|príncipe/prince
+*1832|Polonia de las particiones|Partitioned Poland|Adam Jerzy Czartoryski|Adam Jerzy Czartoryski|príncipe en el exilio/prince in exile
+*1863|=|=|Romuald Traugutt|Romuald Traugutt|jefe del alzamiento/leader of the uprising
+*1900|=|=|Józef Piłsudski|Józef Piłsudski|líder independentista/independence leader
+1918|Polonia renacida|Reborn Poland|Józef Piłsudski|Józef Piłsudski|jefe del Estado/chief of state
+1926|=|=|Ignacy Mościcki|Ignacy Mościcki|P`],
+    car: ['marroquí/Moroccan', `1549|Marruecos saadí|Saadian Morocco|Mohammed ash-Sheikh|Mohammed ash-Sheikh|S|saadí/Saadian
+1578|=|=|Ahmad al-Mansur|Ahmad al-Mansur|S
+1603|=|=|Zidan Abu Maali|Zidan Abu Maali|S
+1636|=|=|Mohammed esh-Sheij es-Seghir|Mohammed esh-Sheikh es-Seghir|S
+1666|Marruecos alauí|Alaouite Morocco|Mulay al-Rashid|Al-Rashid of Morocco|S|alauí/Alaouite
+1672|=|=|Mulay Ismaíl|Moulay Ismail|S
+1757|=|=|Mohammed III de Marruecos|Mohammed ben Abdallah|S
+1792|=|=|Mulay Solimán|Slimane of Morocco|S
+1822|Sultanato de Marruecos|Sultanate of Morocco|Abderramán de Marruecos|Abd al-Rahman of Morocco|S|marroquí/Moroccan
+1873|=|=|Hassan I de Marruecos|Hassan I of Morocco|S
+1894|=|=|Abd al-Aziz de Marruecos|Abdelaziz of Morocco|S
+*1912|Marruecos|Morocco|Abd el-Krim|Abd el-Krim|jefe del Rif/leader of the Rif`]
+  };
+  const corto = (n) => n.replace(/ (de|del) (Francia|Inglaterra|Gran Bretaña|Reino Unido|Portugal|Rusia|Italia|Grecia|Brasil|Egipto|Marruecos|Polonia|Persia|Irak|los Países Bajos|Alemania|Etiopía)$/, '');   // el nombre largo solo sirve para buscar el retrato
+  const L0 = (a, b) => (EN ? b : a);
+  const REG = {}, par = (s) => { const q = String(s || '').split('/'); return EN ? q[1] || q[0] : q[0]; };
+  for (const k in T) {
+    let adj = par(T[k][0]), nm = '';
+    REG[k] = T[k][1].split('\n').map((l) => { const q = l.trim().split('|'), ia = q[0][0] === '*'; const n = EN ? q[2] : q[1]; if (n !== '=') nm = n; if (q[6]) adj = par(q[6]); return { y: +q[0].replace('*', ''), ia, n: nm, l: EN ? q[4] : corto(q[3]), w: q[3], t: par(TIT[q[5]] || q[5]), a: adj }; });
+  }
+  // desde 1936, el mundo de entreguerras de la tabla de siempre, ahora también con su título en Diplomacia
+  const T36 = { cat: 'P', isl: 'P', bud: 'generalísimo/generalissimo', pro: 'C', mes: 'P', afr: 'E', ind: 'líder del Congreso/leader of the Congress', fra: 'M', ing: 'rey y primer ministro/king and prime minister', jap: 'E', sea: 'M', ita: 'duce/Duce', gre: 'M', per: 'H', vie: 'E', mal: 'político/politician', usa: 'P', bra: 'P', rus: 'secretario general/general secretary', kor: 'líder de la resistencia/resistance leader', por: 'M', ned: 'Q', pol: 'P' };
+  for (const k in T36) { const q = SKINS[k] && SKINS[k][7]; if (q && REG[k]) REG[k].push({ y: 1936, ia: false, n: q.name, l: q.leader, w: q.leader, t: par(TIT[T36[k]] || T36[k]), a: q.adj }); }
+  REG.egy.push({ y: 1936, ia: false, n: L0('Reino de Egipto', 'Kingdom of Egypt'), l: L0('Faruq', 'Farouk I'), w: 'Faruq de Egipto', t: par(TIT.R), a: L0('egipcia', 'Egyptian') });
+  const at = (k, y, human, y0) => { const L = REG[k]; if (!L || y < 1517) return null; let r = null; for (const q of L) { if (q.y > y) break; if (human && q.ia && !(q.y <= y0)) continue; r = q; } return r; };
+  const y0 = () => (typeof ERA_START_TURN !== 'undefined' ? turnYear(ERA_START_TURN[G.startEra | 0] || 1) : 1492);
+  let ini = null;   // año de arranque mientras startGame prepara la partida (G es aún la anterior)
+  const deFac = (f) => {
+    const F = FACTIONS[f]; if (!F || F.neutral || !REG[F.key]) return null;
+    if (ini != null) return at(F.key, ini, false, ini);
+    if (typeof G === 'undefined' || !G || !G.fac || !G.fac[f] || (G.fac[f].era | 0) < 3) return null;
+    if (G.rand || (G.nacen && G.nacen[F.key])) return null;
+    if (F.key === 'may' && (G.startEra | 0) < 6) return null;
+    return at(F.key, turnYear(), __cH(f), y0());
+  };
+  function pon(f) { const r = deFac(f), F = FACTIONS[f]; if (!r) return; F.name = r.n; F.adj = r.a; F.leader = r.l; if (F._n1517) F._n1517 = [r.n, r.a]; }
+  const _as = applySkin;
+  applySkin = function (f) { const r = _as.apply(this, arguments); try { pon(f); } catch (e) { console.error('regimenes', e); } return r; };
+  const _sg = startGame;
+  startGame = function (o) {
+    const E = (o && o.era) | 0, buena = E >= 4 && !(o && o.rand); ini = buena ? turnYear(ERA_START_TURN[E]) : 0;   // con 0 no hay fila: 1492 y las épocas antiguas llevan sus propias tablas
+    let r; try { r = _sg.apply(this, arguments); } finally { ini = null; } if (buena) { for (const k of ['inc', 'may', 'mon', 'zul', 'mes']) { const f = FACTIONS.findIndex((F) => F.key === k); if (f >= 0 && G.fac[f] && G.fac[f].alive) applySkin(f, E); } todos(); } return r;   // esos cinco miran la fecha de la partida, y al prepararla era la de la anterior
+  };
+  function todos(avisa) {
+    if (!G || !G.fac) return; const h = G.human;
+    for (let f = 0; f < G.fac.length; f++) {
+      if (!G.fac[f] || !G.fac[f].alive || isNeutral(f)) continue; const F = FACTIONS[f], n0 = F.name; pon(f);
+      if (avisa && F.name !== n0 && (h < 0 || f === h || (G.contact[h] && G.contact[h][f]))) {
+        const c = G.cities.find((q) => q.owner === f), text = EN ? `${n0} becomes ${F.name}, under ${F.leader}.` : `${n0} pasa a ser ${F.name}, con ${F.leader}.`;
+        G.log.push(c ? { turn: G.turn, text, x: c.x, y: c.y } : { turn: G.turn, text });
+      }
+    }
+    if (typeof UI !== 'undefined' && UI) UI.dirty = true;
+  }
+  const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (ini == null) todos(); } catch (e) { console.error('regimenes', e); } return r; };
+  const _et = endTurn; endTurn = function () { const a = G ? turnYear() : 0, r = _et.apply(this, arguments); try { const b = turnYear(); if (a !== b && b >= 1517) todos(b > 1517); } catch (e) { console.error('regimenes', e); } return r; };
+  // el gobernante que se ve en Diplomacia es el de ese año; con retrato pintado si lo hay
+  const RET = { 'Carlos V': 'carlos', 'Solimán el Magnífico': 'soliman', 'Selim I': 'selim', 'Emperador Jiajing': 'jiajing', 'Francisco I': 'francisco', 'Enrique VIII': 'enrique', 'Guillermo de Orange': 'ldr_guillermo', 'George Washington': 'ldr_washington', 'Pedro II de Brasil': 'ldr_pedro2', 'León X': 'medici', 'Ashikaga Yoshitane': 'ldr_yoshitane' };
+  if (typeof leaderOf === 'function') {
+    const _lo = leaderOf;
+    leaderOf = function (k) { try { const f = FACTIONS.findIndex((F) => F.key === k), r = f >= 0 ? deFac(f) : null; if (r) return { k: RET[r.w] ? [RET[r.w]] : [], n: r.l, t: r.t }; } catch (e) { console.error('regimenes', e); } return _lo.apply(this, arguments); };
+    // cada gobernante, su propio lienzo: si no, se quedaría puesto el retrato del anterior
+    const _lc = leaderCanvas;
+    leaderCanvas = function (k, w, h) { try { const f = FACTIONS.findIndex((F) => F.key === k), r = f >= 0 ? deFac(f) : null; if (r && !RET[r.w]) { const c = document.createElement('canvas'); c.width = w; c.height = h; advPlaque(c, r.l); advPhotoInto(c, r.w); return c; } } catch (e) { console.error('regimenes', e); } return _lc.apply(this, arguments); };
+  }
+  // pantalla de inicio: el nombre del año en que empieza cada época, sin repetir el mismo dos veces seguidas
+  if (typeof SKINS !== 'undefined' && typeof ERA_START_TURN !== 'undefined') for (const k in REG) for (const E of [4, 5, 6]) { const r = at(k, [0, 0, 0, 0, 1650, 1780, 1880][E], false, 0); if (r && SKINS[k] && SKINS[k][E]) SKINS[k][E] = Object.assign({}, SKINS[k][E], { name: r.n, adj: r.a, leader: r.l }); }
+  if (typeof lineageHTML === 'function') lineageHTML = function (i) { return SKINS[FACTIONS[i].key].map((x) => x.name).filter((n, q, L) => n !== L[q - 1]).join(' → '); };
+  window.__regimen = { REG, at, todos };
+})(); } catch (e) { console.error('regimenes', e); }
+/* [/regimenes] */
+/* [enlaces] Puente colgante o túnel entre las dos orillas que elijas. ES/EN.
+   Orden del obrero, en la costa: se elige la orilla de enfrente entre las que se marcan en el mapa. Puente con Siderurgia (una casilla de mar), túnel con Producción en
+   serie (hasta dos) o Electrónica (hasta tres). Se paga al encargarlo y se cruza a pie, como los enlaces de siempre (G.lk). Si el trazado es el de una obra real sin
+   hacer (Bósforo, Eurotúnel, Mesina…), al acabarlo se acaba esa obra. La IA no lo usa, pero sus tropas también lo cruzan. */
+try { (function () {
+  const EN = true, L = (a, b) => (EN ? b : a);
+  if (typeof PRJ === 'undefined' || typeof workRate !== 'function') return;
+  const ORO = { p: 400, t: 600 }, OBRA = { p: 16, t: 24 };   // por casilla de mar
+  const alc = (f) => (hasTech(f, 'electronica') ? 3 : hasTech(f, 'produccion_masa') ? 2 : hasTech(f, 'siderurgia') ? 1 : 0);
+  const mar = (i) => isWaterT(G.terrain[i]);
+  function traza(x0, y0, x1, y1) {   // casillas de mar entre dos orillas; null si algo lo impide
+    let dx = x1 - x0; if (dx > MAP_W / 2) dx -= MAP_W; else if (dx < -MAP_W / 2) dx += MAP_W; const dy = y1 - y0, n = Math.max(Math.abs(dx), Math.abs(dy)); if (n < 2) return null; const o = [];
+    for (let q = 1; q < n; q++) { const y = Math.round(y0 + dy * q / n), x = nrmX(Math.round(x0 + dx * q / n)), i = gi(x, y); if (!mar(i) || (G.lk && G.lk[i] === 1) || iceBlocks(i)) return null; o.push(i); }
+    return o;
+  }
+  // ¿se llega ya a pie en cuatro pasos? Entonces no es un estrecho, sino una ensenada
+  function cerca(a, b, k) { let q = [a]; const v = new Set(q); for (let s = 0; s < k; s++) { const n = []; for (const i of q) { const x = i % MAP_W, y = (i / MAP_W) | 0; for (const [p, r] of DIRS8) { const X = nrmX(x + p), Y = y + r; if (!inB(X, Y)) continue; const j = gi(X, Y); if (v.has(j) || (mar(j) && !(G.lk && G.lk[j] === 1))) continue; if (j === b) return true; v.add(j); n.push(j); } } q = n; } return false; }
+  const dueno = (f, i) => { const o = G.tileOwner[i], c = G.cmap.get(i); return !(c && c.owner !== f) && !(o >= 0 && o !== f && !isNeutral(o) && !(typeof passOK === 'function' && passOK(f, o))); };
+  function orillas(u) {
+    const f = u.owner, R = alc(f), i0 = gi(u.x, u.y), O = []; if (!R || mar(i0) || !dueno(f, i0)) return O;
+    for (let dy = -R - 1; dy <= R + 1; dy++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2 || !inB(u.x + dx, u.y + dy)) continue; const x = nrmX(u.x + dx), y = u.y + dy, i = gi(x, y);
+      if (mar(i) || !G.explored[i] || !dueno(f, i)) continue; const t = traza(u.x, u.y, x, y); if (!t || cerca(i0, i, 6)) continue; O.push({ x, y, i, t });
+    }
+    return O;
+  }
+  const tipo = (n) => (n === 1 ? 'p' : 't');
+  const vecina = (x, y) => { let b = null, d = KS(14); for (const c of G.cities) { const q = cheb(c.x, c.y, x, y); if (q < d) { d = q; b = c; } } return b && b.name; };
+  function nombre(p) { const a = vecina(p.a % MAP_W, (p.a / MAP_W) | 0), b = vecina(p.b % MAP_W, (p.b / MAP_W) | 0), k = p.k === 'p' ? L('Puente colgante', 'Suspension bridge') : L('Túnel submarino', 'Undersea tunnel'); return a && b && a !== b ? `${k} ${a}–${b}` : a || b ? `${k} ${L('de', 'of')} ${a || b}` : k; }
+  // la obra real que cierra ese paso, si está sin hacer y se conoce su técnica
+  function real(f, t) {
+    for (const p of PRJ) { if (p.kind !== 'B' || !p.link || p.id === 'helesponto' || prjState(p.id).st !== 'open' || (p.tech && !hasTech(f, p.tech))) continue;
+      const s = p.link[0], mx = lonToX((s[0][0] + s[1][0]) / 2), my = latToY((s[0][1] + s[1][1]) / 2); if (t.some((i) => cheb(i % MAP_W, (i / MAP_W) | 0, mx, my) <= 2)) return p; }
+    return null;
+  }
+  function encarga(u, x, y) {
+    x = nrmX(x); const d = orillas(u).find((q) => q.x === x && q.y === y); if (!d) { sfx('error'); setStatus(L('Elige una de las orillas marcadas.', 'Choose one of the marked shores.')); return; }
+    const k = tipo(d.t.length), oro = ORO[k] * d.t.length, fs = G.fac[u.owner], id = [gi(u.x, u.y), d.i].sort((a, b) => a - b).join('-'); G.enl = G.enl || {};
+    if (!G.enl[id]) {
+      if (fs.gold < oro) { sfx('error'); setStatus(L(`Hacen falta ${oro} de oro y tienes ${Math.floor(fs.gold)}.`, `You need ${oro} gold and have ${Math.floor(fs.gold)}.`)); return; }
+      fs.gold -= oro; G.enl[id] = { a: gi(u.x, u.y), b: d.i, t: d.t, k, f: u.owner, w: 0, n: OBRA[k] * d.t.length };
+    }
+    u.order = { t: 'enlace', id }; u.fort = false; u.sleep = false; processOrders(u); sfx('move'); if (typeof updateTopbar === 'function') updateTopbar(); afterAction();
+    if (u.order) setStatus(`${nombre(G.enl[id])}: ${L('en obras', 'under construction')} (${Math.min(99, Math.round(G.enl[id].w / G.enl[id].n * 100))} %).`);
+  }
+  function trabaja(u) {
+    const p = G.enl && G.enl[u.order.id], i = gi(u.x, u.y); if (!p || p.ok || (i !== p.a && i !== p.b)) { u.order = null; return; }
+    p.w += workRate(u); u.mp = 0; u.moved = true; if (p.w < p.n) return;
+    p.ok = G.turn; u.order = null; G.lk = G.lk || {}; for (const j of p.t) G.lk[j] = 1; for (const j of [p.a, p.b]) if (!G.road[j]) __mw(G.road)[j] = 1;
+    G.terrV = (G.terrV || 0) + 1; G._rc = null; UI.dirty = true; const x = p.b % MAP_W, y = (p.b / MAP_W) | 0, r = real(p.f, p.t);
+    if (r) { try { prjComplete(p.f, r.id); } catch (e) { console.error('enlaces/obra', e); } if (prjState(r.id).st === 'done') { p.r = r.id; return; } }
+    note(p.f, `${nombre(p)}: ${L('las dos orillas quedan unidas. Tus tropas ya cruzan a pie.', 'the two shores are joined. Your troops can now cross on foot.')}`, x, y); if (__cH(p.f)) sfx('found');
+  }
+  const _po = processOrders; processOrders = function (u) { if (u && !u.dead && u.order && u.order.t === 'enlace') { if (u.mp > 0) trabaja(u); return; } return _po.apply(this, arguments); };
+  if (typeof orderText === 'function') { const _ot = orderText; orderText = function (u) { if (u && !u.fort && !u.sleep && u.order && u.order.t === 'enlace') { const p = G.enl && G.enl[u.order.id]; return p ? `${nombre(p)} · ${Math.min(99, Math.round(p.w / p.n * 100))} %` : ''; } return _ot.apply(this, arguments); }; }
+  const _otc = onTileClick; onTileClick = function (x, y) { if (UI.mode === 'enlace' && UI.sel && !UI.sel.dead) { UI.mode = null; setStatus(''); encarga(UI.sel, x, y); UI.dirty = true; return; } return _otc.apply(this, arguments); };
+  // el botón solo sale cuando de verdad hay una orilla enfrente
+  window.__enlaceBtn = function (row, u) {
+    try {
+      const O = orillas(u); if (!O.length) return; const n = Math.min(...O.map((d) => d.t.length)), M = Math.max(...O.map((d) => d.t.length)), k = tipo(n), t = [];
+      if (n === 1) t.push(L(`puente colgante, ${ORO.p} de oro`, `suspension bridge, ${ORO.p} gold`)); if (M > 1) t.push(L(`túnel, ${ORO.t} de oro por casilla de mar`, `tunnel, ${ORO.t} gold per sea tile`));
+      row.appendChild(ibtn('road', M > 1 ? L('Puente o túnel hasta…', 'Bridge or tunnel to…') : L('Puente colgante hasta…', 'Suspension bridge to…'), () => { UI.mode = 'enlace'; setStatus(L('Elige la orilla de enfrente entre las marcadas', 'Choose the opposite shore among the marked ones')); UI.dirty = true; }, 'primary', k === 'p' ? '⌒' : '⊖', L('Une las dos orillas y se cruza a pie: ', 'Joins both shores, crossed on foot: ') + t.join(' · ')));
+    } catch (e) { console.error('enlaces/botón', e); }
+  };
+  // dibujo: el trazado, en obras o acabado, y las orillas que se pueden elegir
+  const _dm = drawProjectMarks; drawProjectMarks = function (ctx, sx, sy, ts) {
+    _dm.apply(this, arguments);
+    try {
+      const cx = (i) => sx(i % MAP_W) + ts / 2, cy = (i) => sy((i / MAP_W) | 0) + ts / 2;
+      if (G.enl && ts >= 4) for (const id in G.enl) {
+        const p = G.enl[id]; if (p.r || !G.explored[p.a] || !G.explored[p.b]) continue; let ax = cx(p.a), ay = cy(p.a), bx = cx(p.b), by = cy(p.b); if (Math.abs(bx - ax) > ts * 8) continue;
+        const lw = Math.max(2.5, ts * .11), P = (f) => { ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); };
+        ctx.save(); ctx.lineCap = 'round'; ctx.globalAlpha = p.ok ? 1 : .55; if (p.k === 't' || !p.ok) ctx.setLineDash([lw * 2.2, lw * 1.6]);
+        ctx.strokeStyle = 'rgba(30,22,14,.75)'; ctx.lineWidth = lw + Math.max(1.5, ts * .05); P(); ctx.strokeStyle = '#ffe39a'; ctx.lineWidth = lw; P(); ctx.setLineDash([]);
+        if (p.k === 'p' && p.ok && ts >= 14) {   // cables colgantes entre dos torres
+          const T1 = [ax + (bx - ax) * .3, ay + (by - ay) * .3], T2 = [ax + (bx - ax) * .7, ay + (by - ay) * .7], h = ts * .42; ctx.strokeStyle = '#3a2c18'; ctx.lineWidth = Math.max(1.5, ts * .045);
+          for (const [x, y] of [T1, T2]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - h); ctx.stroke(); }
+          ctx.lineWidth = Math.max(1, ts * .025); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(T1[0], T1[1] - h); ctx.quadraticCurveTo((T1[0] + T2[0]) / 2, (T1[1] + T2[1]) / 2 + h * .2, T2[0], T2[1] - h); ctx.lineTo(bx, by); ctx.stroke();
+        }
+        for (const [x, y] of [[ax, ay], [bx, by]]) { ctx.fillStyle = '#ffe39a'; ctx.beginPath(); ctx.arc(x, y, lw * .75, 0, 7); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(30,22,14,.8)'; ctx.stroke(); }
+        ctx.restore();
+      }
+      if (UI.mode === 'enlace' && UI.sel && !UI.sel.dead) for (const d of orillas(UI.sel)) {
+        const x = cx(d.i), y = cy(d.i), r = Math.max(5, ts * .3); ctx.save(); ctx.fillStyle = 'rgba(255,227,154,.35)'; ctx.strokeStyle = '#ffe39a'; ctx.lineWidth = Math.max(2, ts * .06); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+        if (ts >= 26) { const k = tipo(d.t.length); ctx.font = `600 ${Math.round(Math.max(10, ts * .2))}px Georgia,serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,10,12,.85)'; ctx.fillStyle = '#fff3cf'; const s = String(ORO[k] * d.t.length); ctx.strokeText(s, x, y); ctx.fillText(s, x, y); }
+        ctx.restore();
+      }
+    } catch (e) { console.error('enlaces/dibujo', e); }
+  };
+  window.__enlaces = { orillas, encarga, traza, nombre };
+})(); } catch (e) { console.error('enlaces', e); }
+/* [/enlaces] */
+/* [repaso_movil] En pantallas estrechas, «Cerrar» tiene su sitio y las pestañas de los despachos se desplazan a su lado, sin quedar debajo. */
+try { (function () {
+  const css = document.createElement('style');
+  css.textContent = `@media (max-width:1000px){
+    #mz .min-nav{justify-content:safe center;overflow-x:auto;scrollbar-width:none}
+    #mz .min-nav:has(> .sg-x){padding-right:0}
+    #mz .min-nav > .sg-x{position:sticky;right:0;top:auto;transform:none;align-self:center;flex:none;order:99;margin-left:auto;background:#20180e;box-shadow:-10px 0 10px 2px #15171b}
+  }
+  @media (max-width:600px){ #mz .min-nav > .sg-x{font-size:0;padding:0;width:44px;height:44px;text-align:center} #mz .min-nav > .sg-x::after{content:'✕';font:600 17px/42px var(--sans,sans-serif)} }`;
+  document.head.appendChild(css);
+  // la pestaña abierta, siempre a la vista
+  if (typeof minNavInject === 'function') { const _m = minNavInject; minNavInject = function () { const r = _m.apply(this, arguments); setTimeout(() => { try { const n = document.querySelector('#mz > .min-nav'), o = n && n.querySelector('.mn-b.on'); if (!o || n.scrollWidth <= n.clientWidth) return; const x = n.querySelector('.sg-x'), w = n.clientWidth - (x ? x.offsetWidth : 0); n.scrollLeft = o.offsetLeft - n.offsetLeft - (w - o.offsetWidth) / 2; } catch (e) { } }, 60); return r; }; }
+})(); } catch (e) { console.error('repaso_movil', e); }
+/* [/repaso_movil] */
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
