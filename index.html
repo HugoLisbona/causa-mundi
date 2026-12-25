@@ -581,7 +581,7 @@ addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('k
 <div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000f08;color:#f3e4c4;font:28px Georgia,serif;letter-spacing:.2em"><img src="arte/icono_causa_mundi.webp" alt="" width="96" height="96">CAUSA MUNDI<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
 <script>
 (function () {
-  var V = '24l63', SW = navigator.serviceWorker, started = false, LANG = 'es';
+  var V = '24l64', SW = navigator.serviceWorker, started = false, LANG = 'es';
   try { var q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'es') localStorage.setItem('imp.lang', q); LANG = localStorage.getItem('imp.lang') || ((navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { LANG = (navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'; }
   var EN = LANG === 'en';
   if (EN) { document.documentElement.lang = 'en'; document.title = 'Causa Mundi · Chronicles of Humanity'; }

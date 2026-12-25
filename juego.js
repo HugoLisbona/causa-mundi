@@ -1776,6 +1776,14 @@ function foundWhy(f, x, y) {
   if (G.started && __cH(f) && !G._noSite && siteScore(f, x, y) < SITE_FOUND_MIN) return 'Lugar pobre: casi sin comida, producción ni agua alrededor. Una ciudad aquí no prosperaría; busca un sitio mejor (el mapa marca los buenos).';
   return '';
 }
+const __CC = { L: null, n: -1, u: -1, p: -1, md: 0, m: null };
+function __cerca(md) {
+  const L = G.cities, n = L.length, u = n ? L[n - 1].id : 0, p = n ? L[0].id : 0, C = __CC;
+  if (C.L === L && C.n === n && C.u === u && C.p === p && C.md === md) return C.m;
+  const m = C.m && C.m.length === MAP_W * MAP_H ? C.m.fill(0) : new Uint8Array(MAP_W * MAP_H);
+  for (const c of L) for (let dy = 1 - md; dy < md; dy++) { const y = c.y + dy; if (y < 0 || y >= MAP_H) continue; for (let dx = 1 - md; dx < md; dx++) m[y * MAP_W + nrmX(c.x + dx)] = 1; }
+  C.L = L; C.n = n; C.u = u; C.p = p; C.md = md; C.m = m; return m;
+}
 function canFoundCity(f, x, y) {
   if (!inB(x, y)) return false;
   const i = gi(x, y), t = G.terrain[i];
@@ -1785,7 +1793,8 @@ function canFoundCity(f, x, y) {
   if (G.started && !climateHabitable(i)) return false;
   const o9 = G.tileOwner[i]; if (f >= 0 && o9 >= 0 && o9 !== f) return false;
   const md = G._md || MIN_CITY_DIST, polo = y < md || y >= MAP_H - md;
-  for (const c of G.cities) { const q = c.y - y; if (!polo && (q >= md || q <= -md)) continue; if (cheb(c.x, c.y, x, y) < md) return false; }
+  if (!polo && G.started) { if (__cerca(md)[i]) return false; }
+  else for (const c of G.cities) if (cheb(c.x, c.y, x, y) < md) return false;
   if (G.started && __cH(f) && !G._noSite && siteScore(f, x, y) < SITE_FOUND_MIN) return false;
   const o = G.tileOwner[i];
   if (f >= 0 && o >= 0 && o !== f) return false;
@@ -7742,7 +7751,7 @@ function prjTile(p) { // casilla de tierra más cercana al lugar
 }
 // obras obsoletas con el tiempo y obras de enlace (puentes, canales) solo si tienes una ciudad cerca del lugar
 const PRJ_OBS = { helesponto: 4 };
-function prjNear(f, p) { const x = lonToX(p.lon), y = latToY(p.lat); return G.cities.some(c => c.owner === f && cheb(c.x, c.y, x, y) <= KS(30)); }
+function prjNear(f, p) { if (window.__cesion && window.__cesion(f, p)) return true; const x = lonToX(p.lon), y = latToY(p.lat); return G.cities.some(c => c.owner === f && cheb(c.x, c.y, x, y) <= KS(30)); }
 function prjAvailable(f, p) { const s = prjState(p.id); if (s.st !== 'open' || prjEra(f) < p.era || !prjTechOK(f, p)) return false; if (PRJ_OBS[p.id] && prjEra(f) >= PRJ_OBS[p.id]) return false; if ((p.kind === 'B' || p.kind === 'C') && !prjNear(f, p)) return false; return true; }
 function prjWP(f, p) { const s = prjState(p.id); return (s.route && s.route[f]) || p.wp; }
 // La expedición parte (y regresa) del puerto propio más cercano al punto de salida histórico: no hace falta cruzar el mundo hasta Sanlúcar
@@ -18147,9 +18156,11 @@ if (typeof ART2 !== "undefined") Object.assign(ART2.imp, {
   }
   const __nbInit2 = () => { __nbInit(); __D0 = new Float64Array(MAP_W * MAP_H).fill(1e9); __P0 = new Int32Array(MAP_W * MAP_H).fill(-1); };
   const _ct = computeTerritory;
+  let agua = null, tierra = null;   // casillas de mar y lista de las de tierra, para este terreno
   computeTerritory = function () {
-    { const h = thash(); if (h !== spT) { spT = h; spM.clear(); } }
-    _ct.apply(this, arguments);   // reparto de casillas de trabajo (tileCity) y fuertes/colonias del original
+    { const h = thash(); if (h !== spT || !agua || agua.length !== G.terrain.length) { spT = h; spM.clear(); const t = G.terrain, L = []; agua = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) if (isWaterT(t[i])) agua[i] = 1; else L.push(i); tierra = Int32Array.from(L); } }
+    const h0 = G._ownHash, v0 = G.ownV;   // el reparto intermedio no cuenta como cambio de fronteras
+    _ct.apply(this, arguments); G._ownHash = h0; G.ownV = v0;   // reparto de casillas de trabajo (tileCity) y fuertes/colonias del original
     try {
       const N = MAP_W * MAP_H, own = G.tileOwner, keep = new Int16Array(N).fill(-1);
       if (G.imp) for (let i = 0; i < G.imp.length; i++) { const im = G.imp[i]; if (im === 3 || im === 4 || im === 6) { const R = im === 4 ? 2 : 1, cx = i % MAP_W, cy = (i / MAP_W) | 0; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = nrmX(cx + dx), y = cy + dy; if (!inB(x, y)) continue; const j = gi(x, y); if (!isWaterT(G.terrain[j]) && keep[j] < 0) keep[j] = G.impOwner[i]; } } }
@@ -18162,16 +18173,16 @@ if (typeof ART2 !== "undefined") Object.assign(ART2.imp, {
           for (const [dx, dy] of DIRS8) { if (dx && dy || y + dy < 0 || y + dy >= MAP_H) continue; const j = gi(nrmX(x + dx), y + dy); if (best[j] > R + 1 && !isWaterT(G.terrain[j])) { best[j] = R + 1; win[j] = ow; } }
         }
       }
-      for (let i = 0; i < N; i++) { if (isWaterT(G.terrain[i])) { own[i] = -1; continue; } own[i] = win[i] >= 0 ? win[i] : keep[i]; }
+      own.fill(-1); for (let k = 0; k < tierra.length; k++) { const i = tierra[k]; own[i] = win[i] >= 0 ? win[i] : keep[i]; }
       for (const c of G.cities) own[gi(c.x, c.y)] = c.owner;
       // suavizado: se rellenan muescas y bolsas y se quitan picos sueltos (2 pasadas), solo en tierra
       for (let pass = 0; pass < 2; pass++) {
         const cp = Int16Array.from(own);
-        for (let y = 1; y < MAP_H - 1; y++) for (let x = 0; x < MAP_W; x++) {
-          const i = y * MAP_W + x; if (isWaterT(G.terrain[i]) || G.cmap.has(i)) continue;
+        for (let z = 0; z < tierra.length; z++) {
+          const i = tierra[z]; if (i < MAP_W || i >= N - MAP_W) continue;
           let best = -1, bn = 0, same = 0; const me = cp[i], b8 = i * 8, NB = __NB || (__nbInit2(), __NB);
-          { let eq = true; for (let k = 0; k < 8; k++) if (cp[NB[b8 + k]] !== me) { eq = false; break; } if (eq && me < 0) continue; }
-          for (let k = 0; k < 8; k++) { const j = NB[b8 + k]; if (isWaterT(G.terrain[j])) continue; const o = cp[j]; if (o === me) same++; if (o < 0) continue; let n = 1; for (let q = 0; q < k; q++) { const jq = NB[b8 + q]; if (cp[jq] === o && !isWaterT(G.terrain[jq])) n++; } if (n > bn) { bn = n; best = o; } }
+          { let eq = true; for (let k = 0; k < 8; k++) if (cp[NB[b8 + k]] !== me) { eq = false; break; } if (eq || G.cmap.has(i)) continue; }
+          for (let k = 0; k < 8; k++) { const j = NB[b8 + k]; if (agua[j]) continue; const o = cp[j]; if (o === me) same++; if (o < 0) continue; let n = 1; for (let q = 0; q < k; q++) { const jq = NB[b8 + q]; if (cp[jq] === o && !agua[jq]) n++; } if (n > bn) { bn = n; best = o; } }
           if (best >= 0 && best !== cp[i] && bn >= 5) own[i] = best;
           else if (cp[i] >= 0 && same <= 1 && best !== cp[i]) own[i] = best >= 0 && bn >= 3 ? best : -1;
         }
@@ -19778,7 +19789,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l63";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l64";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -34489,7 +34500,7 @@ try { (function () {
       ['Kumasi', -1.62, 6.69, 3, 'isl'], ['Ngazargamu', 12.4, 12.9, 3, 'isl'], ['Agadez', 7.99, 16.97, 2, 'isl'], ['Antananarivo', 47.52, -18.9, 2, 'isl'], ['Boroa', -72.87, -38.95, 2, 'cat']]
   };
   const T6 = {   // 1880
-    cat: [['Barcelona', 2.17, 41.38, 6], ['La Habana|Havana', -82.37, 23.13, 5], ['Bilbao', -2.93, 43.26, 4], ['Santiago de Cuba', -75.82, 20.02, 3], ['Santa Cruz de Tenerife', -16.25, 28.47, 3], ['La Coruña|A Coruña', -8.4, 43.36, 3]],
+    cat: [['Barcelona', 2.17, 41.38, 6], ['La Habana|Havana', -82.37, 23.13, 5], ['Bilbao', -2.93, 43.26, 5], ['Santiago de Cuba', -75.82, 20.02, 3], ['Santa Cruz de Tenerife', -16.25, 28.47, 3], ['La Coruña|A Coruña', -8.4, 43.36, 3]],
     mes: [['Veracruz', -96.13, 19.2, 3], ['Guadalajara', -103.35, 20.67, 4], ['Mérida', -89.62, 20.97, 3], ['Monterrey', -100.32, 25.67, 3], ['Oaxaca', -96.72, 17.07, 3], ['Chihuahua', -106.09, 28.63, 2], ['Mazatlán', -106.42, 23.22, 2]],
     may: [['Guatemala', -90.5, 14.6, 4]],
     inc: [['Arequipa', -71.54, -16.4, 4], ['Trujillo', -79.03, -8.11, 3], ['Iquitos', -73.25, -3.75, 1]],
@@ -34574,6 +34585,7 @@ try { (function () {
     // 3. lo que falta se funda en su sitio, si cabe
     for (const { f, r } of falta) {
       const p = spot(r[1], r[2], r[3] >= 4 || r[0] === 'Santiago de Chile' ? 3 : 2), nm = r[0].split('|'), name = EN ? nm[1] || nm[0] : nm[0]; if (!p) { R.nocabe.push(nm[0]); continue; }
+      { const v = G.cities.find((c) => nk(c.name) === nk(name) && !deJug(c.owner) && cheb(c.x, c.y, p[0], p[1]) < 25 && G.cities.filter((q) => q.owner === c.owner).length > 1); if (v) { R.fuera.push(v.name); drop(v); } }
       const c = { id: G.nextId++, name, owner: f, x: p[0], y: p[1], size: r[3], foodBox: 0, stock: 0, build: null, bld: { templo: 1, granero: 1 }, yf: 0, yp: 0, yg: 0, worked: [], founded: G.turn };
       if (isCoastal(c.x, c.y)) c.bld.puerto = 1; if (r[3] >= 4) c.bld.mercado = 1; c.colonial = true;
       if (isNeutral(f)) { c.style = r[4]; c.tl = neutralLevelOf(name); delete c.bld.granero; }
@@ -35303,11 +35315,15 @@ try { (function () {
 try { (function () {
   const css = document.createElement('style');
   css.textContent = `@media (max-width:1000px){
+    #tech-close{min-height:54px}
+    #modal-box #cz-close{min-height:54px;min-width:96px} body #modal-box .cz-book .mrow:has(> #cz-close){position:sticky!important;bottom:0;z-index:5;pointer-events:none} #cz-close{pointer-events:auto}
+    #mz #m-close,#mz #p3-back,#mz #cr-close,#mz > h2 .sg-x{min-height:54px;min-width:54px}
+    #mz > h2 .sg-x{line-height:40px}
     #mz .min-nav{justify-content:safe center;overflow-x:auto;scrollbar-width:none}
     #mz .min-nav:has(> .sg-x){padding-right:0}
-    #mz .min-nav > .sg-x{position:sticky;right:0;top:auto;transform:none;align-self:center;flex:none;order:99;margin-left:auto;background:#20180e;box-shadow:-10px 0 10px 2px #15171b}
+    #mz .min-nav > .sg-x{position:sticky;right:0;top:auto;transform:none;align-self:center;flex:none;order:99;margin-left:auto;min-height:54px;min-width:54px;line-height:40px;text-align:center;background:#20180e;box-shadow:-10px 0 10px 2px #15171b}
   }
-  @media (max-width:600px){ #mz .min-nav > .sg-x{font-size:0;padding:0;width:44px;height:44px;text-align:center} #mz .min-nav > .sg-x::after{content:'✕';font:600 17px/42px var(--sans,sans-serif)} }`;
+  @media (max-width:600px){ #mz .min-nav > .sg-x{font-size:0;padding:0;width:54px;height:54px;text-align:center} #mz .min-nav > .sg-x::after{content:'✕';font:600 20px/52px var(--sans,sans-serif)} }`;
   document.head.appendChild(css);
   // la pestaña abierta, siempre a la vista
   if (typeof minNavInject === 'function') { const _m = minNavInject; minNavInject = function () { const r = _m.apply(this, arguments); setTimeout(() => { try { const n = document.querySelector('#mz > .min-nav'), o = n && n.querySelector('.mn-b.on'); if (!o || n.scrollWidth <= n.clientWidth) return; const x = n.querySelector('.sg-x'), w = n.clientWidth - (x ? x.offsetWidth : 0); n.scrollLeft = o.offsetLeft - n.offsetLeft - (w - o.offsetWidth) / 2; } catch (e) { } }, 60); return r; }; }
@@ -42326,14 +42342,17 @@ try { (function () {
     };
   }
   // la tierra de la obra es de otro pueblo: allí no se levanta (la obra pasaría a él al acabarla)
-  function siteLand(f, p) { try { const [x, y] = prjTile(p), o = G.tileOwner ? G.tileOwner[gi(x, y)] : -1; return !(o >= 0 && o !== f); } catch (e) { return true; } }
+  const ajena = (f, id) => id === 'panamericana' && !isH(f) && !AMER.has(FACTIONS[f].key);
+  function cesion(f, p) { if (p.id !== 'panama' || turnYear(G.turn) < 1880) return false; const [x, y] = prjTile(p), o = G.tileOwner ? G.tileOwner[gi(x, y)] : -1; return (o < 0 || isNeutral(o)) && (isH(f) || ['usa', 'fra', 'ing'].includes(FACTIONS[f].key)); }
+  window.__cesion = cesion;
+  function siteLand(f, p) { try { if (cesion(f, p)) return true; const [x, y] = prjTile(p), o = G.tileOwner ? G.tileOwner[gi(x, y)] : -1; return !(o >= 0 && o !== f); } catch (e) { return true; } }
   function nearOwnC(f, x, y) { let bd = 1e9; for (const c of G.cities) if (c.owner === f && !c.dead) { const d = cheb(c.x, c.y, x, y); if (d < bd) bd = d; } return bd; }
   // ---------- opciones de una civ ----------
   const NEAR = () => KS(40);
   function siteCity(f, p) {
     const [tx, ty] = prjTile(p); let best = null, bd = 1e9;
     for (const c of sig(f).cs) { const d = cheb(c.x, c.y, tx, ty); if (d < bd) { bd = d; best = c; } }
-    return { c: best, d: bd };
+    return { c: best, d: best && cesion(f, p) ? 0 : bd };
   }
   let inside = 0;
   // año real en que se empezó cada obra: ninguna sale con más adelanto que LEAD (500 años antes de 1492, 50 hasta 1800, 30 después)
@@ -42368,6 +42387,7 @@ try { (function () {
       if (p.id === 'transiberiano' || p.id === 'transcontinental') { const e = p.wp[p.wp.length - 1], ex = lonToX(e[1]), ey = latToY(e[2]); if (nearOwnC(f, tx, ty) > KS(12) || nearOwnC(f, ex, ey) > KS(12)) return null; }
       // la IA solo arma las expediciones que salen de sus costas (Colón no zarpa de Pekín); tú puedes armar cualquiera, pagando la distancia
       if (!isH(f) && bd > KS(45) && !ATLX.has(p.id)) return null;   // las coronas atlánticas armaban sus travesías desde sus puertos (Sevilla, Lisboa…)
+      if (ajena(f, p.id)) return null;
       if (!isH(f) && COLONIAL.has(p.id) && AMER.has(FACTIONS[f].key)) return null;
       if (!isH(f) && ATLX.has(p.id) && !ATL.has(FACTIONS[f].key)) return null;
       // y no más de dos en carrera por la misma
@@ -42380,7 +42400,7 @@ try { (function () {
     if (G.fac[f].gold < coste) falta.oro = coste - Math.floor(G.fac[f].gold);
     let goal = 0; try { goal = civGoals(f).includes(p.id) ? 1 : 0; } catch (e) { }
     const valor = clamp(v * 0.7 + goal * 25 + (p.kind === 'S' || p.kind === 'L' ? 8 : 0) - Object.keys(falta).length * 12);
-    return { id: p.id, n: p.n, tipo: p.kind === 'W' ? 'maravilla' : (p.kind === 'S' || p.kind === 'L') ? 'expedicion' : 'obra', motivo: mot, falta, listo: !Object.keys(falta).length, valor, coste, ciudad: city ? city.name : null, pct: v };
+    return { id: p.id, n: p.n, tipo: p.kind === 'W' ? 'maravilla' : (p.kind === 'S' || p.kind === 'L') ? 'expedicion' : 'obra', motivo: mot, falta, listo: !Object.keys(falta).length, valor, coste, ciudad: city ? (cesion(f, p) ? ((T) => G.cities.reduce((a, b) => (cheb(b.x, b.y, T[0], T[1]) < cheb(a.x, a.y, T[0], T[1]) ? b : a)).name)(prjTile(p)) : city.name) : null, pct: v };
   }
   // las maravillas de ciudad tienen su época: nadie alza las Pirámides en 1780
   const CW_ERA = { piramides: 0, gran_biblioteca: 1, faro: 1, coliseo: 1, muralla_china: 1, catedral_gotica: 2 };
@@ -42418,12 +42438,13 @@ try { (function () {
     page(o.id, f, startText(f, o));
     if (!isH(f) && knownTo(f) && typeof note === 'function') note(G.human, startText(f, o));
   }
+  const lugar = (f, p) => { try { if (!cesion(f, p)) return (siteCity(f, p).c || {}).name; const T = prjTile(p); return G.cities.reduce((a, b) => (cheb(b.x, b.y, T[0], T[1]) < cheb(a.x, a.y, T[0], T[1]) ? b : a)).name; } catch (e) { return ''; } };
   window.czStart = function (f, id, opt) {
-    window.czStart.err = null; opt = opt || {};
+    window.czStart.err = null; opt = opt || {}; if (ajena(f, id)) return false;
     try {
       if (opt.mision || opt.registrar) {   // misión de una decisión o maravilla ya encargada en la ciudad: se registra con su motivo
         const p = PRJ_BY[id], c = opt.city || null, mot = MOT[id] || MOTB[id] || 'comercio';
-        const o = { id, n: p ? p.n : (BUILDINGS[id] || {}).n || id, tipo: p ? (p.kind === 'S' || p.kind === 'L' ? 'expedicion' : p.kind === 'W' ? 'maravilla' : 'obra') : 'maravilla', enCiudad: !p || !!opt.city, motivo: mot, pct: motScore(f, mot, c), ciudad: c ? c.name : (sig(f).cs[0] || {}).name || '' };
+        const o = { id, n: p ? p.n : (BUILDINGS[id] || {}).n || id, tipo: p ? (p.kind === 'S' || p.kind === 'L' ? 'expedicion' : p.kind === 'W' ? 'maravilla' : 'obra') : 'maravilla', enCiudad: !p || !!opt.city, motivo: mot, pct: motScore(f, mot, c), ciudad: c ? c.name : (p && 'WCB'.includes(p.kind) && lugar(f, p)) || (sig(f).cs[0] || {}).name || '' };
         record(f, o, opt.mision ? 'mision' : 'ciudad'); return true;
       }
       if (BUILDINGS[id] && BUILDINGS[id].wonder && (opt.city || !PRJ_BY[id])) {
@@ -42503,11 +42524,12 @@ try { (function () {
     if (typeof prjComplete === 'function') {
       const _pc = prjComplete;
       prjComplete = function (f, id) {
-        const st = S(); if (prjState(id).st === 'done') { const o = prjState(id).owner; if (o != null && o !== f) return; return _pc.apply(this, arguments); }   // ya hecha por otro: nadie la repite en otra ciudad
+        if (ajena(f, id) && prjState(id).st !== 'done') return; const st = S(); if (prjState(id).st === 'done') { const o = prjState(id).owner; if (o != null && o !== f) return; return _pc.apply(this, arguments); }   // ya hecha por otro: nadie la repite en otra ciudad
         // las obras con lugar fijo solo las acaba quien tiene ciudad allí (Giza no se levanta en Creta)
         { const p0 = PRJ_BY[id]; if (p0 && (p0.kind === 'W' || p0.kind === 'C' || p0.kind === 'B') && !inside) { const sc = siteCity(f, p0); if (!sc.c || sc.d > KS(16) || !siteLand(f, p0)) { try { const a = prjActive(f), i = a.indexOf(id); if (i >= 0) a.splice(i, 1); } catch (e) { } return; } } }
         // una obra nueva solo la acaba un pueblo de los que la hicieron, o quien la empezó de verdad aquí
         /* obras nuevas: sin lista de pueblos; vale la regla de lugar de abajo */
+        { const s = prjState(id), m = s.st !== 'done' && s.mot && s.mot[f]; if (m && (!st[id] || st[id].f !== f)) st[id] = { f, motivo: m, pct: motScore(f, m, null), t: G.turn, via: 'czStart' }; }
         if (PRJ_BY[id] && (!st[id] || st[id].f !== f)) { const viaMis = Object.keys(HITO).some((m) => HITO[m] === id); window.czStart(f, id, { mision: 1 }); if (st[id]) st[id].via = viaMis ? 'mision' : 'otra'; }
         const was = prjState(id).st; const r = _pc.apply(this, arguments);
         try { const s = prjState(id); if (was !== 'done' && s.st === 'done') { const p = PRJ_BY[id], m = (st[id] || {}).motivo || MOT[id]; s.motivo = m; if (st[id]) st[id].fin = 1; if (p && 'WCB'.includes(p.kind)) { G.czw = G.czw || {}; G.czw.__lastW = G.turn; } if ((id === 'transcontinental' || id === 'transiberiano') && G.rail && p.wp) layRail(p.wp); if (id === 'balmis') for (const c of G.cities) if (c.owner === f && overseas(f, c)) vacunar(c);
@@ -42904,7 +42926,7 @@ try { (function () {
   const lastW = () => { G.czw = G.czw || {}; if (G.czw.__lastW == null) G.czw.__lastW = G.turn; return G.czw.__lastW; };
   function aiTick() {
     { const nW = Object.keys(G.wonders || {}).length; lastW(); if (nW !== G.czw.__nW) { if (G.czw.__nW != null) G.czw.__lastW = G.turn; G.czw.__nW = nW; } }
-    const DRY = G.turn - lastW() > (G.turn <= PRE_T ? 9 : 15);
+    const DRY = G.turn - lastW() > (G.turn <= PRE_T ? 9 : eraH() === 5 ? 11 : 15);
     for (let f = 0; f < G.fac.length; f++) {
       const F = G.fac[f]; if (!F || !F.alive || isH(f) || (typeof isNeutral === 'function' && isNeutral(f))) continue;
       // avance de sus obras: unos 28 turnos (8 antes de 1492, de 12 años y medio), pagando con oro
