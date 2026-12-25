@@ -11292,7 +11292,7 @@ function setupInput() {
     if (e.key === 'Escape') { if (UI.modal && !$('s-go')) closeModal(); UI.mode = null; UI.cityOpen = null; refreshPanel(); UI.dirty = true; return; }
     if (e.key === 'Tab' && UI.modal && $('cv-iso') && UI.cvCity && __cH(UI.cvCity.owner)) { e.preventDefault(); cvCycle(e.shiftKey ? -1 : 1); return; }
     if (UI.modal || BT.el && (BT.el.classList.contains('frx') || COMBAT.cur && COMBAT.cur.stack)) return;
-    if (performance.now() - (window.__btTk || -9e9) < 900) { window.__btTk = performance.now(); return; }   // aún se pulsaban teclas de la batalla
+    if (e.timeStamp - (window.__btTk || -9e9) < 900) { window.__btTk = performance.now(); return; }   // aún se pulsaban teclas de la batalla
     const k = e.key.toLowerCase(), u = UI.sel && !UI.sel.dead ? UI.sel : null;
     const pan = 2;
     if (e.key === 'ArrowLeft') { UI.cam.x -= pan; clampCam(); UI.dirty = true; e.preventDefault(); return; }
@@ -11557,7 +11557,7 @@ function epidemicTurn() {
   // el brote termina o se contagia a las ciudades cercanas y a las rutas comerciales
   for (const c of G.cities) {
     if (!c.ill) continue;
-    if (G.turn >= c.ill.until) { const d = DISEASES[c.ill.id]; if (c.owner === h) note(h, `${c.name}: the ${d.n.toLowerCase()} epidemic subsides.`, c.x, c.y); c.ill = null; continue; }
+    if (G.turn >= c.ill.until) { const d = DISEASES[c.ill.id]; if (__cH(c.owner)) note(c.owner, `${c.name}: the ${d.n.toLowerCase()} epidemic subsides.`, c.x, c.y); c.ill = null; continue; }
     if ((G.turn - c.ill.start) % 2 === 0 && c.foodBox > 0) c.foodBox = Math.max(0, c.foodBox - 2);
     c.stock = Math.max(0, Math.floor(c.stock * .94));
     if (window.__epi) __epi.sale(c); /*epidemias*/
@@ -11581,7 +11581,7 @@ function infect(c, id, announce) {
   c.ill = { id, start: G.turn, until: G.turn + 5 + Math.floor(G.rng() * 4) };
   c.size = Math.max(1, c.size - Math.max(1, Math.round(sev))); c.foodBox = 0; G._rc = null;
   if (__cH(c.owner) && announce !== false) {
-    const imm = d.mit.filter(m => hasTech(G.human, m)).length;
+    const imm = d.mit.filter(m => hasTech(c.owner, m)).length;
     evPush({ x: c.x, y: c.y, kind: 'ev_peste', img: 'ev_peste', kicker: "Epidemic", title: `${d.n} in ${c.name}`, text: `${d.n} strikes ${c.name}: ${d.why(c)}. It loses population and work for a few turns, and it may travel to other cities by road, river and Port.
 
 ${imm ? "Your medicine prevents part of the damage." : "Aqueducts, universities and Medicine reduce the risk and the damage."}` });
@@ -12019,7 +12019,7 @@ function btOdds(A, D, ah, dh) {   // probabilidad de que el atacante gane (misma
   return Math.min(1, prob);
 }
 function btClose(next) {
-  if (BT.el) { BT.el.remove(); BT.el = null; } cancelAnimationFrame(COMBAT.raf); COMBAT.cur = null;
+  if (BT.el) { BT.el.remove(); BT.el = null; window.__btTk = window.performance.now(); } cancelAnimationFrame(COMBAT.raf); COMBAT.cur = null;
   const nx = COMBAT.q.shift(); if (nx && next !== false) startCombat(nx); else if (typeof updateSideArt === 'function') updateSideArt();
 }
 startCombat = function (ev) {
@@ -17354,6 +17354,7 @@ playDefenses = function (next) {
         if (d && btDirected(UNITS[a.type], UNITS[d.type])) {
           const h = G.human;
           if (a.owner === h) { if (BT.el && COMBAT.cur && COMBAT.cur.ctrl) return 'blocked'; if (BT.el) btClose(false); stkStart(a, x, y, () => { try { afterAction(); } catch (e) { } }); return 'blocked'; }
+          if (__COOPR === 1 && d.owner !== h && __cH(d.owner) && !__cH(a.owner)) { const cd = G.coopDef = G.coopDef || {}, L = cd[d.owner] = cd[d.owner] || []; if (!L.some(q => q.a === a.id)) L.push({ a: a.id, x, y }); a.mp = 0; a.moved = true; return 'blocked'; }
           if (d.owner === h) { G.defQ = G.defQ || []; if (!G.defQ.some(q => q.a === a.id)) G.defQ.push({ a: a.id, x, y }); a.mp = 0; a.moved = true; return 'blocked'; }
           const B = stkMake(a, x, y); if (B) { stkAutoResolve(B); stkApply(B); return 'attacked'; }
         }
@@ -19822,7 +19823,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l58";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l59";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -39416,7 +39417,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     }
     const fmBtns = TX.fm.map((t, i) => { const b = el('button', 'fm' + (i === curForm ? ' on' : ''), `<b>${t[0]}</b>${formSvg(i)}<span>${t[1]}</span>`); b.onclick = () => { curForm = i; formation(i); fmBtns.forEach((x, j) => x.classList.toggle('on', j === i)); try { sfx('move'); } catch (e) { } refreshHud(); }; formBox.appendChild(b); return b; });
     const goBtn = el('button', 'frx-go go', TX.go); formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
-    if (noOrd()) { fmBtns.forEach(b => b.remove()); legend.innerHTML = '<b>' + L('Sin general: tus tropas luchan todas a la vez, pero sin orden.', 'No general: your troops all fight at once, but without order.') + '</b><br><i>' + L('Forman en tres frentes según llegan y los tiradores no se quedan detrás. Cuando le toque a una tropa tuya podrás mandarla atacar. Con un general eliges además la formación y das órdenes tácticas.', 'They line up on three fronts as they arrive and the archers do not stay behind. When one of your troops has its turn you can send it to attack. With a general you also choose the formation and give tactical orders.') + '</i>'; }
+    if (noOrd()) { fmBtns.forEach(b => b.remove()); legend.classList.add('sg'); legend.innerHTML = '<b>' + L('Sin general: tus tropas luchan todas a la vez, pero sin orden.', 'No general: your troops all fight at once, but without order.') + '</b><br><i>' + L('Forman en tres frentes según llegan y los tiradores no se quedan detrás. Cuando le toque a una tropa tuya podrás mandarla atacar. Con un general eliges además la formación y das órdenes tácticas.', 'They line up on three fronts as they arrive and the archers do not stay behind. When one of your troops has its turn you can send it to attack. With a general you also choose the formation and give tactical orders.') + '</i>'; }
     const ordBox = el('div', 'frx-ord'); ordBox.style.display = 'none'; hud.appendChild(ordBox);
     const oB = (ic, n, d) => el('button', '', `${ic} ${n}<small>${d}</small>`);
     const bAtk = oB('⚔', TX.oAtk, TX.oAtkD), bDef = oB('🛡', TX.oDef, TX.oDefD), bSpec = oB('★', TX.oSpec, TX.oSpecD); bSpec.style.width = '190px';
@@ -39451,7 +39452,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       if (saltando) return;
       if (phase === 'fight' && noOrd() && ordBox.style.display !== 'none') { ordBox.style.display = 'none'; laneSt.fill('atk'); selMove = null; FX.push({ k: 'banner', s: L('Tu general ha caído: se acabaron las órdenes', 'Your general has fallen: no more orders'), side: hs, t: performance.now() }); }
       specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight');
-      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s).length, lead = B[s].lead; b.innerHTML = `<b>${(s === hs ? '' : '')}${n} / ${N} ${L('tropas', 'troops')}</b><div style="font-size:12px;color:#cfc4a5">${(s === 'a' ? fa : fd).name}</div><div style="font-size:12.5px;color:${hasGen(s) ? '#ffd36a' : '#cfc4a5'};font-weight:700">${hasGen(s) ? '★ ' + L('General: ejército de hasta ', 'General: army of up to ') + armyCap(B[s].owner, B[s].lead) : L('Sin general: luchan sin orden', 'No general: they fight without order')}</div><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`; }
+      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s).length, lead = B[s].lead; b.innerHTML = `<b>${(s === hs ? '' : '')}${n} / ${N} ${L('tropas', 'troops')}</b><div style="font-size:12px;color:#cfc4a5">${(s === 'a' ? fa : fd).name}</div><div style="font-size:12.5px;color:${hasGen(s) ? '#ffd36a' : '#cfc4a5'};font-weight:700">${hasGen(s) ? '★ ' + L('General: ejército de hasta ', 'General: army of up to ') + armyCap(B[s].owner, B[s].lead) : L('Sin general: luchan sin orden', 'No general: no battle order')}</div><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`; }
       for (const [o, c] of cards) {
         if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); c.className = 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : '');
           c.innerHTML = `<div class="n">${o.k === 'gen' ? '★ ' : ''}${nm}</div><div class="l">${o.k === 'gen' ? TX.gen : o.k === 'monk' ? TX.arenga + ' · ' + TX.convert : TX.heal}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`; continue; }
@@ -39834,7 +39835,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       try { Music.combatEnd(B.ev); } catch (e) { }
       close(); if (done) done(B);
     }
-    function close() { if (BT.el === ov) { ov.remove(); BT.el = null; } COMBAT.cur = null; try { if (typeof updateSideArt === 'function') updateSideArt(); } catch (e) { } }
+    function close() { if (BT.el === ov) { ov.remove(); BT.el = null; window.__btTk = window.performance.now(); } COMBAT.cur = null; try { if (typeof updateSideArt === 'function') updateSideArt(); } catch (e) { } }
 
     // ---------------- bucle ----------------
     function frame(now) {
@@ -40348,7 +40349,7 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
 
   // ---------- fusión a tres bandas ----------
   const RLE = ['rail', 'railWork', 'imp', 'impOwner', 'impWork', 'terrain', 'road', 'roadWork', 'tileCity', 'tileOwner', 'landId', 'tbase', 'res'];
-  const SKIP = { human: 1, explored: 1, visible: 1, log: 1, rngSeed: 1, nextId: 1, coop: 1, coopExp: 1, coopLog: 1, coopNid: 1, proposals: 1, advice: 1, focus: 1, guia: 1, __et: 1, _wc: 1 };
+  const SKIP = { defQ: 1, coopDef: 1, coopEv: 1, human: 1, explored: 1, visible: 1, log: 1, rngSeed: 1, nextId: 1, coop: 1, coopExp: 1, coopLog: 1, coopNid: 1, proposals: 1, advice: 1, focus: 1, guia: 1, __et: 1, _wc: 1 };
   const J = (v) => JSON.stringify(v);
   function dec(o) { if (!Array.isArray(o)) return o; const a = []; for (let i = 0; i < o.length; i += 2) for (let k = 0; k < o[i + 1]; k++) a.push(o[i]); return a; }
   function enc(a) { if (!Array.isArray(a) || !a.length) return a; const o = []; let v = a[0], n = 1; for (let i = 1; i < a.length; i++) { if (a[i] === v) n++; else { o.push(v, n); v = a[i]; n = 1; } } o.push(v, n); return o; }
@@ -40425,6 +40426,21 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
       return _n.apply(this, arguments);
     };
   }
+  if (typeof infect === 'function') {
+    const _in = infect;
+    infect = function (c) {
+      if (!(__COOPR === 1 && G && G.coop && c && c.owner !== G.human && G.coop.indexOf(c.owner) >= 0)) return _in.apply(this, arguments);
+      const f = c.owner, ep = evPush, nt = note;
+      evPush = (ev) => { const m = G.coopEv = G.coopEv || {}; (m[f] = m[f] || []).push(ev); };
+      note = function (g, ...r) { return nt.call(this, g === G.human ? f : g, ...r); };
+      try { return _in.apply(this, arguments); } finally { evPush = ep; note = nt; }
+    };
+  }
+  // los avisos del invitado pasan por las mismas reglas que en una partida normal; salen después de sus batallas
+  function misAvisos() {
+    const L = Array.isArray(G.coopEv) ? G.coopEv : []; G.coopEv = []; if (!L.length) return;
+    G.__et = 1; try { for (const ev of L) evPush(ev); } catch (e) { console.error('[coop] avisos', e); } finally { G.__et = 0; }
+  }
   if (typeof updateVisibility === 'function') { const _uv = updateVisibility; updateVisibility = function () { const k = __COOPR; __COOPR = 0; try { return _uv.apply(this, arguments); } finally { __COOPR = k; } }; }
   if (typeof doSave === 'function') { const _ds = doSave; doSave = function (n) { if (C.role === 'guest') return false; return _ds.apply(this, arguments); }; }
 
@@ -40435,6 +40451,7 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
     s.human = mate;
     if (G.coopExp && G.coopExp[mate]) s.explored = G.coopExp[mate];
     s.log = (G.coopLog && G.coopLog[mate]) || [];
+    s.defQ = (G.coopDef && G.coopDef[mate]) || []; s.coopEv = (G.coopEv && G.coopEv[mate]) || []; delete s.coopDef;
     s.proposals = []; s.advice = []; if (s.guia) s.guia = Object.assign({}, s.guia, { on: false });
     return J(s);
   }
@@ -40475,6 +40492,7 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
       const t1 = performance.now();
       loadState(J(m));
       const t2 = performance.now();
+      G.coopDef = {}; G.coopEv = {};
       __COOPR = 1;
       try { _endTurn(); } finally { __COOPR = 0; }
       try { computeTerritory(); updateVisibility(); } catch (e) { }
@@ -40575,6 +40593,7 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
       waitBox(false);
       loadState(str);
       document.body.classList.add('ingame');
+      misAvisos();
       afterNewTurn();
       bar();
     }
@@ -43948,7 +43967,7 @@ try { (function () {
     try { const b = document.querySelector('#modal-box [data-ctog="cuarentena"]'), row = b && b.closest('.ob-row');
       if (row) { const h = G.human, cs = G.cities.filter((c) => c.owner === h && interesa(c)).sort((a, c) => (c.ill ? 2 : enCamino(c).length ? 1 : 0) - (a.ill ? 2 : enCamino(a).length ? 1 : 0)), n = document.createElement('div');
         n.className = 'ob-row ep-row'; n.innerHTML = `<b>${L('Epidemias', 'Epidemics')}</b><div class="dim">${cs.length ? L('Viajan por caminos, ríos y Puertos. Cada ciudad decide si cierra sus puertas.', 'They travel by road, river and Port. Each city can shut its gates.') : L('Ningún brote puede llegar ahora a tus ciudades.', 'No outbreak can reach your cities right now.')}</div>`;
-        for (const c of cs.slice(0, 6)) { const d = document.createElement('div'); d.style.marginTop = '8px'; const t = estado(c); d.innerHTML = `<div class="ep-l"><b>${c.name}</b> · ${t.replace(/<\/?b>/g, '').replace(/<br>/g, ' ') || L('en peligro', 'at risk')}</div>`; d.appendChild(botones(c, () => { try { updateTopbar(); } catch (e) { } showAdvisors(); })); n.appendChild(d); }
+        for (const c of cs.slice(0, 6)) { const d = document.createElement('div'); d.style.marginTop = '8px'; const t = estado(c); d.innerHTML = `<div class="ep-l"><b>${c.name}</b> · ${t.replace(/<\/?b>/g, '').replace(/<br>/g, ' ') || L('en peligro', 'at risk')}</div>`; d.appendChild(botones(c, () => { try { updateTopbar(); } catch (e) { } const ab = []; let q = n; while (q && q !== document.body) { if (q.scrollTop) ab.push([q.id, q.className, q.scrollTop]); q = q.parentElement; } showAdvisors(); try { const m = document.querySelector('#modal-box .ep-row'); for (let e = m; e && e !== document.body; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; for (let e = m; e && e !== document.body; e = e.parentElement) { const s = ab.find((a) => a[0] === e.id && a[1] === e.className); if (s) e.scrollTop = s[2]; } } catch (e) { } })); n.appendChild(d); }
         if (cs.length > 6) n.insertAdjacentHTML('beforeend', `<div class="dim">${L(`Y ${cs.length - 6} más en peligro.`, `And ${cs.length - 6} more at risk.`)}</div>`);
         row.replaceWith(n); } } catch (e) { console.error('[epidemias] Comercio', e); }
     return r; };
@@ -46104,3 +46123,19 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   cityArtKey = function (c) { return (c && POR[nk(c.name)]) || _cak.apply(this, arguments); };
 })();
 /* [/vistas_ciudades] */
+/* [retoques59] */
+(function () {
+  if (typeof document === 'undefined' || !document.head) return;
+  const css = document.createElement('style'); css.id = 'retoques59-css'; css.textContent = `
+  @media (max-width:600px){
+    .frx .frx-msg{left:6px;right:6px;top:182px;transform:none;width:auto;max-width:none;box-sizing:border-box;font-size:12px;line-height:1.3;padding:5px 8px}
+    .frx .frx-leg.sg{top:150px} .frx .frx-leg.sg br,.frx .frx-leg.sg i{display:none}
+  }
+  @media (max-height:500px) and (min-width:601px){
+    .frx .frx-leg{white-space:normal;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box}
+    .frx .frx-leg.sg br,.frx .frx-leg.sg i{display:none}
+  }
+  /* en móvil la ficha va reducida a 0,82: 54 son 44 en pantalla */ @media (max-width:600px),(max-height:500px){ .ep-b{gap:8px} .ep-b .btn{min-height:54px!important;font-size:16px!important} .ep-b img{width:30px;height:30px} }`;
+  document.head.appendChild(css);
+})();
+/* [/retoques59] */
