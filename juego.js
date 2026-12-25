@@ -19776,7 +19776,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l59";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l60";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23128,7 +23128,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // la lámina de algunas ciudades viene cortada por arriba (la esquina del fondo de la maqueta toca el borde de la imagen
   // y queda un corte recto, como si faltase un trozo): esa esquina se funde con el suelo en vez de acabar en seco
   const TOPF = new WeakMap();
+  /*[ciudades_limpias]*/ const LIMPIA = im => !!im && /arte\/cv2_/.test(im.src || '');   // lámina nueva, ya recortada: ni limpiar blancos ni fundir bordes
   function topFade(im) {
+    if (LIMPIA(im)) return im;
     let c = TOPF.get(im); if (c !== undefined) return c || im;
     c = null;
     try {
@@ -23948,11 +23950,12 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   const peanaOn = () => { try { return ON() && UI.cam.ts >= 54; } catch (e) { return false; } };
   function peanaOf(im, city) {
+    if (LIMPIA(im)) return null;
     let p = PEANA.get(im); if (p !== undefined) return p; p = null; if (prepNo()) return null; const t0 = performance.now();
     try { const b = city ? cleanImg(im, true, true) : im; if (b) p = vcPeana(b, !city); } catch (e) { p = null; }
     PEANA.set(im, p); prepMas(t0); return p;
   }
-  function peanaCity(im, whole) { if (whole && peanaOn()) { const p = peanaOf(im, true); if (p) return p; } return cleanImg(im, whole); }
+  function peanaCity(im, whole) { if (LIMPIA(im)) return im; if (whole && peanaOn()) { const p = peanaOf(im, true); if (p) return p; } return cleanImg(im, whole); }
   // pinta f con las láminas enteras (drawImage de 2 o 4 argumentos) cambiadas por su versión sin peana
   function peanaSwap(g, f, city) {
     if (!peanaOn()) return f(g);
@@ -45275,7 +45278,7 @@ ${P}#log{bottom:58px!important}
   };
   const _ua = updateSideArt; updateSideArt = function () { const r = _ua.apply(this, arguments); try { pieArte(); sync(); } catch (e) { } return r; };
   // la explicación de cada orden sale bajo la ficha al pasar el ratón
-  panel.addEventListener('mouseover', e => { const b = on() && e.target.closest && e.target.closest('.ibtn'); lab.textContent = b ? b.title : ''; });
+  panel.addEventListener('mouseover', e => { const b = on() && e.target.closest && e.target.closest('.ibtn'); if (b && b.title) { b.dataset.nota = b.title; b.setAttribute('aria-label', b.title); b.removeAttribute('title'); /*[ciudades_limpias] sin el cuadro blanco del navegador*/ } lab.textContent = b ? b.dataset.nota || '' : ''; });
   panel.addEventListener('mouseleave', () => { lab.textContent = ''; });
   // PC justo: el mapa enseña un tercio más de terreno; si la vista de campo va por debajo de ~20 fotogramas al mover la cámara,
   // el lienzo baja al 80 % de resolución y pinta los mismos píxeles que antes de ensanchar el mapa
