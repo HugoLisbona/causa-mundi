@@ -19823,7 +19823,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l60";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l61";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -40695,6 +40695,7 @@ function __slExport() {
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(SAVE_KEY) === 0) { o[k] = localStorage.getItem(k); if (!/\.meta$/.test(k)) n++; } } } catch (e) { }
   // la partida en curso va siempre, aunque no haya cabido en el autoguardado
   try { if (G && G.started && !G.over) { const f = G.human >= 0 ? FACTIONS[G.human] : null; o['imperios1492.save.v1.enCurso'] = serializeGame(); o['imperios1492.save.v1.enCurso.meta'] = JSON.stringify({ civ: f ? f.name : 'Observador', col: f ? f.color : '#888', t: G.turn, date: dateLabel(), cities: G.cities.filter(c => __cH(c.owner)).length }); n++; } } catch (e) { console.error(e); }
+  try { for (const k of __PROG_KEYS) { const v = localStorage.getItem(k); if (v != null) { o[k] = v; n++; } } } catch (e) { }/*progreso_archivo*/
   if (!n) return false;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'causa_mundi_partidas.json';
   document.body.appendChild(a); a.click(); setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 4000); return true;
@@ -46142,3 +46143,55 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   document.head.appendChild(css);
 })();
 /* [/retoques59] */
+
+/* [progreso_archivo] estrellas, campañas abiertas y gloria viajan con las partidas exportadas */
+const __PROG_KEYS = ['imperios.stars.v1', 'imperios.prog.v1', 'imp.gloria'];
+function __progMerge(o) {
+  const J = (v, d) => { try { const r = JSON.parse(v); return r == null ? d : r; } catch (e) { return d; } };
+  const cur = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  // estrellas y campañas del archivo (o deducidas de sus partidas si el archivo es antiguo)
+  const fs = J(o['imperios.stars.v1'], {}) || {}; fs.c = fs.c || {};
+  const fp = new Set(J(o['imperios.prog.v1'], []) || []);
+  for (const k of Object.keys(o)) {
+    if (k.indexOf(SAVE_KEY) !== 0 || /[.]meta$/.test(k) || typeof o[k] !== 'string') continue;
+    let g = null; try { g = JSON.parse(o[k]); } catch (e) { continue; }
+    try {
+      const h = g.human; if (!(h >= 0) || g.rand || !g.fac || g.fac.length !== FACTIONS.length || !FACTIONS[h]) continue;
+      const key = FACTIONS[h].key, era = g.startEra | 0, goals = (g._cg && g._cg[h]) || CIV_GOALS[key] || [], P = g.proj || {};
+      const c = fs.c[key + '@' + era] = fs.c[key + '@' + era] || { g: [], w: 0 }; c.g = c.g || [];
+      goals.forEach((id, i) => { const p = P[id]; if (p && p.st === 'done' && p.owner === h) {
+        if (!c.g.includes(id)) c.g.push(id);
+        const t = (GOAL_DEF[key] && GOAL_DEF[key][1] || [])[i]; if (t) fp.add(t[0] + '@' + t[1]); } });
+      if (g.over && g.over.winner === h) c.w = 1;
+      if (!c.g.length && !c.w) delete fs.c[key + '@' + era];
+    } catch (e) { console.error(e); }
+  }
+  // fusión con lo que ya hay en este navegador (nunca se pierde nada)
+  let before = 0, after = 0;
+  try { before = starsTotal(); } catch (e) { }
+  const ds = J(cur('imperios.stars.v1'), {}) || {}; ds.c = ds.c || {};
+  for (const k in fs.c) { const a = ds.c[k] = ds.c[k] || { g: [], w: 0 }, b = fs.c[k] || {}; a.g = a.g || [];
+    for (const id of (b.g || [])) if (!a.g.includes(id)) a.g.push(id); if (b.w) a.w = 1; }
+  if (!ds.choice && fs.choice) ds.choice = fs.choice;
+  const dp = new Set(J(cur('imperios.prog.v1'), []) || []); for (const k of fp) dp.add(k);
+  const dg = J(cur('imp.gloria'), {}) || {}, fg = J(o['imp.gloria'], null);
+  if (fg && typeof fg === 'object') for (const k in fg) if (typeof fg[k] === 'number') dg[k] = Math.max(+dg[k] || 0, fg[k]); else if (dg[k] == null) dg[k] = fg[k];
+  try { localStorage.setItem('imperios.stars.v1', JSON.stringify(ds)); localStorage.setItem('imperios.prog.v1', JSON.stringify([...dp])); if (fg) localStorage.setItem('imp.gloria', JSON.stringify(dg)); } catch (e) { console.error(e); }
+  try { STARS.d = null; PROG.set = null; after = starsTotal(); } catch (e) { }
+  return { before, after, any: Object.keys(fs.c).length > 0 || fp.size > 0 || !!fg };
+}
+try { (function () {
+  const _imp = __slImport;
+  __slImport = function (txt, done) {
+    const EN = window.IMP_LANG === 'en'; let r = null;
+    try { const o = JSON.parse(txt); if (o && typeof o === 'object' && !(o.terrain && o.cities)) r = __progMerge(o); else if (o && o.terrain) { const w = {}; w[SAVE_KEY + '.enCurso'] = txt; r = __progMerge(w); } } catch (e) { }
+    const extra = r && r.after > r.before ? (EN ? ' Stars: ' + r.before + ' → ' + r.after + '.' : ' Estrellas: ' + r.before + ' → ' + r.after + '.') : '';
+    return _imp.call(this, txt, (t, fail, o) => {
+      const bad = t === __slT().bad;
+      if (bad && r && r.any) t = (EN ? 'Progress imported.' : 'Progreso importado.') + extra;
+      else if (!bad) t = (t || '') + extra;
+      if (!t && !(fail && fail.length)) t = EN ? 'Everything in that file was already here.' : 'Todo lo de ese archivo ya estaba aquí.';
+      done(t, fail, o);
+    });
+  };
+})(); } catch (e) { console.error(e); }
