@@ -3,6 +3,80 @@
    IMPERIOS 1492 — datos del juego
    ============================================================ */
 'use strict';
+/* [mapa_negro] Cuando Windows reinicia el proceso gráfico (poca memoria, el portátil que despierta, el controlador que se cuelga)
+   se pierde lo que estaba guardado en la tarjeta: el suelo salía negro y los barcos sin lámina hasta cerrar el juego (Hugo, 26-dic, .exe).
+   1) Los lienzos que se pintan una vez y se guardan (suelo, láminas recortadas, nieve, sombras) son OffscreenCanvas en memoria
+      normal (__lz): son los únicos que sobreviven a la pérdida; un <canvas> se vacía aunque lleve willReadFrequently.
+   2) Los que se ven en pantalla siguen en la tarjeta; si se pierden, se repintan solos.
+   3) Un vigilante mira cada pocos segundos si el suelo base se ha quedado vacío y lo rehace. */
+var __gpuEp = 0;
+const __OFF = (() => { try { const c = new OffscreenCanvas(2, 2).getContext('2d'); return !!c && 'filter' in c; } catch (e) { return false; } })();
+// lienzo de lámina: nunca va al documento ni se exporta
+function __lz() { return __OFF ? new OffscreenCanvas(300, 150) : document.createElement('canvas'); }
+function __esLz(c) { return c instanceof HTMLCanvasElement || (__OFF && c instanceof OffscreenCanvas); }
+// los atajos sobre el prototipo del contexto valen para los dos tipos de lienzo
+function __ctxProto(c) { return __OFF && c instanceof OffscreenCanvasRenderingContext2D ? OffscreenCanvasRenderingContext2D.prototype : CanvasRenderingContext2D.prototype; }
+function __ctxDI() { return __ctxProto(this).drawImage.apply(this, arguments); }
+function __ctxDesc(n) { const D = (c) => Object.getOwnPropertyDescriptor(__ctxProto(c), n); return { get() { return D(this).get.call(this); }, set(v) { D(this).set.call(this, v); } }; }
+(function () {
+  const P = HTMLCanvasElement.prototype, gc = P.getContext, visto = new WeakSet();
+  const st = window.__mapaNegro = { perdidas: 0, repintados: 0, rehechos: 0 };
+  let t0 = 0, ult = -1e9;
+  function repinta() {
+    st.repintados++; __gpuEp++;
+    try { if (typeof ctx2d !== 'undefined' && ctx2d && typeof resize === 'function') resize(); } catch (e) { }   // el contexto vuelve sin escala: hay que ponerla otra vez
+    try { window.dispatchEvent(new Event('resize')); } catch (e) { }
+    try { suelo(); } catch (e) { }
+    try { if (typeof UI !== 'undefined') UI.dirty = true; if (typeof G !== 'undefined' && G && typeof drawMinimap === 'function') drawMinimap(true); } catch (e) { }
+    try { retratos(); } catch (e) { }
+  }
+  // retratos, cuadros e iconos de órdenes (ficha de la unidad, sucesos, libro, batalla): se pintan una sola vez, así que se repiten en el mismo lienzo
+  function retratos() {
+    for (const c of document.querySelectorAll('canvas')) {
+      if (c.__oi) { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); drawOrderIcon(g, ...c.__oi); }
+      else if (c.__ap) { advPlaque(c, c.__ap); if (c.__af) advPhotoInto(c, c.__af); }
+      else if (c.__hc) { const n = histCanvas.apply(null, c.__hc); setTimeout(() => {   // histCanvas acaba de encuadrar la lámina un instante después
+        if (!c.isConnected) return; const g = c.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, c.width, c.height); g.drawImage(n, 0, 0, c.width, c.height); g.restore(); }, 60); }
+    }
+  }
+  // cada uno recuerda cómo se pidió (se envuelve al cargar, cuando ya están todos los parches)
+  let ya = false;
+  function recuerda() {
+    if (ya) return; ya = true;
+    if (typeof histCanvas === 'function') { const h0 = histCanvas; histCanvas = function () { const c = h0.apply(this, arguments); if (c) c.__hc = Array.from(arguments); return c; }; }
+    if (typeof drawOrderIcon === 'function') { const d0 = drawOrderIcon; drawOrderIcon = function (g, ...a) { const c = g && g.canvas; if (c && c.width <= 200 && c instanceof HTMLCanvasElement) c.__oi = a; return d0.call(this, g, ...a); }; }
+    if (typeof advPlaque === 'function' && typeof advPhotoInto === 'function') { const p0 = advPlaque, f0 = advPhotoInto; advPlaque = function (c, n) { c.__ap = n; return p0.apply(this, arguments); }; advPhotoInto = function (c, n) { c.__af = n; return f0.apply(this, arguments); }; }
+  }
+  function perdida() {
+    const n = window.performance.now(); if (n - ult > 1500) { st.perdidas++; } ult = n;
+    if (!t0) t0 = setTimeout(() => { t0 = 0; repinta(); }, 80);
+  }
+  P.getContext = function (t, o) {
+    if (t !== '2d') return gc.apply(this, arguments);
+    const pantalla = !!this.id || this.isConnected;
+    if (!pantalla && o === undefined) return gc.call(this, t, { willReadFrequently: true });
+    const c = gc.apply(this, arguments);
+    if (pantalla && c && !visto.has(this)) { visto.add(this); this.addEventListener('contextrestored', perdida); }
+    return c;
+  };
+  if (__OFF) { const O = OffscreenCanvas.prototype, og = O.getContext; O.getContext = function (t, o) { return t === '2d' ? og.call(this, t, Object.assign({ willReadFrequently: true }, o)) : og.apply(this, arguments); }; }
+  // suelo base vacío (sin un solo punto opaco donde siempre lo hay): se rehace
+  function suelo() {
+    const cv = typeof UI !== 'undefined' && UI.terrainCv; if (!cv || !cv.width || typeof G === 'undefined' || !G || !G.terrain) return;
+    const g = cv.getContext('2d'); for (const [x, y] of [[.5, .5], [.2, .3], [.8, .7]]) if (g.getImageData(Math.floor(cv.width * x), Math.floor(cv.height * y), 1, 1).data[3]) return;
+    st.rehechos++; buildTerrainBitmap(); UI.dirty = true;
+  }
+  setInterval(() => { if (document.hidden || (typeof BT !== 'undefined' && BT && BT.el)) return; try { suelo(); } catch (e) { } }, 5000);
+  // centinela: avisa de la pérdida aunque el mapa esté quieto y nadie pinte
+  function centinela() {
+    try { const c = document.createElement('canvas'); c.width = c.height = 1; const gl = gc.call(c, 'webgl', { powerPreference: 'low-power', antialias: false, depth: false }); if (!gl) return;
+      st.gl = c; c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); for (const ms of [250, 1500, 4000]) setTimeout(perdida, ms); }); } catch (e) { }
+  }
+  addEventListener('DOMContentLoaded', recuerda); addEventListener('load', recuerda); if (document.readyState !== 'loading') setTimeout(recuerda, 0);
+  if (document.readyState === 'complete') setTimeout(centinela, 500); else addEventListener('load', () => setTimeout(centinela, 500));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) try { suelo(); UI.dirty = true; } catch (e) { } });
+})();
+/* [/mapa_negro] */
 /* [coop_h] */ var __COOPR = 0; function __cH(f) { return f === G.human || (__COOPR === 1 && !!G && !!G.coop && G.coop.indexOf(f) >= 0); }
 
 
@@ -1544,7 +1618,7 @@ function moveUnit(u, x, y) {
   u.moved = true; u.fort = false; u.sleep = false;
   const ox = u.x, oy = u.y; if (u.gen) u.gen = null;
   relocate(u, x, y);
-  if (u.type === 'general' || u.type === 'almirante') armyFollow(u, ox, oy);
+  if (u.type === 'general' || UNITS[u.type].almDe) armyFollow(u, ox, oy);
   for (const c of cargo) { relocate(c, x, y); c.order = null; }
   if (chk.capture) { captureCity(u, G.cmap.get(i1)); return 'captured'; }
   exploreMilestones(u);
@@ -1773,6 +1847,7 @@ function foundWhy(f, x, y) {
   if (f >= 0 && o >= 0 && o !== f) return `Es territorio de ${FACTIONS[o].name}: no puedes fundar dentro de sus fronteras.`;
   const occ = occupantFaction(i);
   if (f >= 0 && occ >= 0 && occ !== f) return `Hay unidades de ${FACTIONS[occ].name} en la casilla.`;
+  if (G.started && f >= 0 && window.__rayaWhy) { const w = window.__rayaWhy(f, x, y); if (w) return w; }   // [raya] antes que «Lugar pobre»
   if (G.started && __cH(f) && !G._noSite && siteScore(f, x, y) < SITE_FOUND_MIN) return 'Lugar pobre: casi sin comida, producción ni agua alrededor. Una ciudad aquí no prosperaría; busca un sitio mejor (el mapa marca los buenos).';
   return '';
 }
@@ -1941,8 +2016,9 @@ function computeCity(c) {
   if (c.bld.astillero) p += 2;
   if (c.bld.banco) g = Math.floor(g * 1.25);
   if (c.bld.faro) f += 2;
+  if (c.bld.colmado && window.__colmadoComida) f += __colmadoComida(c, f);
   if (c.bld.coliseo) g += 5;
-  if (c.bld.mercado) g = Math.floor(g * 1.5);
+  if (c.bld.mercado) g = Math.floor(g * (1.5 + .05 * Math.min(4, nLuxury(c.owner))));   // el Mercado: +50 % de oro, y +5 % más por cada lujo distinto
   if (key === 'isl') g = Math.floor(g * 1.2);
   if (key === 'afr') g = Math.floor(g * 1.15);
   if (key === 'fra') g = Math.floor(g * 1.05);
@@ -2004,7 +2080,7 @@ function buyCost(c) {
 function buyBuild(c) {
   const cost = buyCost(c), fs = G.fac[c.owner];
   if (!c.build || cost <= 0 || fs.gold < cost) return false;
-  fs.gold -= cost; c.stock = cityItemCost(c, c.build.kind, c.build.key);
+  fs.gold -= cost; c.stock = cityItemCost(c, c.build.kind, c.build.key); c.autoQ = false;
   return true;
 }
 
@@ -2036,7 +2112,7 @@ function processCity(c) {
     if (lost && __cH(c.owner)) {
       const miss = itemMissing(c, lost.kind, lost.key);
       note(c.owner, `${c.name}: no se puede seguir con ${itemName(c, lost.kind, lost.key)}${miss.length ? ' (falta ' + resNames(miss) + ')' : ''}.`, c.x, c.y);
-      G.advice.push({ city: c.id, done: null, why: 'blocked', prev: { kind: lost.kind, key: lost.key }, turn: G.turn });
+      if (c.autoQ) __avisoUna(c, itemName(c, lost.kind, lost.key)), G.advice.push({ city: c.id, done: null, why: 'blocked', prev: { kind: lost.kind, key: lost.key }, turn: G.turn });
     }
   }
   if (c.build.kind === 'wealth') { const wg = Math.round(prod); fs.gold += wg; c.wealthGold = wg; c.stock = 0; return c; }   // riqueza: 1 de producción = 1 de oro
@@ -2061,7 +2137,7 @@ function processCity(c) {
     if (__cH(c.owner)) {
       const nq = queueNext(c), rep = !nq && done.kind === 'unit' && !UNITS[done.key].settler && canBuild(c, 'unit', done.key);   // una ciudad que produce unidades sigue con la misma, sin preguntar
       c.build = nq || (rep ? { kind: 'unit', key: done.key } : defaultBuild(c)); c.autoQ = !nq && !rep;
-      if (!nq && !rep) G.advice.push({ city: c.id, done: itemName(c, done.kind, done.key), prev: done, turn: G.turn });
+      if (!nq && !rep) __avisoUna(c, done.kind === 'unit' ? UNITS[done.key].n : BUILDINGS[done.key].n), G.advice.push({ city: c.id, done: itemName(c, done.kind, done.key), prev: done, turn: G.turn });
     } else c.build = null;
   }
   return c;
@@ -2389,6 +2465,17 @@ class MinHeap {
 // Dijkstra genérico. passable(i, from) -> coste de entrada (o <0 si no se puede)
 /*velocidad*/
 let __tH = { t: null, v: 0, h: 0 }, __uAct = 0;
+// [raya] colinas de los trópicos con más selva que tierra seca alrededor: se pintan verdes
+let __cvC = { h: null, n: 0, m: null };
+function __colVerde(i) {
+  const h = __terrH(), n = G.terrain.length; if (__cvC.h === h && __cvC.n === n) return __cvC.m[i];
+  const Tn = G.terrain, m = new Uint8Array(n);
+  for (let y = 0; y < MAP_H; y++) { if (Math.abs(yToLat(y)) > 20) continue;
+    for (let x = 0; x < MAP_W; x++) { const k = y * MAP_W + x; if (Tn[k] !== T.HILLS) continue; let ju = 0, se = 0;
+      for (let dy = -5; dy <= 5; dy++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; for (let dx = -5; dx <= 5; dx++) { const t = Tn[yy * MAP_W + nrmX(x + dx)]; if (t === T.JUNGLE) ju++; else if (t === T.PLAINS || t === T.DESERT) se++; } }
+      if (ju >= 4 && ju > se) m[k] = 1; } }
+  __cvC = { h, n, m }; return m[i];
+}
 function __terrH() {   // huella del terreno: solo cambia si cambia alguna casilla
   const t = G.terrain, v = G.terrV; if (__tH.t === t && __tH.v === v) return __tH.h;
   let h = 7; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t[i]) | 0; __tH = { t, v, h }; return h;
@@ -2396,12 +2483,12 @@ function __terrH() {   // huella del terreno: solo cambia si cambia alguna casil
 try { for (const k of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(k, () => { __uAct = performance.now(); }, { passive: true, capture: true }); } catch (e) { }
 const __LM = new WeakMap();
 function __lamina(ctx, a) {   // a = argumentos de drawImage; los cambia para usar la versión reducida. Solo para láminas que no cambian una vez hechas
-  const im = a[0]; if (!(im instanceof HTMLCanvasElement) || !im.width || !im.height || !ctx.imageSmoothingEnabled || ctx.imageSmoothingQuality === 'low' || !ctx.getTransform) return false;
+  const im = a[0]; if (!(__esLz(im)) || !im.width || !im.height || !ctx.imageSmoothingEnabled || ctx.imageSmoothingQuality === 'low' || !ctx.getTransform) return false;
   const n = a.length, sw = n === 9 ? a[3] : im.width, sh = n === 9 ? a[4] : im.height, dw = n === 9 ? a[7] : n === 5 ? a[3] : im.width, dh = n === 9 ? a[8] : n === 5 ? a[4] : im.height, t = ctx.getTransform();
   const k = Math.min(Math.abs(dw) * Math.hypot(t.a, t.b) / sw, Math.abs(dh) * Math.hypot(t.c, t.d) / sh); if (!(k > 0 && k <= 1)) return false;
   let L = Math.floor(-Math.log2(k) + 1e-6); let m = __LM.get(im); if (!m || m.w !== im.width || m.h !== im.height) __LM.set(im, m = { w: im.width, h: im.height, l: [im] });
   while (L > 0 && m.l.length <= L) {
-    const p = m.l[m.l.length - 1]; if (p.width < 2 && p.height < 2) break; const c = document.createElement('canvas'); c.width = Math.max(1, p.width >> 1); c.height = Math.max(1, p.height >> 1);
+    const p = m.l[m.l.length - 1]; if (p.width < 2 && p.height < 2) break; const c = __lz(); c.width = Math.max(1, p.width >> 1); c.height = Math.max(1, p.height >> 1);
     const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low'; g.drawImage(p, 0, 0, c.width, c.height); m.l.push(c);
   }
   L = Math.min(L, m.l.length - 1); const c = m.l[L]; if (L > 0) { a[0] = c; if (n === 9) { const fx = c.width / im.width, fy = c.height / im.height; a[1] *= fx; a[2] *= fy; a[3] *= fx; a[4] *= fy; } else if (n === 3) { a.push(im.width, im.height); } }
@@ -2417,7 +2504,7 @@ function __pintaFiltro(ctx, di, a, F) {   // figura con contorno o realce (filtr
   const w = Math.max(2, Math.round(W / 2) * 2), h = Math.max(2, Math.round(H / 2) * 2), P = 12; let id = __FJ.id.get(im); if (!id) __FJ.id.set(im, id = ++__FJ.n);
   const k = id + ':' + (im.naturalWidth || im.width) + ':' + w + ':' + h + F + (n === 9 ? a[1] + ',' + a[2] + ',' + a[3] + ',' + a[4] : ''); let c = __FJ.m.get(k);
   if (!c) {
-    c = document.createElement('canvas'); c.width = w * 2 + P * 2; c.height = h * 2 + P * 2; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = F.replace(/([0-9]*[.]?[0-9]+)px/g, (m, v) => v * 2 + 'px');
+    c = __lz(); c.width = w * 2 + P * 2; c.height = h * 2 + P * 2; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = F.replace(/([0-9]*[.]?[0-9]+)px/g, (m, v) => v * 2 + 'px');
     if (n === 9) g.drawImage(im, a[1], a[2], a[3], a[4], P, P, w * 2, h * 2); else g.drawImage(im, P, P, w * 2, h * 2); __FJ.px += c.width * c.height;
     for (const [q, e] of __FJ.m) { if (__FJ.px <= 12e6) break; __FJ.m.delete(q); __FJ.px -= e.width * e.height; }
   } else __FJ.m.delete(k);
@@ -2427,21 +2514,21 @@ function __pintaFiltro(ctx, di, a, F) {   // figura con contorno o realce (filtr
 const __TN = new WeakMap();
 function __tono(im, F) {
   const m = __TN.get(im); if (m && m.F === F) return m.c;
-  const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height; const g = c.getContext('2d'); g.filter = F; g.drawImage(im, 0, 0); __TN.set(im, { F, c }); return c;
+  const c = __lz(); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height; const g = c.getContext('2d'); g.filter = F; g.drawImage(im, 0, 0); __TN.set(im, { F, c }); return c;
 }
 function __pintaTono(ctx, di, a) {   // a = argumentos de drawImage con la lámina entera
   const F = ctx.filter, im = a[0]; if (!F || !F.startsWith('sepia(') || a.length !== 5 || (im instanceof HTMLImageElement && !(im.complete && im.naturalWidth))) return di.apply(ctx, a);
   a[0] = __tono(im, F); ctx.filter = 'none'; try { return __pintaFija(ctx, di, a); } finally { ctx.filter = F; }
 }
 function __pintaFija(ctx, di, a) {
-  if (ctx.filter && ctx.filter !== 'none' && ctx.getTransform && (a.length === 5 || a.length === 9) && (a[0] instanceof HTMLCanvasElement ? a[0].width : a[0] instanceof HTMLImageElement && a[0].naturalWidth)) return __pintaFiltro(ctx, di, a, ctx.filter);
-  const im = a[0], n = a.length; if (!(im instanceof HTMLCanvasElement) || n !== 5 && n !== 9 || !im.width || !ctx.imageSmoothingEnabled || ctx.imageSmoothingQuality === 'low' || !ctx.getTransform || (ctx.filter && ctx.filter !== 'none')) return di.apply(ctx, a);
+  if (ctx.filter && ctx.filter !== 'none' && ctx.getTransform && (a.length === 5 || a.length === 9) && (__esLz(a[0]) ? a[0].width : a[0] instanceof HTMLImageElement && a[0].naturalWidth)) return __pintaFiltro(ctx, di, a, ctx.filter);
+  const im = a[0], n = a.length; if (!(__esLz(im)) || n !== 5 && n !== 9 || !im.width || !ctx.imageSmoothingEnabled || ctx.imageSmoothingQuality === 'low' || !ctx.getTransform || (ctx.filter && ctx.filter !== 'none')) return di.apply(ctx, a);
   const t = ctx.getTransform(), o = n === 9 ? 4 : 0, dw = a[o + 3] * t.a, dh = a[o + 4] * t.d; if (t.b || t.c || !(dw >= 2 && dh >= 2) || dw > (n === 9 ? a[3] : im.width) || dh > (n === 9 ? a[4] : im.height)) return di.apply(ctx, a);
   let id = __FJ.id.get(im); if (!id) __FJ.id.set(im, id = ++__FJ.n); const k = id + ':' + im.width + ':' + Math.round(dw * 8) + ':' + Math.round(dh * 8) + (n === 9 ? ':' + a[1] + ',' + a[2] + ',' + a[3] + ',' + a[4] : '');
   let c = __FJ.m.get(k);
   if (!c) {
     if (!__FJ.v.has(k)) { __FJ.v.set(k, 1); if (__FJ.v.size > 3000) __FJ.v.clear(); return di.apply(ctx, a); }
-    c = document.createElement('canvas'); c.width = Math.ceil(dw) + 3; c.height = Math.ceil(dh) + 3; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = ctx.imageSmoothingQuality;
+    c = __lz(); c.width = Math.ceil(dw) + 3; c.height = Math.ceil(dh) + 3; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = ctx.imageSmoothingQuality;
     if (n === 9) g.drawImage(im, a[1], a[2], a[3], a[4], 1, 1, dw, dh); else g.drawImage(im, 1, 1, dw, dh); __FJ.px += c.width * c.height;
     for (const [q, e] of __FJ.m) { if (__FJ.px <= 12e6) break; __FJ.m.delete(q); __FJ.px -= e.width * e.height; }
   } else __FJ.m.delete(k);
@@ -2676,6 +2763,7 @@ function deserializeGame(str) {
   s.deals = s.deals || []; s.advice = s.advice || []; s.terrV = (s.terrV || 0) + 1;
   s.rng = mulberry32(s.rngSeed || 1); s.umap = new Map(); s.cmap = new Map();
   G = s; initTech();
+  for (const u of G.units) { if (u.type === 'almirante') u.type = __almNave(u.owner); else if (__nv(u.type) !== u.type) __insignia(__nv(u.type)); }   // [almirante] partidas de antes
   for (const u of G.units) { const i = gi(u.x, u.y); let a = G.umap.get(i); if (!a) { a = []; G.umap.set(i, a); } a.push(u); }
   for (const c of G.cities) __mw(G.cmap).set(gi(c.x, c.y), c);
   computeClimate();
@@ -2818,7 +2906,7 @@ function drawResIcon(ctx, k, cx, cy, r) {
   const src = typeof HIST_IMG !== 'undefined' && HIST_IMG['r_' + k];
   let im = _resImg[k]; if (src && !im) { im = _resImg[k] = new Image(); im.src = src; }
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
-  if (im && im.complete && im.naturalWidth) ctx.drawImage(im, cx - r, cy - r, r * 2, r * 2); else { if (!_resPlC[k]) { const pc = document.createElement('canvas'); pc.width = pc.height = 72; advPlaque(pc, RES[k].n); _resPlC[k] = pc; } ctx.drawImage(_resPlC[k], cx - r, cy - r, r * 2, r * 2); }
+  if (im && im.complete && im.naturalWidth) ctx.drawImage(im, cx - r, cy - r, r * 2, r * 2); else { if (!_resPlC[k]) { const pc = __lz(); pc.width = pc.height = 72; advPlaque(pc, RES[k].n); _resPlC[k] = pc; } ctx.drawImage(_resPlC[k], cx - r, cy - r, r * 2, r * 2); }
   ctx.restore();
 }
 const SPICES = ['especias', 'pimienta', 'clavo', 'nuez'];
@@ -3520,7 +3608,7 @@ let _riv = null;
 function applyClimateDrift(force) {
   if (!G || !G.terrain) return 0;
   if (!G.tbase) G.tbase = Uint8Array.from(G.terrain);
-  const y = turnYear(), step = Math.round(y / 25);
+  const y = window.__epocaY ? window.__epocaY() : turnYear(), step = Math.round(y / 25);
   if (!force && G.driftStep === step) return 0;
   G.driftStep = step;
   const N = MAP_W * MAP_H, base = G.tbase, w = warmAt(y) - warmAt(2000), wet = wetSahara(y), prog = Math.max(0, Math.min(1, (2000 - y) / 5000)); // 1 en el 3000 a. C.
@@ -3567,6 +3655,7 @@ function applyClimateDrift(force) {
       }
     }
   }
+  if (window.__epocaVeg) window.__epocaVeg(out, y, force);
   let ch = 0, coast = false;
   for (let i = 0; i < N; i++) {
     const n = out[i], o = G.terrain[i]; if (n === o) continue;
@@ -3812,7 +3901,7 @@ function cityScience(c) {
   // la ciencia solo nace en los edificios del saber: Templo (sacerdotes), Biblioteca y Universidad
   let s = 0;
   if (c.bld.templo) s += 1 + Math.floor(c.size * 0.3);
-  if (c.bld.biblioteca) s += 2 + Math.floor(c.size * 0.9);
+  if (c.bld.biblioteca) s += 1 + Math.floor(c.size * 0.7);
   if (c.bld.observatorio) s += 3;
   if (c.stf) for (const sk of c.stf) s += (STAFF[sk] && STAFF[sk].s) || 0;
   if (c.bld.gran_biblioteca) s = Math.round(s * 2);
@@ -4904,7 +4993,7 @@ function buildTerrainBitmap(slow) {
   if (slow && __soft()) { buildTerrainBitmap(); UI.dirty = true; if (typeof slow === 'function') slow(); return; }
   const job = ++__tbJob;
   const S = TB_S, Wp = MAP_W * S, Hp = MAP_H * S, N = MAP_W * MAP_H;
-  let cvs = document.createElement('canvas'); cvs.width = Wp; cvs.height = Hp;
+  let cvs = __lz(); cvs.width = Wp; cvs.height = Hp;
   let g = cvs.getContext('2d'); const img = g.createImageData(Wp, Hp), d = img.data;
   const rgb = TERRAIN.map(t => hexToRgb(t.col));
   const land = new Float32Array(N), hgt = new Float32Array(N), dep = new Float32Array(N), snow = new Float32Array(N);
@@ -4974,7 +5063,7 @@ function buildTerrainBitmap(slow) {
           r = r * (1 - wt) + tr * wt; gg = gg * (1 - wt) + tg * wt; b = b * (1 - wt) + tb * wt;
         }
         // carácter propio de cada terreno: bosque, selva, montaña y colinas se distinguen a simple vista
-        { let wF = 0, wJ = 0, wM = 0, wHl = 0; for (let q = 0; q < 4; q++) { const tt = TR[idx[q]]; if (tt === T.FOREST) wF += ws[q]; else if (tt === T.JUNGLE) wJ += ws[q]; else if (tt === T.MOUNTAIN) wM += ws[q]; else if (tt === T.HILLS) wHl += ws[q]; }
+        { let wF = 0, wJ = 0, wM = 0, wHl = 0; for (let q = 0; q < 4; q++) { const tt = TR[idx[q]]; if (tt === T.FOREST) wF += ws[q]; else if (tt === T.JUNGLE) wJ += ws[q]; else if (tt === T.MOUNTAIN) wM += ws[q]; else if (tt === T.HILLS) { if (__colVerde(idx[q])) wJ += ws[q] * .8; else wHl += ws[q]; } }
           if (wF + wJ + wM + wHl > .01) {
             const cr = Q4.at(px) - .5, cr2 = Q5.at(px) - .5, tone = 1 + cr * .8 + cr2 * .5;
             const mixTo = (tr_, tg_, tb_, a) => { r += (tr_ - r) * a; gg += (tg_ - gg) * a; b += (tb_ - b) * a; };
@@ -5005,7 +5094,7 @@ function buildTerrainBitmap(slow) {
     }
   };
   const fin = () => {
-  const vis = cvs; if (slow) { cvs = document.createElement('canvas'); cvs.width = Wp; cvs.height = Hp; g = cvs.getContext('2d', { willReadFrequently: true }); }
+  const vis = cvs; if (slow) { cvs = __lz(); cvs.width = Wp; cvs.height = Hp; g = cvs.getContext('2d', { willReadFrequently: true }); }
   g.putImageData(img, 0, 0);
   // ríos: parte del propio terreno (trazo fino y tenue que serpentea entre casillas de río), no una capa aparte
   if (!window.__riosOn) { const RM = riverMask(), segs = [], nod = (x, y) => [(x + .5 + .22 * (hash2(x, y, 31) - .5)) * S, (y + .5 + .22 * (hash2(x, y, 32) - .5)) * S];
@@ -5076,7 +5165,7 @@ function buildTerritoryOverlay() {
     }
     for (let y = ra; y <= rb; y++) F.fill(0, y * gw + rx0, y * gw + rx1 + 1), tmp.fill(0, y * gw + rx0, y * gw + rx1 + 1);
   }
-  let cv = UI.terrOv; if (!cv || cv.width !== W || cv.height !== H) { cv = UI.terrOv = document.createElement('canvas'); cv.width = W; cv.height = H; }
+  let cv = UI.terrOv; if (!cv || cv.width !== W || cv.height !== H) { cv = UI.terrOv = __lz(); cv.width = W; cv.height = H; }
   cv.getContext('2d').putImageData(new ImageData(out, W, H), 0, 0);
   UI.terrOvKey = (G.ownV || 0) + ':' + (G.terrV || 0);
   return true;
@@ -5084,7 +5173,7 @@ function buildTerritoryOverlay() {
 
 // Máscara de niebla (1 px por casilla, escalada con suavizado)
 function drawFogMask(ctx, x0, y0, x1, y1, sx, sy, ts) {
-  if (!UI.fogCv) { UI.fogCv = document.createElement('canvas'); UI.fogCv.width = MAP_W; UI.fogCv.height = MAP_H; UI.fogImg = UI.fogCv.getContext('2d').createImageData(MAP_W, MAP_H); }
+  if (!UI.fogCv) { UI.fogCv = __lz(); UI.fogCv.width = MAP_W; UI.fogCv.height = MAP_H; UI.fogImg = UI.fogCv.getContext('2d').createImageData(MAP_W, MAP_H); }
   const d = UI.fogImg.data;
   for (let i = 0, o = 0; i < MAP_W * MAP_H; i++, o += 4) {
     if (!G.explored[i]) { d[o] = 4; d[o + 1] = 7; d[o + 2] = 12; d[o + 3] = 255; }
@@ -5283,7 +5372,7 @@ function drawDamageMarks(ctx, sx, sy, ts, x0, y0, x1, y1) {
 const HZ_S = 5;
 function buildHazardLayer() {
   const W = MAP_W * HZ_S, H = MAP_H * HZ_S, N = MAP_W * MAP_H;
-  const cv2 = (UI.hzCv && UI.hzCv.width === W) ? UI.hzCv : (UI.hzCv = Object.assign(document.createElement('canvas'), { width: W, height: H }));
+  const cv2 = (UI.hzCv && UI.hzCv.width === W) ? UI.hzCv : (UI.hzCv = Object.assign(__lz(), { width: W, height: H }));
   const g = cv2.getContext('2d'); g.clearRect(0, 0, W, H);
   const hz = G.hz, ex = G.explored, snow = new Float32Array(N), flood = new Float32Array(N); let any = false;
   for (let i = 0; i < N; i++) { if (!ex[i]) continue; if (hz[i] === 1) { snow[i] = 1; any = true; } else if (hz[i] === 2) { flood[i] = 1; any = true; } }
@@ -5312,7 +5401,7 @@ function buildHazardLayer() {
     g.strokeStyle = 'rgba(210,230,243,.45)'; g.lineWidth = Math.max(.6, HZ_S * .07);
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { if (!flood[y * MAP_W + x] || hash2(x, y, 96) < .35) continue; const bx = x * HZ_S, by = y * HZ_S, ry = by + HZ_S * (.3 + .4 * hash2(x, y, 95)); g.beginPath(); g.moveTo(bx + HZ_S * .1, ry); g.quadraticCurveTo(bx + HZ_S * .3, ry - HZ_S * .12, bx + HZ_S * .5, ry); g.quadraticCurveTo(bx + HZ_S * .7, ry + HZ_S * .12, bx + HZ_S * .92, ry); g.stroke(); }
   }
-  { const LL = UI.landLo; if (LL) { if (!UI.hzMask || UI.hzMask._src !== LL) { const m = document.createElement('canvas'); m.width = LL.w; m.height = LL.h; const mg = m.getContext('2d'), im = mg.createImageData(LL.w, LL.h); for (let q = 0; q < LL.w * LL.h; q++) { im.data[q * 4 + 3] = LL.d[q] ? 255 : 0; } mg.putImageData(im, 0, 0); m._src = LL; UI.hzMask = m; }
+  { const LL = UI.landLo; if (LL) { if (!UI.hzMask || UI.hzMask._src !== LL) { const m = __lz(); m.width = LL.w; m.height = LL.h; const mg = m.getContext('2d'), im = mg.createImageData(LL.w, LL.h); for (let q = 0; q < LL.w * LL.h; q++) { im.data[q * 4 + 3] = LL.d[q] ? 255 : 0; } mg.putImageData(im, 0, 0); m._src = LL; UI.hzMask = m; }
     g.save(); g.globalCompositeOperation = 'destination-in'; g.imageSmoothingEnabled = true; g.drawImage(UI.hzMask, 0, 0, W, H); g.restore(); } }
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const i = y * MAP_W + x, h = G.hz[i]; if (h !== 3 || !G.explored[i]) continue; const bx = x * HZ_S, by = y * HZ_S;
@@ -6068,7 +6157,7 @@ function startIsoScene(c, mine) {
     tiles.push({ dx, dy, i, cx, cy, inWork, worked: wset.has(i), y: G.terrain[i] });
   }
   // capa base: losa + terreno + rejilla
-  const base = document.createElement('canvas'); const Q2 = 2 * (window.__cvQ || 1); base.width = Math.round(CVIW * Q2); base.height = Math.round(CVIH * Q2); const b = base.getContext('2d'); b.setTransform(Q2, 0, 0, Q2, 0, 0);
+  const base = __lz(); const Q2 = 2 * (window.__cvQ || 1); base.width = Math.round(CVIW * Q2); base.height = Math.round(CVIH * Q2); const b = base.getContext('2d'); b.setTransform(Q2, 0, 0, Q2, 0, 0);
   const L = [CVOX - N * CVTW / 2, CVOY + N * CVTH / 2], B = [CVOX, CVOY + N * CVTH], Rr = [CVOX + N * CVTW / 2, CVOY + N * CVTH / 2], D = 0;
   
   let gr = b.createLinearGradient(0, L[1], 0, L[1] + D); gr.addColorStop(0, '#6b5238'); gr.addColorStop(1, '#2d2116'); b.fillStyle = gr; b.beginPath(); b.moveTo(L[0], L[1]); b.lineTo(B[0], B[1]); b.lineTo(B[0], B[1] + D); b.lineTo(L[0], L[1] + D); b.closePath(); b.fill();
@@ -6087,7 +6176,7 @@ function startIsoScene(c, mine) {
     cvDia(b, t.cx, t.cy);
     if (!t.inWork && !(t.dx === 0 && t.dy === 0)) { b.fillStyle = 'rgba(8,12,20,.34)'; b.fill(); }
     b.lineWidth = 1; b.strokeStyle = t.inWork ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.04)'; b.stroke();
-    const hz = G.hz ? G.hz[t.i] : 0; if (hz) { cvDia(b, t.cx, t.cy, .96); b.fillStyle = hz === 1 ? 'rgba(240,248,255,.4)' : hz === 2 ? 'rgba(60,120,200,.32)' : 'rgba(210,235,255,.45)'; b.fill(); }
+    const hz = G.hz ? G.hz[t.i] : 0; if (hz && !window.__cvTope /*[paisaje]*/) { cvDia(b, t.cx, t.cy, .96); b.fillStyle = hz === 1 ? 'rgba(240,248,255,.4)' : hz === 2 ? 'rgba(60,120,200,.32)' : 'rgba(210,235,255,.45)'; b.fill(); }
   }
   const cifras = []; CV.anda = () => { if (CV.rafIso) cancelAnimationFrame(CV.rafIso); CV.rafIso = requestAnimationFrame(draw); }; CV.refresca = () => { const w = new Set(c.worked || []); cifras.length = 0; for (const t of tiles) if ((t.worked = w.has(t.i))) { const [f, p, gd] = tileYield(c, t.i); cifras.push({ t, f, p, gd }); } };
   /* [vista_ciudad_montes] */ if (window.__cvStand) { try { window.__cvStand(b, tex, tiles); } catch (e) { } }
@@ -6249,7 +6338,7 @@ function startIsoScene(c, mine) {
       const im = (CV_B3 && CV_B3(it.key)) || bldImg(it.key), R = cvSprRect(it.key, it.sl.x, it.sl.y); if (!im || !R) continue;
       if (!(CV_B3 && CV_B3(it.key))) { cvDia(g, it.sl.x, it.sl.y, .7); g.fillStyle = 'rgba(228,214,184,.6)'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = 'rgba(60,44,28,.7)'; g.stroke(); cvDia(g, it.sl.x, it.sl.y + 2, .7); g.strokeStyle = 'rgba(20,14,8,.35)'; g.lineWidth = 1; g.stroke(); }  // peana de piedra: cada edificio se distingue del caserío
       g.save(); if (it.fr < 1) { g.beginPath(); g.rect(R.x - 4, R.y + R.h * (1 - it.fr), R.w + 8, R.h * it.fr + 4); g.clip(); g.globalAlpha = .85; }
-      g.drawImage(im, R.x, R.y, R.w, R.h); g.restore();
+      g.drawImage(window.__cvApagado ? __cvApagado(c, it, mine, im) : im, R.x, R.y, R.w, R.h); g.restore();
       const y = R.y;
       if (it.fr >= 1 && STAFF[it.key] && mine && true) badges.push({ it, R });
       if (false && it.fr >= 1 && (it.key === 'taller' || it.key === 'fabrica') && typeof fxImg === 'function' && fxImg('chimenea', 0)) { for (const fx of it.key === 'taller' ? [.5] : [.3, .55]) fxDraw(g, 'chimenea', (time * .3 + fx) % 1, R.x + R.w * fx, R.y + R.h * .1, 54, { base: true }); }
@@ -6260,7 +6349,7 @@ function startIsoScene(c, mine) {
     }
     for (const bd of badges) {   // insignias de trabajador sobre todo lo demás, con resalte al pasar por la ficha o el edificio
       const it = bd.it, R = bd.R, on = (c.stf || []).includes(it.key), bx = R.x + R.w * .86, by = window.__cvTope ? R.y + R.h * .8 : R.y + 12, hov = CV.hoverStaff === it.key || (H.s && H.s.key === it.key);
-      if (window.__cvTope) { __cvPuesto(g, bx, by, on, false, fac.color); continue; }
+      if (window.__cvTope) { __cvPuesto(g, ...__cvPuestoXY(R), on, false, fac.color, it.key); continue; }
       if (hov) { g.save(); g.strokeStyle = `rgba(255,213,79,${.65 + .35 * Math.sin(time * 6)})`; g.lineWidth = 3; g.setLineDash([7, 4]); g.strokeRect(R.x - 3, R.y - 3, R.w + 6, R.h + 6); g.restore(); }
       g.save(); g.translate(bx, by); g.scale(.7, .7); g.translate(-bx, -by); g.globalAlpha = on ? .8 : .55;
       g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 3; g.fillStyle = on ? fac.color : 'rgba(10,14,20,.88)'; g.strokeStyle = on ? '#f3ead2' : '#d9a93f'; g.lineWidth = 2.4; g.setLineDash(on ? [] : [4, 3]); g.beginPath(); g.arc(bx, by, 14, 0, 7); g.fill(); g.stroke(); g.restore();
@@ -6508,8 +6597,9 @@ function showAdvice() {
     if (a.event) { openEvent(a, G.advice.length); return; }
     if (a.tech) { if (a.id) openDiscovery(a, G.advice.length); else openTechAdvice(a, G.advice.length); return; }
     const c = cityById(a.city);
-    if (!c || c.dead || !__cH(c.owner)) continue;
-    openAdvice(c, a, G.advice.length);
+    if (!c || c.dead || !cityNeedsProd(c)) continue;   // ya decidida: no se pregunta otra vez
+    G.advice = G.advice.filter(q => q.city !== a.city);
+    openAdvice(c, a, G.advice.filter(q => { const o = q.city != null && cityById(q.city); return o && cityNeedsProd(o); }).length);
     return;
   }
 }
@@ -6550,11 +6640,11 @@ function openAdvice(c, a, more) {
     document.querySelectorAll('#modal-box .ac-ico[data-ik]').forEach(d => d.appendChild(itemIconEl(d.dataset.ik, d.dataset.ikey, FACTIONS[f].key, 84)));
     const big = $('adv-big'); if (big) big.appendChild(portraitCanvas(f, lead, 110, 128));
     const next = () => { closeModal(); refreshPanel(); UI.dirty = true; showAdvice(); };
-    document.querySelectorAll('#modal-box .advcard button[data-i]').forEach(b => { b.onclick = () => { const r = top[Number(b.dataset.i)]; setBuild(c, r.kind, r.key) || (r.kind === 'wealth' && (c.build = { kind: 'wealth', key: 'riqueza' })); sfx('found'); next(); }; });
+    document.querySelectorAll('#modal-box .advcard button[data-i]').forEach(b => { b.onclick = () => { const r = top[Number(b.dataset.i)]; setBuild(c, r.kind, r.key) || (r.kind === 'wealth' && (c.build = { kind: 'wealth', key: 'riqueza' }, c.autoQ = false)); sfx('found'); next(); }; });
     document.querySelectorAll('#modal-box .trade-link').forEach(l => { l.onclick = (e) => { e.preventDefault(); closeModal(); showDiplomacy(); }; });
-    { const kb = $('adv-keep'); if (kb) kb.onclick = next; }
+    { const kb = $('adv-keep'); if (kb) kb.onclick = () => { c.autoQ = false; next(); }; }
     const rp = $('adv-repeat'); if (rp) rp.onclick = () => { setBuild(c, 'unit', a.prev.key); next(); };
-    $('adv-wealth').onclick = () => { c.build = { kind: 'wealth', key: 'riqueza' }; next(); };
+    $('adv-wealth').onclick = () => { c.build = { kind: 'wealth', key: 'riqueza' }; c.autoQ = false; next(); };
     $('adv-city').onclick = () => { closeModal(); openCityView(c); };
   }, true);
 }
@@ -6564,10 +6654,10 @@ function openAdvice(c, a, more) {
 const _gcv = {}, _gim = {};
 function resGlyphCv(k, px) {
   px = Math.max(10, Math.round(px)); const key = k + ':' + px; if (_gcv[key]) return _gcv[key];
-  if (typeof RES_MED !== 'undefined' && RES_MED[k]) { let m = _gim['m' + k]; if (!m) { m = _gim['m' + k] = new Image(); m.src = RES_MED[k]; } if (!m.complete || !m.naturalWidth) return null; const S0 = px + 2, c0 = document.createElement('canvas'); c0.width = c0.height = S0; const g0 = c0.getContext('2d'); g0.imageSmoothingQuality = 'high'; g0.shadowColor = 'rgba(0,0,0,.55)'; g0.shadowBlur = 3; g0.drawImage(m, 1, 1, px, px); return (_gcv[key] = c0); }
+  if (typeof RES_MED !== 'undefined' && RES_MED[k]) { let m = _gim['m' + k]; if (!m) { m = _gim['m' + k] = new Image(); m.src = RES_MED[k]; } if (!m.complete || !m.naturalWidth) return null; const S0 = px + 2, c0 = __lz(); c0.width = c0.height = S0; const g0 = c0.getContext('2d'); g0.imageSmoothingQuality = 'high'; g0.shadowColor = 'rgba(0,0,0,.55)'; g0.shadowBlur = 3; g0.drawImage(m, 1, 1, px, px); return (_gcv[key] = c0); }
   const src = typeof RES_GLYPH !== 'undefined' && RES_GLYPH[k]; if (!src) return null;
   let im = _gim[k]; if (!im) { im = _gim[k] = new Image(); im.src = src; } if (!im.complete || !im.naturalWidth) return null;
-  const pad = 3, S = px + pad * 2, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
+  const pad = 3, S = px + pad * 2, mk = () => { const c = __lz(); c.width = c.height = S; return c; };
   const out = mk(), g = out.getContext('2d'), sil = mk(), sg = sil.getContext('2d'), col = mk(), cg = col.getContext('2d');
   sg.drawImage(im, pad, pad, px, px); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = 'rgba(8,10,14,.92)'; sg.fillRect(0, 0, S, S);
   const o = Math.max(1, px / 18); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) g.drawImage(sil, dx * o, dy * o);
@@ -6577,11 +6667,12 @@ function resGlyphCv(k, px) {
   g.drawImage(col, 0, 0); return (_gcv[key] = out);
 }
 function drawMapResources(ctx, x0, y0, x1, y1, sx, sy, ts) {
-  if (ts < 6 || !G.res) return;
+  if (ts < 17 || !G.res) return;   // [paso] de lejos, sin medallones
   const dpr = window.devicePixelRatio || 1, h = G.human;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * MAP_W + x, v = G.res[i]; if (!v || !G.explored[i]) continue;
     const k = RES_KEYS[v - 1]; if (!resKnown(h, k)) continue;
+    if (window.__pasoRes && window.__pasoRes(ctx, k, i, sx(x), sy(y), ts)) continue;
     const gl = resGlyphCv(k, Math.max(8, ts * .46) * dpr); if (!gl) continue;
     const S = gl.width / dpr, cx = sx(x) + ts * .5, cy = sy(y) + ts * .5;
     ctx.globalAlpha = (typeof RES_MED !== 'undefined' && RES_MED[k]) ? .92 : .62; ctx.drawImage(gl, cx - S / 2, cy - S / 2, S, S); ctx.globalAlpha = 1;
@@ -8926,11 +9017,11 @@ function campAtOk(e) {
 // cada turno: lanza los eventos de la línea argumental del jugador y comprueba el objetivo
 function campTurn() {
   if (G.human < 0) return;
-  campInit(); storyTick();
-  for (let f = 0; f < FACTIONS.length; f++) if (G.fac[f].alive && !isNeutral(f)) { const inc = G.fac[f].income || 0; if (inc > 0) G.camp.earn[f] = (G.camp.earn[f] || 0) + inc; }
-  campDiscover();
+  campInit(); if (!window.__camInv) storyTick();
+  for (let f = 0; f < FACTIONS.length; f++) if (!window.__camInv && G.fac[f].alive && !isNeutral(f)) { const inc = G.fac[f].income || 0; if (inc > 0) G.camp.earn[f] = (G.camp.earn[f] || 0) + inc; }
+  if (!window.__camInv) campDiscover();
   const d = campDef(); if (!d) return;
-  for (const e of d.events) {
+  for (const e of window.__camInv ? [] : d.events) {
     if (G.turn < e.t || G.camp.done[e.id]) continue;
     if (e.at && !campAtOk(e)) continue;   // acontecimiento orgánico: solo ocurre cuando una unidad tuya lo vive de verdad
     G.camp.done[e.id] = true;
@@ -9860,7 +9951,7 @@ function cityArtKey(c) {
   const pool = (c.x < 130 ? ['c_tenoch', 'c_cuzco'] : c.x < 300 ? ['c_londres', 'c_paris', 'c_roma', 'c_lubeck', 'c_amberes'] : c.x < 420 ? ['c_cairo', 'c_bagdad', 'c_estambul'] : ['c_pekin', 'c_kioto', 'c_ayutthaya']).filter(q => HIST_IMG[q]);
   return pool.length ? pool[c.id % pool.length] : 'c_amberes';
 }
-function unitArtKey(u) { return 'u_' + u.type; }
+function unitArtKey(u) { return 'u_' + __nv(u.type); }
 
 // ¿qué imagen toca mostrar según la selección?
 function sideArtTarget() {
@@ -10324,7 +10415,7 @@ const _feath = {};
 // arte fundido con el terreno: bordes difuminados para que parezca una modificación del suelo
 function featherCv(key, sz) {
   const k = key + '|' + sz, e = _feath[k], ld = !!_histLoaded[key]; if (e && (e.ld || !ld)) return e.c;
-  const c = document.createElement('canvas'); c.width = c.height = sz; const g = c.getContext('2d');
+  const c = __lz(); c.width = c.height = sz; const g = c.getContext('2d');
   g.drawImage(medalCv(key, sz), 0, 0, sz, sz);
   g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(sz / 2, sz / 2, sz * .16, sz / 2, sz / 2, sz * .5); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(.6, 'rgba(0,0,0,.85)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, sz, sz);
   _feath[k] = { c, ld }; if (!ld) setTimeout(() => { UI.dirty = true; }, 700); return c;
@@ -10366,7 +10457,7 @@ function drawPass(shift) {/*fluidez*/
     ctx.drawImage(UI.terrainCv, x0 * S, y0 * S, bw * S, bh * S, sx(x0), sy(y0), bw * ts + 0.5, bh * ts + 0.5);
     // grano fino del suelo: con mucho zoom el mapa deja de verse borroso y gana textura
     if (ts >= 14) {
-      if (!UI._grain) { const g0 = document.createElement('canvas'); g0.width = g0.height = 256; const gg = g0.getContext('2d'), id = gg.createImageData(256, 256), r0 = mulberry32(77); for (let q = 0; q < id.data.length; q += 4) { const v = 118 + Math.floor((r0() + r0() + r0() - 1.5) * 70); id.data[q] = id.data[q + 1] = id.data[q + 2] = Math.max(0, Math.min(255, v)); id.data[q + 3] = 255; } gg.putImageData(id, 0, 0); UI._grain = ctx.createPattern(g0, 'repeat'); }
+      if (!UI._grain) { const g0 = __lz(); g0.width = g0.height = 256; const gg = g0.getContext('2d'), id = gg.createImageData(256, 256), r0 = mulberry32(77); for (let q = 0; q < id.data.length; q += 4) { const v = 118 + Math.floor((r0() + r0() + r0() - 1.5) * 70); id.data[q] = id.data[q + 1] = id.data[q + 2] = Math.max(0, Math.min(255, v)); id.data[q + 3] = 255; } gg.putImageData(id, 0, 0); UI._grain = ctx.createPattern(g0, 'repeat'); }
       ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = Math.min(.28, (ts - 10) / 110); ctx.fillStyle = UI._grain; ctx.translate(-((UI.cam.x * ts) % 256), -((UI.cam.y * ts) % 256)); ctx.fillRect(0, 0, viewSize().w + 256, viewSize().h + 256); ctx.restore();
     }
   }
@@ -10379,7 +10470,7 @@ function drawPass(shift) {/*fluidez*/
   // territorio (tinte y fronteras suaves, recortados a la costa)
   { const key = (G.ownV || 0) + ':' + (G.terrV || 0);
     if ((!UI.terrOv || UI.terrOvKey !== key) && UI.landLo) buildTerritoryOverlay();
-    if (UI.terrOv && UI.landLo) { const P = UI.landLo.ppt; ctx.imageSmoothingEnabled = true; if (UI.tileMode === 'n1') ctx.globalAlpha = .5; if (window.__vcPila && window.__vcPila(ts)) ctx.globalAlpha = .2; ctx.drawImage(UI.terrOv, x0 * P, y0 * P, (x1 - x0 + 1) * P, (y1 - y0 + 1) * P, sx(x0), sy(y0), (x1 - x0 + 1) * ts, (y1 - y0 + 1) * ts); ctx.globalAlpha = 1; }
+    if (UI.terrOv && UI.landLo) { const P = UI.landLo.ppt; ctx.imageSmoothingEnabled = true; if (UI.tileMode === 'n1') ctx.globalAlpha = .5; if (window.__vcPila && window.__vcPila(ts)) ctx.globalAlpha = .5 - .3 * (window.__tiltU || 0); ctx.drawImage(UI.terrOv, x0 * P, y0 * P, (x1 - x0 + 1) * P, (y1 - y0 + 1) * P, sx(x0), sy(y0), (x1 - x0 + 1) * ts, (y1 - y0 + 1) * ts); ctx.globalAlpha = 1; }
   }
   // carreteras y ferrocarriles: curvas suaves que enlazan los puntos medios entre casillas
   const netPath = (has, link) => {
@@ -10593,7 +10684,7 @@ function mmUnproject(px, py, S) {
 
 // ---------- ciclo de dibujo ----------
 function loop() {
-  if (UI.dirty) { UI.dirty = false; draw(); }
+  if (UI.dirty && !window.__btTapa) { UI.dirty = false; draw(); }
   requestAnimationFrame(loop);
 }
 setInterval(() => { if (UI.sel && !UI.sel.dead) { UI.blink++; UI.dirty = true; } }, 450);
@@ -10654,7 +10745,7 @@ function refreshPanel() {
 function renderUnitPanel(p, u) {
   const U = UNITS[u.type];
   const card = el('div', 'card unit');
-  card.innerHTML = `<div class="row"><span class="chip" style="background:${FACTIONS[u.owner].color}">${U.sym}</span><h3>${U.n}${u.nm ? ' ' + u.nm : ''}${u.lvl ? ' · ' + LVL_NAMES[u.lvl] : ''}</h3></div>
+  card.innerHTML = `<div class="row"><span class="chip" style="background:${FACTIONS[u.owner].color}">${U.sym}</span><h3>${U.n}${u.nm ? __nmU(u) : ''}${u.lvl ? ' · ' + LVL_NAMES[u.lvl] : ''}</h3></div>
     <div class="bar"><i style="width:${u.hp * 10}%;background:${u.hp > 6 ? '#66bb6a' : u.hp > 3 ? '#ffa726' : '#ef5350'}"></i></div>
     <div class="stats"><span>PV ${u.hp}/${HP_MAX}</span><span>Ataque ${U.a}</span><span>Defensa ${U.d}</span><span>Mov. ${(u.mp / 3).toFixed(1)}/${(unitMaxMp(u.owner, u.type) / 3).toFixed(0)}</span></div>
     <div class="dim">${orderText(u)}</div>`;
@@ -10685,7 +10776,7 @@ function renderUnitPanel(p, u) {
   if (U.kind === 'sea' && U.a > 0) row1.appendChild(ibtn('fort', 'Bloquear puerto enemigo', () => cmdBlock(u), 'primary', u.blk != null ? '⚓' : '', 'Navega hasta el puerto enemigo más cercano (en guerra) y lo bloquea: sin comercio ni refuerzos por mar mientras tengas más naves que ellos a 5 casillas.'));
   if (U.kind === 'air' && U.a > 0) row1.appendChild(ibtn('airstrike', 'Atacar desde el aire', () => { UI.mode = 'airstrike'; setStatus('Haz clic en el objetivo enemigo'); UI.dirty = true; }, u.mp > 0 ? 'primary' : 'disabled', '', 'Y · alcance ' + airRange(u)));
   if (U.missile || U.sub) row1.appendChild(ibtn('missile', 'Lanzar misil', () => { UI.mode = 'missile'; setStatus('Haz clic en el objetivo: ciudad o ejército enemigo'); UI.dirty = true; }, 'primary', U.sub ? (u.msl == null ? U.missiles : u.msl) : '', 'U · alcance ' + (U.sub ? SUB_RANGE : MISSILE_RANGE)));
-  if (u.type === 'almirante') { const n = armyOf(u).length; row1.appendChild(ibtn('army', n ? 'Disolver armada' : 'Formar armada', () => { cmdArmy(u); afterAction(); }, n ? 'on' : 'primary', n || '', 'Une a su insignia las naves de la casilla: navegan juntas y combaten con más fuerza')); }
+  if (UNITS[u.type].almDe) { const n = armyOf(u).length; row1.appendChild(ibtn('army', n ? 'Disolver armada' : 'Formar armada', () => { cmdArmy(u); afterAction(); }, n ? 'on' : 'primary', n || '', 'Une a su insignia las naves de la casilla: navegan juntas y combaten con más fuerza')); }
   if (u.type === 'general') { const n = armyOf(u).length; row1.appendChild(ibtn('army', n ? 'Disolver ejército' : 'Formar ejército', () => { cmdArmy(u); afterAction(); }, n ? 'on' : 'primary', n || '', 'Une a su estandarte las unidades de la casilla: se mueven con él y luchan con más fuerza')); }
   row2.appendChild(ibtn('goto', 'Ir a…', () => { UI.mode = 'goto'; setStatus('Haz clic en el destino'); UI.dirty = true; }, '', '', 'G'));
   row2.appendChild(ibtn('explore', 'Explorar', () => cmdExplore(u), '', '', 'P · automático'));
@@ -10715,7 +10806,7 @@ function renderTileInfo(p, x, y) {
     const c = el('div', 'card');
     const mine = __cH(city.owner);
     c.innerHTML = `<div class="row"><span class="chip" style="background:${FACTIONS[city.owner].color}">■</span><h3>${city.name}</h3></div><div class="dim">${FACTIONS[city.owner].name} · tamaño ${city.size}${city.rel && !isNeutral(city.owner) ? ' · ' + relName(city.rel) : ''}</div>`;
-    if (mine) { const r = el('div', 'ibrow'); r.appendChild(ibtn('cityview', 'Vista de ciudad', () => openCityView(city), 'primary')); r.appendChild(ibtn('manage', 'Gestionar ciudad', () => { UI.cityOpen = city; refreshPanel(); })); c.appendChild(r); }
+    if (mine) { const r = el('div', 'ibrow'); r.appendChild(ibtn('cityview', 'Vista de ciudad', () => openCityView(city), 'primary')); if (!(window.__campoCiudad && __campoCiudad())) r.appendChild(ibtn('manage', 'Gestionar ciudad', () => { UI.cityOpen = city; refreshPanel(); })); c.appendChild(r); }
     p.appendChild(c);
   }
   const us = unitsSeenAt(i);
@@ -10772,7 +10863,7 @@ function renderCityPanel(p, c) {
   list.appendChild(el('h4', 'pit-h', 'Unidades'));
   for (const key of UNIT_ORDER) if (canBuildBase(c, 'unit', key)) mk('unit', key, UNITS[key].n, cityItemCost(c, 'unit', key), UNITS[key].settler ? '(−1 pob.)' : '', itemMissing(c, 'unit', key));
   if (window.__prodFalta) for (const q of __prodFalta(c, 'unit')) mk(q[0], q[1], q[2], 0, '', q[5]);
-  { const wb = el('button', 'btn item' + (c.build && c.build.kind === 'wealth' ? ' on' : ''), '<span class="pit-c"><i class="ic ic-prod"></i>→<i class="ic ic-oro"></i></span>'); wb.title = 'Riqueza: toda la producción se convierte en oro'; try { const ic = itemIcon('wealth', 'riqueza', FACTIONS[c.owner].key, 96); ic.removeAttribute('class'); ic.classList.add('pit-i'); wb.insertBefore(ic, wb.firstChild); } catch (e) { } wb.onclick = (e) => { e.stopPropagation(); c.build = { kind: 'wealth', key: 'riqueza' }; refreshPanel(); }; list.appendChild(wb); }
+  { const wb = el('button', 'btn item' + (c.build && c.build.kind === 'wealth' ? ' on' : ''), '<span class="pit-c"><i class="ic ic-prod"></i>→<i class="ic ic-oro"></i></span>'); wb.title = 'Riqueza: toda la producción se convierte en oro'; try { const ic = itemIcon('wealth', 'riqueza', FACTIONS[c.owner].key, 96); ic.removeAttribute('class'); ic.classList.add('pit-i'); wb.insertBefore(ic, wb.firstChild); } catch (e) { } wb.onclick = (e) => { e.stopPropagation(); c.build = { kind: 'wealth', key: 'riqueza' }; c.autoQ = false; refreshPanel(); }; list.appendChild(wb); }
   p.appendChild(list);
   const have = Object.keys(c.bld);
   const bl = el('div', 'card'); bl.innerHTML = `<h3>Edificios</h3><div class="dim">${have.length ? have.map(k => bName(c, k)).join(', ') : 'Ninguno'}</div>`;
@@ -10915,7 +11006,7 @@ function commandTo(x, y) {
   if (cheb(u.x, u.y, x, y) === 1) { moveSelected(x - u.x, y - u.y); return; }
   let path = findPath(u, x, y), wait = false;
   if (!path && !isWaterT(G.terrain[gi(x, y)]) && UNITS[u.type].kind !== 'sea') { path = findPath(u, x, y, true); wait = !!path; }
-  if (!path) { sfx('error'); setStatus(UNITS[u.type].kind === 'sea' ? 'No hay ruta marítima hasta ese destino (los barcos solo navegan por agua y puertos propios).' : 'No hay ruta por tierra hasta ese destino (mar, territorio cerrado o unidades enemigas en el camino).'); return; }
+  if (!path) { sfx('error'); setStatus(UNITS[u.type].kind === 'sea' ? 'No hay ruta marítima hasta ese destino (los barcos solo navegan por agua y puertos propios).' : 'No hay ruta por tierra hasta ese destino (mar, territorio cerrado o unidades enemigas en el camino).' + (window.__pasoTxt ? __pasoTxt(u, x, y) : '') /*[paso_barcos]*/); return; }
   if (wait) setStatus('Nieve o inundaciones cortan el camino: la unidad avanzará hasta donde pueda y esperará a que despeje.');
   u.order = { t: 'goto', tx: x, ty: y }; u.fort = false; u.sleep = false;
   processOrders(u); sfx('move'); afterAction();
@@ -11020,7 +11111,7 @@ function closeModal() { document.body.classList.remove('modal-on'); $('modal').c
 function attitudeLabel(v) { return v < -45 ? 'Hostil' : v < -15 ? 'Fría' : v < 20 ? 'Neutral' : v < 50 ? 'Cordial' : 'Amistosa'; }
 function showHelp() {
   showModal(`<h2>Cómo se juega</h2>
-    <p><b>Campañas:</b> eliges una civilización y una época; el recuadro «Cómo se gana esta campaña» te dice qué cumplir. Al principio solo están abiertas las campañas de más peso histórico; cada victoria desbloquea la época siguiente y anterior de tu civilización y a su gran rival. «Mundo aleatorio» abre una partida libre sobre continentes generados al azar con cualquier civilización: se gana con la mitad de las ciudades del mundo o siendo el último.</p>
+    <p><b>Campañas:</b> eliges una civilización y una época; ganas al completar el capítulo III, y el Libro de la Crónica y el panel «Para ganar» te dicen qué falta. Después de ganar puedes seguir jugando. Al principio solo están abiertas las campañas de más peso histórico; cada victoria desbloquea la época siguiente y anterior de tu civilización y a su gran rival. «Mundo aleatorio» abre una partida libre sobre continentes generados al azar con cualquier civilización: se gana con la mitad de las ciudades del mundo o siendo el último.</p>
     <div class="help2"><ul>
     <li><b>Turnos y fechas:</b> hasta 1492 un turno son años; desde 1492 es un trimestre. Una partida empieza con el mapa que se conocía entonces (en 1492, el Viejo Mundo; las Américas están por descubrir) y solo ves lo que alcanzan tus unidades y ciudades.</li>
     <li><b>Mover y fundar:</b> clic en una unidad y clic derecho en el destino. El Colono funda ciudades (B); el Obrero hace caminos (R), minas y riegos, o trabaja solo (T). Al empezar en épocas avanzadas ya tienes caminos y, con ferrocarril, vías entre tus ciudades.</li>
@@ -11056,7 +11147,7 @@ function showIntro() {
       [['Fundar', 'Ciudades que crecen, producen y se defienden.'], ['Descubrir', 'Saberes, mapas, rutas y riquezas.'], ['Negociar', 'Tratados, alianzas, comercio y espionaje.'], ['Combatir', 'Batallas dirigidas con órdenes sobre el terreno.']]],
     ['El turno', 'Cada turno es una estación del año. Mueves tus tropas, ordenas qué levanta cada ciudad, qué estudia tu pueblo y qué propones a otras cortes. Al cerrarlo, el mundo avanza y la crónica da cuenta de lo ocurrido.',
       [['La unidad', 'Selecciónala; con el botón derecho señalas su destino.'], ['La ciudad', 'Producción, edificios y oficios de sus habitantes.'], ['Los ministerios', 'Guerra, Hacienda, Ciencia y Diplomacia, en la barra superior.'], ['Los consejeros', 'Advierten de lo importante; puedes desoírlos.']]],
-    ['La victoria', 'Cada campaña persigue un empeño propio de su pueblo y de su tiempo, que se te revela antes de empezar. También vence quien queda solo en el mapa, o quien, agotado el plazo, ha cumplido más etapas. Cada victoria abre nuevos pueblos y nuevas épocas.',
+    ['La victoria', 'Cada campaña tiene tres capítulos con objetivos propios de su pueblo y de su tiempo: completa el tercero y ganas. El Libro de la Crónica te dice qué falta y cómo lograrlo. También vence quien queda solo en el mapa. Cada victoria abre nuevos pueblos y nuevas épocas.',
       [['Seis dificultades', 'Desde Aprendiz hasta Emperador, y una más para el que busca reposo.'], ['Ocho épocas', 'De la aldea primitiva al umbral de la guerra de 1936.'], ['Sin prisa', 'La partida se guarda sola; vuelves cuando quieras.'], ['Mundos nuevos', 'Mapas generados para partidas libres.']]]];
   let pg = 0;
   const draw = () => {
@@ -11143,7 +11234,7 @@ function showStart() {
         { const _a = window.campArt && campArt(st.sel, st.era); if (_a) $('modal').style.background = 'linear-gradient(rgba(8,8,10,.62),rgba(8,8,10,.9)), url(' + _a + ') center/cover'; }
         const sk = skinFor(st.sel, st.era), e = st.era, camp = e === 3 ? CAMP[F.key] : ERA_CAMP[F.key][e], sp0 = SPECIAL[F.key] && SPECIAL[F.key][e], bon = (sp0 && sp0.t) || F.bonus;
         $('st-info').innerHTML = `<div class="st-hd" style="--c:${sk.color}"><span class="st-band"></span><h2>${sk.name}</h2><em>${sk.leader || ''}</em></div>
-          <div class="st-goal"><small>CÓMO SE GANA ESTA CAMPAÑA</small><h3>${camp.goalName}</h3><p>${camp.goal}</p><p class="dim">Al ganar se desbloquean nuevas civilizaciones y épocas. También ganas si eliminas a todos o si, al terminar el tiempo, has cumplido más etapas que nadie.</p></div>
+          <div class="st-goal"><small>CÓMO SE GANA ESTA CAMPAÑA</small><h3>${camp.goalName}</h3><p>${camp.goal}</p>${METAS.inicio(st.sel, e)}</div>
           <div class="st-cols"><div><h4>Punto de partida</h4><p>${ERA_TXT[e].split('\n')[0]}</p><p class="st-cities">${sk.start.join(' · ')}</p></div>
           <div><h4>Rasgo de la época</h4><p>${bon}</p></div></div>`;
         fitModal();
@@ -11256,6 +11347,7 @@ function setupInput() {
   c.addEventListener('wheel', e => {
     e.preventDefault(); if (!G || UI.modal) return;
     const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    if (window.__pasoZoom && window.__pasoZoom(px, py, e.deltaY < 0 ? 1.12 : 1 / 1.12)) return;
     const bx = UI.cam.x + px / UI.cam.ts, by = UI.cam.y + py / UI.cam.ts;
     UI.cam.ts = Math.max(1.6, Math.min(192, UI.cam.ts * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
     UI.cam.x = bx - px / UI.cam.ts; UI.cam.y = by - py / UI.cam.ts; clampCam(); UI.dirty = true;
@@ -12031,7 +12123,7 @@ startCombat = function (ev) {
   const nA0 = Math.max(1, Math.min(5, Math.ceil(ev.ah0 / HIT_DMG))), nD0 = Math.max(1, Math.min(5, Math.ceil(ev.dh0 / HIT_DMG)));
   const bombOnly = !!ev.bomb, p0 = btOdds(ev.A, ev.D, ev.ah0, ev.dh0);
   const FO = [[0, 0], [-56, -26], [-56, 30], [-112, -52], [-112, 58]];
-  const baseY = LH * 0.76, ax0 = LW * (MIX && SEAS === 'a' ? .19 : .29), dx0 = LW * (MIX && SEAS === 'd' ? .81 : .71);   /* [costa2] el barco bombardea desde lejos */
+  const baseY = LH * 0.76, ax0 = LW * (MIX ? (SEAS === 'a' ? .285 : .1) : .29), dx0 = LW * (MIX ? (SEAS === 'd' ? .715 : .9) : .71); /*[barcos]*/   /* [costa2] el barco bombardea desde lejos */
   const dead = { a: [], d: [] }, dust = [], floats = [], T0 = performance.now();
   let lastK = -1, endSnd = false, ah = ev.ah0, dh = ev.dh0, shake = 0;
   const aliveN = (hp, n0) => Math.max(hp > 0 ? 1 : 0, Math.min(n0, Math.ceil(hp / HIT_DMG)));
@@ -12068,21 +12160,21 @@ startCombat = function (ev) {
     for (const [side, al, n0] of [['a', aliveA, nA0], ['d', aliveD, nD0]]) for (let i = 0; i < n0; i++) if (i >= al && dead[side][i] == null) { dead[side][i] = t; for (let q = 0; q < 6; q++) dust.push({ x: (side === 'a' ? ax0 : dx0) + (side === 'a' ? -1 : 1) * FO[i][0] * -1 * (side === 'a' ? 1 : 1), y: baseY + FO[i][1], vx: (Math.random() - .5) * 2.2, vy: -Math.random() * 1.6, l: 1, r: 6 + Math.random() * 8 }); }
     // formaciones
     const figs = [];
-    const lungeA = striking && hit ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (meleeA ? 120 : 6) : 0, lungeD = striking && !hit ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (meleeD ? 120 : 6) : 0;
+    const lungeA = striking && hit ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (meleeA && !(window.__anim && __anim.dispara({ u: { owner: ev.ao, type: ev.at } })) ? 120 : 6) : 0, lungeD = striking && !hit ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (meleeD && !(window.__anim && __anim.dispara({ u: { owner: ev.do, type: ev.dt } })) ? 120 : 6) : 0;
     const recoilA = striking && !hit && ph > .45 ? Math.sin(Math.min(1, (ph - .45) / .45) * Math.PI) * 12 : 0, recoilD = striking && hit && ph > .45 ? Math.sin(Math.min(1, (ph - .45) / .45) * Math.PI) * 12 : 0;
     const loserSide = done ? (ev.aWin ? 'd' : (ev.bomb ? null : 'a')) : null;
     for (const [side, n0, al, X0, dir, type, lunge, recoil, flash] of [['a', nA0, aliveA, ax0, 1, ev.at, lungeA, recoilA, striking && !hit && ph > .4 && ph < .85], ['d', nD0, aliveD, dx0, -1, ev.dt, lungeD, recoilD, striking && hit && ph > .4 && ph < .85]]) {
       const isSea = UNITS[type].kind === 'sea', form = window.__caido ? __caido.forma(side === 'a' ? ev.ao : ev.do, type) : null, uno = isSea || !!form, cnt = uno ? 1 : n0;   /* la tropa de tierra sale con su formación, como en las demás batallas */
       for (let i = 0; i < cnt; i++) {
         const o0 = FO[i], wide = /caball|dragon|husar|coraz|jinete|camello|elefante/i.test(type) ? 1 : 0, o = wide ? [o0[0] * 1.2, o0[1] * 1.3] : o0, alive = uno ? al > 0 : i < al, dt0 = dead[side][i];
-        const x = X0 - dir * (-o[0]) * (side === 'a' ? 1 : 1) * 1 + dir * (alive ? (lunge * (1 - i * .08) - recoil) : 0), y = baseY + o[1] * .8 + (isSea ? (MIX ? 30 : 20) : 0);
+        const x = X0 - dir * (-o[0]) * (side === 'a' ? 1 : 1) * 1 + dir * (alive ? (lunge * (1 - i * .08) - recoil) : 0), y = baseY + o[1] * .8 + (isSea ? (MIX ? 48 /*[barcos]*/ : 20) : 0);
         let alpha = 1, drop = 0, rot = 0, caido = null;
         if (!alive && dt0 != null && uno && window.__caido) caido = t - dt0;
         else if (!alive && dt0 != null) { const f = Math.min(1.4, (t - dt0) / 700); alpha = Math.max(0, 1 - f * .8); if (f >= 1.25) continue; }
         else if (!alive) continue;
         if (done && loserSide === side && alive) { const f = Math.min(1, (t - T_END) / 900); alpha = 1 - f; }
         const act = (side === 'a' ? (striking && hit) : (striking && !hit)) ? Math.sin(Math.min(1, ph / .55) * Math.PI) : 0;
-        figs.push({ side, i, x, y, alpha, drop, rot, type, dir, flash, act, seedI: i, seed: i * 7, form, caido, owner: side === 'a' ? ev.ao : ev.do });
+        figs.push({ side, i, x, y, alpha, drop, rot, type, dir, flash, act, seedI: i, seed: i * 7, form, caido, hpf: Math.max(0, side === 'a' ? ah : dh) / HP_MAX, esl: MIX && isSea ? [LW * .48, LH * .96] : null /*[barcos]*/, owner: side === 'a' ? ev.ao : ev.do });
       }
     }
     figs.sort((p, q) => p.y - q.y);
@@ -12091,7 +12183,7 @@ startCombat = function (ev) {
     for (const [X0, fac] of [[ax0, fa], [dx0, fd]]) { g.globalAlpha = 0; g.fillStyle = fac.color; g.beginPath(); g.ellipse(X0 - (X0 < LW / 2 ? 30 : -30), baseY + 6, 150, 36, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     for (const f of figs) {
       const SC = 2.55 * (0.9 + (f.y - (baseY - 40)) / 380) * (/elefante/i.test(f.type) ? 1.5 : UNITS[f.type].mounted ? 1.2 : UNITS[f.type].siege ? 1.12 : UNITS[f.type].leader ? 1.1 : 1) * (MIX && UNITS[f.type].kind === 'sea' ? 3.3 : 1); window.__btSmooth = true; window.__btCol = (f.side === 'a' ? fa : fd).color; window.__btAct = f.act || 0; window.__btSeed = f.seedI * 7 + (f.side === 'a' ? 3 : 11);
-      if (f.form) { const im = f.form, hh = 150 * (window.__formK ? __formK(im, f.type) : 1), ww = hh * im.naturalWidth / im.naturalHeight; window.__btSmooth = false; if (f.caido != null) { __caido.fig(g, f, now, hh); continue; }
+      if (f.form) { const im = f.form, hh = (MIX ? 88 : 150) /*[barcos]*/ * (window.__formK ? __formK(im, f.type) : 1), ww = hh * im.naturalWidth / im.naturalHeight; window.__btSmooth = false; if (f.caido != null) { __caido.fig(g, f, now, hh); continue; }
         g.save(); g.globalAlpha = f.alpha; g.translate(f.x, f.y + 6); if (f.dir < 0) g.scale(-1, 1); if (f.flash) g.filter = 'sepia(1) saturate(3) hue-rotate(-35deg) brightness(1.15)'; if (window.__btForm) __btForm(g, im, ww, hh, f, now); else g.drawImage(im, -ww / 2, -hh, ww, hh); g.filter = 'none'; g.restore(); continue; }
       if (f.caido != null && __caido.fig(g, f, now, 0, SC)) { window.__btSmooth = false; continue; }
       const ok = drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop, SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .0 + f.rot * .5);
@@ -12160,7 +12252,7 @@ startCombat = function (ev) {
       b.style.cssText = `width:${sz}px;height:${sz}px;border-radius:0;border:1px solid ${S.fav === id ? '#f1d98a' : '#8f7b45'};background:linear-gradient(#1d2026,#121418);cursor:pointer;padding:0;box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px rgba(217,169,63,.75)${S.fav === id ? ',0 0 12px #d9a93f' : ''};`;
       const c2 = document.createElement('canvas'); c2.width = c2.height = sz * 2; c2.style.cssText = `width:${sz}px;height:${sz}px;display:block`; drawOrderIcon(c2.getContext('2d'), id, sz, sz, sz * 1.25, '#efe3c4', '#e6c15a'); b.appendChild(c2); b._cv = c2; b._id = id; b._sz = sz;
       b.onmouseenter = () => { b.style.borderColor = '#f1d98a'; help.textContent = ORDER_HELP[id] || ''; help.style.display = 'block'; }; b.onmouseleave = () => { b.style.borderColor = S.fav === id ? '#f1d98a' : '#8f7b45'; help.style.display = 'none'; };
-      b.onclick = (e) => { e.stopPropagation(); S.choose(id, performance.now()); }; const cap = document.createElement('span'); cap.textContent = ORDER_NAME[id]; cap.style.cssText = 'font:600 13px Georgia,serif;color:#e9e3d2;text-shadow:0 1px 3px #000'; w0.appendChild(b); w0.appendChild(cap); bar.appendChild(w0); }
+      b.onclick = (e) => { e.stopPropagation(); S.choose(id, performance.now()); }; const cap = document.createElement('span'); cap.style.cssText = 'display:none;font:600 13px Georgia,serif;color:#e9e3d2;text-shadow:0 1px 3px #000'; w0.appendChild(b); w0.appendChild(cap); bar.appendChild(w0); }
     ov.appendChild(bar);
   } else ov.onclick = () => btClose();
   COMBAT.raf = requestAnimationFrame(frame);
@@ -12308,7 +12400,7 @@ TRACTOR.s.src = 'img/4968bab1866fa7e5.webp'; TRACTOR.a.src = 'img/9c01372dac2e32
 const DET = { tex: {}, N: 6, S: 160 };
 function detRand(seed) { return mulberry32(seed * 7919 + 13); }
 function detMake(t, v) {
-  const S = DET.S, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = detRand(t * 100 + v + 1);
+  const S = DET.S, c = __lz(); c.width = c.height = S; const g = c.getContext('2d'), r = detRand(t * 100 + v + 1);
   const blob = (x, y, rad, c0, c1, c2) => { const gr = g.createRadialGradient(x - rad * .3, y - rad * .35, rad * .1, x, y, rad); gr.addColorStop(0, c0); gr.addColorStop(.65, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.2832); g.fill(); };
   const soft = (fn) => { fn(); };
   if (t === T.FOREST || t === T.JUNGLE) {
@@ -12390,7 +12482,7 @@ function mtnNoise(x, y, seed) { const ix = Math.floor(x), iy = Math.floor(y), fx
 function mtnRidge(x, y) { let a = 0, amp = .6, f = .55, prev = 1; for (let o = 0; o < 6; o++) { let n = 1 - Math.abs(mtnNoise(x * f, y * f, 17.3 + o) * 2 - 1); n *= n; a += n * amp * prev; prev = Math.min(1, n * 1.5); f *= 2.1; amp *= .5; } return a; }
 function mtnTile(x, y) {
   const k = x + ',' + y; let c = MTN.cache.get(k); if (c) return c;
-  const S = MTN.S, W = S + 2, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const S = MTN.S, W = S + 2, cv = __lz(); cv.width = cv.height = S; const g = cv.getContext('2d');
   const cor = [0, 1].map(j => [0, 1].map(i => (mtnVal(x + i - 1, y + j - 1) + mtnVal(x + i, y + j - 1) + mtnVal(x + i - 1, y + j) + mtnVal(x + i, y + j)) / 4));
   const H = new Float32Array(W * W), E = new Float32Array(W * W);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -12487,7 +12579,7 @@ function polarRaster() {
       let th = Math.atan2(dx, dy) * 180 / Math.PI; if (!n) th = -th;
       const X = lonNorm(th) / DLON - .5 + MAP_W, Y = Math.max(0, Math.min(MAP_H - 1.01, (YTOP - Math.sin((n ? 90 - col : col - 90) * Math.PI / 180) / COSS) / CELL_RAD - .5)), k = j * N + i, x0 = Math.floor(X), y0 = Math.floor(Y);
       ix.i[k] = y0 * MAP_W + x0 % MAP_W; ix.u[k] = (X - x0) * 255; ix.v[k] = (Y - y0) * 255; } }
-  const c = POLAR.ras ? POLAR.ras.cv : document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data;
+  const c = POLAR.ras ? POLAR.ras.cv : __lz(); c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data;
   for (let k = 0, o = 0; k < N * N; k++, o += 4) { const s = ix.i[k]; if (s < 0) continue; const e = (s + 1) % MAP_W ? 4 : 4 - 4 * MAP_W, a = s * 4, b = a + 4 * MAP_W, u = ix.u[k] / 255, v = ix.v[k] / 255, A = (1 - u) * (1 - v), B = u * (1 - v), C = (1 - u) * v, E = u * v;
     const r = src[a] * A + src[a + e] * B + src[b] * C + src[b + e] * E, g = src[a + 1] * A + src[a + e + 1] * B + src[b + 1] * C + src[b + e + 1] * E, l = src[a + 2] * A + src[a + e + 2] * B + src[b + 2] * C + src[b + e + 2] * E, m = (r + g + l) * .06;
     d[o] = r * .72 + m; d[o + 1] = g * .72 + m; d[o + 2] = l * .78 + m; d[o + 3] = 255; }
@@ -12592,7 +12684,7 @@ function wavesBuild() {
 const CUR_SPR = {};
 function curSprite(v, warm) {
   const key = v + (warm ? 'w' : 'c'); if (CUR_SPR[key]) return CUR_SPR[key];
-  const W = 512, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const W = 512, H = 128, c = __lz(); c.width = W; c.height = H; const g = c.getContext('2d');
   let z = 1234567 + v * 7919; const rnd = () => { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; return (z >>> 0) / 4294967296; };
   const bend = (v % 2 ? 1 : -1) * (10 + v * 4), yAt = (s) => H / 2 + Math.sin((s - .5) * Math.PI) * 0 + (s - .5) * (s - .5) * -bend * 2.2 + Math.sin(s * 9 + v) * 2;
   const stroke = (s0, s1, dy, lw, col) => { g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.beginPath(); for (let k = 0; k <= 24; k++) { const s = s0 + (s1 - s0) * k / 24, env = Math.sin(Math.PI * s); const x = s * W, y = yAt(s) + dy * env; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); };
@@ -12611,6 +12703,7 @@ function curSprite(v, warm) {
 // [corrientes_pintadas] oleaje pintado en vez de rayas
 function wavesFrame(now) {
   WAVES.raf = requestAnimationFrame(wavesFrame);
+  if (window.__btTapa) return;   /*fluidez*/
   if (now - WAVES.last < 40) return; WAVES.last = now;
   const map = document.getElementById('map'); if (!map || !G || G.human < 0 || !ctx2d) return;
   if (!WAVES.cv) { const c = document.createElement('canvas'); c.id = 'cur-ov'; c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2'; map.parentNode.appendChild(c); WAVES.cv = c; WAVES.cx = c.getContext('2d'); }
@@ -13589,7 +13682,7 @@ const TACT = {
 };
 function tactOutcome(me, foe) { if (me === foe) return 0; if (TACT[me].beats.includes(foe)) return 1; if (TACT[foe].beats.includes(me)) return -1; return 0; }
 // batallas con órdenes: tierra contra tierra (sin artillería, que bombardea) y barco contra barco
-function btDirected(Ua, Ud) { return !!Ua && !!Ud && Ud.kind !== 'civil' && ((Ua.kind === 'land' && Ud.kind === 'land' && !Ua.siege) || (Ua.kind === 'sea' && Ud.kind === 'sea')); }
+function btDirected(Ua, Ud) { return !!Ua && !!Ud && Ud.kind !== 'civil' && ((Ua.kind === 'land' && Ud.kind === 'land' && (!Ua.siege || !!Ud.siege)) || (Ua.kind === 'sea' && Ud.kind === 'sea')); }
 function btClassOf(type) { const U = UNITS[type] || {}; if (U.mounted) return 'horse'; if (/^(arquero|ballestero|hondero|mosquetero|fusilero|granadero|infanteria_mec|francotirador)/.test(type)) return 'ranged'; return 'foot'; }
 function btOrdersFor(type, company) { const c = btClassOf(type); return c === 'ranged' ? ['hostigar', 'sostener'] : c === 'horse' ? ['carga', 'flanquear'] : ['carga', 'sostener'].concat(company ? ['flanquear'] : []); }
 function foePick(d, known) {
@@ -13965,7 +14058,7 @@ function cvArtBase(b, ART, N, tiles) {
     if (!t.inWork) { b.fillStyle = 'rgba(30,22,12,.34)'; b.fill(); }
     else { b.fillStyle = 'rgba(244,232,200,.08)'; b.fill(); }
     b.lineWidth = t.inWork ? 1.5 : 1; b.setLineDash(!t.inWork ? [] : [4, 3]); b.strokeStyle = t.inWork ? 'rgba(244,232,200,.85)' : 'rgba(42,32,22,.12)'; b.stroke(); b.setLineDash([]);
-    const hz = G.hz ? G.hz[t.i] : 0; if (hz) { cvDia(b, t.cx, t.cy, .96); b.fillStyle = hz === 2 ? 'rgba(60,120,200,.3)' : 'rgba(240,248,255,.42)'; b.fill(); }
+    const hz = G.hz ? G.hz[t.i] : 0; if (hz && !window.__cvTope /*[paisaje]*/) { cvDia(b, t.cx, t.cy, .96); b.fillStyle = hz === 2 ? 'rgba(60,120,200,.3)' : 'rgba(240,248,255,.42)'; b.fill(); }
   }
   // peana de la ciudad y lámina
   b.save(); b.fillStyle = 'rgba(70,52,30,.2)'; b.beginPath(); b.ellipse(cx, cy + hA * .2, wA * .48, hA * .16, 0, 0, 7); b.fill(); b.restore();
@@ -14013,7 +14106,7 @@ function bld3Img(c, key) {
 /* [civs_nuevas] */   C7.inc = ["El Perú de Velasco","La reforma agraria","Devuelve la tierra a las comunidades andinas, reconoce el quechua y moderniza el país sin perder sus raíces.","Repartir la tierra","La tierra para quien la trabaja","En 1969 el gobierno expropia las grandes haciendas y entrega la tierra a cooperativas campesinas."]; C7.may = ["Guerra en Guatemala","Los acuerdos de paz","Sal de la guerra civil, defiende a las comunidades mayas y alcanza la paz de 1996.","Defender a las comunidades","Rigoberta Menchú","Una mujer k'iche' cuenta al mundo la violencia contra su pueblo y recibe el Nobel de la Paz en 1992."]; C7.mon = ["La República Popular","Mongolia democrática","Moderniza la estepa sin perder sus rebaños y abre el país a la democracia en 1990.","Modernizar la estepa","La revolución democrática","En el invierno de 1990 los jóvenes llenan la plaza Sükhbaatar y piden elecciones libres."]; C7.zul = ["El apartheid","La nueva Sudáfrica","Resiste al apartheid, une a todos los pueblos y construye una democracia para todos.","Luchar contra el apartheid","Albert Luthuli","El presidente del Congreso Nacional Africano, zulú de Groutville, recibe el Nobel de la Paz de 1960."];
   for (const k in C7) { const c = ERA_CAMP[k] && ERA_CAMP[k][7]; if (!c) continue; const [t, g, goal, s1, evT, evX] = C7[k];
     c.title = t; c.goalName = g; c.goal = goal;
-    if (c.stages) { const nm = [s1, 'Reconstruir el mundo', g], yr = ['1946', '1991', '2100']; c.stages.forEach((s, i) => { s.name = nm[i]; s.text = goal; s.year = yr[i]; }); }
+    if (c.stages) { c.stages = c.stages.map((s) => Object.assign({}, s)); const nm = [s1, 'Reconstruir el mundo', g], yr = ['1946', '1991', '2100']; c.stages.forEach((s, i) => { s.name = nm[i]; s.text = goal; s.year = yr[i]; }); }
     if (c.events && c.events[0]) { c.events[0].title = evT; c.events[0].text = evX; }
   }
 })();
@@ -14483,20 +14576,22 @@ function wonderTurn2() {
 'use strict';
 UNITS.almirante = { n: 'Almirante', cost: 0, a: 1, d: 3, mp: 380, kind: 'sea', sym: '★', leader: true };
 UNIT_ISO_ALIAS.almirante = 'carabela';
+window.__nv = (t) => typeof t === 'string' && t.startsWith('alm_') ? t.slice(4) : t;   // [almirante] 'alm_galeon' → 'galeon'
+window.__nmU = (u) => !u.nm ? '' : (UNITS[u.type].almDe ? ' de ' : ' ') + u.nm;
 const LEADER = { general: { cost: 120, cd: 12, nm: ['Aníbal', 'Escipión', 'Belisario', 'Saladino', 'Gengis', 'Tamerlán', 'Turenne', 'Marlborough', 'Wellington', 'Zhukov'] }, almirante: { cost: 150, cd: 12, nm: ['Temístocles', 'Agripa', 'Barbarroja', 'Zheng He', 'Doria', 'Drake', 'De Ruyter', 'Nelson', 'Togo', 'Nimitz'] } };
 function leaderRoles(v) { const U = UNITS[v.type], r = []; if (U.siege) r.push('asedio'); if (U.mounted) r.push('caballeria'); if (U.antiMounted || U.d >= 4) r.push('linea'); if (U.a >= 3 && U.d <= 3 && !U.mounted && !U.siege) r.push('distancia'); if (U.kind === 'sea') r.push(U.a >= 4 ? 'artilleria' : 'ligera'); return r; }
 function armyLeader(u) { if (!u || u.leader || UNITS[u.type].leader) return null; return unitsAt(gi(u.x, u.y)).find(v => v.owner === u.owner && !v.dead && UNITS[v.type].leader && v.id === u.gen) || null; }
 function armyRoles(u) { const ld = armyLeader(u), set = new Set(); if (!ld) return set; for (const v of armyOf(ld)) for (const r of leaderRoles(v)) set.add(r); for (const r of leaderRoles(u)) set.add(r); return set; }
 armyMod = function (u) {
-  if (!u || UNITS[u.type].leader) return 1;
-  const ld = armyLeader(u); if (!ld) return 1;
-  const n = armyOf(ld).length, roles = armyRoles(u).size;
+  if (!u || UNITS[u.type].leader && !UNITS[u.type].almDe) return 1;
+  const ld = UNITS[u.type].almDe ? u : armyLeader(u); if (!ld) return 1;
+  const n = armyOf(ld).length, roles = armyRoles(ld === u ? armyOf(ld)[0] : u).size; if (!n) return 1;
   return 1.12 + 0.03 * Math.min(6, Math.max(0, n - 1)) + 0.04 * Math.max(0, roles - 1) + 0.03 * (ld.lvl || 0) / 2;
 };
 (function () {
   const _c = cmdArmy;
   cmdArmy = function (g) {
-    if (g.type !== 'almirante') return _c.apply(this, arguments);
+    if (!UNITS[g.type].almDe) return _c.apply(this, arguments);
     if (armyOf(g).length) { for (const v of G.units) if (v.gen === g.id) v.gen = null; note(g.owner, 'La armada se disuelve en naves sueltas.', g.x, g.y); return; }
     const mates = unitsAt(gi(g.x, g.y)).filter(v => v.owner === g.owner && v !== g && UNITS[v.type].kind === 'sea' && UNITS[v.type].a > 0 && !UNITS[v.type].leader);
     if (!mates.length) { if (typeof setStatus === 'function') setStatus('No hay naves de guerra en esta casilla para formar una armada.'); return; }
@@ -14519,7 +14614,7 @@ function leaderBtns(c, ar) {
       if (!ok) { sfx('error'); setStatus(!elite ? `Hace falta una unidad de élite (nivel 2 o más) ${k === 'general' ? 'de tierra' : 'naval'} en ${c.name}: gana experiencia en combate o entrénala en el cuartel.` : cd > 0 ? `Formar otro lleva ${cd} turnos.` : `Faltan ${L.cost - (G.fac[c.owner].gold | 0)} de oro.`); return; }
       G.fac[c.owner].gold -= L.cost; G.gp.cd['l' + k + c.id] = G.turn + L.cd;
       const eliteName = UNITS[elite.type].n; removeUnit(elite);   // la unidad de élite se asciende a mando
-      const g = addUnit(c.owner, k, c.x, c.y); g.lvl = 2; g.mp = UNITS[k].mp; if (window.__PL) __PL.mando(g); else g.nm = L.nm[Math.floor(G.rng() * L.nm.length)];
+      const g = addUnit(c.owner, k === 'almirante' ? __insignia(elite.type) : k, c.x, c.y); g.lvl = 2; g.mp = UNITS[k].mp; if (k === 'almirante') { g.lvl = elite.lvl; g.xp = elite.xp; g.hp = elite.hp; g.mp = elite.mp; } if (window.__PL) __PL.mando(g); else g.nm = L.nm[Math.floor(G.rng() * L.nm.length)];
       note(c.owner, `${c.name} asciende a un ${eliteName.toLowerCase()} de élite a ${UNITS[k].n.toLowerCase()}: ${g.nm}. Selecciónalo y pulsa el estandarte para unir unidades.`, c.x, c.y); sfx('found'); UI.dirty = true; refreshPanel();
     }, ok ? 'primary' : 'disabled', L.cost, (k === 'general' ? 'Requiere cuartel y una unidad de élite de tierra (nivel 2+) en la ciudad, que se asciende a general. ' : 'Requiere astillero y un barco de élite (nivel 2+) en la ciudad, que se asciende a almirante. ') + L.cost + ' de oro: forma un mando que une unidades en un ejército y amplía las órdenes en batalla'));
   }
@@ -14638,7 +14733,7 @@ function A2I(url) { if (!url) return null; let e = _a2[url]; if (!e) { e = _a2[u
   // ---- retratos y placas -> HIST_IMG
   for (const k in ART2.ldr) HIST_IMG[k] = ART2.ldr[k];
   for (const k in ART2.plq) { HIST_IMG['plq_' + k] = ART2.plq[k]; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add('plq_' + k); }
-  const NEW_LDR = { cat: 'isabel_fernando', isl: 'bayaceto', bud: 'hongzhi', pro: 'federico3', mes: 'ahuizotl', afr: 'eskender', ind: 'sikandar', fra: 'carlos8', ing: 'enrique7', jap: 'yoshitane', ita: 'inocencio8', gre: 'patriarca', egy: 'qaitbay', mso: 'nabucodonosor', vie: 'le_thanh_tong', rus: 'ivan3', kor: 'seongjong', por: 'juan2', pol: 'casimiro4', ned: 'guillermo', usa: 'washington', bra: 'pedro2', mal: 'mali_mansa' };
+  const NEW_LDR = { cat: 'isabel_fernando', isl: 'bayaceto', bud: 'hongzhi', pro: 'federico3', mes: 'ahuizotl', afr: 'eskender', ind: 'sikandar', fra: 'carlos8', ing: 'enrique7', jap: 'yoshitane', ita: 'inocencio8', gre: 'patriarca', egy: 'qaitbay', mso: 'nabucodonosor', vie: 'le_thanh_tong', rus: 'ivan3', kor: 'seongjong', por: 'juan2', pol: 'casimiro4', ned: 'guillermo', usa: 'washington', bra: 'brasil2', mal: 'mali_mansa' };
   if (typeof leaderOf === 'function') { const _lo = leaderOf; leaderOf = function (fKey) { const L = _lo.apply(this, arguments), x = NEW_LDR[fKey]; if (!x) return L; const k = (L.k || []).slice(); if (!k.includes('ldr_' + x)) k.push('ldr_' + x); return Object.assign({}, L, { k }); }; }
   // ---- placas de cultura en el panel lateral para ciudades sin grabado propio
   if (typeof cityArtKey === 'function') {
@@ -14768,7 +14863,7 @@ const _skinC = new WeakMap();
 function skinTone(owner) { if (owner == null || !FACTIONS[owner]) return 0; return SKIN_BY[FACTIONS[owner].key] || 0; }
 function skinImg(im, tone) {
   if (!tone) return im; let m = _skinC.get(im); if (!m) { m = {}; _skinC.set(im, m); } if (m[tone]) return m[tone];
-  const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+  const w = im.naturalWidth, h = im.naturalHeight, c = __lz(); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
   const d = g.getImageData(0, 0, w, h), a = d.data, [kv, ks, dh] = SKIN_ADJ[tone];
   const ss = (x, e0, e1) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   for (let i = 0; i < a.length; i += 4) {
@@ -14884,7 +14979,7 @@ const BT_GLYPH = {"carga": "img/9af6db0476c8af9b.png", "sostener": "img/e28d3057
   function glyph(id, col) {
     const k = id + col; if (rec[k]) return rec[k];
     const r = rec[k] = { cv: null }, src = typeof BT_GLYPH !== 'undefined' && BT_GLYPH[id]; if (!src) return r;
-    const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 96, 96); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, 96, 96); r.cv = c; }; im.src = src; return r;
+    const im = new Image(); im.onload = () => { const c = __lz(); c.width = c.height = 96; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 96, 96); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, 96, 96); r.cv = c; }; im.src = src; return r;
   }
   drawOrderIcon = function (g, id, cx, cy, s, ink, gold) { const r = glyph(id, gold || '#e6c15a'); if (r.cv) g.drawImage(r.cv, cx - s / 2, cy - s / 2, s, s); };
   ['carga', 'sostener', 'hostigar', 'flanquear', 'arenga', 'cura', 'bomb', 'retirada'].forEach(i => { glyph(i, '#e6c15a'); glyph(i, '#d9a93f'); glyph(i, '#c9776a'); });
@@ -15061,7 +15156,7 @@ function lootButtons(u, row) {
   // 3) unidades obsoletas: cuando existe su sucesora, deja de poder producirse y se puede mejorar pagando
   const SUCC = { lancero: 'piquero', hondero: 'arquero', arquero: 'ballestero', ballestero: 'mosquetero', piquero: 'mosquetero', legionario: 'piquero', mosquetero: 'fusilero', trirreme: 'carabela', carabela: 'galeon', galeon: 'fragata', fragata: 'vapor', vapor: 'destructor', destructor: 'crucero', canon: 'obus', canon_campo: 'obus' };
   window.UNIT_SUCC = SUCC;
-  function succOf(f, type) { // la mejor sucesora disponible para f
+  function succOf(f, type) { if (__nv(type) !== type) { const s = succOf(f, __nv(type)); return s && __insignia(s); } // la mejor sucesora disponible para f
     let t = type, best = null, guard = 0;
     while (SUCC[t] && guard++ < 8) { t = SUCC[t]; const U = UNITS[t]; if (U && (!U.tech || hasTech(f, U.tech))) best = t; }
     return best;
@@ -15218,7 +15313,7 @@ function lootButtons(u, row) {
     if (SC[key] !== undefined) return SC[key];
     const d = typeof TILE_D !== 'undefined' && TILE_D[key]; if (!d) return (SC[key] = null);
     const im = imgOf(d[0]); if (!im) return null;
-    const w = im.naturalWidth, h = Math.round(im.naturalHeight * .86), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const w = im.naturalWidth, h = Math.round(im.naturalHeight * .86), c = __lz(); c.width = w; c.height = h;
     const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h, 0, 0, w, h);
     g.globalCompositeOperation = 'destination-in';
     g.save(); g.translate(w / 2, h * .5); g.scale(1, 1.15); const gr = g.createRadialGradient(0, 0, w * .10, 0, 0, w * .34); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(-w, -w, 2 * w, 2 * w); g.restore();
@@ -15231,11 +15326,11 @@ function lootButtons(u, row) {
     if (FC[key] !== undefined) return FC[key];
     const d = typeof TILE_D !== 'undefined' && TILE_D[key]; if (!d) return (FC[key] = null);
     const im = imgOf(d[0]); if (!im) return null;
-    const S = 160, w = im.naturalWidth, h = im.naturalHeight, a = w / 2, b = a / 2, cy = h - 12 - b, c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d');
+    const S = 160, w = im.naturalWidth, h = im.naturalHeight, a = w / 2, b = a / 2, cy = h - 12 - b, c = __lz(); c.width = S; c.height = S; const g = c.getContext('2d');
     g.setTransform(S / (2 * a), -S / (2 * a), S / (2 * b), S / (2 * b), S * .5 - (S / (2 * a)) * a - (S / (2 * b)) * cy, S * .5 + (S / (2 * a)) * a - (S / (2 * b)) * cy);
     g.drawImage(im, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in';
     const m = g.createLinearGradient(0, 0, S, 0); // borde suave en los cuatro lados
-    const e = S * .12; g.fillStyle = '#000'; const mk = document.createElement('canvas'); mk.width = mk.height = S; const mg = mk.getContext('2d');
+    const e = S * .12; g.fillStyle = '#000'; const mk = __lz(); mk.width = mk.height = S; const mg = mk.getContext('2d');
     const gx = mg.createLinearGradient(0, 0, S, 0); gx.addColorStop(0, 'rgba(0,0,0,0)'); gx.addColorStop(e / S, 'rgba(0,0,0,1)'); gx.addColorStop(1 - e / S, 'rgba(0,0,0,1)'); gx.addColorStop(1, 'rgba(0,0,0,0)'); mg.fillStyle = gx; mg.fillRect(0, 0, S, S);
     mg.globalCompositeOperation = 'destination-in'; const gy = mg.createLinearGradient(0, 0, 0, S); gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(e / S, 'rgba(0,0,0,1)'); gy.addColorStop(1 - e / S, 'rgba(0,0,0,1)'); gy.addColorStop(1, 'rgba(0,0,0,0)'); mg.fillStyle = gy; mg.fillRect(0, 0, S, S);
     g.drawImage(mk, 0, 0); return (FC[key] = c);
@@ -15269,7 +15364,7 @@ function lootButtons(u, row) {
     if (RC[key] !== undefined) return RC[key];
     const o = typeof ART2 !== 'undefined' && ART2.road && ART2.road[key]; if (!o) return (RC[key] = null);
     const im = imgOf(o[0]); if (!im) return null;
-    const S = 128, c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d'), a = im.naturalWidth / 2, b = a / 2;
+    const S = 128, c = __lz(); c.width = S; c.height = S; const g = c.getContext('2d'), a = im.naturalWidth / 2, b = a / 2;
     // centro del rombo: (a, b); punto de lámina (X,Y) → (S*(.5+X/(2a)+Y/(2b)), S*(.5-X/(2a)+Y/(2b)))
     g.setTransform(S / (2 * a), -S / (2 * a), S / (2 * b), S / (2 * b), S * .5 - (S / (2 * a)) * a - (S / (2 * b)) * b, S * .5 + (S / (2 * a)) * a - (S / (2 * b)) * b);
     g.drawImage(im, 0, 0);
@@ -15299,7 +15394,7 @@ function lootButtons(u, row) {
 (function () {
   function clean(im) {
     const w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) return null;
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const c = __lz(); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
     const d = g.getImageData(0, 0, w, h), p = d.data, A = (x, y) => p[(y * w + x) * 4 + 3];
     const white = (o) => { const r = p[o], gg = p[o + 1], b = p[o + 2], mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn > 196 && mx - mn < 40; };
     for (let pass = 0; pass < 4; pass++) {
@@ -15331,7 +15426,7 @@ function lootButtons(u, row) {
   function im(k) { const o = ART2.imp[k]; if (!o) return null; let i = IM[k]; if (!i) { i = IM[k] = new Image(); i.src = o[0]; } return i.complete && i.naturalWidth ? i : null; }
   function proj(k) {   // lámina isométrica → cenital
     if (PC[k] !== undefined) return PC[k]; const i = im(k); if (!i) return null;
-    const S = 128, c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d'), a = i.naturalWidth / 2, b = a / 2, cy = i.naturalHeight * (ART2.imp[k][1] || .5);
+    const S = 128, c = __lz(); c.width = S; c.height = S; const g = c.getContext('2d'), a = i.naturalWidth / 2, b = a / 2, cy = i.naturalHeight * (ART2.imp[k][1] || .5);
     g.setTransform(S / (2 * a), -S / (2 * a), S / (2 * b), S / (2 * b), S * .5 - (S / (2 * a)) * a - (S / (2 * b)) * cy, S * .5 + (S / (2 * a)) * a - (S / (2 * b)) * cy);
     g.drawImage(i, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in';
     const gr = g.createRadialGradient(S / 2, S / 2, S * .36, S / 2, S / 2, S * .5); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
@@ -15390,7 +15485,7 @@ function lootButtons(u, row) {
   };
   function detail(k) {
     if (DT[k]) return DT[k];
-    const [kind, amp] = SPEC[k], c = document.createElement('canvas'); c.width = c.height = PS; const g = c.getContext('2d'), im = g.createImageData(PS, PS), D = im.data;
+    const [kind, amp] = SPEC[k], c = __lz(); c.width = c.height = PS; const g = c.getContext('2d'), im = g.createImageData(PS, PS), D = im.data;
     const H = new Float32Array(PS * PS);
     for (let y = 0; y < PS; y++) for (let x = 0; x < PS; x++) {
       let v = 0;
@@ -15422,14 +15517,14 @@ function lootButtons(u, row) {
     const bl = Math.round(ts * dpr * .22), F = bl >= 12 ? 4 : bl >= 6 ? 2 : 1, mw = Math.ceil(VW / F), mh = Math.ceil(VH / F), px = ((sx(x0) * dpr) % tile + tile) % tile, py = ((sy(y0) * dpr) % tile + tile) % tile;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
     for (const kk in kinds) {
-      const L = kinds[kk], E = OFF.k[kk] || (OFF.k[kk] = { m: document.createElement('canvas'), c: document.createElement('canvas') }); let hh = L.length; for (let q = 0; q < L.length; q++) hh = (Math.imul(hh, 31) + L[q]) | 0;
-      const mk = [nx, ny, VW, VH, F, bl, hh].join(), ck = mk + '|' + px + '|' + py + '|' + tile, cv = E.c;
+      const L = kinds[kk], E = OFF.k[kk] || (OFF.k[kk] = { m: Object.assign(document.createElement('canvas'), { id: 'n1-m' }), c: Object.assign(document.createElement('canvas'), { id: 'n1-c' }) }); let hh = L.length; for (let q = 0; q < L.length; q++) hh = (Math.imul(hh, 31) + L[q]) | 0;
+      const mk = [nx, ny, VW, VH, F, bl, hh, __gpuEp].join(), ck = mk + '|' + px + '|' + py + '|' + tile, cv = E.c;
       if (E.ck !== ck) {
         if (E.mk !== mk) {
           // máscara suave: 4 px por casilla, escalada con interpolación para que el cambio de terreno sea gradual
-          const wm = document.createElement('canvas'), wmg = wm.getContext('2d'); wm.width = nx * 4; wm.height = ny * 4; wmg.fillStyle = '#000'; for (let q = 0; q < L.length; q += 2) wmg.fillRect(L[q] * 4 + 1, L[q + 1] * 4 + 1, 2, 2);
+          const wm = __lz(), wmg = wm.getContext('2d'); wm.width = nx * 4; wm.height = ny * 4; wmg.fillStyle = '#000'; for (let q = 0; q < L.length; q += 2) wmg.fillRect(L[q] * 4 + 1, L[q + 1] * 4 + 1, 2, 2);
           // un primer paso a baja resolución difumina el borde
-          const sm = document.createElement('canvas'); sm.width = nx; sm.height = ny; const sg = sm.getContext('2d'); sg.imageSmoothingEnabled = true; sg.drawImage(wm, 0, 0, nx, ny);
+          const sm = __lz(); sm.width = nx; sm.height = ny; const sg = sm.getContext('2d'); sg.imageSmoothingEnabled = true; sg.drawImage(wm, 0, 0, nx, ny);
           const m = E.m; if (m.width !== mw || m.height !== mh) { m.width = mw; m.height = mh; } const mg = m.getContext('2d'); mg.clearRect(0, 0, mw, mh); mg.imageSmoothingEnabled = true; mg.filter = 'blur(' + bl / F + 'px)'; mg.drawImage(sm, 0, 0, VW / F, VH / F); mg.filter = 'none'; E.mk = mk;
         }
         if (cv.width !== VW || cv.height !== VH) { cv.width = VW; cv.height = VH; } const g = cv.getContext('2d');
@@ -15449,7 +15544,7 @@ function lootButtons(u, row) {
     const key = k + ':' + (t | 0); if (IMC[key] !== undefined) return IMC[key];
     const o = ART2.imp[k]; if (!o) return (IMC[key] = null);
     let im = IMC['i' + k]; if (!im) { im = IMC['i' + k] = new Image(); im.src = o[0]; } if (!(im.complete && im.naturalWidth)) return null;
-    const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
+    const W = im.naturalWidth, H = im.naturalHeight, c = __lz(); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(im, 0, 0); const id = g.getImageData(0, 0, W, H), d = id.data, cx = W / 2, cy = H * (o[1] || .5), a = W / 2, b = a / 2;
     // suelo de la lámina = verdes/ocres claros y poco saturados: se desvanece hacia fuera del rombo
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -15506,7 +15601,7 @@ function lootButtons(u, row) {
   const CC = new Map();
   function cleanCity(im) {
     if (CC.has(im.src)) return CC.get(im.src); if (/cv2_/.test(im.src)) return im;   /* ciudades_v2 */
-    const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
+    const W = im.naturalWidth, H = im.naturalHeight, c = __lz(); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(im, 0, 0); const id = g.getImageData(0, 0, W, H), d = id.data, seen = new Uint8Array(W * H), st = [];
     const paper = i => { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], a = d[i * 4 + 3]; if (a < 24) return true; const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); return mx > 160 && (mx - mn) / mx < .39 && r >= b + 6; };
     for (let x = 0; x < W; x++) { st.push(x, (H - 1) * W + x); } for (let y = 0; y < H; y++) { st.push(y * W, y * W + W - 1); }
@@ -15569,7 +15664,7 @@ function lootButtons(u, row) {
   if (typeof UNEW_IMG === 'undefined') return;
   const done = new WeakSet();
   function clean(im) {
-    const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const w = im.naturalWidth, h = im.naturalHeight, c = __lz(); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
     const id = g.getImageData(0, 0, w, h), p = id.data, N = w * h, lab = new Int32Array(N), neutral = i => { const o = i * 4, a = p[o + 3]; if (a < 8) return false; const r = p[o], gg = p[o + 1], b = p[o + 2], mn = Math.min(r, gg, b), mx = Math.max(r, gg, b), y = i / w / h; if (y > .8) return mn > 140 && mx - mn < 28; if (y > .45) return mn > 160 && mx - mn < 18; return mn > 188 && mx - mn < 22; };
     let n = 0; const kill = new Uint8Array(N), stack = [];
     for (let s = 0; s < N; s++) {
@@ -15600,7 +15695,7 @@ function lootButtons(u, row) {
 // ====== vista de batalla: escena de paisaje con suelo en perspectiva hecho con las láminas de terreno ======
 'use strict';
 function btSceneBuild(W, H, ter, sea, season, seed, ev) {
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), r = mulberry32(seed | 0), NZ = cvNoiseTab(), hz = Math.round(H * .37);
+  const cv = __lz(); cv.width = W; cv.height = H; const g = cv.getContext('2d'), r = mulberry32(seed | 0), NZ = cvNoiseTab(), hz = Math.round(H * .37);
   const SK = { verano: ['#4f86b8', '#bfd2d8'], invierno: ['#76889b', '#cdd5db'], otoño: ['#76899a', '#d6c9ad'], primavera: ['#6aa1c4', '#cddcd0'] }[season] || ['#5a8ab8', '#c8d6dc'];
   const base = CV_COL[ter] || CV_COL[T.GRASS], gcol = (k, a) => `rgba(${base[0] * k | 0},${base[1] * k | 0},${base[2] * k | 0},${a == null ? 1 : a})`;
   // cielo
@@ -15651,7 +15746,7 @@ function btMapCrop(cx, cy, tw, th, ts) {
   const _old = cvIsoTexture;
   cvIsoTexture = function (c) {
     try {
-      const E9 = window.__cvE || 0, N = 2 * CVR + 1 + 2 * E9, TS = E9 ? (window.__cvTS || 104) : 150, W = N * TS, out = document.createElement('canvas'); out.width = out.height = W;
+      const E9 = window.__cvE || 0, N = 2 * CVR + 1 + 2 * E9, TS = E9 ? (window.__cvTS || 104) : 150, W = N * TS, out = __lz(); out.width = out.height = W;
       const sv = { ctx: ctx2d, cam: UI.cam, vs: viewSize, mode: UI.tileMode, um: G.umap, cm: G.cmap, ci: G.cities, un: G.units, hv: UI.hover, st: UI.selTile, dp: UI.dragPath, sel: UI.sel, pm: drawProjectMarks, fog: typeof drawFogMask === 'function' ? drawFogMask : null, ex: null };
       let ok = false;
       try {
@@ -15744,7 +15839,7 @@ const IRR_TEX = 'img/6cd77ee91fd24e7b.jpg';
   function tile(v) {   // v = 0..3: variantes (espejo/giro) del mismo parche
     if (cache[v]) return cache[v];
     if (!(img.complete && img.naturalWidth)) return null;
-    const S = 160, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    const S = 160, c = __lz(); c.width = c.height = S; const g = c.getContext('2d');
     g.save(); g.translate(S / 2, S / 2); g.rotate((v & 1) * Math.PI / 2); g.scale(v & 2 ? -1 : 1, 1); g.translate(-S / 2, -S / 2);
     const p = g.createPattern(img, 'repeat'); g.fillStyle = p; g.fillRect(0, 0, S, S); g.restore();
     // máscara: cuadrado de esquinas redondeadas con borde difuminado
@@ -15757,7 +15852,7 @@ const IRR_TEX = 'img/6cd77ee91fd24e7b.jpg';
   }
   let LAB = null;
   function labrado() {   /*campo_escala2*/
-    if (LAB) return LAB; const S = 64, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    if (LAB) return LAB; const S = 64, c = __lz(); c.width = c.height = S; const g = c.getContext('2d');
     g.fillStyle = '#a3955c'; g.fillRect(0, 0, S, S); const P = ['#8f8f55', '#b09a62', '#9a8750', '#878a54'];
     g.translate(S / 2, S / 2); g.rotate(-.45); for (let k = -5; k < 5; k++) { g.fillStyle = P[(k + 8) % 4]; g.fillRect(k * 11, -S, 10, S * 2); } g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'destination-in'; const q = g.createRadialGradient(S / 2, S / 2, S * .2, S / 2, S / 2, S * .5); q.addColorStop(0, '#000'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, S, S);
@@ -16136,7 +16231,7 @@ function irrigWater(i) {
     <li><b>Fuego</b> (hostigar) vence a la Línea cerrada; pierde ante Carga y Flanqueo.</li><li><b>Flanqueo</b> vence a Línea cerrada y a Fuego; pierde ante la Carga. Necesita caballería o tropas propias al lado.</li>
     <li><b>Arengar, Convertir y Curar</b> (con monje o médico cerca) y <b>Bombardeo</b> (con artillería cerca): una vez por batalla. <b>Retirada</b>: sales con la vida que te quede.</li></ul>
     <p><b>Pilas:</b> en cada batalla entran todas las unidades de combate de la casilla atacante y todas las de la casilla atacada. Sin general, chocan las vanguardias y, cuando una cae, entra la siguiente; las que esperan dan +5 % cada una (hasta +20 %). Si un bando queda muy por debajo, las que no han luchado se retiran a una casilla vecina con la mitad de vida. Con general o almirante, el ejército lucha como un bloque (más fuerza y más órdenes según sus tropas) y el mando solo cae si cae todo su ejército y no puede retirarse.</p>
-    <p><b>Al defender:</b> cuando la IA te ataca, la batalla se libra al empezar tu turno y das tú las órdenes del defensor. Se juegan todas; el botón «Resolver solas el resto» acelera las de ese turno, y en el Menú puedes hacer que las batallas sin general se resuelvan siempre solas.</p>
+    <p><b>Al defender:</b> cuando la IA te ataca, la batalla se libra al empezar tu turno y das tú las órdenes del defensor. Ninguna batalla tuya se resuelve sola.</p>
     <p>Si tienes información de espionaje reciente sobre el rival, verás su orden favorita resaltada. Un general o almirante en el ejército añade órdenes y precisión.</p>
     <p><b>Bombardeos:</b> la artillería, los aviones y los barcos contra tierra no combaten cuerpo a cuerpo: golpean sin recibir daño.</p>
     <p><b>Civiles:</b> obreros, colonos, maquinaria y esclavos no luchan. Si están solos en una casilla, quien entra los captura como esclavos; el diplomático es expulsado.</p>
@@ -16165,7 +16260,7 @@ function irrigWater(i) {
     <p><b>Difusión:</b> los cultivos y el ganado (trigo, arroz, maíz, cerdos, reses, ovejas, caballos, vino, café, té, tabaco, azúcar, cacao, algodón, seda) nacen en su región de origen. Si los importas durante años por una ruta comercial, acaban aclimatándose en tu territorio en tierras adecuadas y a una latitud parecida. Como contrapartida, <b>las rutas traen epidemias</b> desde las ciudades enfermas de tu socio.</p>
     <table class="dip"><tr><th>Recurso</th><th>Tipo</th><th>Tecnología</th><th>Uso o bonificación</th></tr>${Object.keys(RES).map(k => { const R = RES[k]; return `<tr><td><b>${R.n}</b></td><td>${R.t === 'lux' ? 'lujo' : R.t === 'str' ? 'estratégico' : 'básico'}</td><td class="dim">${techN(RES_TECH[k]) || '—'}</td><td class="dim">${R.uses || (R.t === 'lux' ? 'oro y contento en todas tus ciudades' : '—')}</td></tr>`; }).join('')}</table>`);
 
-  set('camp', 'Campañas, objetivos y estrellas', () => `<p>Al principio cada civilización solo se puede jugar en su época de esplendor (★). Cada una tiene 2 o 3 <b>objetivos propios</b>: grandes obras o expediciones históricas que le cuestan menos y rinden más. Cumplir un objetivo, aunque no ganes, abre otra campaña: el primero, la época siguiente; el segundo, la anterior; el tercero, una civilización relacionada. Ganar abre además las épocas vecinas y la de tu gran rival.</p>
+  set('camp', 'Campañas, objetivos y estrellas', () => `<p>${METAS.regla}</p><p>Al principio cada civilización solo se puede jugar en su época de esplendor (★). Cada una tiene 2 o 3 <b>objetivos propios</b>: grandes obras o expediciones históricas que le cuestan menos y rinden más. Cumplir un objetivo, aunque no ganes, abre otra campaña: el primero, la época siguiente; el segundo, la anterior; el tercero, una civilización relacionada. Ganar abre además las épocas vecinas y la de tu gran rival.</p>
     <p><b>Estrellas:</b> cada campaña da hasta 3 (una por objetivo cumplido y una por ganar). Se suman entre partidas: ${STAR_REW.map(r => r[0] + ' abren ' + r[1].toLowerCase()).join('; ')}. Con las 3 estrellas de una campaña, esa civilización queda abierta en todas sus épocas. Llevas <b>${typeof starsTotal === 'function' ? starsTotal() : 0}</b>.</p>
     <table class="dip"><tr><th>Civilización</th><th>Objetivos propios</th></tr>${Object.keys(GOAL_DEF).map(k => { const F = FACTIONS.find(x => x.key === k); const g = GOAL_DEF[k][0]; return F ? `<tr><td><b>${F.name}</b></td><td class="dim">${g ? g.map(id => PRJ_BY[id] ? PRJ_BY[id].n : id).join(' · ') : 'las 3 grandes obras más cercanas'}</td></tr>` : ''; }).join('')}</table>`, 'ase');
 })();
@@ -16439,7 +16534,7 @@ const WFX_FAITH = { karnak: 3, santa_sofia: 4, san_pedro: 3, solimaniye: 3, pota
 // las maravillas pierden sus efectos genéricos anteriores (fe, crecimiento, obreros, escudo, visión…); las expediciones los conservan
 for (const p of PRJ) if (p.kind === 'W') {
   PRJ_FX2[p.id] = WFX_FAITH[p.id] ? { faith: WFX_FAITH[p.id] } : {};
-  if (p.d) p.d = p.d.replace(/\s*Efecto:.*$/, '');
+  if (p.d) p.d = p.d.replace(/\s*(?:Efecto|Effect):.*$/, '');
   if (WFX[p.id]) p.d += ' Efecto: ' + WFX[p.id];
 }
 function wOwn(f, id) { if (f == null || f < 0 || !G || !G.proj) return false; const s = G.proj[id]; return !!(s && s.st === 'done' && s.owner === f); }
@@ -16456,7 +16551,7 @@ const capOf = f => G.cities.find(c => c.owner === f) || null;
 })();
 
 // ---- edificios: textos nuevos y permisos
-Object.assign(BUILDINGS.mercado, { desc: '+50 % de oro en la ciudad; +1 contento por cada lujo distinto (hasta 4); exportaciones por carretera de la ciudad +25 %. Necesario para vender lujos y estratégicos a otros pueblos; sustituye al Colmado' });
+Object.assign(BUILDINGS.mercado, { desc: '+50 % de oro en la ciudad; cada lujo distinto suma +5 % de oro y +1 contento (hasta 4); exportaciones por carretera de la ciudad +25 %. Necesario para vender lujos y estratégicos a otros pueblos' });
 Object.assign(BUILDINGS.puerto, { desc: '+1 comida y +1 oro en casillas de mar; exportaciones por mar de la ciudad +25 %. Permite Galeones (con Artillería de campaña) y el comercio por mar' });
 Object.assign(BUILDINGS.granero, { desc: BUILDINGS.granero.desc + '; la hambruna y los desastres quitan la mitad de población' });
 Object.assign(BUILDINGS.murallas, { desc: BUILDINGS.murallas.desc + '; los bombardeos hacen la mitad de daño' });
@@ -17047,11 +17142,11 @@ function playDefenses(next) {
    ============================================================ */
 'use strict';
 const STK = { auto: false, q: [] };
-try { const v = localStorage.getItem('imperios.autobt'); STK.auto = v === '1' || v === '2'; STK.autoAll = v === '2'; } catch (e) { }
+try { localStorage.removeItem('imperios.autobt'); localStorage.removeItem('imperios.btSolas'); } catch (e) { }
 const stkKind = t => UNITS[t].kind;
 const stkLead = u => !!UNITS[u.type].leader;
 function stkTileUnits(owner, x, y, kind) {
-  return unitsAt(gi(x, y)).filter(v => v.owner === owner && !v.dead && v.hp > 0 && UNITS[v.type].kind !== 'civil' && UNITS[v.type].kind !== 'air' && (stkLead(v) ? (v.type === 'almirante') === (kind === 'sea') : UNITS[v.type].kind === kind));
+  return unitsAt(gi(x, y)).filter(v => v.owner === owner && !v.dead && v.hp > 0 && UNITS[v.type].kind !== 'civil' && UNITS[v.type].kind !== 'air' && UNITS[v.type].kind === kind);
 }
 function stkSide(owner, x, y, kind, first, role) {
   const us = stkTileUnits(owner, x, y, kind), lead = us.find(stkLead) || null;
@@ -17065,8 +17160,8 @@ const stkFront = s => { const L = stkAlive(s); return L.find(e => !stkLead(e.u))
 function stkStrength(B, side, other) {
   const me = B[side], op = B[other], f = stkFront(me), of = stkFront(op); if (!f || !of) return 0;
   const str = u => (side === 'a' ? attackStrength(u, of.u, B.x, B.y) : defenseStrength(u, of.u, B.x, B.y)) * (1 + .15 * (u.lvl || 0));
-  const fighters = stkAlive(me).filter(e => !stkLead(e.u));
-  if (me.lead && fighters.length > 1) { const sum = fighters.reduce((s, e) => s + str(e.u) * (UNITS[e.u.type].siege ? .5 : 1), 0), fr = str(f.u); return Math.min(fr * 2.4, fr + (sum - fr) * .35); }   // ejército: suma de fuerzas (hasta ×2,4 de la vanguardia)
+  const fighters = stkAlive(me).filter(e => !stkLead(e.u) || UNITS[e.u.type].almDe), arm = __armada(me);
+  if (me.lead && fighters.length > 1) { const sum = fighters.reduce((s, e) => s + str(e.u) * (UNITS[e.u.type].siege ? .5 : 1), 0), fr = str(f.u); return Math.min(fr * (arm ? 4 : 2.4), fr + (sum - fr) * (arm ? .6 : .35)); }   // ejército: suma de fuerzas (hasta ×2,4 de la vanguardia)
   return str(f.u) * (1 + Math.min(.2, .05 * Math.max(0, fighters.length - 1)));
 }
 function stkOdds(B) {   // probabilidad estimada de que gane el atacante
@@ -17097,7 +17192,7 @@ function stkRound(B, delta, force) {
 function stkAfterFall(B, side) {
   const S = B[side], fighters = stkAlive(S).filter(e => !stkLead(e.u));
   if (S.lead) {
-    if (!fighters.length) { const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (!__genGuard(B, S)) { S.lead.hp = 0; } } }
+    if (!fighters.length && !UNITS[S.lead.type].almDe) {   /* la nave insignia sigue peleando sola */ const le = S.units.find(e => e.u === S.lead); if (le && !le.gone && S.lead.hp > 0) { const sp = side === 'd' && G.cmap.get(gi(B.x, B.y)) ? null : stkRetreatSpot(S.lead); if (sp) { le.gone = 'ret'; le.to = sp; } else if (!__genGuard(B, S)) { S.lead.hp = 0; } } }
     return;
   }
   if (!fighters.length) return;
@@ -17133,7 +17228,7 @@ function stkMake(a, x, y) {
   if (!B.a.units.length || !B.d.units.length) return null;
   B.ev = { x, y, at: a.type, ao: a.owner, dt: d0.type, do: d0.owner, seq: B.seq, ah0: a.hp, dh0: d0.hp, mods: { a: [], d: [] } };
   try { B.ev.mods = combatNotes(a, d0, x, y); } catch (e) { }
-  if (B.a.lead) B.ev.mods.a.push(`${UNITS[B.a.lead.type].n} ${B.a.lead.nm || ''}: el ejército lucha unido`); if (B.d.lead) B.ev.mods.d.push(`${UNITS[B.d.lead.type].n} ${B.d.lead.nm || ''}: el ejército lucha unido`);
+  if (B.a.lead) B.ev.mods.a.push(`${UNITS[B.a.lead.type].n}${__nmU(B.a.lead)}${__armada(B.a) ? ': la armada ataca en formación' : UNITS[B.a.lead.type].almDe ? '' : ': el ejército lucha unido'}`); if (B.d.lead) B.ev.mods.d.push(`${UNITS[B.d.lead.type].n}${__nmU(B.d.lead)}${__armada(B.d) ? ': la armada ataca en formación' : UNITS[B.d.lead.type].almDe ? '' : ': el ejército lucha unido'}`);
   B.snaps.push(stkSnap(B, null));
   return B;
 }
@@ -17161,7 +17256,7 @@ function stkPlay(B, human, mode, done) {
     if (S.mode !== 'plan' || B.over) return; sfx('click');
     if (id === 'retirada') { B.over = true; B.retreated = true; btClose(false); S.end(); return; }
     if (id === '__auto') { STK.autoTurn = G.turn; const k0 = B.snaps.length - 1; stkAutoResolve(B); S.k0 = k0; S.t0 = now; S.mode = 'replay'; return; }
-    S.myOrder = id; S.foeOrder = null; let dHuman = 0, force = null;
+    S.myOrder = id; B.__ord = id; S.foeOrder = null; let dHuman = 0, force = null;
     const ff = stkFront(B[fs]);
     if (TACT[id]) { const fp = foePick(ff.u, 'pick').pick; S.foeOrder = fp; dHuman = stkTactDelta(id, fp) + (B[hs].lead ? .06 : 0) - (B[fs].lead ? .06 : 0); }
     S.used[id] = 1;
@@ -17185,7 +17280,7 @@ function stkView(B, S, hs, mode) {
   const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'width:100%;height:100%;display:block'; ov.appendChild(cv);
   document.body.appendChild(ov); BT.el = ov; COMBAT.cur = { ctrl: S.mode === 'plan' ? S : null, stack: true };
   const bd = btSceneBuild(LW, LH, ter, sea, seasonOf(), B.x * 31 + B.y * 17 + G.turn, ev);
-  const baseY = LH * .66, __gp = window.__btGap ? __btGap(B) : 0, cxA = LW * (.38 - __gp), cxD = LW * (.62 + __gp), STEP = { valueOf: () => window.__btPaso || 1000 };   /* [batalla_ritmo] */
+  const __nav = __btNav(B, LW, LH) /*[barcos]*/, baseY = LH * __nav.y, __gp = window.__btGap ? __btGap(B) : 0, cxA = LW * (.38 - __gp - __nav.mr), cxD = LW * (.62 + __gp + __nav.mr), STEP = { valueOf: () => window.__btPaso || 1000 };   /* [batalla_ritmo] */
   // huecos de formación: vanguardia junto al centro y el resto detrás, en dos filas escalonadas
   const SLOT = [[0, 0], [-175, -95], [-175, 80], [-345, -40], [-345, 118], [-480, 35]];   // más aire entre las unidades apiladas
   const FIG = [[0, 0], [-26, -12], [-24, 14]];
@@ -17207,9 +17302,9 @@ function stkView(B, S, hs, mode) {
       b.style.cssText = `width:${sz}px;height:${sz}px;border-radius:0;border:1px solid #8f7b45;background:linear-gradient(#1d2026,#121418);cursor:pointer;padding:0;box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px rgba(217,169,63,.75)`;
       const c2 = document.createElement('canvas'); c2.width = c2.height = sz * 2; c2.style.cssText = `width:${sz}px;height:${sz}px;display:block`; drawOrderIcon(c2.getContext('2d'), id, sz, sz, sz * 1.25, '#efe3c4', '#e6c15a'); b.appendChild(c2);
       b.onmouseenter = () => { help.textContent = ORDER_HELP[id] || ''; help.style.display = 'block'; }; b.onmouseleave = () => { help.style.display = 'none'; };
-      b.onclick = e => { e.stopPropagation(); S.choose(id, performance.now()); }; const cap = document.createElement('span'); cap.textContent = ORDER_NAME[id]; cap.style.cssText = 'font:600 12px Georgia,serif;color:#e9e3d2;text-shadow:0 1px 3px #000'; w0.appendChild(b); w0.appendChild(cap); bar.appendChild(w0); }
-    const au = document.createElement('button'); au.textContent = 'Resolver solas el resto'; au.title = 'Esta batalla y las demás de este turno se resuelven sin órdenes'; au.className = 'bt-au'; au.style.cssText = 'position:absolute;right:10px;bottom:10px;font:600 12px Georgia,serif;color:#e9e3d2;background:rgba(18,20,24,.85);border:1px solid #8f7b45;padding:6px 10px;cursor:pointer'; au.onclick = e => { e.stopPropagation(); S.choose('__auto', performance.now()); };
-    bar.appendChild(au); ov.appendChild(bar);
+      b.onclick = e => { e.stopPropagation(); S.choose(id, performance.now()); }; const cap = document.createElement('span'); cap.style.cssText = 'display:none;font:600 12px Georgia,serif;color:#e9e3d2;text-shadow:0 1px 3px #000'; w0.appendChild(b); w0.appendChild(cap); bar.appendChild(w0); }
+
+    ov.appendChild(bar);
   };
   if (S.mode === 'plan') mkBar();
   if (S.mode === 'auto') { stkAutoResolve(B); S.mode = 'replay'; S.k0 = 0; }
@@ -17232,23 +17327,25 @@ function stkView(B, S, hs, mode) {
     // grupos de cada bando
     const figs = [];
     for (const [side, X0, dir, fac] of [['a', cxA, 1, fa], ['d', cxD, -1, fd]]) {
-      const S2 = B[side], n = S2.units.length, shown = S2.units.slice(0, 6), many = n > 3, sc0 = (sea ? 2.4 : 2.3) * (many ? .82 : 1);
+      const S2 = B[side], n = S2.units.length, shown = S2.units.slice(0, 6), many = n > 3, sc0 = sea ? 2.4 : 2.3;   /* el mismo tamaño con una unidad que con seis */
       const frontI = (side === 'a' ? snap.fa : snap.fd);
+      const sitio = (e, i) => window.__btSlot ? __btSlot(e.u, SLOT[i], B, side, i) : (UNITS[e.u.type].kind === 'sea' ? [SLOT[i][0] * 1.45, SLOT[i][1] * 1.25] : SLOT[i]);
+      const hondo = Math.max(1, ...shown.map((e, i) => -sitio(e, i)[0])), cabe = Math.min(1, ((dir > 0 ? X0 : LW - X0) - 34 * sc0) / hondo);   /* si la última fila se sale por el borde, el grupo se junta */
       shown.forEach((e, gi0) => {
         const hpNow = cur[side][gi0], gone = hpNow < 0, alive = hpNow > 0;
         if (!alive && deadAt[side][gi0] == null) deadAt[side][gi0] = now;
         const cai = !alive && !gone && window.__caido && (UNITS[e.u.type].kind === 'sea' || (!stkLead(e.u) && formClass(e.u.type) >= 0));
         const fade = alive || cai ? 1 : Math.max(0, 1 - (now - (deadAt[side][gi0] || now)) / (gone ? 500 : 900)); if (fade <= 0) return;
-        const slot = window.__btSlot ? __btSlot(e.u, SLOT[gi0], B, side, gi0) : (UNITS[e.u.type].kind === 'sea' ? [SLOT[gi0][0] * 1.45, SLOT[gi0][1] * 1.25] : SLOT[gi0]), isFront = gi0 === frontI;
-        const mine = striking && isFront && ((side === 'a') === !!hit), lunge = mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (stkKind(e.u.type) === 'sea' ? 30 : 90) : 0;
+        const slot0 = sitio(e, gi0), slot = slot0[0] < 0 ? [slot0[0] * cabe, slot0[1]] : slot0, isFront = gi0 === frontI;
+        const mine = striking && isFront && ((side === 'a') === !!hit), lunge = mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) * (stkKind(e.u.type) === 'sea' ? 8 /*[barcos]*/ : window.__anim && __anim.dispara(e) ? 5 : 90) : 0;
         const fim = !stkLead(e.u) && typeof formImg === 'function' ? formImg(e.u.owner, e.u.type) : null;
         const nF = fim || UNITS[e.u.type].kind === 'sea' || stkLead(e.u) ? 1 : Math.max(1, Math.min(3, Math.ceil(Math.max(hpNow, 0) / HP_MAX * 3))) || 1;
         for (let q = 0; q < nF; q++) {
           const fo = FIG[q], x = X0 - dir * (-slot[0]) * 1 - dir * fo[0] * -1 + dir * lunge + (gone ? -dir * (now - deadAt[side][gi0]) * .12 : 0), y = baseY + slot[1] * .82 + fo[1];
-          figs.push({ caido: cai ? now - deadAt[side][gi0] : null, owner: e.u.owner, form: fim, hpf: Math.max(0, hpNow) / HP_MAX, side, x, y, type: e.u.type, dir, alpha: fade, drop: 0, rot: 0, act: mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) : 0, flash: striking && isFront && ((side === 'a') !== !!hit) && ph > .42 && ph < .8, sc: sc0 * (window.__btDepth ? __btDepth(baseY + slot[1] * .82, LH) : 1), fac, lead: stkLead(e.u), seed: gi0 * 7 + q });
+          figs.push({ caido: cai ? (e.flota ? (B.over && stkSideDone(B[side === 'a' ? 'd' : 'a']) ? (e.flota = false, now - (deadAt[side][gi0] = now - Math.min(520, now - deadAt[side][gi0]))) : Math.min(520, now - deadAt[side][gi0])) : now - deadAt[side][gi0]) : null, owner: e.u.owner, form: fim, hpf: Math.max(0, hpNow) / HP_MAX, side, x, y, type: e.u.type, dir, alpha: fade, drop: 0, rot: 0, act: mine ? Math.sin(Math.min(1, ph / .55) * Math.PI) : 0, flash: striking && isFront && ((side === 'a') !== !!hit) && ph > .42 && ph < .8, sc: sc0 * (window.__btDepth ? __btDepth(baseY + slot[1] * .82, LH) : 1), fac, lead: stkLead(e.u), seed: gi0 * 7 + q });
         }
         // banderín del grupo
-        if (alive) { const bx = X0 - dir * (-slot[0]) + dir * lunge, by = baseY + slot[1] * .82 - 92 * (many ? .85 : 1);
+        if (alive) { const bx = X0 - dir * (-slot[0]) + dir * lunge, by = baseY + slot[1] * .82 - 92;
           figs.push({ banner: true, x: bx, y: by + 70, bx, by, col: fac.color, lead: stkLead(e.u), name: UNITS[e.u.type].n, hpf: hpNow / HP_MAX, front: isFront }); }
       });
       if (n > 6) { const more = n - 6; figs.push({ more, x: X0 - dir * 300, y: baseY + 70, side }); }
@@ -17268,7 +17365,7 @@ function stkView(B, S, hs, mode) {
         if (window.__btForm) __btForm(g, im, ww, hh, f, now); else g.drawImage(im, -ww / 2, -hh, ww, hh); g.filter = 'none';
         g.restore(); continue; }
       window.__btSmooth = true; window.__btCol = f.fac.color; window.__btAct = f.act || 0; window.__btSeed = f.seed;
-      const SC = f.sc * (UNITS[f.type].kind === 'sea' ? 1.6 * ((window.UNIT_SIZE && UNIT_SIZE[f.type]) || 1.4) : /elefante/i.test(f.type) ? 1.4 : UNITS[f.type].mounted ? 1.15 : UNITS[f.type].siege ? 1.1 : f.lead ? (window.__leadK || 1.12) : 1);   // barcos mucho mayores que la tropa, proporcionados entre sí
+      const SC = f.sc * (UNITS[f.type].kind === 'sea' ? (window.__navK || 2.1) /*[barcos]*/ * ((window.UNIT_SIZE && UNIT_SIZE[f.type]) || 1.4) : /elefante/i.test(f.type) ? 1.4 : UNITS[f.type].mounted ? 1.15 : UNITS[f.type].siege ? 1.1 : f.lead ? (window.__leadK || 1.12) : 1);   // barcos mucho mayores que la tropa, proporcionados entre sí
       if (f.caido != null && __caido.fig(g, f, now, 0, SC)) { window.__btSmooth = false; continue; }
       const ok = window.__btDrawUnit ? __btDrawUnit(g, f, SC, now) : drawRot(g, f.type, f.dir > 0 ? 'e' : 'w', f.x, f.y, f.drop, SC, f.alpha, f.flash ? 'rgba(255,60,40,.55)' : null, f.rot * .5); window.__btSmooth = false;
       if (!ok) { g.fillStyle = '#ddd'; g.font = '22px Georgia'; g.fillText(UNITS[f.type].sym, f.x, f.y); }
@@ -17291,15 +17388,14 @@ function stkView(B, S, hs, mode) {
     for (const [side, X, fac, al] of [['a', 14, fa, 'left'], ['d', LW - 14, fd, 'right']]) {
       const pw = 250, x0p = al === 'left' ? X : X - pw, tx = al === 'left' ? x0p + 18 : x0p + pw - 18, S2 = B[side], nAl = S2.units.filter((e, i) => cur[side][i] > 0).length;
       plq(g, x0p, 12, pw, 74, fac.color);
-      txt(g, (S2.lead ? '★ ' : '') + (S2.units.length > 1 ? `${nAl} de ${S2.units.length} unidades` : UNITS[S2.units[0].u.type].n.toUpperCase()), tx, 37, '600 17px Georgia,serif', '#e9e3d2', al, 0);
-      txt(g, fac.name + (S2.lead ? ` · ${UNITS[S2.lead.type].n} ${S2.lead.nm || ''}` : ''), tx, 55, 'italic 13px Georgia,serif', '#aeb9c7', al, 0);
+      txt(g, (S2.lead ? '★ ' : '') + (S2.units.length > 1 ? `${nAl} / ${S2.units.length}` : UNITS[S2.units[0].u.type].n.toUpperCase()), tx, 37, '600 17px Georgia,serif', '#e9e3d2', al, 0);
       const hpT = tot(side, cur), hp0 = Math.max(1, tot0(side)), bw = 160, bx = al === 'left' ? tx : tx - bw;
       g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx, 66, bw, 8); g.fillStyle = hpCol(hpT / hp0); g.fillRect(bx + 1, 67, Math.max(0, (bw - 2) * hpT / hp0), 6);
       txt(g, `${Math.ceil(hpT)}`, al === 'left' ? bx + bw + 8 : bx - 8, 74, '600 13px Georgia,serif', '#e9e3d2', al === 'left' ? 'left' : 'right', 0);
-      const mods = (ev.mods && ev.mods[side] || []).filter(m => /\d\s?%|ejército/.test(m)).slice(0, 2); mods.forEach((m, q2) => { g.font = '13px Georgia,serif'; const mw = g.measureText(m).width + 22, mx = al === 'left' ? 14 : LW - 14 - mw, my = LH - 14 - 26 - q2 * 30 - (S.mode === 'plan' ? 70 : 0); plq(g, mx, my, mw, 26); txt(g, m, mx + mw / 2, my + 18, '13px Georgia,serif', '#e9e3d2', 'center', 0); });
+      const mods = (ev.mods && ev.mods[side] || []).filter(m => /\d\s?%|ejército|armada|fleet/.test(m)).slice(0, 2); mods.map(m => m.replace(/^(?:Sin suministro de|No supply of|Lacking|No|Without) /, '✕ ')).forEach((m, q2) => { g.font = '13px Georgia,serif'; const mw = g.measureText(m).width + 22, mx = al === 'left' ? 14 : LW - 14 - mw, my = LH - 14 - 26 - q2 * 30 - (S.mode === 'plan' ? 70 : 0); plq(g, mx, my, mw, 26); txt(g, m, mx + mw / 2, my + 18, '13px Georgia,serif', '#e9e3d2', 'center', 0); });
     }
     { const pA = stkOdds(B), you = hs ? (hs === 'a' ? pA : 1 - pA) : pA, pw = 230, px0 = LW / 2 - pw / 2; plq(g, px0, 12, pw, 48);
-      txt(g, hs ? `${hs === 'a' ? 'Atacas' : 'Defiendes'} · ${Math.round(you * 100)} %` : `${Math.round(pA * 100)} %`, LW / 2, 35, '600 19px Georgia,serif', '#e9e3d2', 'center', 0);
+      txt(g, hs ? `${hs === 'a' ? '⚔' : '🛡'} ${Math.round(you * 100)} %` : `${Math.round(pA * 100)} %`, LW / 2, 35, '600 19px Georgia,serif', '#e9e3d2', 'center', 0);
       const bw = 170, bx = LW / 2 - bw / 2; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx, 43, bw, 7); g.fillStyle = fa.color; g.fillRect(bx, 43, bw * pA, 7); g.fillStyle = fd.color; g.fillRect(bx + bw * pA, 43, bw * (1 - pA), 7); }
     // órdenes elegidas
     if (hs && (S.mode === 'strike' || S.mode === 'plan') && S.myOrder) for (const [X, id, mine] of [[hs === 'a' ? cxA : cxD, S.myOrder, 1], [hs === 'a' ? cxD : cxA, S.foeOrder, 0]]) if (id) { g.fillStyle = 'rgba(14,12,9,.78)'; g.beginPath(); g.arc(X, baseY - 190, 28, 0, 7); g.fill(); g.strokeStyle = mine ? '#d9a93f' : '#a8584a'; g.lineWidth = 2; g.stroke(); drawOrderIcon(g, id, X, baseY - 190, 38, '#efe3c4', mine ? '#d9a93f' : '#c9776a'); }
@@ -17314,7 +17410,7 @@ function stkView(B, S, hs, mode) {
   COMBAT.raf = requestAnimationFrame(frame);
 }
 // ---- enganches: todas las batallas de tierra contra tierra y barco contra barco pasan por aquí
-const stkWantAuto = B => (STK.autoTurn === G.turn) || STK.autoAll || (STK.auto && !B.a.lead && !B.d.lead);
+const stkWantAuto = () => false;   /*manda el jugador*/
 function stkStart(a, x, y, done) {
   const B = stkMake(a, x, y); if (!B) { if (done) done(null); return; }
   const h = G.human, human = B.a.owner === h || B.d.owner === h;
@@ -17345,12 +17441,6 @@ playDefenses = function (next) {
       }
     } catch (e) { console.error('combate de pilas', e); }
     return _da.apply(this, arguments);
-  };
-  // opción del menú: batallas sin general automáticas
-  const _sm = showMenu;
-  showMenu = function () {
-    _sm.apply(this, arguments);
-    try { const col = false; if (col && !document.getElementById('mm-autobt')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'mm-autobt'; const lab = () => b.textContent = STK.auto ? 'Batallas sin general: se resuelven solas' : 'Batallas sin general: las diriges tú'; lab(); b.onclick = () => { STK.auto = !STK.auto; try { localStorage.setItem('imperios.autobt', STK.auto ? '1' : '0'); } catch (e) { } lab(); }; col.insertBefore(b, col.lastElementChild); } } catch (e) { }
   };
 })();
 
@@ -17502,7 +17592,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
     const go = (ev) => {
       if (gone) return; gone = true; if (ev) ev.preventDefault();
       try { const r = document.documentElement, f = r.requestFullscreen || r.webkitRequestFullscreen; if (f && !document.fullscreenElement) { const p = f.call(r); if (p && p.catch) p.catch(() => {}); } } catch (e) { }
-      _si.apply(self, args); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 1000); }, 1600);   /* la portada se queda 1,6 s más tras pulsar */
+      if (!(window.INI && INI.portada(d))) { _si.apply(self, args); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 1000); }, 1600); }   /* la portada se queda 1,6 s más tras pulsar */
       window.removeEventListener('keydown', go, true);
     };
     d.addEventListener('pointerdown', go); window.addEventListener('keydown', go, true);
@@ -17649,7 +17739,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
   function afloat(g, im, cx, by, h) {
     // el casco se hunde siguiendo su propia forma: en cada columna se funde la parte más baja del barco con el agua
     const w = Math.round(h * im.width / im.height), hh = Math.round(h), x0 = Math.round(cx - w / 2), y0 = Math.round(by - h);
-    const c = document.createElement('canvas'); c.width = w; c.height = hh; const t = c.getContext('2d', { willReadFrequently: true });
+    const c = __lz(); c.width = w; c.height = hh; const t = c.getContext('2d', { willReadFrequently: true });
     t.filter = 'blur(.5px) saturate(.85) sepia(.15) contrast(.95)'; t.drawImage(im, 0, 0, w, hh); t.filter = 'none';
     const id = t.getImageData(0, 0, w, hh), d = id.data, sink = Math.round(hh * .09), foam = [];
     for (let x = 0; x < w; x++) {
@@ -17713,7 +17803,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
   function strip(id) {
     if (CUT[id]) return CUT[id]; const im = img(id), S = STRIP[id]; if (!im || !S) return null;
     const W0 = im.width, H0 = im.height, ax = S[0] * W0, ay = S[1] * H0, bx = S[2] * W0, by = S[3] * H0, L = Math.hypot(bx - ax, by - ay), T = S[4] * H0, a = Math.atan2(by - ay, bx - ax);
-    const c = document.createElement('canvas'); c.width = Math.round(L); c.height = Math.round(T); const g = c.getContext('2d');
+    const c = __lz(); c.width = Math.round(L); c.height = Math.round(T); const g = c.getContext('2d');
     g.translate(0, T / 2); g.rotate(-a); g.translate(-ax, -ay); g.drawImage(im, 0, 0);
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.filter = `blur(${Math.round(T * .12)}px)`; g.fillStyle = '#000';
     g.beginPath(); g.ellipse(L / 2, T / 2, L * .47, T * .36, 0, 0, 7); g.fill(); g.filter = 'none';
@@ -17721,7 +17811,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
   }
   function portal() {
     if (CUT._portal) return CUT._portal; const im = img('seikan'); if (!im) return null; const [x0, y0, x1, y1] = PORTAL, w = (x1 - x0) * im.width, h = (y1 - y0) * im.height;
-    const c = document.createElement('canvas'); c.width = 120; c.height = Math.round(120 * h / w); const g = c.getContext('2d'); g.drawImage(im, x0 * im.width, y0 * im.height, w, h, 0, 0, c.width, c.height);
+    const c = __lz(); c.width = 120; c.height = Math.round(120 * h / w); const g = c.getContext('2d'); g.drawImage(im, x0 * im.width, y0 * im.height, w, h, 0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in'; g.filter = 'blur(8px)'; g.beginPath(); g.ellipse(c.width / 2, c.height / 2, c.width * .42, c.height * .42, 0, 0, 7); g.fill(); g.filter = 'none';
     return CUT._portal = c;
   }
@@ -18754,7 +18844,7 @@ const H24_NOCANNON = { mal: 1850, afr: 1700, sea: 1550, per: 1510 };   // sin ar
     d.querySelectorAll('button').forEach(b => b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.k;
       if (k === 'res') B.dec = { side: hs, left: 2 }; else if (k === 'hold') { if (B.mor) B.mor[hs] = Math.min(B.mor0[hs] + 20, B.mor[hs] + 20); } else if (k === 'man') B.man = { side: hs, left: 1 };
       try { sfx('click'); } catch (er) { } d.remove(); });
-    const t0 = Date.now(), iv = setInterval(() => { if (d.parentNode && !B.over && !B.retreated && !B.routed && !stkSideDone(B.a) && !stkSideDone(B.d) && Date.now() - t0 < 12000) return; clearInterval(iv); d.remove(); }, 150);
+    const t0 = Date.now(), iv = setInterval(() => { if (d.parentNode && !B.over && !B.retreated && !B.routed && !stkSideDone(B.a) && !stkSideDone(B.d)) return; clearInterval(iv); d.remove(); }, 150);
   }
   // clima visible
   const _sv = stkView; stkView = function (B, S, hs, mode) {
@@ -19453,7 +19543,7 @@ function bmbPow(type) {
   if (U.kind === 'air' && /bomb/.test(type)) return 1.1;   // bombarderos estratégicos o futuros
   return 0;
 }
-const bmbCan = u => !!u && !u.dead && bmbPow(u.type) > 0 && !UNITS[u.type].missile;
+const bmbCan = u => !!u && !u.dead && __bmbPowU(u) > 0 && !UNITS[u.type].missile;
 function bmbCoastal(x, y) { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; if (isWaterT(G.terrain[gi(nrmX(x + dx), yy)])) return true; } return false; }
 function bmbRange(u) { const U = UNITS[u.type]; return U.kind === 'air' ? airRange(u) : U.kind === 'sea' ? BMB_SEA_R : 0; }
 // dueño enemigo de lo que hay en la casilla (ciudad, mejora o territorio)
@@ -19466,7 +19556,7 @@ function bmbVictim(x, y) {
 const BMB_IMPN = { 1: 'mina', 2: 'irrigación', 3: 'fuerte', 4: 'colonia', 5: 'aserradero', 6: 'aeropuerto', 7: 'explotación' };
 // probabilidades de cada efecto (para la previsión y para el golpe)
 function bmbOdds(u, x, y, powOver) {
-  const i = gi(x, y), c = G.cmap.get(i), pw = (powOver != null ? powOver : bmbPow(u.type)) * (0.55 + 0.45 * (u.hp || HP_MAX) / HP_MAX) * (1 + 0.1 * (u.lvl || 0));
+  const i = gi(x, y), c = G.cmap.get(i), pw = (powOver != null ? powOver : __bmbPowU(u)) * (0.55 + 0.45 * (u.hp || HP_MAX) / HP_MAX) * (1 + 0.1 * (u.lvl || 0));
   const o = { imp: 0, rail: 0, road: 0, pop: 0, bld: 0 };
   if (!c && G.imp[i]) { const hard = (G.imp[i] === 3 || G.imp[i] === 6) ? .45 : G.imp[i] === 4 ? .6 : 1; o.imp = Math.min(.95, .38 * pw * hard); }
   if (!c && G.rail && G.rail[i]) o.rail = Math.min(.9, .3 * pw);
@@ -19585,7 +19675,7 @@ function bmbOrder(u, x, y) {
     if (!can) return _da.apply(this, arguments);
     G.__bmbIn = true; let r;
     try { r = _da.apply(this, arguments); } finally { G.__bmbIn = false; }
-    if (r === 'attacked' && v0 >= 0 && v0 !== a.owner) { try { bmbEffects(a, nrmX(x), y, bmbPow(a.type) * .7); } catch (e) { console.error('bombardeo', e); } }
+    if (r === 'attacked' && v0 >= 0 && v0 !== a.owner) { try { bmbEffects(a, nrmX(x), y, __bmbPowU(a) * .7); } catch (e) { console.error('bombardeo', e); } }
     return r;
   };
   // combates de pilas resueltos más tarde (jugador): aplicar al terminar
@@ -19594,8 +19684,8 @@ function bmbOrder(u, x, y) {
     stkApply = function (B) {
       const r = _sa.apply(this, arguments);
       try {
-        if (!G.__bmbIn && B && B.ev && bmbPow(B.ev.at) > 0 && !UNITS[B.ev.at].missile && !isWaterT(G.terrain[gi(B.x, B.y)])) {
-          const e = B.a.units.find(e => e.u.type === B.ev.at); if (e) bmbEffects(e.u, B.x, B.y, bmbPow(B.ev.at) * .7);
+        if (!G.__bmbIn && B && B.ev && !UNITS[B.ev.at].missile && !isWaterT(G.terrain[gi(B.x, B.y)])) {
+          const e = __armada(B.a) ? { u: B.a.lead } : B.a.units.find(e => e.u.type === B.ev.at); if (e && UNITS[e.u.type].kind === UNITS[B.ev.at].kind && __bmbPowU(e.u) > 0) bmbEffects(e.u, B.x, B.y, __bmbPowU(e.u) * .7);
         }
       } catch (e) { console.error('bombardeo', e); }
       return r;
@@ -19702,22 +19792,6 @@ function bmbAiTry(u) {
   .btl-opt{margin:10px 0;padding:10px 12px;border:1px solid rgba(217,180,93,.35);border-radius:6px;background:rgba(0,0,0,.18)}.btl-opt b{display:block;margin-bottom:6px}.btl-opt .advops{display:flex;flex-wrap:wrap;gap:6px}`;
   document.head.appendChild(css);
 
-  const MODES = [['0', 'Las diriges todas'], ['1', 'Sin general: se resuelven solas'], ['2', 'Todas se resuelven solas']];
-  const cur = () => STK.autoAll ? '2' : STK.auto ? '1' : '0';
-  const _sa = showAdvisors; showAdvisors = function () {
-    const r = _sa.apply(this, arguments);
-    try {
-      if (UI.advTab === 'mil' || !UI.advTab) {
-        const host = document.querySelector('#modal-box .adv-cards'); if (host && !document.getElementById('btl-opt')) {
-          const d = document.createElement('div'); d.id = 'btl-opt'; d.className = 'btl-opt';
-          d.innerHTML = `<b>Batallas</b><div class="advops">${MODES.map(([k, t]) => `<button class="btn sm ${cur() === k ? 'primary' : ''}" data-btm="${k}">${t}</button>`).join('')}</div><div class="dim" style="margin-top:6px">Las que llevan un general las puedes dirigir siempre; durante la batalla, «Resolver solas el resto» acelera el turno.</div>`;
-          host.appendChild(d);
-          d.querySelectorAll('[data-btm]').forEach(b => b.onclick = () => { const k = b.dataset.btm; STK.auto = k !== '0'; STK.autoAll = k === '2'; try { localStorage.setItem('imperios.autobt', k); } catch (e) { } d.querySelectorAll('[data-btm]').forEach(x => x.classList.toggle('primary', x === b)); sfx && sfx('click'); });
-        }
-      }
-    } catch (e) { }
-    return r;
-  };
 })();
 // Transición a la batalla: la cámara baja sobre la casilla donde se lucha y, al terminar, vuelve a subir.
 (function () {
@@ -19726,9 +19800,9 @@ function bmbAiTry(u) {
   const scr = () => { if (!tile) return null; const m = cv(), r = m.getBoundingClientRect(), ts = UI.cam.ts; let dx = tile[0] + .5 - UI.cam.x; if (dx < -MAP_W / 2) dx += MAP_W; if (dx > MAP_W / 2) dx -= MAP_W; return [r.left + dx * ts, r.top + (tile[1] + .5 - UI.cam.y) * ts]; };
   const tilted = () => window.mapTilted && mapTilted();
   const mapZoom = (inward) => { const m = cv(), p = scr(); if (!m || !p || tilted() || !m.animate) return; const r = m.getBoundingClientRect(), o = `${p[0] - r.left}px ${p[1] - r.top}px`; m.style.transformOrigin = o;
-    const k = [{ transform: 'scale(1)', filter: 'none' }, { transform: 'scale(2.6)', filter: 'blur(2px) brightness(.85)' }]; const an = m.animate(inward ? k : k.slice().reverse(), { duration: inward ? 600 : 700, easing: inward ? 'ease-in' : 'ease-out' }); an.onfinish = () => { m.style.transformOrigin = ''; }; };
+    const k = [{ transform: 'scale(1)' }, { transform: 'scale(2.2)' }]; const an = m.animate(inward ? k : k.slice().reverse(), { duration: inward ? 380 : 420, easing: inward ? 'ease-in' : 'ease-out' }); an.onfinish = () => { m.style.transformOrigin = ''; }; };
   new MutationObserver(ms => { for (const mu of ms) {
-    for (const n of mu.addedNodes) if (n.id === 'bt-ov' && n.animate) { const p = scr(); mapZoom(true); if (p) n.style.transformOrigin = `${p[0]}px ${p[1]}px`; n.animate([{ transform: 'scale(.12)', opacity: 0, filter: 'blur(8px)' }, { transform: 'scale(.6)', opacity: .4, offset: .55 }, { transform: 'scale(1)', opacity: 1, filter: 'none' }], { duration: 750, easing: 'ease-in-out' }); }
+    for (const n of mu.addedNodes) if (n.id === 'bt-ov' && n.animate) { const p = scr(); mapZoom(true); if (p) n.style.transformOrigin = `${p[0]}px ${p[1]}px`; n.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' }); }
     for (const n of mu.removedNodes) if (n.id === 'bt-ov') mapZoom(false);
   } }).observe(document.body, { childList: true });
 })();
@@ -19789,7 +19863,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l64";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l65";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -20960,7 +21034,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         const g = r.last ? grandOf(era, r.stage) : null;
         if (g) { r.items.forEach(x => { if (!x.ok) { x.ok = true; x.t += ' — ' + TX.grand + TX.path[g].toLowerCase(); } }); r.via = g; }
         else if (done.length) {
-          const bad = r.items.filter(x => !x.ok).sort((a, b) => a.have / a.need - b.have / b.need);
+          const fj = new Map(r.items.map((x, i) => [x, METAS.fijo(era, r.stage, i)])), bad = r.items.filter(x => !x.ok).sort((a, b) => fj.get(b) - fj.get(a) || a.have / a.need - b.have / b.need);
           let n = Math.min(done.length, bad.length);
           if (n && n === bad.length && !r.items.some(x => x.ok)) n--;   // al menos un requisito tiene que cumplirse por mérito propio
           for (let i = 0; i < n; i++) { bad[i].ok = true; bad[i].t += ' — ' + TX.covered + TX.path[done[i]].toLowerCase(); }
@@ -21476,7 +21550,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const TIER = EN ? ['Not built', 'Modest', 'Notable', 'Sumptuous', 'Magnificent'] : ['Sin construir', 'Modesto', 'Notable', 'Suntuoso', 'Magnífico'];
   const RANKS = [[0, L('Casa del gobernante', "Ruler's house")], [4, L('Residencia señorial', 'Manor house')], [10, L('Palacio', 'Palace')], [18, L('Gran palacio', 'Grand palace')], [26, L('Palacio imperial', 'Imperial palace')]];
   const TH = { trono: [1, 3, 6, 10], galeria: [2, 5, 10, 16], jardines: [1, 3, 6, 10], trofeos: [1, 6, 16, 40], tesoros: [1, 4, 8, 14], saber: [8, 20, 40, 65], capilla: [2, 6, 12, 20] };
-  const UNIT = { trono: L('etapas', 'stages'), galeria: L('cuadros', 'paintings'), jardines: L('especies', 'species'), trofeos: L('victorias', 'victories'), tesoros: L('piezas', 'pieces'), saber: L('técnicas', 'techs'), capilla: L('puntos de obra', 'work points') };
+  const UNIT = { trono: L('etapas', 'stages'), galeria: L('cuadros', 'paintings'), jardines: L('especies', 'species'), trofeos: L('victorias', 'victories'), tesoros: L('hallazgos', 'finds'), saber: L('técnicas', 'techs'), capilla: L('puntos de obra', 'work points') };
   const econ = () => (typeof TURN_ECON === 'number' ? TURN_ECON : 3);
 
   // ---------- efectos por nivel ----------
@@ -21590,7 +21664,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const add = (k, t, why, txt) => { if (!k || seen.has(k) || !hasArt(k)) return; seen.add(k); out.push({ k, t, s: why, txt: txt || personInfo(k), on: 'wall', who: 1 }); };
     try {
       const me = FACTIONS[f].key, LD = typeof leaderOf === 'function' ? leaderOf(me) : null;
-      if (LD && LD.k) LD.k.forEach((k, i) => { if (!hasArt(k)) return; if (i === 0 || !isPerson(k)) add(k, isPerson(k) ? (i ? personName(k) : LD.n) : L('Vista de tu corte', 'View of your court'), i ? L('De tu corte', 'From your court') : L('Tu soberano', 'Your sovereign'), i ? personInfo(k) : `${LD.n}, ${LD.t}.`); else add(k, personName(k), L('De tu corte', 'From your court')); });
+      if (LD && LD.k) LD.k.forEach((k, i) => { if (!hasArt(k)) return; if (i === 0 || !isPerson(k)) add(k, isPerson(k) ? (i ? personName(k) : LD.n) : i ? L('Vista de tu corte', 'View of your court') : LD.n, i ? L('De tu corte', 'From your court') : L('Tu soberano', 'Your sovereign'), i ? personInfo(k) : `${LD.n}, ${LD.t}.`); else add(k, personName(k), L('De tu corte', 'From your court')); });
       for (const h of P.hall || []) add(h.k, h.n, L(`Surgió en tu reino · ${h.yr}`, `Rose in your realm · ${h.yr}`), (h.role ? h.n + ', ' + h.role + '. ' : '') + personInfo(h.k));
       for (const c of P.comm || []) add(c.k, personName(c.k), L(`Encargado por tu corte · ${c.yr}`, `Commissioned by your court · ${c.yr}`));
       for (let o = 0; o < FACTIONS.length; o++) {
@@ -21622,7 +21696,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     try {
       const P = G.palace, ex = P && __cH(f) ? Math.max(P.extra ? P.extra.galeria | 0 : 0, (P.comm || []).length) : 0, g = W.find(w => w.id === 'galeria');
       const jw = W.find(w => w.id === 'jardines'); if (jw) { const n = gardenN(f); jw.lv = TH.jardines.filter(x => n >= x).length; jw.next = TH.jardines.find(x => n < x); jw.n = n; }
-      if (g) { const n = g.items.length + ex; g.lv = TH.galeria.filter(x => n >= x).length; g.next = TH.galeria.find(x => n < x); g.n = n; }
+      if (g) { const n = Math.max(g.items.length + ex, propios(f).length); g.lv = TH.galeria.filter(x => n >= x).length; g.next = TH.galeria.find(x => n < x); g.n = n; }
     } catch (e) { /* ok */ }
     return W;
   };
@@ -21691,7 +21765,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const P = G.palace || {}, nr = nearRuin(f), known = (G.ruins || []).filter(r => G.explored && G.explored[gi(r.x, r.y)]).length;
     switch (w.id) {
       case 'trono': return [L('Cumple las etapas de tu camino histórico (Libro de la Crónica, 📖). También cuenta 1 punto por cada 4 ciudades y cada 15 técnicas.', 'Complete the stages of your historical path (Book of the Chronicle, 📖). Every 4 cities and every 15 techs also add 1 point.'), ['goal']];
-      case 'galeria': return [L('Cada 2 etapas cumplidas, cada 5 victorias y cada maravilla traen un cuadro. Aquí cuelgan tu soberano, los grandes personajes que surgen en tu reino, los retratos que regalan las embajadas de los pueblos que conoces y los que encargas con oro.', 'Every 2 completed stages, every 5 victories and every wonder bring a painting. Here hang your sovereign, the great figures who rise in your realm, portraits gifted by the embassies of peoples you know, and those you commission with gold.'), ['goal']];
+      case 'galeria': return [L('Cada etapa cumplida trae dos cuadros; cada 5 victorias o cada maravilla, uno. Aquí cuelgan tu soberano, los grandes personajes que surgen en tu reino, los retratos que regalan las embajadas de los pueblos que conoces y los que encargas con oro.', 'Each completed stage brings two paintings; every 5 victories or each wonder, one. Here hang your sovereign, the great figures who rise in your realm, portraits gifted by the embassies of peoples you know, and those you commission with gold.'), ['goal']];
       case 'jardines': return [L(`Tienes ${V.v.jardines} ${V.v.jardines === 1 ? 'especie' : 'especies'} en el jardín: cada recurso nuevo (cultivo, ganado, pesca o piedra) que trabajes con un obrero, una colonia o comerciando añade una.`, `You have ${V.v.jardines} ${V.v.jardines === 1 ? 'species' : 'species'} in the garden: each new resource (crop, livestock, fish or stone) you work with a worker, a colony or by trade adds one.`), ['res', 'eco']];
       case 'trofeos': return [L('Gana batallas: cada ataque que elimina a los defensores o cada ataque enemigo rechazado suma una victoria.', 'Win battles: every attack that wipes out the defenders, or every enemy attack you repel, adds a victory.'), ['mil']];
       case 'tesoros': return [(known ? L(`Lleva una unidad de tierra a una ruina y pulsa «Saquear ruinas». Conoces ${known} ${known === 1 ? 'ruina' : 'ruinas'} sin explorar.`, `Move a land unit onto a ruin and press "Loot ruins". You know ${known} unexplored ${known === 1 ? 'ruin' : 'ruins'}.`)
@@ -21832,12 +21906,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // cada pieza: { k (lámina HIST_IMG) | url, obj (recorte de PAL_OBJ), t, s, txt, on: 'wall' | 'floor' }
   function piecesOf(w, f) {
     const P = G.palace || { items: [] }, id = w.id, out = [];
-    if (id === 'galeria') out.push(...hallOf(f));
+    if (id === 'galeria') { const H = hallOf(f); out.push(...propios(f, H)); relleno(f, out, w.n | 0, H); out.push(...H.filter(regalo)); }
     else if (id === 'trono') {
       // insignias según el rango del palacio, delante del trono
       const rk = palRank(f); if (rk >= 1) out.push({ url: ART + 'rg_' + Math.min(3, rk) + '.webp', t: [L('Diadema real', 'Royal circlet'), L('Corona, cetro y orbe', 'Crown, sceptre and orb'), L('Corona imperial', 'Imperial crown'), L('Corona imperial', 'Imperial crown')][Math.min(3, rk) - 1], s: L('Insignias de tu rango', 'Regalia of your rank'), txt: L('Las insignias crecen con el palacio: diadema en la residencia señorial, corona, cetro y orbe en el palacio, y corona imperial con espada en el gran palacio.', 'The regalia grow with the palace: a circlet for the manor house, crown, sceptre and orb for the palace, and an imperial crown with sword for the grand palace.'), on: 'regalia' });
+      out.push(...hallOf(f).filter(p => p.s === L('Tu soberano', 'Your sovereign') || p.s === L('De tu corte', 'From your court')).slice(0, 2));
       out.push(...stagesDone(f).map(p => Object.assign(p, { on: 'wall', tap: 1 })));
-      factionCities(f).slice(0, 10).forEach((c, i) => out.push({ banner: 1, col: FACTIONS[f].color, t: c.name, s: i === 0 ? L('Tu capital', 'Your capital') : L(`Ciudad de tu reino · ${c.pop} hab.`, `City of your realm · pop. ${c.pop}`), txt: L('Su estandarte cuelga en el salón del trono.', 'Its banner hangs in the throne room.'), on: 'banner', url: ART + 'pz_estandarte.webp' }));
+      factionCities(f).slice(0, 10).forEach((c, i) => out.push({ banner: 1, col: FACTIONS[f].color, t: c.name, s: i === 0 ? L('Tu capital', 'Your capital') : L(`Ciudad de tu reino · ~${(c.size * (c.size + 1) * 900).toLocaleString('es-ES')} hab.`, `City of your realm · pop. ~${(c.size * (c.size + 1) * 900).toLocaleString('en-GB')}`), txt: L('Su estandarte cuelga en el salón del trono.', 'Its banner hangs in the throne room.'), on: 'banner', url: ART + 'pz_estandarte.webp' }));
     }
     else if (id === 'saber') {
       const own = techList(f); for (let i = own.length - 1; i >= 0; i--) { const tid = own[i], a = TECH_ART[tid], dsc = DISCOVERERS[tid]; if (!a && !dsc) continue;
@@ -21846,7 +21921,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     else if (id === 'capilla') {
       for (const k of Object.keys(G.wonders || {})) { const c = G.cities.find(x => x.id === G.wonders[k]); if (!c || c.owner !== f || !BUILDINGS[k]) continue; out.push(Object.assign(wonArt(k), { t: BUILDINGS[k].n, s: c.name, txt: BUILDINGS[k].desc || '', on: 'wall' })); }
       for (const pid of Object.keys(G.proj || {})) { const s = G.proj[pid], p = typeof PRJ_BY !== 'undefined' && PRJ_BY[pid]; if (!s || s.st !== 'done' || s.owner !== f || !p) continue; out.push(Object.assign(wonArt(pid), { t: p.n, s: L('Gran obra', 'Great work'), txt: p.d || '', on: 'wall' })); }
-      const tp = factionCities(f).filter(c => c.bld.templo); if (tp.length) out.push({ k: 'b_templo', t: L('Capilla real', 'Royal chapel'), s: L(`${tp.length} ${tp.length === 1 ? 'templo' : 'templos'} en tu reino`, `${tp.length} ${tp.length === 1 ? 'temple' : 'temples'} in your realm`), txt: tp.map(c => c.name).join(', '), on: 'floor', obj: 22 });
+      const tp = factionCities(f).filter(c => c.bld.templo); if (tp.length) out.push({ k: 'b_templo', t: L('Capilla real', 'Royal chapel'), s: L(`${tp.length} ${tp.length === 1 ? 'templo' : 'templos'} en tu reino`, `${tp.length} ${tp.length === 1 ? 'temple' : 'temples'} in your realm`), txt: tp.map(c => c.name).join(', '), on: 'floor', img: 1, url: ART + 'pz_candelabro.webp' });
     }
     else if (id === 'tesoros') {
       for (const [k, tz] of TZS) if (tz.res.some(r => hasRes(f, r))) { const r = tz.res.find(x => hasRes(f, x)); out.push({ url: ART + 'tz_' + k + '.webp', t: tz.t, s: L(`De tu ${RES[r] ? RES[r].n.toLowerCase() : r}`, `From your ${RES[r] ? RES[r].n.toLowerCase() : r}`), txt: tz.d + ' ' + resOrigin(f, r), on: 'floor', img: 1 }); }
@@ -22118,6 +22193,238 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     });
     const d = $$('p2-do'); if (d) d.onclick = () => doAct(curRoom);
   }
+
+  /* [palacio_pleno] El palacio llena la pantalla, como la ciudad y el mapa (Hugo, 26-dic: «darle otro toque para mejorarlo aún más todo»).
+     Va dentro del bloque [palacio 24k]: usa sus datos y acciones. En móvil sigue la vista de antes.
+     - La lámina ocupa todo el alto, a la izquierda las salas (se salta de una a otra), a la derecha una sola ficha.
+     - Las piezas se cuelgan según el hueco de cada fondo: pocas, grandes; muchas, en filas. Nunca encima de un arco o una lámpara.
+     - Dentro del palacio no se rehace la ventana: cambia la lámina con un fundido y la ficha guarda siempre las mismas medidas. */
+  const PW = 380, RAIL = 76, _antes = showPalace, pleno = () => !document.body.classList.contains('movil') && innerWidth >= 1000;
+  const vivo = () => { const m = $$('modal'); return m && !m.classList.contains('hidden') ? document.querySelector('#modal-box .pl5') : null; };
+  // pared libre de cada fondo, en % [x0, y0, x1, y1]; '4' = lámina suntuosa
+  const PARED = {
+    trono: [[16.5, 21, 33.5, 57], [66.5, 21, 83.5, 57]], trono4: [[14.5, 34, 33, 54], [67, 34, 85.5, 54]],
+    galeria: [[17, 18, 83, 54]], galeria4: [[19, 29, 81, 55]],
+    saber: [[20, 19, 80, 45]], saber4: [[25, 25.5, 75, 49]],
+    capilla: [[35, 41, 65, 69], [18.5, 40, 31.5, 69], [68.5, 40, 81.5, 69]], capilla4: [[31.5, 30, 68.5, 49]],
+    trofeos: [[17.5, 16.5, 82.5, 36.5]], trofeos4: [[37.3, 30.5, 62.7, 51.5]] };
+  // dónde se apoya lo que no cuelga: [x, y de la base, ancho]
+  const SUELO = {
+    trofeos: [[50, 55.5, 9], [37.3, 50.5, 7.5], [63, 50.5, 7.5], [26.5, 55.5, 8.5], [73.5, 55.5, 8.5], [15.4, 50.5, 7.5], [84.6, 50.5, 7.5]],
+    trofeos4: [[50, 54.5, 7.5], [42, 54.5, 6.5], [58, 54.5, 6.5]],
+    tesoros: [[50, 55, 9.5], [36.5, 51.5, 7.5], [63.5, 51.5, 7.5], [25.5, 54, 9], [75, 54, 9], [14.5, 51.5, 7.5], [85.5, 51.5, 7.5]],
+    tesoros4: [[50, 58, 8.5], [39.4, 51, 7], [60.8, 51, 7], [28.8, 58, 8.5], [72.8, 58, 8.5], [18.5, 51, 7], [83.5, 51, 7]],
+    capilla: [[50, 88, 5.5]], capilla4: [[50, 88, 5.5]],
+    regalia: [[50, 66, 7.5]], regalia4: [[50, 66, 7.5]] };
+  const lamina = (id) => curLv >= 4 ? id + '4' : id;
+  const caben = (rs, a) => { // filas de alto igual dentro de cada hueco; devuelve [alto, puntos] en unidades de una lámina de 1200x800
+    const areas = rs.map(r => (r[2] - r[0]) * (r[3] - r[1])), T = areas.reduce((x, y) => x + y, 0); let k = 0, ac = 0; const lotes = rs.map((r, i) => { ac += areas[i]; const h = i === rs.length - 1 ? a.length : Math.round(a.length * ac / T), l = a.slice(k, h); k = h; return l; });
+    const G1 = 24, one = (r, l) => { if (!l.length) return null; const W = (r[2] - r[0]) * 12, H = (r[3] - r[1]) * 8; let best = null;
+      for (let f = 1; f <= Math.min(4, l.length); f++) { const filas = Array.from({ length: f }, (_, q) => l.slice(Math.round(q * l.length / f), Math.round((q + 1) * l.length / f)));
+        const h = Math.min((H - G1 * (f - 1)) / f, ...filas.map(z => (W - G1 * (z.length - 1)) / z.reduce((s, x) => s + x.ar, 0))); if (!best || h > best.h + 2) best = { h, filas, r }; }
+      return best; };
+    const B = lotes.map((l, i) => one(rs[i], l)).filter(Boolean), h = Math.min(250, ...B.map(b => b.h)), pts = [];
+    for (const b of B) { const cx = (b.r[0] + b.r[2]) * 6, cy = (b.r[1] + b.r[3]) * 4, n = b.filas.length; b.filas.forEach((z, q) => { const w = z.reduce((s, x) => s + x.ar * h, 0) + G1 * (z.length - 1); let x = cx - w / 2; const y = cy + (q - (n - 1) / 2) * (h + G1); for (const it of z) { pts.push({ i: it.i, x: (x + it.ar * h / 2) / 12, y: y / 8, w: it.ar * h / 12, h: h / 8 }); x += it.ar * h + G1; } }); }
+    return [h, pts]; };
+  // colocación de todas las piezas de la sala, por páginas
+  function coloca(id, pcs) {
+    const P = [], pon = (pg, q) => { (P[pg] = P[pg] || []).push(q); }, wall = [], resto = {};
+    pcs.forEach((p, i) => { if (p.on === 'wall') wall.push({ i, ar: p.who ? .8 : p.tap ? .8 : 1.4 }); else if (id !== 'trofeos' || curLv < 4 || !hasArt(p.k)) (resto[p.on] = resto[p.on] || []).push(i); });   // la sala suntuosa ya trae sus estandartes: allí, solo los cuadros
+    if (id === 'trofeos') pcs.forEach((p, i) => { if (hasArt(p.k)) wall.push({ i, ar: 1.4 }); });
+    const rs = PARED[lamina(id)];
+    if (rs && wall.length) { let k = 0, pg = 0; while (k < wall.length) { let n = Math.min(wall.length - k, 14); const min = id === 'trono' ? 120 : id === 'galeria' ? 92 : id === 'capilla' ? 60 : 70; while (n > 1 && caben(rs, wall.slice(k, k + n))[0] < min) n--; for (const q of caben(rs, wall.slice(k, k + n))[1]) pon(pg, Object.assign(q, { t: 'w' })); k += n; pg++; } }
+    for (const on in resto) { const sl = (on === 'floor' ? SUELO[lamina(id)] : on === 'regalia' ? SUELO[lamina('regalia')] : null) || slotsFor(id, on); resto[on].forEach((i, j) => { const s = sl[j % sl.length]; pon(Math.floor(j / sl.length), { i, x: s[0], y: s[1], w: s[2], t: 's' }); }); }
+    return P.length ? P : [[]];
+  }
+  function cuelga(pcs, q) {
+    const pc = pcs[q.i], sel = q.i === selPiece ? ' sel' : '', ob = pc.obj != null ? PAL_OBJ[pc.obj] : null, d = `data-pc="${q.i}"`;
+    if (q.t === 'w') { const cw = Math.round(q.w * 24), ch = Math.round(q.h * 16); return `<button class="p5-pz w${pc.tap ? ' tap' : ''}${sel}" ${d} style="left:${q.x}%;top:${q.y}%;width:${q.w}%;height:${q.h}%"><span class="fr">${pc.url ? `<img src="${pc.url}" alt="">` : `<canvas class="p3-art" data-k="${pc.k}" width="${cw}" height="${ch}"></canvas>`}</span><span class="cap">${pc.t}</span></button>`; }
+    const w = q.w * (pc.on === 'planta' && curLv >= 4 ? (TREE[pc.res] || 1) : pc.on === 'animal' ? (BEAST[pc.res] || 1) : 1), [lo, hi] = visto(), x = Math.max(lo + w / 2, Math.min(hi - w / 2, q.x));
+    return `<button class="p5-pz s on-${pc.on}${sel}" ${d} style="left:${x}%;top:${q.y}%;width:${w}%;z-index:${Math.round(q.y)}"><img src="${pc.img || !ob ? pc.url : ob}" alt="">${pc.on === 'banner' ? `<i class="bnc" style="--c:${pc.col || '#a33'}"></i>` : ''}<span class="cap">${pc.t}</span></button>`;
+  }
+  // la lámina (3:2) llena el alto; si la pantalla es estrecha se mete un poco bajo la ficha y las piezas se corren a lo visible
+  function medida() { const W = innerWidth, H = innerHeight, a = RAIL, b = W - PW - 24, w = Math.min(H * 1.5, (b - a) * 1.12), h = w / 1.5; return { w, h, x: a + (b - a - w) / 2, y: H - h, a, b, c: (a + b) / 2 }; }
+  function visto() { const m = medida(); return [Math.max(1, (m.a - m.x) / m.w * 100), Math.min(99, (m.b - m.x) / m.w * 100)]; }
+  function ajusta() { const v = vivo(); if (!v) return; const m = medida(); for (const [k, x] of [['w', m.w], ['h', m.h], ['x', m.x], ['y', m.y], ['c', m.c]]) v.style.setProperty('--' + k, x + 'px'); $$('mz').style.setProperty('--nc', m.c + 'px'); v.classList.toggle('baja', m.y > 1); }
+
+  // un objeto por sala, que se reconoce de un vistazo (las maquetas de antes se parecían todas)
+  const icono = id => ({ trono: PAL_OBJ[7], galeria: PAL_OBJ[18], saber: PAL_OBJ[15], capilla: ART + 'pz_candelabro.webp', tesoros: ART + 'tz_porcelana.webp', trofeos: PAL_OBJ[3], jardines: ART + 'j_vino.webp' })[id];
+  // algunos recortes traían una tira del objeto de al lado o el hueco relleno de crema: se limpian una vez, al cargar
+  setTimeout(() => [8, 9, 11, 18, 19, 20, 21, 22].forEach(i => { const im = new Image(); im.onload = () => { try {
+    const c = document.createElement('canvas'), w = c.width = im.naturalWidth, h = c.height = im.naturalHeight, g = c.getContext('2d'); g.drawImage(im, 0, 0); const D = g.getImageData(0, 0, w, h), d = D.data;
+    if (i === 8 || i === 20) { for (let q = 0; q < d.length; q += 4) if (Math.min(d[q], d[q + 1], d[q + 2]) > 196) d[q + 3] = 0; g.putImageData(D, 0, 0); }
+    let a = 0, b = 0, ini = -1; for (let x = 0; x <= w; x++) { let n = 0; if (x < w) for (let y = 0; y < h; y++) if (d[(y * w + x) * 4 + 3] > 40) n++; if (n > 1) { if (ini < 0) ini = x; } else if (ini >= 0) { if (x - ini > b - a) { a = ini; b = x; } ini = -1; } }
+    if (b - a < w * .5) return; const o = document.createElement('canvas'); o.width = b - a; o.height = h; o.getContext('2d').drawImage(c, a, 0, b - a, h, 0, 0, b - a, h); PAL_OBJ[i] = o.toDataURL('image/webp', .92);
+  } catch (e) { console.error('[palacio_pleno]', e); } }; im.src = PAL_OBJ[i]; }), 1500);
+  // galería: lo propio (soberano, corte, personajes, encargos y cuadros ganados) es lo que cuenta para el nivel; los regalos de embajadas cuelgan aparte
+  const regalo = p => /^(Regalo de la embajada|Gift from the embassy)/.test(p.s || '');
+  function propios(f, H) { const out = (H || hallOf(f)).filter(p => !regalo(p)); try { ganados(f, out); } catch (e) { console.error('[palacio_pleno]', e); } return out; }
+  // el nivel también crece con las ciudades y las técnicas: esos cuadros retratan a quienes las descubrieron, hasta igualar la cuenta
+  function relleno(f, out, n, H) {
+    const id = k => (typeof HIST_ALIAS !== 'undefined' && !HIST_IMG[k] && HIST_ALIAS[k]) || k, ya = new Set(out.concat((H || []).filter(regalo)).map(p => p.k ? id(p.k) : p.url)), mas = p => { if (out.length >= n || !p.k || !hasArt(p.k) || ya.has(id(p.k))) return; ya.add(id(p.k)); out.push(Object.assign({ on: 'wall' }, p)); };
+    const own = techList(f).slice().reverse(), T = t => (TECHS[t] || {}).n || t;
+    for (const t of own) { const d = DISCOVERERS[t]; if (d) mas({ k: d.img, t: d.name, s: L('Por tu técnica: ', 'For your tech: ') + T(t), txt: `${d.name} (${d.years}), ${d.role}.`, who: isPerson(d.img) ? 1 : 0 }); }
+    for (const t of own) mas({ k: TECH_ART[t], t: T(t), s: L('Por el saber de tu reino', 'For the learning of your realm'), txt: '' });
+    for (const p of paintPool()) mas({ k: p[0], t: p[1], s: L('De la colección de tu corte', 'From your court collection'), txt: personInfo(p[0]), who: isPerson(p[0]) ? 1 : 0 });
+  }
+  function ganados(f, out) {
+    const ya = new Set(out.map(p => p.k || p.url)), mas = p => { const c = p.k || p.url; if (!c || ya.has(c)) return; ya.add(c); out.push(Object.assign({ on: 'wall' }, p)); };
+    for (const p of stagesDone(f)) mas({ k: p.k, t: p.t, s: L('Por una etapa cumplida', 'For a completed stage'), txt: p.txt });
+    for (const k of Object.keys(G.wonders || {})) { const c = G.cities.find(x => x.id === G.wonders[k]); if (c && c.owner === f && BUILDINGS[k]) mas(Object.assign(wonArt(k), { t: BUILDINGS[k].n, s: L('Por la maravilla de ' + c.name, 'For the wonder of ' + c.name), txt: BUILDINGS[k].desc || '' })); }
+    const b = (G.palace && G.palace.beat) || {}, n = Math.floor(((G.palace && G.palace.wins) || 0) / 5);
+    Object.keys(b).filter(k => UNITS[k] && hasArt('u_' + k)).sort((x, y) => b[y] - b[x]).slice(0, n).forEach(k => mas({ k: 'u_' + k, t: L('Victoria sobre ', 'Victory over ') + UNITS[k].n, s: L('Por tus victorias', 'For your victories'), txt: L(`Recuerda ${b[k] === 1 ? 'la tropa vencida' : 'las ' + b[k] + ' tropas vencidas'} en tus batallas.`, `It recalls the ${b[k] === 1 ? 'unit' : b[k] + ' units'} defeated in your battles.`) }));
+  }
+  // con objetos a la vista ya no está «sin construir», aunque falte para el primer nivel
+  const nivel = (w, f) => w.lv || !piecesOf(w, f).length ? TIER[w.lv] : L('Aún sin nivel', 'No level yet');
+  const pips5 = lv => `<span class="p5-pips">${[1, 2, 3, 4].map(k => `<i class="${k <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
+  const barra = p => p.nx == null ? '' : `<span class="p5-bar"><i style="width:${Math.min(100, p.val / p.nx * 100)}%"></i></span>`;
+  function escena(f, byId, ri) {
+    if (!curRoom) return `<div class="p5-fondo" style="background-image:url(arte/pal_jardines.webp)"></div><div class="p5-lam fuera"><img src="${ART}palx_${ri}.webp" alt="" class="p5-pal">${IDS.map(id => { const w = byId[id], q = PIN_X[id]; return `<button class="p5-pin lv${w.lv}" data-room="${id}" style="left:${q[0]}%;top:${q[1]}%"><b>${RN[id]}</b>${pips5(w.lv)}</button>`; }).join('')}</div>`;
+    const w = byId[curRoom], ya = new Map(), pcs = piecesOf(w, f).filter(p => { const c = (curRoom === 'saber' || p.tap) && p.k, o = c && ya.get(c); if (!c) return true; if (o) { if (p.tap) { o.txt = `${o.txt || ''} ${p.t}. ${p.txt || ''}`.trim(); } return false; } ya.set(c, p); return true; });   // la misma lámina no se cuelga dos veces; en el trono, la cartela cuenta las dos etapas
+    if (curRoom === 'tesoros') { const us = new Set(), T = POOL.tesoros; for (const p of pcs) if (p.obj != null && !p.img) { for (let k = 0; k < T.length && us.has(p.obj); k++) p.obj = T[(T.indexOf(p.obj) + 1) % T.length]; us.add(p.obj); } }   // dos piezas distintas no se ven iguales
+    curLv = w.lv || 0; const P = coloca(curRoom, pcs), n = P.length; page = Math.max(0, Math.min(page, n - 1)); showPalace._pcs = pcs;
+    if (P[page].length && !P[page].some(q => q.i === selPiece)) selPiece = P[page][0].i;
+    const bg = roomBgs(curRoom, w.lv).slice(curLv >= 4 ? 0 : -1).map(u => `url(${u})`).join(',');
+    return `<div class="p5-fondo" style="background-image:${bg}"></div><div class="p5-lam r-${curRoom}"><i class="p5-bg" style="background-image:${bg}"></i>${P[page].map(q => cuelga(pcs, q)).join('')}</div>${pcs.length ? '' : `<div class="p5-vacia">${L('Aún no hay nada aquí', 'Nothing here yet')}</div>`}${n > 1 ? `<div class="p5-pg"><button class="btn sm" data-pg="-1" ${page ? '' : 'disabled'}>‹</button><span>${page + 1} / ${n}</span><button class="btn sm" data-pg="1" ${page < n - 1 ? '' : 'disabled'}>›</button></div>` : ''}`;
+  }
+  function cartela(pc) {
+    if (!pc) return `<div class="p5-pza vac"><p>${RD[curRoom]}</p></div>`;
+    const o = !pc.url && window.__OBRAS && (__OBRAS[pc.k] || (typeof HIST_ALIAS !== 'undefined' && __OBRAS[HIST_ALIAS[pc.k]])), e = EN ? 1 : 0;
+    const im = pc.url ? `<img src="${pc.url}" alt="">` : hasArt(pc.k) ? `<canvas class="p5-ci" data-k="${pc.k}" width="${pc.who ? 320 : 560}" height="400"></canvas>` : pc.obj != null ? `<img src="${PAL_OBJ[pc.obj]}" alt="">` : '';
+    return `<div class="p5-pza"><div class="im">${im}</div><h4>${pc.t}</h4><div class="tx">${pc.s ? `<small>${pc.s}</small>` : ''}${pc.txt ? `<p>${pc.txt}</p>` : ''}${o ? `<p class="ob"><i>${o[e]}</i>${o[2 + e] ? ', ' + o[2 + e] : ''}${o[4 + e] ? ', ' + o[4 + e] : ''}</p>` : ''}</div></div>`;
+  }
+  // el hueco del texto es el del más largo de la página, igual para todas sus piezas: nada se corta ni se mueve al pasar de una a otra
+  function hueco(v) {
+    const z = v.querySelector('.p5-pza:not(.vac)'); if (!z) return; const m = document.createElement('div'), t = document.createElement('div'); m.className = 'tx'; m.style.cssText = 'position:absolute;left:0;right:0;top:0;height:auto;visibility:hidden'; z.appendChild(m); let h = 60;
+    for (const i of new Set([...v.querySelectorAll('.p5-esc:not(.sale) .p5-pz')].map(b => +b.dataset.pc))) { t.innerHTML = cartela(showPalace._pcs[i]); m.innerHTML = t.querySelector('.tx').innerHTML; h = Math.max(h, m.offsetHeight); }
+    m.remove(); v.querySelector('.p5-fi').style.setProperty('--tx', Math.min(h + 2, z.clientHeight - 122) + 'px');
+  }
+  function ficha(f, W, byId, V, H, total, max) {
+    const x = `<button class="btn p5-x" id="m-close" aria-label="${L('Cerrar', 'Close')}">✕</button>`;
+    if (!curRoom) {
+      const nx = RANKS[H.ri + 1];
+      return `<header><small>${L('Palacio de', 'Palace of')} ${FACTIONS[f].name}</small><h2>${H.rk[1]}</h2>${x}</header>
+        <div class="p5-rg">${RANKS.map((r, k) => `<i class="${k <= H.ri ? 'on' : ''}"><u style="width:${k < H.ri ? 100 : k === H.ri ? (nx ? (total - H.rk[0]) / (nx[0] - H.rk[0]) * 100 : 100) : 0}%"></u></i>`).join('')}</div>
+        <p class="p5-nx">${nx ? L(`Faltan <b>${nx[0] - total}</b> niveles para «${nx[1]}»`, `<b>${nx[0] - total}</b> more levels for "${nx[1]}"`) : L(`Rango máximo · ${total} de ${max}`, `Top rank · ${total} of ${max}`)}</p>
+        <div class="p5-ls">${IDS.map(id => { const w = byId[id], p = prog(w, V), e = efShort(id, w.lv); return `<button class="p5-fila lv${w.lv}" data-room="${id}"><img src="${icono(id)}" alt=""><b>${RN[id]}</b>${pips5(w.lv)}<span class="e">${e || nivel(w, f)}</span>${barra(p) || '<span class="p5-bar full"><i style="width:100%"></i></span>'}<span class="q">${p.nx == null ? '' : `${p.val}/${p.nx}`}</span></button>`; }).join('')}</div>`;
+    }
+    const w = byId[curRoom], p = prog(w, V), ef = efText(curRoom, w.lv), nx = efNext(curRoom, w.lv), [hint, btns] = howTo(w, V, f), a = CD[curRoom] ? actOf(curRoom, f) : null, gold = Math.floor(G.fac[f].gold);
+    const prox = p.nx == null ? L('La sala está completa', 'The room is complete') : nx && nx[0] === w.lv + 1 ? nx[1] : nx ? L(`Nivel ${nx[0]}: ${nx[1]}`, `Level ${nx[0]}: ${nx[1]}`) : L('Más prestigio', 'More prestige');
+    const corto = String(hint).replace(', 📖', '').split(/(?<=[.:!?]\)?) (?=[A-ZÁÉÍÓÚÑ])/)[0], P5 = showPalace._pcs || [], ap = curRoom === 'galeria' ? P5.filter(regalo).length : curRoom === 'tesoros' ? P5.filter(q => q.img).length : 0, aparte = !ap ? '' : ' ' + (curRoom === 'galeria' ? L(ap === 1 ? 'El regalo de embajada cuelga aparte.' : `Los ${ap} regalos de embajadas cuelgan aparte.`, ap === 1 ? 'The embassy gift hangs apart.' : `The ${ap} embassy gifts hang apart.`) : L(ap === 1 ? 'La pieza de tus recursos no cuenta como hallazgo.' : `Las ${ap} piezas de tus recursos no cuentan como hallazgos.`, ap === 1 ? 'The piece from your resources does not count as a find.' : `The ${ap} pieces from your resources do not count as finds.`)), bt = btns.map(k => k === 'ruin' ? `<button class="btn" data-p2go="ruin">${L('Ir a la ruina más cercana', 'Go to the nearest ruin')}</button>` : `<button class="btn" data-p2go="${k}">${GO[k][0]}</button>`).join('');
+    return `<header><small>${pips5(w.lv)} ${nivel(w, f)}</small><h2>${RN[curRoom]}</h2>${x}</header>
+      <div class="p5-ef"><b class="${ef ? '' : 'no'}">${ef || L('Todavía no da nada', 'Gives nothing yet')}</b>
+        <div class="sg"><span>${p.nx == null ? '' : L('Después: ', 'Next: ')}${prox}</span><em>${p.nx == null ? p.val : `${p.val}/${p.nx}`} ${UNIT[curRoom]}</em></div>${barra(p) || '<span class="p5-bar full"><i style="width:100%"></i></span>'}</div>
+      <p class="p5-como"${corto !== hint ? ` title="${String(hint).replace(/"/g, '&quot;')}"` : ''}>${corto}${aparte}</p>
+      <div class="p5-ac">${a ? `<button class="btn primary" id="p2-do" title="${String(a.txt || '').replace(/"/g, '&quot;')}" ${a.off || a.wait || gold < a.cost ? 'disabled' : ''}>${a.lbl} · ${a.off ? a.off : a.wait ? L(`en ${a.wait} turnos`, `in ${a.wait} turns`) : `${a.cost} ${L('oro', 'gold')}`}</button>` : ''}${bt}</div>
+      ${cartela((showPalace._pcs || [])[selPiece])}`;
+  }
+  const carril = byId => `<button class="${curRoom ? '' : 'on'}" data-room="" aria-label="${L('Palacio', 'Palace')}"><img src="${ART}palx_${palRank(G.human)}.webp" alt=""><span>${L('Palacio', 'Palace')}</span></button>` + IDS.map(id => `<button class="lv${byId[id].lv}${curRoom === id ? ' on' : ''}" data-room="${id}" aria-label="${RN[id]}"><img src="${icono(id)}" alt="">${pips5(byId[id].lv)}<span>${RN[id]}</span></button>`).join('');
+  function lienzos(r) { r.querySelectorAll('canvas.p3-art[data-k],canvas.p5-ci[data-k]').forEach(c => { const cc = histCanvas(c.dataset.k, +c.width, +c.height); cc.className = c.className; c.replaceWith(cc); }); }
+  function ata(v) {
+    lienzos(v); hueco(v);
+    v.querySelectorAll('[data-room]').forEach(b => { b.onclick = () => { if ((b.dataset.room || null) === curRoom) return; sfx('click'); showPalace(b.dataset.room || undefined); };
+      b.onmouseenter = b.onmouseleave = e => v.querySelectorAll(`.p5-pin[data-room="${b.dataset.room}"],.p5-fila[data-room="${b.dataset.room}"]`).forEach(q => q.classList.toggle('hl', e.type === 'mouseenter')); });
+    v.querySelectorAll('[data-pg]').forEach(b => { b.onclick = () => { sfx('click'); page += +b.dataset.pg; selPiece = -1; pinta(); }; });
+    v.querySelectorAll('.p5-pz').forEach(b => { b.onclick = () => { sfx('click'); selPiece = +b.dataset.pc; v.querySelectorAll('.p5-pz').forEach(x => x.classList.toggle('sel', +x.dataset.pc === selPiece));
+      const o = v.querySelector('.p5-pza'), n = document.createElement('div'); n.innerHTML = cartela((showPalace._pcs || [])[selPiece]); lienzos(n); o.replaceWith(n.firstChild); }; });
+    $$('m-close').onclick = closeModal; wireSide();
+  }
+  let pintada = '';
+  function pinta() {
+    const f = G.human, W = palaceWings(f), byId = {}; W.forEach(w => { byId[w.id] = w; });
+    const total = W.reduce((s, w) => s + w.lv, 0), max = W.length * 4, ri = RANKS.filter(r => total >= r[0]).length - 1, H = { ri, rk: RANKS[ri] }, V = values(f);
+    let v = vivo(); const esc = escena(f, byId, ri), fi = ficha(f, W, byId, V, H, total, max), sitio = (curRoom || 'fuera') + page;
+    if (!v) { showModal(`<div class="pl5"><div class="p5-esc">${esc}</div><nav class="p5-ca">${carril(byId)}</nav><aside class="p5-fi">${fi}</aside></div>`, null, true); v = vivo(); if (!v) return; }
+    else {   // ya está abierto: la lámina vieja se desvanece encima de la nueva; al entrar en un ala, la cámara avanza hacia ella
+      const E = v.querySelector('.p5-esc'), lite = window.__MOV && __MOV.lite;
+      if (sitio !== pintada && !lite) { const o = E.cloneNode(false); while (E.firstChild) o.appendChild(E.firstChild); o.classList.add('sale'); o.inert = true; v.querySelectorAll('.p5-esc.sale').forEach(s => s.remove()); E.after(o);
+        const q = pintada.startsWith('fuera') && curRoom ? PIN_X[curRoom] : null, m = medida(); o.style.transformOrigin = q ? `${m.x + m.w * q[0] / 100}px ${m.y + m.h * q[1] / 100}px` : '50% 50%';
+        const an = o.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: q ? 'scale(1.6)' : 'none' }], { duration: q ? 420 : 260, easing: 'ease-in-out', fill: 'forwards' }); an.onfinish = () => o.remove(); setTimeout(() => o.remove(), 900); }
+      E.innerHTML = esc; v.querySelector('.p5-ca').innerHTML = carril(byId); v.querySelector('.p5-fi').innerHTML = fi;
+    }
+    pintada = sitio; v.classList.toggle('ext', !curRoom); ajusta(); ata(v);
+  }
+  showPalace = function (room) {
+    const f = G.human; if (f == null || f < 0) return; if (!pleno()) return _antes.apply(this, arguments);
+    dirty(); const r = IDS.includes(room) ? room : null; if (r !== curRoom || !vivo()) { selPiece = 0; page = 0; } curRoom = r;
+    if (!vivo()) UI.mnav = 'pal'; try { pinta(); } finally { UI.mnav = null; }
+  };
+  { const _f = fitModal; let an = ''; fitModal = function () { const v = vivo(); if (!v) return _f.apply(this, arguments); const mz = $$('mz'), b = $$('modal-box'); mz.style.zoom = 1; b.style.maxWidth = ''; b.style.overflowY = ''; const k = innerWidth + 'x' + innerHeight; if (k !== an) { const era = an; an = k; ajusta(); if (era && v.dataset.k) pinta(); } v.dataset.k = k; }; }
+  {
+    const st = document.createElement('style'), M = '#modal #modal-box:has(.pl5)', P = '#modal-box .pl5'; st.id = 'pl5-css';
+    st.textContent = `
+${M}{width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;background:#0d0b08!important;overflow:hidden!important}
+${M}::before,${M}::after{display:none!important}
+#modal:has(.pl5){padding:0!important}
+${M} #mz{zoom:1!important;min-height:0!important;padding:0!important;margin:0!important}
+${M} #mz>.min-nav{position:absolute!important;z-index:4;top:12px;left:var(--nc,50%);transform:translateX(-50%);margin:0!important;padding:5px!important;background:#15171ce0!important;border:1px solid #6b5a30!important;border-radius:8px;box-shadow:0 8px 22px #0008;overflow:visible}
+${M} #mz>.min-nav::before,${M} #mz>.min-nav::after{display:none!important}
+${M} #mz>.min-nav .mn-b{background:none!important;border-color:transparent!important;padding:3px 9px!important;margin:0!important}
+${M} #mz>.min-nav .mn-b.on{background:#3a2d12!important;border-color:#c9a85c!important}
+${P}{position:absolute;inset:0;overflow:hidden;color:#e9e3d2;font:400 15px/1.4 Inter,"Segoe UI",sans-serif}
+${P} button{font-family:inherit}
+${P} .p5-esc{position:absolute;inset:0;overflow:hidden}${P} .p5-esc.sale{pointer-events:none;z-index:1}
+${P} .p5-fondo{position:absolute;inset:-50px;background-size:cover;background-position:50% 60%;filter:blur(26px) brightness(.5) saturate(.9)}
+${P} .p5-lam{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h)}
+${P} .p5-bg{position:absolute;inset:0;background-position:center;background-size:100% 100%;background-repeat:no-repeat;-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+${P}.baja .p5-bg{-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent),linear-gradient(transparent,#000 14%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent),linear-gradient(transparent,#000 14%);mask-composite:intersect}
+${P} .p5-lam.fuera{left:calc(var(--x) + var(--w)*.05);width:calc(var(--w)*.9);height:calc(var(--h)*.9);top:calc(var(--y) + var(--h)*.09)}
+${P} .p5-pal{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 26px 30px rgba(10,6,0,.6))}
+${P} .p5-pin{all:unset;cursor:pointer;position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 11px 7px;background:#15120cd9;border:1px solid #8a7038;border-radius:7px;box-shadow:0 5px 14px #0007;white-space:nowrap;transition:background-color .15s,border-color .15s,box-shadow .15s}
+${P} .p5-pin b{font:500 15px Georgia,serif;color:#f3e3b6}
+${P} .p5-pin::after{content:'';position:absolute;left:50%;top:100%;width:1px;height:16px;background:#d9b45d;box-shadow:0 0 3px #000}
+${P} .p5-pin:hover,${P} .p5-pin.hl,${P} .p5-pin:focus-visible{background:#3a2a0cf2;border-color:#f3d88f;box-shadow:0 0 0 2px #f3d88f55,0 5px 16px #000a}
+${P} .p5-pin.lv0{opacity:.82}${P} .p5-pin.lv0 b{color:#cfc5ab}
+${P} .p5-pips{display:inline-flex;gap:5px;vertical-align:middle}${P} .p5-pips i{width:7px;height:7px;transform:rotate(45deg);background:#40382a;box-shadow:0 0 0 1px #8a7038}${P} .p5-pips i.on{background:#f0bd52;box-shadow:0 0 0 1px #f8e0a0,0 0 6px #f0bd5288}
+${P} .p5-ca{position:absolute;z-index:3;left:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:5px;background:#15171ce0;border:1px solid #6b5a30;border-radius:8px;box-shadow:0 8px 22px #0008}
+${P} .p5-ca button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;width:52px;height:min(64px,calc((100vh - 60px)/8));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;border-radius:6px}
+${P} .p5-ca img{width:42px;height:calc(100% - 22px);object-fit:contain}${P} .p5-ca .p5-pips{gap:4px}${P} .p5-ca .p5-pips i{width:5px;height:5px}
+${P} .p5-ca button:hover,${P} .p5-ca button:focus-visible{border-color:#8a7038;background:#ffffff0d}${P} .p5-ca button.on{border-color:#c9a85c;background:#3a2d12}
+${P}.ext .p5-ca{display:none}
+${P} .p5-ca .lv0 img,${P} .p5-fila.lv0 img{filter:grayscale(1) opacity(.5)}
+${P} .p5-ca span:last-child{position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:4px 10px;background:#15171cf5;border:1px solid #6b5a30;border-radius:6px;white-space:nowrap;font-size:14px;color:#f3e3b6;opacity:0;pointer-events:none;transition:opacity .12s}${P} .p5-ca button:hover span:last-child{opacity:1}
+${P} .p5-fi{position:absolute;z-index:3;right:14px;top:14px;bottom:14px;width:${PW}px;box-sizing:border-box;padding:16px 18px;display:flex;flex-direction:column;background:#15171cf5;border:1px solid #6b5a30;border-radius:8px;box-shadow:0 10px 28px #000a}
+${P} .p5-fi header{position:relative;flex:none;padding-right:46px}
+${P} .p5-fi header small{display:flex;align-items:center;gap:11px;min-height:20px;font-size:14px;color:#c9a95f}
+${P} .p5-fi h2{display:block!important;margin:3px 0 0!important;padding:0!important;border:0!important;background:none!important;font:500 26px/1.2 Georgia,serif!important;letter-spacing:.01em!important;color:#f3e0ab!important;text-transform:none!important;font-variant:normal!important;text-align:left!important;white-space:nowrap}
+${P} .p5-fi h2::before,${P} .p5-fi h2::after{display:none!important}
+${P} .p5-x{position:absolute!important;right:-4px;top:-2px;width:36px;height:36px;min-width:0!important;margin:0!important;padding:0!important;display:flex;align-items:center;justify-content:center;font-size:16px!important;border-radius:6px!important}
+${P} .p5-rg{flex:none;display:flex;gap:5px;margin-top:13px}${P} .p5-rg i{flex:1;height:6px;border-radius:3px;background:#332c20;overflow:hidden}${P} .p5-rg u{display:block;height:100%;background:linear-gradient(90deg,#b8862f,#f3d88f)}
+${P} .p5-nx{flex:none;margin:7px 0 10px;font-size:14px;color:#bfb596}${P} .p5-nx b{color:#f3d88f}
+${P} .p5-ls{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;overflow-y:auto;scrollbar-width:none}
+${P} .p5-fila{all:unset;box-sizing:border-box;cursor:pointer;flex:1 0 58px;max-height:110px;display:grid;grid-template:auto auto auto/50px 1fr auto;align-content:center;align-items:center;column-gap:12px;row-gap:2px;padding:5px 11px 5px 7px;border:1px solid #3a3426;border-radius:7px;background:#ffffff06;transition:background-color .15s,border-color .15s}
+${P} .p5-fila:hover,${P} .p5-fila.hl,${P} .p5-fila:focus-visible{border-color:#c9a85c;background:#c9a85c1c}
+${P} .p5-fila img{grid-row:1/4;width:50px;height:52px;object-fit:contain}${P} .p5-fila b{font:500 16px Georgia,serif;color:#f1e6cb}
+${P} .p5-fila .p5-bar.full{grid-column:2/4}${P} .p5-fila .p5-bar.full+.q{display:none}${P} .p5-fila .e{grid-column:2/4;font-size:14px;color:#a9cf86;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${P} .p5-fila.lv0 .e{color:#a39a82}${P} .p5-fila .q{font-size:14px;color:#a39a82;text-align:right}
+${P} .p5-bar{display:block;height:4px;border-radius:2px;background:#332c20;overflow:hidden}${P} .p5-bar i{display:block;height:100%;background:#d9a441}${P} .p5-bar.full i{background:#f3d88f}
+${P} .p5-ef{flex:none;margin-top:12px;padding:11px 13px;border:1px solid #3a3426;border-radius:7px;background:#ffffff06}
+${P} .p5-ef>b{display:block;font-weight:500;font-size:16px;color:#b4da90}${P} .p5-ef>b.no{color:#a39a82}
+${P} .p5-ef .sg{display:flex;justify-content:space-between;gap:12px;margin-top:5px;font-size:14px;color:#bfb596}${P} .p5-ef em{font-style:normal;white-space:nowrap;color:#e8d5a0}${P} .p5-ef .p5-bar{height:5px;margin-top:7px}
+${P} .p5-como{flex:none;margin:10px 0 0;font-size:14px;line-height:1.4;color:#cfc6ae}
+${P} .p5-ac{flex:none;display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}${P} .p5-ac .btn{margin:0!important;height:36px;padding:0 12px!important;font:500 14px Inter,"Segoe UI",sans-serif!important;letter-spacing:0!important;text-transform:none!important}${P} .p5-ac .btn.primary{flex:1 0 100%}
+${P} .p5-pza{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin-top:13px;padding-top:13px;border-top:1px solid #4a4230}
+${P} .p5-pza .im{flex:1 1 0;min-height:70px;display:flex;align-items:center;justify-content:center}${P} .p5-pza .im>*{display:block;max-width:100%;max-height:100%;width:auto;height:auto;min-height:0;object-fit:contain;border:0;box-shadow:none}${P} .p5-pza .im canvas{border:1px solid #8a7038!important;border-radius:3px;box-sizing:border-box}
+${P} .p5-pza .im{position:relative}${P} .p5-pza .im>*{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+${P} .p5-pza h4{flex:none;margin:10px 0 0!important;font:500 18px/1.25 Georgia,serif!important;letter-spacing:0!important;text-transform:none!important;color:#f3e0ab!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${P} .p5-pza .tx{flex:none;height:var(--tx,112px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#4a4230 transparent}${P} .p5-pza small{font-size:14px;color:#c9a95f}${P} .p5-pza p{margin:3px 0 0;font-size:14px;line-height:1.42;color:#ddd4bd}${P} .p5-pza p.ob{color:#a39a82}${P} .p5-pza.vac{justify-content:flex-start}
+${P} .p5-pz{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;transform:translate(-50%,-50%);transition:filter .15s}
+${P} .p5-pz.s{transform:translate(-50%,-100%);filter:drop-shadow(0 6px 5px rgba(30,16,0,.5))}${P} .p5-pz.s img{display:block;width:100%;height:auto}
+${P} .p5-pz.s.on-floor img{height:calc(var(--h)*.14);object-fit:contain;object-position:50% 100%}
+${P} .p5-pz.s:hover,${P} .p5-pz.s.sel,${P} .p5-pz.s:focus-visible{filter:drop-shadow(0 0 7px #ffe9a8) drop-shadow(0 6px 5px rgba(30,16,0,.5))}
+${P} .p5-pz .fr{display:block;box-sizing:border-box;width:100%;height:100%;padding:calc(var(--w)*.0048);background:linear-gradient(135deg,#f7e2a2,#a8762a 38%,#f0cf7c 58%,#7d5116);border-radius:2px;box-shadow:0 0 0 1px #4a3008,0 10px 16px rgba(40,18,0,.55),0 2px 3px rgba(40,18,0,.5)}
+${P} .p5-pz .fr>*{display:block;width:100%;height:100%;object-fit:cover;box-sizing:border-box;border:1px solid #3a2408;border-radius:0;margin:0;box-shadow:none}
+${P} .p5-pz .fr>img{object-fit:contain;padding:2%;background:radial-gradient(ellipse at 50% 40%,#f1e5c8,#cdb78c 75%,#a98f62)}
+${P} .p5-pz.tap .fr{padding:7px 6px 14px;background:linear-gradient(180deg,#8f2c21,#5e1812);border-top:5px solid #d9b45d;border-radius:0 0 3px 3px}
+${P} .p5-pz.w:hover .fr,${P} .p5-pz.w.sel .fr,${P} .p5-pz.w:focus-visible .fr{box-shadow:0 0 0 2px #ffe9a8,0 0 18px #ffdf8acc,0 10px 16px rgba(40,18,0,.55)}
+${P} .p5-pz .cap{position:absolute;z-index:5;left:50%;top:calc(100% + 7px);transform:translateX(-50%);padding:3px 9px;background:#15171cf0;border:1px solid #6b5a30;border-radius:5px;font-size:14px;line-height:1.3;color:#f3e3b6;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}${P} .p5-pz:hover .cap{opacity:1}${P} .p5-pz:hover{z-index:120!important}
+${P} .p5-lam.r-jardines .p5-pz .cap{top:auto;bottom:calc(100% + 5px)}
+${P} .p5-pz .bnc{position:absolute;inset:0;background:var(--c);mix-blend-mode:color;opacity:.75;pointer-events:none;-webkit-mask:url(arte/pz_estandarte.webp) center/100% 100% no-repeat;mask:url(arte/pz_estandarte.webp) center/100% 100% no-repeat}
+${P} .p5-vacia{position:absolute;left:var(--c);top:46%;transform:translate(-50%,-50%);padding:12px 20px;background:#15171ce0;border:1px solid #6b5a30;border-radius:8px;font:500 18px Georgia,serif;color:#f3e3b6}
+${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:5px 7px;background:#15171ce0;border:1px solid #6b5a30;border-radius:8px;font-size:14px}${P} .p5-pg .btn{margin:0!important;min-width:36px;height:34px;font-size:18px!important}
+@media (max-height:700px){${P} .p5-fi{padding:12px 16px}${P} .p5-fila{flex-basis:50px}${P} .p5-fila img{height:42px}${P} .p5-ef{padding:8px 12px}}`;
+    document.head.appendChild(st);
+  }
+  /* [/palacio_pleno] */
 
   // ---------- Ciudades: comprar lo que se produce desde la lista ----------
   const _sc = showCities;
@@ -22564,7 +22871,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   ['ruina_antigua', 'ruina_antigua_am', 'ruina_antigua_as', 'ruina_antigua_af', 'ruina_antigua_me', 'ruina_batalla', 'ruina_escombros', 'ruinas_hallazgo'].forEach(art);
 
   // ---------- 2/3. movimiento animado ----------
-  const STEP_H = 230, STEP_AI = 170;
+  const STEP_H = 330, STEP_AI = 170;   /* [animacion] un paso entero por casilla: a 230 ms no se leía */
   const wrapDx = (d) => { if (typeof MAP_W === 'undefined') return d; if (d > MAP_W / 2) d -= MAP_W; else if (d < -MAP_W / 2) d += MAP_W; return d; };
   const _rel = relocate;
   relocate = function (u, x, y) {
@@ -22670,7 +22977,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     switch (t) {
       case T.GRASS: return 0; case T.PLAINS: return Math.abs(yToLat(y)) < 42 && zone(nrmX(x), y).dr >= zone(nrmX(x), y).gr ? 2 : 1;
       case T.DESERT: return 3; case T.FOREST: return 4; case T.JUNGLE: return 5; case T.TUNDRA: return 6; case T.SNOW: return 7; case T.MOUNTAIN: return 8;
-      case T.HILLS: { const z = zone(nrmX(x), y); return z.dr > z.gr * 1.15 ? 2 : 0; }
+      case T.HILLS: { if (__colVerde(y * MAP_W + nrmX(x))) return 5; const z = zone(nrmX(x), y); return z.dr > z.gr * 1.15 ? 2 : 0; }
     } return -1;
   }
   function srcData() {
@@ -22713,14 +23020,14 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   function* buildChunk(cx, cy, R0) {
     const MF = !!R0 && R0 % 1 !== 0, SEAT = seaTex(), R = (MF ? Math.floor(R0) : R0) || GR.R, C = GR.C, N = R * C, src = srcData(); if (!src) return null;
-    const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), img = g.createImageData(N, N), D = img.data;
+    const cv = __lz(); cv.width = cv.height = N; const g = cv.getContext('2d'), img = g.createImageData(N, N), D = img.data;
     const TX = texData();
     // datos por casilla (trozo + 2 de margen): terreno, altura base, agua, loseta y factor de color
     const M = 2, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, tT = new Int16Array(TW * TW), tH = new Float32Array(TW * TW), tW = new Uint8Array(TW * TW), tK = new Int8Array(TW * TW), tF = new Float32Array(TW * TW * 3), tC = new Float32Array(TW * TW * 3);
     for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {
       const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;
       tT[q] = t; tH[q] = MF && t === T.MOUNTAIN ? .7 : baseH(t); tW[q] = isWaterT(t) ? 1 : 0; const t2 = MF && t === T.MOUNTAIN ? mgSub(x, y) : t, k = TX ? texOf(t2, x, y) : -1; tK[q] = k;
-      if (k >= 0) { const base = hexToRgb(TERRAIN[t2].col), m = TX[k].m; for (let z = 0; z < 3; z++) tF[q * 3 + z] = base[z] / m[z] * .55 + .45; }
+      if (k >= 0) { const base = hexToRgb(t2 === T.HILLS && k === 5 ? '#4a7a48' : TERRAIN[t2].col), m = TX[k].m; for (let z = 0; z < 3; z++) tF[q * 3 + z] = base[z] / m[z] * .55 + .45; }
       if (tW[q]) { const S = src.S, o = (Math.min(src.h - 1, Math.floor((y + .5) * S)) * src.w + Math.floor((x + .5) * S)) * 4; tC[q * 3] = src.d[o]; tC[q * 3 + 1] = src.d[o + 1]; tC[q * 3 + 2] = src.d[o + 2]; }
     }
     // ciudades de costa junto a este trozo: la orilla se ensancha bajo ellas (la maqueta se asienta en tierra de verdad)
@@ -22842,7 +23149,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     };
     for (let j = 0; j < N; j++) { if (!(j & 7)) yield; color(j); }
     /* [terreno_ganchos] */ { const MFk = typeof MF !== 'undefined' ? MF : false; if (window.__terrPost) for (const f of window.__terrPost) { yield; try { const p = f(D, N, cx, cy, R, MFk); if (p && p.next) yield* p; } catch (e) { } } yield;
-    g.putImageData(img, 0, 0); if (window.__terrPost2) for (const f of window.__terrPost2) { try { g.save(); f(g, N, cx, cy, R, MFk); } catch (e) { } finally { g.restore(); } } } return cv;
+    g.putImageData(img, 0, 0); if (D.__sot) cv.__sot = D.__sot;   /* [paisaje] */ if (window.__terrPost2) for (const f of window.__terrPost2) { try { g.save(); f(g, N, cx, cy, R, MFk); } catch (e) { } finally { g.restore(); } } } return cv;
   }
   // textura del mar: luminancia de una pintura de oleaje (sin costuras, 256 px) → desviación respecto a la media
   const SEA = { d: null };
@@ -22900,10 +23207,37 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     if (made) { GR.mk = (GR.mk || 0) + made; if (!GR.queue.length || GR.mk >= 3 || (VC.chunkT || 0) > 25) { UI.dirty = true; GR.mk = 0; } }
   }
+  const ROCA = new Map(), OFR = new Map(); let rocaG = null;   // [paso] montaña de pie recortada del suelo pintado
+  // cuánto río o prado hay pintado en una casilla (0 = solo roca), mirado en una copia pequeña del trozo de suelo
+  const NR = new Map(), noRoca = (x, y) => { const C = GR.C, n = Math.floor(y / C) * 4096 + Math.floor(x / C); let m = NR.get(n);
+    if (!m) { const k = Math.floor(x / C) + ',' + Math.floor(y / C); let c = null; if (GR.listo == null) { if (!texReady || !SEA.ok) { NR.falta = 1; return 3; } GR.listo = GR.gen || 0; } for (const r of [20, 40, 64, 10]) { c = GR.cache.get(r + ':' + k); if (c && (c.__g || 0) >= GR.listo) break; c = null; } if (!c) { NR.falta = 1; return 3; }
+      const S = C * 5, o = document.createElement('canvas'); o.width = o.height = S; const g = o.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, S, S); const d = g.getImageData(0, 0, S, S).data; m = new Float32Array(C * C);
+      for (let v = 0; v < S; v++) for (let u = 0; u < S; u++) { const q = (v * S + u) * 4, R = d[q], V = d[q + 1], A = d[q + 2]; m[(v / 5 | 0) * C + (u / 5 | 0)] += A > R + 6 && V > R + 6 ? 1.2 : V > R + 8 ? .25 : 0; }
+      NR.set(n, m); }
+    return m[(y % C) * C + x % C]; };
+  // en el mapa, con el suelo ya hecho y sin mover la cámara: se mira la roca de un trozo por fotograma, para que el paso a campo no lo haga todo de golpe
+  { const p0 = pumpChunks; pumpChunks = function () { p0(); if (GR.queue.length || window.__mov || !(UI.cam.ts >= 24 && UI.cam.ts < 54) || UI.modal || !G) return; if (rocaG !== G) { rocaG = G; ROCA.clear(); NR.clear(); OFR.clear(); } if (GR.listo == null && texReady && SEA.ok) GR.listo = GR.gen || 0;
+    for (const k of GR.cache.keys()) { const q = k.slice(k.indexOf(':') + 1); if (k.startsWith('20:') && !NR.has(q.split(',')[1] * 4096 + +q.split(',')[0]) && GR.listo != null && (GR.cache.get(k).__g || 0) >= GR.listo) { const [a, b] = q.split(','); noRoca(a * GR.C, b * GR.C); return; } } }; }
+  VC.art = art; VC.roadGeo = roadGeo; /*[paisaje]*/ VC.mtnName = mtnName; VC.roca = (id, luz, x, y, w, h, nieve) => { if (rocaG !== G) { rocaG = G; ROCA.clear(); NR.clear(); OFR.clear(); }
+    const o = ROCA.get(id), of = OFR.get(id); if (o && o.__q >= 64 && of && (of[2] < 0 || of[2] === GR.px)) return o;   // ya hecha con el mejor suelo: nada que buscar
+    // si la muestra pisa agua o llano, se toma de al lado, donde el mapa es más montaña: ni ríos ni prados subidos a la ladera
+    const ped = (a, b) => { if (b < 0 || b >= MAP_H) return 9; a = nrmX(a); const n = b * MAP_W + a, t = G.terrain[n]; return (isWaterT(t) ? 6 : t === T.MOUNTAIN ? 0 : 1) + noRoca(a, b); };
+    let mj = 1e9, ox = 0, oy = 0; if (of && (of[2] < 0 || of[2] === GR.px || GR.queue.length > 2 && performance.now() - of[3] < 900)) {   // con el suelo aún llegando, no se busca otra vez a cada trozo
+      ox = of[0]; oy = of[1]; } else { NR.falta = 0; for (let v = -7; v <= 7; v++) for (let u = -7; u <= 7; u++) { let m = (u * u + v * v) * .02; for (let b = Math.floor(y - h * .94 + v - .3); m < mj && b <= y + v + h * .06 + .3; b++) for (let a = Math.floor(x - w / 2 + u); a <= x + u + w / 2; a++) m += ped(a, b); if (m < mj) { mj = m; ox = u; oy = v; } } OFR.set(id, [ox, oy, NR.falta ? GR.px : -1, performance.now()]); }
+    x += ox; y += oy;
+    const C = GR.C, W0 = luz.naturalWidth, H0 = luz.naturalHeight, X0 = x - w / 2, Y0 = y - h * .94, a0 = Math.floor(X0 / C), a1 = Math.floor((X0 + w) / C), b0 = Math.max(0, Math.floor(Y0 / C)), b1 = Math.min(Math.ceil(MAP_H / C) - 1, Math.floor((Y0 + h) / C)), N = MAP_W / C;
+    const P = []; let q = 99;
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { let c = null, r = 0; for (r of [64, 40, 20, 10]) if ((c = GR.cache.get(r + ':' + ((a % N) + N) % N + ',' + b))) break; if (!c) return o || null; if (r < q) q = r; P.push([c, a, b]); }
+    if (o && o.__q >= q && o.__q && o.__ox === ox && o.__oy === oy) return o; if (o && (window.__mov || prepNo())) return o; const md = q < 40 ? .5 : 1, W = Math.round(W0 * md), H = Math.round(H0 * md), e = W / w; const t0 = performance.now();
+    const cv = __lz(); cv.width = W; cv.height = H; cv.__q = q; cv.__ox = ox; cv.__oy = oy; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    for (const [c, a, b] of P) g.drawImage(c, (a * C - X0) * e, (b * C - Y0) * e, C * e + .6, C * e + .6);
+    const nv = nieve > .2 && art(luz.src.replace(/.*\/mr_(\w+)\.webp.*/, 'ms_$1')); if (nieve > .2 && !nv) cv.__q = 0; if (nv) { g.globalAlpha = Math.min(1, nieve * 1.25); g.drawImage(nv, 0, 0, W, H); g.globalAlpha = 1; }
+    g.globalCompositeOperation = 'hard-light'; g.drawImage(luz, 0, 0, W, H); g.globalCompositeOperation = 'destination-in'; g.drawImage(luz, 0, 0, W, H);
+    ROCA.delete(id); ROCA.set(id, cv); if (ROCA.size > 500) ROCA.delete(ROCA.keys().next().value); prepMas(t0); return cv; };
   VC.chunkOf = (a, b) => GR.cache.get(GR.R + ':' + a + ',' + b); VC.pump = pumpChunks; VC.GRq = () => [GR.queue.length, GR.cache.size];
   // clima (niebla, ventisca…): en la vista de campo tapaba el suelo como una sábana blanca; se deja como un velo
   if (typeof drawHazards === 'function') { const _dhz = drawHazards; drawHazards = function (ctx, sx, sy, ts) {
-    if (!ON() || ts < 54) return _dhz.apply(this, arguments); ctx.save(); ctx.globalAlpha = .42; try { return _dhz.apply(this, arguments); } finally { ctx.restore(); } }; }
+    if (!ON() || ts < 54) return _dhz.apply(this, arguments); ctx.save(); ctx.globalAlpha = 1 - .42 * (window.__tiltU == null ? 1 : window.__tiltU); /*[paso]*/ try { return _dhz.apply(this, arguments); } finally { ctx.restore(); } }; }
   // ---------- fronteras orgánicas en la vista de campo ----------
   // Las fronteras del juego van por los bordes de casilla (escalones). Aquí: contorno suave del territorio,
   // deformado por ruido del mundo (estable al mover la cámara), línea continua del color del bando y recortada a la tierra.
@@ -22922,8 +23256,8 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     return out;
   }
   window.__vcBorders = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
-    if (!ON() || ts < 54 || !G || !G.tileOwner) return false;
-    const to = G.tileOwner, X0 = x0 - 2, Y0 = Math.max(0, y0 - 2), X1 = x1 + 2, Y1 = Math.min(MAP_H - 1, y1 + 2), S = 5;
+    if (ts < 40 || !G || !G.tileOwner) return false;   // [paso] también en el mapa cercano; ventana a saltos de 8 casillas: no se recalcula a cada paso de cámara
+    const to = G.tileOwner, X0 = Math.floor((x0 - 2) / 8) * 8, Y0 = Math.max(0, Math.floor((y0 - 2) / 8) * 8), X1 = Math.ceil((x1 + 2) / 8) * 8, Y1 = Math.min(MAP_H - 1, Math.ceil((y1 + 2) / 8) * 8), S = 5;
     const key = [X0, Y0, X1, Y1, G.ownV || 0, G.terrV || 0].join(':');
     if (BD.key !== key) {
       BD.key = key; BD.segs = {}; BD.wash = [{}, {}];   // [refinar_fronteras] contornos interiores para el lavado
@@ -22961,7 +23295,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       }
     }
     // [refinar_fronteras] tinta fina (color del bando oscurecido y apagado) + lavado tenue por dentro; sin halo
-    const lw = Math.max(1.2, Math.min(2.2, ts * .021));
+    const lw = Math.max(1.2, Math.min(2.2, ts * .021)) * (1.9 - .9 * (ts < 54 ? 0 : window.__tiltU || 0)); /*[paso]*/
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([]);
     const ox = sx(0), oy = sy(0);
     const inkOf = (c, k, a) => { const h = String(c || '#777').replace('#', ''), n = h.length === 3 ? h.split('').map(z => parseInt(z + z, 16)) : [0, 2, 4].map(z => parseInt(h.substr(z, 2), 16));
@@ -22992,16 +23326,16 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (GR.pass !== key) {
       GR.pass = key; GR.ok = new Set(); window.__trMiss = GR.trLow + GR.trHole || 0; window.__trHoles = GR.trHole || 0; window.__trPass = (window.__trPass || 0) + 1; window.__trQ = GR.queue.map(q => q.join('/')).join(' '); GR.trLow = 0; GR.trHole = 0;
       const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
-      const R1 = (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) + (ON() && ts >= 54 ? .5 : 0), LV = [R1, 64.5, 64, 40.5, 40, 20, 10], CNT = {}, CELLS = [];/*suelo_nivel*/
+      const R1 = (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) /*[paso] mismo suelo*/, LV = [R1, 64.5, 64, 40.5, 40, 20, 10], CNT = {}, CELLS = [];/*suelo_nivel*/
       for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) { const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C); CELLS.push([cxr, cy, cxw]); chunk(cxw, cy, R1); for (const r2 of LV) if (GR.cache.has(r2 + ':' + cxw + ',' + cy)) CNT[r2] = (CNT[r2] || 0) + 1; }
       let RB = R1; if ((CNT[R1] || 0) < CELLS.length) for (const r2 of LV) if ((CNT[r2] || 0) > (CNT[RB] || 0)) RB = r2;
       for (const [cxr, cy, cxw] of CELLS) {
         let c = GR.cache.get(RB + ':' + cxw + ',' + cy); if (!c) for (const r2 of LV) { c = GR.cache.get(r2 + ':' + cxw + ',' + cy); if (c) break; } if (!c) continue;
-        if (!ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = true; ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);
+        if (!ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = true; ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6); if (window.__cvPais && c.__sot) ctx.drawImage(c.__sot, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);   /*[paisaje]*/
         for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
       }
     }
-    if (GR.ok.has(y * 100000 + nrmX(x)) && (t !== T.MOUNTAIN || (ON() && ts >= 54 && art('mt_alpina1')))) return;   // suelo nuevo ya pintado: sin el relieve viejo
+    if (GR.ok.has(y * 100000 + nrmX(x)) && (t !== T.MOUNTAIN || (window.__pasoM && window.__pasoM(ts)))) return;   // suelo nuevo ya pintado: sin el relieve viejo
     return _dtd.apply(this, arguments);
   };
 
@@ -23073,11 +23407,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         g.clip('evenodd'); g.setTransform(T); plain(); g.restore(); return;
       }
       const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height, I = T.inverse(), ex = sw / wid / Math.hypot(T.a, T.b), ey = sh / hgt / Math.hypot(T.c, T.d); let key = '';
-      const R = H.map(q => { const r = [Math.round(((I.a * q.x + I.c * q.y + I.e) + wid / 2) / wid * sw), Math.round(((I.b * q.x + I.d * q.y + I.f) + hgt * .94) / hgt * sh), Math.round(q.rx * ex * 2) / 2, Math.round(q.ry * ey * 2) / 2, q.road]; key += r.join() + ';'; return r; });
+      const R = H.map(q => { const r = [Math.round(((I.a * q.x + I.c * q.y + I.e) + wid / 2) / wid * sw / 8) * 8, Math.round(((I.b * q.x + I.d * q.y + I.f) + hgt * .94) / hgt * sh / 8) * 8, Math.max(8, Math.round(q.rx * ex / 8) * 8), Math.max(8, Math.round(q.ry * ey / 8) * 8), q.road]; /*[paso]*/ key += r.join() + ';'; return r; });
       let M = SEE.m || (SEE.m = new Map()); let id = SEE.ids || (SEE.ids = new WeakMap()), n = id.get(im); if (!n) id.set(im, n = SEE.nid = (SEE.nid || 0) + 1); key = n + '|' + sw + '|' + key;
       let c = M.get(key);
       if (!c) {
-        c = document.createElement('canvas'); c.width = sw; c.height = sh; const o = c.getContext('2d'); o.drawImage(im, 0, 0, sw, sh);
+        c = __lz(); c.width = sw; c.height = sh; const o = c.getContext('2d'); o.drawImage(im, 0, 0, sw, sh);
         // ventana: elipse con el centro vacío (la figura se ve con su color entero, aunque la tapen varios picos) y borde suave
         o.globalCompositeOperation = 'destination-out';
         for (const q of R) {
@@ -23166,7 +23500,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   function cityTop(g, f0) {
     const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage');
-    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLCanvasElement || im instanceof HTMLImageElement) && (im.naturalWidth || im.width) >= 48) im = topFade(im); return di.call(this, im, ...a); };
+    g.drawImage = function (im, ...a) { if (im && (__esLz(im) || im instanceof HTMLImageElement) && (im.naturalWidth || im.width) >= 48) im = topFade(im); return di.call(this, im, ...a); };
     try { return f0(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; }
   }
   function mtnArt(ctx, i, xx, y, sx, sy, x, ts) {
@@ -23180,14 +23514,15 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       const im = art(base + (1 + Math.floor(rr() * 4))) || art(base + '1'); if (!im) continue;
       let fx = cnt === 1 ? .5 + (rr() - .5) * .2 : (k ? .7 : .3) + (rr() - .5) * .16, fy = cnt === 1 ? .66 + (rr() - .5) * .14 : (k ? .78 : .55) + (rr() - .5) * .1;
       if (RP) { fx = RP[k][0] + (fx - (k ? .7 : .3)) * .5; fy = RP[k][1] + (fy - (k ? .78 : .55)) * .5; }
-      const wid = ts * (cnt === 1 ? 2.6 + rr() * .55 : 2 + rr() * .5) /* campo_proporciones 2 */, hgt = wid * im.naturalHeight / im.naturalWidth, flip = rr() < .5;
+      let wid = ts * (cnt === 1 ? 2.6 + rr() * .55 : 2 + rr() * .5) /* campo_proporciones 2 */, hgt = wid * im.naturalHeight / im.naturalWidth; const flip = rr() < .5;
+      if (window.__pasoTallaM && ON() && ts >= 54) { const q = window.__pasoTallaM(xx, y, xx + fx, y + fy, wid / ts, hgt / ts); if (!q) continue; wid = q[0] * ts; hgt = q[1] * ts; }   // [paso]
       const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
-      const gc = ON() ? mgCol(xx, y) : null, imF = gc ? mtnFoot(im, gc) : im;
+      const gc = ON() ? mgCol(xx, y) : null, luz = gc && art(im.src.replace(/.*\/mt_(\w+)\.webp.*/, 'mr_$1')); if (window.__cvPais && !luz) { window.__cvFalta.n++; continue; } /*[paisaje]*/ const imF = luz ? VC.roca(i + '|' + k, luz, xx + fx, y + fy, wid / ts, hgt / ts, window.__pasoNieve(xx, y)) : gc ? mtnFoot(im, gc) : im; if (window.__cvPais && (!imF || imF.__q === 0)) window.__cvFalta.n++; /*[paisaje]*/ if (!imF) continue;   // [paso]
       if (!gc && !window.__cvTex/*[mejoras_maqueta]*/) { ctx.save(); ctx.globalAlpha = .22; ctx.fillStyle = '#20180f'; ctx.beginPath(); ctx.ellipse(ax + wid * .05, ay - wid * .02, wid * .5, wid * .13, 0, 0, 7); ctx.fill(); ctx.restore(); }
-      else { const d = gc.map(v => Math.round(v * .42)); ctx.save(); ctx.translate(ax + wid * .04, ay - wid * .05); ctx.scale(1, .2); const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, wid * .46);
-        cg.addColorStop(0, 'rgba(' + d + ',.34)'); cg.addColorStop(.6, 'rgba(' + d + ',.16)'); cg.addColorStop(1, 'rgba(' + d + ',0)'); ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, wid * .46, 0, 7); ctx.fill(); ctx.restore(); }
-      const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; mtnDraw(g, imF, wid, hgt); g.restore(); };
-      VC.tag = { kind: 'hill', mtn: !!gc };
+      else { const d = gc.map(v => Math.round(v * .42)); ctx.save(); ctx.translate(ax + wid * .12, ay + wid * .01); ctx.scale(1, .22); /*[paso]*/ const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, wid * .46);
+        cg.addColorStop(0, 'rgba(' + d + ',.5)'); cg.addColorStop(.6, 'rgba(' + d + ',.26)'); /*[paso]*/ cg.addColorStop(1, 'rgba(' + d + ',0)'); ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, wid * .46, 0, 7); ctx.fill(); ctx.restore(); }
+      const paint = (g) => { g.save(); g.translate(ax, ay); if (flip && !luz) g.scale(-1, 1); if (dim) g.globalAlpha *= .8; mtnDraw(g, imF, wid, hgt); g.restore(); };
+      VC.tag = { kind: 'hill', mtn: !!gc, w: wid, h: hgt, im: imF, luz, pie: .94 /*[paisaje]*/ };
       if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
     }
   }
@@ -23196,7 +23531,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function mtnFoot(im, gc) {
     const q = gc.map(v => Math.round(v / 10) * 10), key = im.src + '|' + q.join(','); let c = MTF.get(key); if (c) return c;
     try {
-      const w = im.naturalWidth, h = im.naturalHeight; c = document.createElement('canvas'); c.width = w; c.height = h; const o = c.getContext('2d');
+      const w = im.naturalWidth, h = im.naturalHeight; c = __lz(); c.width = w; c.height = h; const o = c.getContext('2d');
       o.filter = 'saturate(.8) brightness(.93)'; o.drawImage(im, 0, 0); o.filter = 'none';   // algo menos de saturación: casa con el suelo sin cambiar la paleta de la cordillera
       o.globalCompositeOperation = 'source-atop';
       const qd = q.map(v => Math.round(v * .62));
@@ -23211,14 +23546,14 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (MTF.size > 400) MTF.clear(); MTF.set(key, c); return c;
   }
   // sombra proyectada de un pico: más tenue, cálida (oscurece el color de la lámina, no negro) y pegada al pie
-  /*sombras_rapidas*/ const SHC = new WeakMap(), _DI0 = CanvasRenderingContext2D.prototype.drawImage, _nop = function () { };
+  /*sombras_rapidas*/ const SHC = new WeakMap(), _DI0 = __ctxDI, _nop = function () { };
   /* [veloz] al entrar en la vista de campo las láminas se preparan por tandas, unas pocas en cada fotograma */
   const PREP = { f: -1, ms: 0 }, prepNo = () => { if (PREP.f !== VC.frame) { PREP.f = VC.frame; PREP.ms = 0; } return PREP.ms > 24; };
   const prepMas = t => { PREP.ms += performance.now() - t; };
   function shDark(im, F) {
     let m = SHC.get(im); if (!m) { m = {}; try { SHC.set(im, m); } catch (e) { return null; } } if (m[F] !== undefined) return m[F];
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h || prepNo()) return null; const t0 = performance.now();
-    const sc = Math.min(1, 192 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+    const sc = Math.min(1, 192 / Math.max(w, h)), c = __lz(); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
     try { const x = c.getContext('2d'); x.filter = F; _DI0.call(x, im, 0, 0, c.width, c.height); } catch (e) { return m[F] = null; }
     c.__sx = c.width / w; c.__sy = c.height / h; prepMas(t0); return m[F] = c;
   }
@@ -23262,7 +23597,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const PAL = rk === 'arroz' ? [[128, 150, 84], [146, 162, 96], [116, 138, 78]] : rk === 'trigo' || rk === 'maiz' ? [[196, 166, 96], [182, 152, 84], [204, 178, 110], [170, 146, 86]] :
       (z.dr > z.gr || lat < 37) ? [[176, 156, 98], [150, 150, 92], [190, 166, 104], [140, 138, 86], [164, 140, 90]] : [[140, 150, 86], [158, 158, 94], [126, 138, 78], [176, 158, 96], [148, 154, 88]];
     const riv = typeof isRiver === 'function' && isRiver(i) ? .6 : 1 /*campo_escala2*/, ang = hsh(vg, 3) * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang), W = .26 + hsh(vg, 5) * .14;   // ancho de parcela en casillas
-    c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
+    c = __lz(); c.width = c.height = N; const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
     const [n0, n1, n2, n3, n4, n5] = [[1.3, 61], [.5, 67], [1, 63], [18, 65], [2.2, 91], [6, 93]].map(([k, s]) => fila(N, i => (x + (i + .5) / N) * k, s)), Z = (n, q, w) => n.P[q] + n.Q[q] * w + n.S[q] * w;
     for (let yy = 0; yy < N; yy++) { const wy0 = y + (yy + .5) / N, w0 = n0.y(wy0 * 1.3), w1 = n1.y(wy0 * .5), w2 = n2.y(wy0), w3 = n3.y(wy0 * 18), w4 = n4.y(wy0 * 2.2), w5 = n5.y(wy0 * 6); for (let xx = 0; xx < N; xx++) {
       const u = (xx + .5) / N, v = (yy + .5) / N, wx = x + u, wy = y + v;
@@ -23303,6 +23638,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (!ON() || ts < 54) return ST;
     // caminos de tierra pisada: más oscuros que el suelo (antes crema con raya central: parecían vías o líneas de selección)
     const FILL = ['rgba(112,84,48,.72)', 'rgba(108,86,56,.75)', 'rgba(118,96,64,.78)'], EDGE = ['rgba(70,50,24,.16)', 'rgba(60,46,28,.2)', 'rgba(60,46,28,.2)'];
+    const PU = window.__cvPais ? 0 : window.__tiltU || 0; /*[paisaje]*/ if (PU < 1 && window.__pasoMix) return ST.map((S, L) => L > 2 ? S : [__pasoMix(S[0], EDGE[L], PU), S[1] + (S[3] * 1.55 + .03 - S[1]) * PU, __pasoMix(S[2], FILL[L], PU), S[3] * (1 + .4 * PU), __pasoMix(S[4], 'rgba(112,84,48,0)', PU), S[5], S[6]]);
     return ST.map((S, L) => L > 2 ? S : [EDGE[L], S[3] * 1.55 + .03, FILL[L], S[3] * 1.4, 'rgba(0,0,0,0)', 0, [0, 0]]);
   };
   // [refinar_minas] minas, canteras y aserraderos: el obrero cambia el suelo (vista de campo)
@@ -23370,7 +23706,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       return lv;
     };
     const stn = Q ? Q.stone : null, apron = Q ? mix3(gc, stn, .3) : null, floorC = Q ? mix3(gc, stn, .5) : null;
-    c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
+    c = __lz(); c.width = c.height = N; const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
     for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
       const u = (xx + .5) / N * P - O, v = (yy + .5) / N * P - O, wx = x + u, wy = y + v;
       // mancha: elipse con borde mordido por ruido
@@ -23445,7 +23781,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const rgb = (c, f) => 'rgb(' + Math.round(Math.min(255, c[0] * f)) + ',' + Math.round(Math.min(255, c[1] * f)) + ',' + Math.round(Math.min(255, c[2] * f)) + ')';
   function exSpr(kind, sd, tn, tn2) {
     const key = kind + sd + ':' + (tn ? tn.map(Math.round).join(',') : '') + ':' + (tn2 ? tn2.map(Math.round).join(',') : ''); let c = EXF.get(key); if (c) return c;
-    const r = mulberry32(sd * 977 + kind.length * 131 + 5); c = document.createElement('canvas');
+    const r = mulberry32(sd * 977 + kind.length * 131 + 5); c = __lz();
     if (kind === 'heap') {   // escombrera: estéril vertido, bajo y extendido, con lóbulos y la lengua plana de la vagoneta
       const W = 150, H = 50; c.width = W; c.height = H; const g = c.getContext('2d'), base = tn || [140, 126, 104];
       const lobes = [], nL = 2 + Math.floor(r() * 3); for (let q = 0; q < nL; q++) lobes.push([.2 + r() * .6, .12 + r() * .14, .42 + r() * .45]);
@@ -23554,7 +23890,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     const key = k + v; if (EXS.has(key)) return EXS.get(key);
     const o = ART2.imp[k]; if (!o) return null; let im = EXI[k]; if (!im) { im = EXI[k] = new Image(); im.onload = () => { UI.dirty = true; }; im.src = o[0]; } if (!(im.complete && im.naturalWidth)) return null;
     const [a0, a1, b0, b1] = EXV[k][v], W = im.naturalWidth, Hh = im.naturalHeight, sx0 = Math.round(a0 * W), sy0 = Math.round(b0 * Hh), sw = Math.round((a1 - a0) * W), sh = Math.round((b1 - b0) * Hh);
-    const c = document.createElement('canvas'), S = 2; c.width = sw * S; c.height = sh * S; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
+    const c = __lz(), S = 2; c.width = sw * S; c.height = sh * S; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
     g.drawImage(im, sx0, sy0, sw, sh, 0, 0, c.width, c.height);
     const id = g.getImageData(0, 0, c.width, c.height), d = id.data, cw = c.width, ch = c.height;
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
@@ -23567,7 +23903,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     g.putImageData(id, 0, 0);
     // la luz del suelo: algo del ocre del terreno, sin el gris lavado
-    const c2 = document.createElement('canvas'); c2.width = cw; c2.height = ch; const g2 = c2.getContext('2d'); g2.filter = 'sepia(.15) saturate(1.05) contrast(1.04)'; g2.drawImage(c, 0, 0);
+    const c2 = __lz(); c2.width = cw; c2.height = ch; const g2 = c2.getContext('2d'); g2.filter = 'sepia(.15) saturate(1.05) contrast(1.04)'; g2.drawImage(c, 0, 0);
     EXS.set(key, c2); return c2;
   }
   // qué se levanta en cada casilla: [figura, x, y en la casilla, ancho en casillas, volteo, tinte, tinte 2]
@@ -23624,13 +23960,13 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     if (ts < 54 || !G || !G.terrain || !G.explored) return;
     for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
       const xx = nrmX(x), i = y * MAP_W + xx; if (!G.explored[i] || G.cmap.has(i)) continue;
-      const t = G.terrain[i]; if (t === T.HILLS) continue; if (t === T.MOUNTAIN) { if (window.__volcanAt && window.__volcanAt(i)) continue; /* mejoras_laminas */ if (art('mt_alpina1')) mtnArt(ctx, i, xx, y, sx, sy, x, ts); continue; }   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
-      const n = terrName(i, xx, y); if (!n) continue; let im = art(n); if (!im) continue;
+      const PS = window.__cvPais, t = PS && G.terrain[i] === T.HILLS && __colVerde(i) ? T.JUNGLE : G.terrain[i]; /*[paisaje]*/ if (t === T.HILLS) continue; if (t === T.MOUNTAIN) { if (window.__volcanAt && window.__volcanAt(i)) continue; /* mejoras_laminas */ if (art('mt_alpina1')) mtnArt(ctx, i, xx, y, sx, sy, x, ts); continue; }   // las colinas ya tienen relieve sombreado en el suelo (mtnTile): sin figuras encima
+      const n = PS && t === T.JUNGLE ? 't_selva' : terrName(i, xx, y); if (!n) continue; let im = art(n); if (!im) { if (PS) window.__cvFalta.n++; continue; }
       const hill = t === T.HILLS, same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === t; };
       const nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
       const rr = mulberry32((i * 2654435761 >>> 0) % 1e9 + 11), dim = !G.visible[i];
       let cnt = hill ? (nb >= 3 && rr() < .5 ? 3 : 2) : (nb >= 3 ? 3 : 2); if (window.__vcExClear && window.__vcExClear(i)) cnt = 1; else if (window.__terrDen) cnt = window.__terrDen(cnt, t, nb, n, i) || cnt; /* [terreno_relieve] */
-      const roadHere = (G.road && G.road[i]) || G.umap.has(i); if (window.__vcVacio && window.__vcVacio(i)) cnt = 0;   /* campo_bosque */
+      const roadHere = (G.road && G.road[i]) || G.umap.has(i), claro = PS && ((G.road && G.road[i]) || (G.imp && G.imp[i])); if (claro) cnt = G.imp[i] === 2 || G.imp[i] === 6 ? 0 : 3; else if (PS) cnt = Math.max(3, cnt); else /*[paisaje]*/ if (window.__vcVacio && window.__vcVacio(i)) cnt = 0;   /* campo_bosque */
       for (let k = 0; k < cnt; k++) {
         // reparto en la casilla: rejilla desordenada; hacia un vecino del mismo terreno puede desbordar
         let fx = (k % 2 ? .68 : .32) + (rr() - .5) * .34, fy = (k < 2 ? .42 : .78) + (rr() - .5) * .26;
@@ -23644,13 +23980,14 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         let pim = im;
         if (hill) { const v = art((n === 't_colina_arida' ? 'colina_a' : 'colina_v') + (1 + Math.floor(rr() * 4))); if (v) pim = v; }
         else if (window.__terrFig && cnt > 1) { const o = window.__terrFig(k, cnt, t, n, xx, y, rr, same, roadHere); if (o) { fx = o.fx; fy = o.fy; if (o.im && art(o.im)) pim = art(o.im); wid *= o.s || 1; } }
+        if (claro) { const o = window.__cvClaro(i, k, rr); if (!o) continue; fx = o[0]; fy = o[1]; wid *= .82; }   /*[paisaje]*/
         if (!hill && window.__trfArbol) { const o = window.__trfArbol(i, k, fx, fy, wid / ts); if (o === null) continue; if (o) fy = o; }   /* trafico */
         const ax = sx(x) + ts * fx, ay = sy(y) + ts * fy;
         // sombra de contacto en el suelo (asienta la figura en el terreno)
         ctx.save(); ctx.globalAlpha = hill ? .2 : .26; ctx.fillStyle = hill ? '#2e2414' : '#13200c'; ctx.beginPath(); ctx.ellipse(ax + wid * .06, ay - wid * .02, wid * .48, wid * .14, 0, 0, 7); ctx.fill(); ctx.restore();
         const hgt = wid * pim.naturalHeight / pim.naturalWidth * (hill && pim === im ? .72 : 1);   // las colinas viejas se aplastan; las nuevas ya son lomas bajas
         const paint = (g) => { g.save(); g.translate(ax, ay); if (flip) g.scale(-1, 1); if (dim) g.globalAlpha *= .78; g.drawImage(pim, -wid / 2, -hgt * .92, wid, hgt); g.restore(); };
-        VC.tag = { kind: hill ? 'hill' : 'tree' };
+        VC.tag = { kind: hill ? 'hill' : 'tree', w: wid, h: hgt, im: hill ? null : pim, fl: flip, pie: .92 /*[paisaje]*/ };
         if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, paint, null))) paint(ctx);
       }
     }
@@ -23686,9 +24023,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
 
   // [refinar_unidades] las láminas de unidad hacen g.globalAlpha = 1 (y pintan un halo con shadowBlur): mientras se pinta f, el alfa que
   // ponga la figura se multiplica por el de fuera, y el halo se quita (halo: null) o se cambia por uno más suave
-  const _GA = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha'),
-    _SB = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur'),
-    _SC = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowColor'),
+  const _GA = __ctxDesc('globalAlpha'),
+    _SB = __ctxDesc('shadowBlur'),
+    _SC = __ctxDesc('shadowColor'),
     _own = (g, k) => Object.prototype.hasOwnProperty.call(g, k);
   // (o.free: el alfa queda libre, como estaba; solo se cambia el halo)
   function vcLock(g, f, o) {
@@ -23762,7 +24099,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // con los pies en el mismo sitio. Límite ×0,75-×1,35 para no deformar láminas raras.
   const BBX = new WeakMap(), UNIT_H = .46;   // altura visible de una unidad: algo menos de media casilla (antes .6 y según lámina)
   function opaqueBox(im) {
-    let b = BBX.get(im); if (b) return b;
+    if (im.__bb) return im.__bb; /* [animacion] */ let b = BBX.get(im); if (b) return b;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h) return null;
     try {
       const S = Math.min(1, 160 / Math.max(w, h)), cw = Math.max(1, Math.round(w * S)), ch = Math.max(1, Math.round(h * S));
@@ -23778,7 +24115,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     g.drawImage = function (im, ...a) {
       if (a.length === 4 || a.length === 8) {
         const n = a.length === 8 ? 4 : 0; let dx = a[n], dy = a[n + 1], dw = a[n + 2], dh = a[n + 3];
-        const b = dw >= ts * .25 ? opaqueBox(im) : null;
+        const b = im.__bb || dw >= ts * .25 ? opaqueBox(im) : null;
         if (b && !b.none) {
           if (!s) { const vh = dh * (b.y1 - b.y0); s = vh > 0 ? Math.max(.6, Math.min(1.35, ts * UNIT_H / vh)) : 1; }
           const fy = dy + dh * b.y1, fx = dx + dw * (b.x0 + b.x1) / 2;
@@ -23804,11 +24141,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function paintFig0(g, it, tag, f0) {
     // láminas limpias de motas blancas (retoques_ui): se sustituye la fuente al pintar esta figura
     const CU = window.__cleanUnit; if (CU && tag.kind === 'unit' && !g.__cuOn) { const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); g.__cuOn = 1;
-      g.drawImage = function (im) { if (im instanceof HTMLCanvasElement && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = CU(im); return im.width * im.height <= 160000 ? __pintaFija(this, di, a) : di.apply(this, a); } return this.filter !== 'none' && im instanceof HTMLImageElement ? __pintaFija(this, di, Array.prototype.slice.call(arguments)) : di.apply(this, arguments); };
+      g.drawImage = function (im) { if (__esLz(im) && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = im.__limpia ? im : CU(im); return im.width * im.height <= 160000 ? __pintaFija(this, di, a) : di.apply(this, a); } return this.filter !== 'none' && im instanceof HTMLImageElement ? __pintaFija(this, di, Array.prototype.slice.call(arguments)) : di.apply(this, arguments); };
       try { return paintFig0(g, it, tag, f0); } finally { if (own) g.drawImage = di; else delete g.drawImage; delete g.__cuOn; } }
     const t = now() / 1000;
     if (tag.kind === 'unit') {
-      const u = tag.u, ts = tag.ts, U = UNITS[u.type] || {}, a = animOf(u), ph = (u.id * 1.37) % 6.28;
+      const u = window.__anU = tag.u, ts = tag.ts, U = UNITS[u.type] || {}, a = animOf(u), ph = (u.id * 1.37) % 6.28, pinK = window.__anim && __anim.tiene(u.type) ? .12 : 1;
       g.save(); g.imageSmoothingQuality = 'high';
       if (a) g.translate(a.dx * ts, a.dy * ts);
       if (ON() && ts >= 54) { const b9 = it.ay - (it.sh || 0), F9 = U.kind === 'sea' ? .72 : U.kind === 'air' ? .8 : G.cmap.get(gi(u.x, u.y)) ? .9 : U.mounted ? .84 : .76; const k9 = 1 - (1 - F9) * (window.__tiltU == null ? 1 : window.__tiltU); g.translate(it.ax, b9); g.scale(k9, k9); g.translate(-it.ax, -b9); }   /* [campo_escala] unidades más pequeñas que ciudades y mejoras */
@@ -23836,10 +24173,10 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       }
       g.translate(it.ax, by); g.scale(UNIT_K, UNIT_K); if (U.kind === 'sea') g.scale(SHIP_K, SHIP_K);   // escala común: una persona algo más baja que un árbol
       if (U.kind === 'sea') { g.translate(0, Math.sin(t * 1.6 + ph) * ts * .025); g.rotate(Math.sin(t * 1.1 + ph) * .045); }
-      else if (U.kind === 'air') { g.translate(0, -ts * .06 + Math.sin(t * 2 + ph) * ts * .03); }
+      else if (U.kind === 'air') { const mv = a && a.moving; g.translate(mv ? 0 : Math.sin(t * .9 + ph) * ts * .035, -ts * (mv ? .06 + .1 * Math.sin(a.p * Math.PI) : .06) + Math.sin(t * 2 + ph) * ts * .03); g.rotate(mv ? -a.dir * .16 * Math.sin(a.p * Math.PI * 2) : Math.sin(t * .9 + ph + 1.2) * .05); }
       else if (a && a.moving) {
-        const hop = Math.abs(Math.sin(a.p * Math.PI * 2)) * ts * .07;
-        g.translate(0, -hop); g.rotate(a.dir * .06 * Math.sin(a.p * Math.PI));
+        const hop = Math.abs(Math.sin(a.p * Math.PI * 2)) * ts * .07 * pinK;
+        g.translate(0, -hop); g.rotate(a.dir * .06 * pinK * Math.sin(a.p * Math.PI));
         // polvo a los pies
         g.save(); g.filter = 'none';
         for (let k = 0; k < 3; k++) { const q = (a.p + k * .33) % 1; g.globalAlpha = .28 * (1 - q); g.fillStyle = '#b9a27a'; g.beginPath(); g.ellipse(-a.dir * ts * (.08 + q * .25), hop - ts * .01 - q * ts * .06, ts * (.04 + q * .07), ts * (.025 + q * .04), 0, 0, 7); g.fill(); }
@@ -23882,7 +24219,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   const CLEAN3 = new WeakMap(), PEANA = new WeakMap();
   function vcPeana(src, obra, dbg) {
     const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
+    const c = __lz(); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
     if (w < 48 || h < 32) return c;
     const id = g.getImageData(0, 0, w, h), d = id.data, AL = 40, N = w * h;
     // 1) contorno inferior de la silueta, columna a columna (lo bien opaco y de 4 px seguidos, con mediana de 5: sin motas
@@ -23957,7 +24294,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const q = y * w + x; if (al[q] >= 1 && al[q - 1] >= 1 && al[q + 1] >= 1 && al[q - w] >= 1 && al[q + w] >= 1) continue; const a = (al[q] * 4 + al[q - 1] + al[q + 1] + al[q - w] + al[q + w]) / 8; d[q * 4 + 3] = Math.round(d[q * 4 + 3] * a); }
     g.putImageData(id, 0, 0);
     // la base del tablero era el suelo: lo que queda baja el grosor del canto para seguir pisando el mismo sitio
-    if (T > 0) { const c2 = document.createElement('canvas'); c2.width = w; c2.height = h; c2.getContext('2d').drawImage(c, 0, T); c2.__peanaT = T; if (dbg) { dbg.T = T; dbg.best = best; dbg.flood = qu.length; } return c2; }
+    if (T > 0) { const c2 = __lz(); c2.width = w; c2.height = h; c2.getContext('2d').drawImage(c, 0, T); c2.__peanaT = T; if (dbg) { dbg.T = T; dbg.best = best; dbg.flood = qu.length; } return c2; }
     if (dbg) { dbg.T = T; dbg.best = best; dbg.flood = qu.length; }
     return c;
   }
@@ -23973,7 +24310,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function peanaSwap(g, f, city) {
     if (!peanaOn()) return f(g);
     const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage');
-    g.drawImage = function (im, ...a) { if ((a.length === 4 || a.length === 2) && im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement) && (im.naturalWidth || im.width) >= 48) { const p = peanaOf(im, city); if (!city) return __pintaTono(this, di, [p || im, ...a]); if (p) return di.call(this, p, ...a); } return di.call(this, im, ...a); };
+    g.drawImage = function (im, ...a) { if ((a.length === 4 || a.length === 2) && im && (im instanceof HTMLImageElement || __esLz(im)) && (im.naturalWidth || im.width) >= 48) { const p = peanaOf(im, city); if (!city) return __pintaTono(this, di, [p || im, ...a]); if (p) return di.call(this, p, ...a); } return di.call(this, im, ...a); };
     try { return f(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; }
   }
   function cleanImg(im, whole, noZ) {
@@ -23981,7 +24318,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     let c = CM.get(im); if (c !== undefined) return c;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!w || !h || w < 48) { CM.set(im, null); return null; }
     try {
-      c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      c = __lz(); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
       const id = g.getImageData(0, 0, w, h), d = id.data, N = w * h, rm = new Uint8Array(N);
       const wh = (q, lim) => { const r = d[q * 4], gg = d[q * 4 + 1], b = d[q * 4 + 2], mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn >= lim && mx - mn < 34; };
       // 1) blanco unido al exterior transparente
@@ -24048,7 +24385,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function VC_RES_CAT(k) { return VC_RES_MAR.has(k) ? 'mar' : VC_RES_ANI.has(k) ? 'animales' : 'formas'; }
   // utilidades para los pintores: silueta de un color, máscara alfa, caja opaca, ruido
   const VC_RES_H = {
-    sil(cut, col) { const c = document.createElement('canvas'); c.width = cut.width; c.height = cut.height; const x = c.getContext('2d'); x.drawImage(cut, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; },
+    sil(cut, col) { const c = __lz(); c.width = cut.width; c.height = cut.height; const x = c.getContext('2d'); x.drawImage(cut, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return c; },
     box(cut) { const x = cut.getContext('2d', { willReadFrequently: true }), w = cut.width, h = cut.height, d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) if (d[(y * w + i) * 4 + 3] > 60) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; } return x1 < 0 ? { x0: 0, y0: 0, x1: w - 1, y1: h - 1 } : { x0, y0, x1, y1 }; },
     rnd(s) { let z = (s * 2654435761) >>> 0 || 1; return () => { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; return (z >>> 0) / 4294967296; }; },
     hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; }
@@ -24071,7 +24408,7 @@ function vcResMar(g, cut, k, B, W, H) {
   const N = cut.width, M = cut.height, R = H.rnd(H.hash('mar:' + k)), whale = k === 'ballenas';
   const sx = B.w / N, sy = B.h / M, X = x => B.x + x * sx, Y = y => B.y + y * sy, u = B.w / 100;   // u: unidad de trazo
   // --- copia de trabajo del recorte
-  const wc = document.createElement('canvas'); wc.width = N; wc.height = M; const w = wc.getContext('2d', { willReadFrequently: true });
+  const wc = __lz(); wc.width = N; wc.height = M; const w = wc.getContext('2d', { willReadFrequently: true });
   w.drawImage(cut, 0, 0); const id = w.getImageData(0, 0, N, M), d = id.data;
   // perfil de la silueta por columnas (lo bien opaco)
   const yt = new Int32Array(N).fill(-1), yb = new Int32Array(N).fill(-1); let x0 = N, x1 = -1;
@@ -24147,7 +24484,7 @@ function vcResMar(g, cut, k, B, W, H) {
 function vcResAnimales(g, cut, k, B, W, H) {
   const N = cut.width, M = cut.height, flat = k === 'marfil' || k === 'pieles';
   // 1) copia del recorte y fundido de la franja de suelo pintada (hierba oliva / tierra) en la parte baja
-  const c = document.createElement('canvas'); c.width = N; c.height = M; const x = c.getContext('2d', { willReadFrequently: true });
+  const c = __lz(); c.width = N; c.height = M; const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(cut, 0, 0);
   const bb = H.box(cut), id = x.getImageData(0, 0, N, M), d = id.data, bh = bb.y1 - bb.y0 + 1, R = H.rnd(H.hash(k) + 7);
   const band0 = bb.y1 - bh * (flat ? .16 : .24);
@@ -24221,7 +24558,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   const PROD = { cacao: 1, nuez: 1, cafe: 1, clavo: 1 };
   const grp = MIN[k] ? 'min' : CROP[k] ? 'crop' : PROD[k] ? 'prod' : k === 'madera' ? 'wood' : k === 'petroleo' ? 'oil' : 'craft';
   const N = cut.width, s = B.w / N, R = H.rnd(H.hash(k) + 7);
-  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; };
+  const mk = (w, h) => { const c = __lz(); c.width = w; c.height = h || w; return c; };
   // 1) copia limpia del objeto: fuera restos de suelo / pergamino
   const o = mk(N), ox = o.getContext('2d', { willReadFrequently: true }); ox.drawImage(cut, 0, 0);
   const id = ox.getImageData(0, 0, N, N), d = id.data;
@@ -24355,7 +24692,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   const MED = new Map();
   function cutMed(im) {   // quita el aro y el fondo liso del medallón: relleno desde el borde por color parecido al fondo
     let c = MED.get(im); if (c) return c;
-    const N = 128; c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true });
+    const N = 128; c = __lz(); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(im, 0, 0, N, N); const id = g.getImageData(0, 0, N, N), d = id.data, R = N / 2;
     // fondo = mediana del anillo interior (r 0,80-0,86)
     const ring = []; for (let a = 0; a < 64; a++) { const an = a / 64 * 6.2832; for (const rf of [.8, .83, .86]) { const x = Math.round(R + Math.cos(an) * R * rf), y = Math.round(R + Math.sin(an) * R * rf), o = (y * N + x) * 4; ring.push([d[o], d[o + 1], d[o + 2]]); } }
@@ -24393,7 +24730,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         const im = window.__resImg(k); if (!im) return _rg.apply(this, arguments);
         const key = k + ':' + Math.round(px), C = MED.get(key); if (C) return C;
         // [refinar_recursos] lienzo más grande (W = 1,6 S) para espuma y sombras; el objeto un 30 % mayor que el medallión de antes (a 25 px no se leía) y centrado
-        const S = Math.round(px * 1.05 * 1.3), W = Math.round(S * 1.6), c = document.createElement('canvas'); c.width = c.height = W; const g = c.getContext('2d');
+        const S = Math.round(px * 1.05 * 1.3), W = Math.round(S * 1.6), c = __lz(); c.width = c.height = W; const g = c.getContext('2d');
         const B = { x: (W - S * .8) / 2, y: W / 2 - S * .48, w: S * .8, h: S * .8 }, cat = VC_RES_CAT(k), cut = cutMed(im);
         const fn = { mar: typeof vcResMar === 'function' && vcResMar, animales: typeof vcResAnimales === 'function' && vcResAnimales, formas: typeof vcResFormas === 'function' && vcResFormas }[cat];
         try { g.save(); (fn || vcResBase)(g, cut, k, B, W, VC_RES_H); g.restore(); } catch (e) { g.restore(); g.clearRect(0, 0, W, W); vcResBase(g, cut, k, B, W, VC_RES_H); }
@@ -24454,7 +24791,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   function cityDraw(g, f0) {
     const o = g.drawImage;
     g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; /* sin filtro: fluidez */   // mismo tono de luz que el suelo pintado; reducción de calidad alta (no pixelada)
-    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) { const c = peanaCity(im, a.length !== 8); if (c) { VC.cityImgs.add(c); if (a.length === 8 || a.length === 4 || a.length === 2) return __pintaFija(this, o, [c, ...a]); } } return o.call(this, im, ...a); };
+    g.drawImage = function (im, ...a) { if (im && (im instanceof HTMLImageElement || __esLz(im) || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) { const c = peanaCity(im, a.length !== 8); if (c) { VC.cityImgs.add(c); if (a.length === 8 || a.length === 4 || a.length === 2) return __pintaFija(this, o, [c, ...a]); } } return o.call(this, im, ...a); };
     // algunas láminas de ciudad son pequeñas (96×72) y se pintaban sin suavizado: de cerca se veían pixeladas
     Object.defineProperty(g, 'imageSmoothingEnabled', { configurable: true, get: () => true, set: () => { } });
     try { f0(g); } finally { delete g.drawImage; if (g.drawImage !== o) g.drawImage = o; delete g.imageSmoothingEnabled; g.restore(); }
@@ -24564,7 +24901,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   const CLOUDS = [];
   function cloudImg(k) {
     if (CLOUDS[k]) return CLOUDS[k];
-    const c = document.createElement('canvas'); c.width = 360; c.height = 150; const g = c.getContext('2d'), r = mulberry32(777 + k * 97);
+    const c = __lz(); c.width = 360; c.height = 150; const g = c.getContext('2d'), r = mulberry32(777 + k * 97);
     const n = 12 + Math.floor(r() * 8);
     for (let i = 0; i < n; i++) {
       const u = r(), px = 40 + u * 280, top = 1 - Math.pow(Math.abs(u - .5) * 2, 1.6), py = 108 - top * (30 + r() * 40) + r() * 10, rr = 18 + top * 30 + r() * 14;
@@ -24913,7 +25250,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     try {
       const W = src.width, H = src.height;
       if (W >= 40 && H >= 40 && W * H <= 400 * 400) {
-        const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
+        const c = __lz(); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
         g.drawImage(src, 0, 0); const id = g.getImageData(0, 0, W, H), d = id.data, N = W * H;
         const wh = (i) => { const a = d[i * 4 + 3]; if (a < 40) return false; const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2]; const mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn > 188 && mx - mn < 46; };
         const tr = (i) => d[i * 4 + 3] < 40;
@@ -24941,7 +25278,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   drawMapUnit = function (ctx) {
     if (!ctx || ctx.__ruOn) return _dmu.apply(this, arguments);
     const o = ctx.drawImage, own = Object.prototype.hasOwnProperty.call(ctx, 'drawImage'); ctx.__ruOn = 1;
-    ctx.drawImage = function (im) { if (im instanceof HTMLCanvasElement && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = cleanUnit(im); return im.width * im.height <= 160000 ? __pintaFija(this, o, a) : o.apply(this, a); } return o.apply(this, arguments); };
+    ctx.drawImage = function (im) { if (__esLz(im) && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = cleanUnit(im); return im.width * im.height <= 160000 ? __pintaFija(this, o, a) : o.apply(this, a); } return o.apply(this, arguments); };
     try { return _dmu.apply(this, arguments); } finally { if (own) ctx.drawImage = o; else delete ctx.drawImage; delete ctx.__ruOn; }
   };
 })();
@@ -25659,7 +25996,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       <table>${row(L('Templo', 'Temple'), tpl ? '−' + tpl + ' ' + L('descontentos', 'unhappy') : L('no hay', 'none'))}
       ${row(L('Guarnición', 'Garrison'), mil ? '−' + mil : '0')}
       ${row(L('Lujos', 'Luxuries'), Lx ? `−${luxCalm} ${L('descontentos', 'unhappy')}, +${luxHappy} ${L('felices', 'happy')}` : L('ninguno', 'none'))}
-      ${c.bld.mercado ? row(L('Mercado', 'Market'), L('reparte más los lujos', 'spreads luxuries further')) : ''}
+      ${c.bld.mercado ? row(L('Mercado', 'Market'), L('reparte más los lujos', 'spreads luxuries further') + (Lx ? ` · +${5 * Math.min(4, Lx)} % ${L('de oro', 'gold')}` : '')) : ''}
       ${c.fest && c.fest > G.turn ? row(L('Fiesta', 'Festival'), '−1') : ''}</table>
       <div style="margin-top:6px">${Lx ? `${L('Lujos que llegan a todas tus ciudades', 'Luxuries reaching all your cities')}: ${lx.map(k => `<span class="lx">${resIco(k, 16)}${RES[k].n}</span>`).join('')}<div class="dim">${L('Cada lujo distinto calma a un descontento (hasta 5; 2 más con Mercado) y hace feliz a uno. Dos del mismo no suman.', 'Each different luxury calms one unhappy citizen (up to 5; 2 more with a Market) and makes one happy. Two of the same do not add up.')}</div>`
         : `<span class="dim">${L('No te llega ningún lujo. Explota uno (vino, incienso, tintes…) con un obrero o consíguelo comerciando.', 'No luxury reaches you. Work one (wine, incense, dyes…) with a worker or get it by trade.')}</span>`}</div>`;
@@ -26531,7 +26868,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   campTurn = function () {
     let set = []; try { if (G.human >= 0 && G.camp && G.turn > PRE_T) { G.camp.pre = G.camp.pre || {}; for (const id in HOLD) { if (!held(id)) continue; if (G.camp.done && !G.camp.done[id]) { G.camp.done[id] = true; set.push(['done', id]); } if (!G.camp.pre[id]) { G.camp.pre[id] = true; set.push(['pre', id]); } } } } catch (e) { }
     try { _ct.apply(this, arguments); } finally { for (const [w, id] of set) delete G.camp[w][id]; }
-    try { czTurn(); } catch (e) { console.error('[causas]', e); }
+    try { if (!window.__camInv) czTurn(); } catch (e) { console.error('[causas]', e); }
   };
   // la introducción de 1517 ya no promete la Reforma
   try { const st = STORY.find((e) => e.id === 'st_1517'); if (st) st.text = tz('En Wittenberg y en medio Imperio se oye que el oro de las indulgencias se va a Roma, y la imprenta reparte panfletos más deprisa que nunca. Los reinos católicos, con España a la cabeza, viven su apogeo, mientras el Islam y los imperios de Oriente consolidan los suyos. Si la cristiandad se rompe o no, dependerá de sus causas: míralas en el Libro de la Crónica (📖).', 'In Wittenberg and across half the Empire people say that indulgence gold flows to Rome, and the press spreads pamphlets faster than ever. The Catholic realms, led by Spain, are at their height, while Islam and the empires of the East consolidate theirs. Whether Christendom breaks or not will depend on its causes: see them in the Book of the Chronicle (📖).'); } catch (e) { }
@@ -27547,6 +27884,7 @@ function vcResFormas(g, cut, k, B, W, H) {
           if (boat && !shore) return 'stop';
           const path = findPath(lead, shore ? shore.x : tx, shore ? shore.y : ty);
           if (!path || !path.length) return 'stop';
+          if (window.__pasoPila && __pasoPila(order, path)) continue; /*[paso_barcos]*/
           nx = path[0] % MAP_W; ny = (path[0] / MAP_W) | 0;
         }
         // todos deben poder entrar sin atacar ni conquistar
@@ -27586,7 +27924,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       if (group.length < 2 || (x === u.x && y === u.y) || hostileAt(u, x, y)) return false;
       group.sort((a, b) => (a === u ? -1 : b === u ? 1 : 0));
       const path = boatAt(x, y, u.owner) ? (cheb(u.x, u.y, x, y) <= 1 || shoreFor(u, x, y)) : findPath(u, x, y);
-      if (!path) { sfx('error'); setStatus(L('No hay ruta por tierra para la pila hasta ese destino.', 'There is no land route for the stack to that destination.')); return true; }
+      if (!path) { sfx('error'); setStatus(L('No hay ruta por tierra para la pila hasta ese destino.', 'There is no land route for the stack to that destination.') + (window.__pasoTxt ? __pasoTxt(u, x, y) : '') /*[paso_barcos]*/); return true; }
       const gid = (G.turn * 1000 + (++GID)) + '-' + u.id;
       for (const v of group) { v.order = { t: 'goto', tx: x, ty: y, pila: gid }; v.fort = false; v.sleep = false; v.wait = null; }
       const r = pilaStep(group, x, y);
@@ -27675,7 +28013,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         u.sleep = false; u.pw = near.map(v => v.id); n++;
         let best = null, bd = 1e9;
         for (const c of G.cities) { const d = cheb(c.x, c.y, u.x, u.y); if (d < bd) { bd = d; best = c; } }
-        const nm = UNITS[u.type].n + (u.nm ? ' ' + u.nm : '');
+        const nm = UNITS[u.type].n + __nmU(u);
         note(h, best && bd <= 6 ? L(`${nm} despierta: hay enemigos cerca de ${best.name}.`, `${nm} wakes up: enemies near ${best.name}.`)
           : L(`${nm} despierta: hay enemigos a la vista.`, `${nm} wakes up: enemies in sight.`), u.x, u.y);
       }
@@ -28067,7 +28405,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         if (/granero|granary/i.test(t)) return L('¿Habrá pan para todos?', 'Will there be bread for everyone?');
         return L(`¿Cuántas de tus ciudades tendrán ${t.replace(/^Ciudades con /i, '').toLowerCase()}?`, `How many of your cities will have a ${t.replace(/^Cities with /i, '').toLowerCase()}?`);
       }
-      return L(`¿Dominarás a tiempo «${t}»?`, `Will you master «${t}» in time?`);
+      if (/^(Expediciones y|Expeditions and)/.test(t)) return L('¿Quién llegará más lejos?', 'Who will travel farthest?'); return L(`¿Dominarás a tiempo «${t}»?`, `Will you master «${t}» in time?`);
     }
 
     // ---------- estado ----------
@@ -28192,7 +28530,7 @@ function vcResFormas(g, cut, k, B, W, H) {
           const raw = itemsOf(c.era, c.k), hs = r.hitos || []; let cov = 0;
           r.items.forEach((x, i) => {
             if (x.ok && x.have < x.need) {
-              if (cov >= 1 || CORE.test((raw[i] && raw[i].t) || x.t) || cov >= hs.length) { x.ok = false; x.t = String(x.t).split(' — ')[0]; }
+              const fj = METAS.fijo(c.era, c.k, i) ? 0 : r.items.some((y, j) => y.ok && y.have < y.need && METAS.fijo(c.era, c.k, j)); if (cov >= 1 || fj || CORE.test((raw[i] && raw[i].t) || x.t) || cov >= hs.length) { x.ok = false; x.t = String(x.t).split(' — ')[0]; }
               else { x.via = hs[cov]; cov++; }
             }
           });
@@ -28239,13 +28577,13 @@ function vcResFormas(g, cut, k, B, W, H) {
       if (how === 'date') {
         const filled = qs.filter((p) => !p.miss).length, g = filled * (20 + 5 * Math.min(e, 7));
         if (g) { G.fac[h].gold += g; rwLine = L(`El cronista paga las páginas que escribiste: +${g} de oro.`, `The chronicler pays for the pages you wrote: +${g} gold.`); }
-        else rwLine = L('No escribiste ninguna página: no hay recompensa.', 'You wrote no page: there is no reward.');
+        else rwLine = filled ? L('Cobraste cada objetivo al cumplirlo. El premio del capítulo completo se pierde.', 'You were paid for each goal as you met it. The prize for the whole chapter is lost.') : L('No escribiste ninguna página: no hay recompensa.', 'You wrote no page: there is no reward.');
         if (!last) { C.skip = (C.skip || 0) + 1; G.camp.sg[e] = k + 1; }
       }
       // el resumen
       let html = B(how === 'date' ? L(`Llegó ${st.year} y el capítulo se cerró sin esperar a nadie.`, `${st.year} came and the chapter closed without waiting for anyone.`) : L(`${civ()} cierra el capítulo en ${yr(G.turn)}.`, `${civ()} closes the chapter in ${yr(G.turn)}.`), 'margin-bottom:6px');
       for (const p of qs) html += B(`${p.miss ? '✗' : '✓'} <i>${esc(p.title)}</i> ${esc(p.text)} · ${seal(p)}`, 'font-size:15px');
-      for (const p of facts.slice(-4)) html += B(`• <b>${esc(p.title)}</b>: ${esc(p.text)} ${seal(p)}`, 'font-size:15px');
+      for (const p of facts.slice(-4)) html += B(`• <b>${esc(p.title)}</b>: ${esc(window.__BAT ? __BAT.lee(p) : p.text)} ${seal(p)}`, 'font-size:15px');
       if (sc.length) html += B(L(`Parecido con la historia en este capítulo: ${same} de ${sc.length} páginas.`, `Likeness to history in this chapter: ${same} of ${sc.length} pages.`), 'margin-top:6px;color:#e9c36a');
       // lo que añadía el aviso de etapa cumplida (recompensa, racha, victoria por un camino)
       let baseIdx = -1, keep = [];
@@ -28268,7 +28606,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       if (typeof window.cronista === 'function') { const _ep = evPush; evPush = function (ev) { cap = ev; }; try { window.cronista(); } catch (er) { console.error('cronica/cronista', er); } finally { evPush = _ep; } }
       const ev = { e32: 'p0', urgent: true, kind: 'ev_olimpiadas', img: (cap && cap.img) || 'ev2_logro', kicker: '📜 ' + L('Crónica', 'Chronicle') + ' · ' + dateLabel(G.turn),
         title: L(`Se cierra el ${label(e, k).split(',')[0]}`, `${label(e, k).split(',')[0]} closes`), sub: cap && cap.sub, text: html + (cap && cap.text ? B('<hr style="border:0;border-top:1px solid rgba(226,182,80,.3);margin:10px 0">') + cap.text : '') };
-      if (baseIdx >= 0) G.advice[baseIdx] = { event: ev, turn: G.turn }; else evPush(ev);
+      METAS.cierre(ev, e, k, how, last); if (baseIdx >= 0) G.advice[baseIdx] = { event: ev, turn: G.turn }; else evPush(ev);
     }
 
     // ---------- turno ----------
@@ -28295,19 +28633,19 @@ function vcResFormas(g, cut, k, B, W, H) {
             const C = S(), rec = C.ch[chKey(era, pre.k)], d = defOf(era), st = d && d.stages[pre.k];
             const y1 = st ? yNum(st.year) : null, y = turnYear(G.turn), age = rec ? G.turn - rec.t0 : 0;
             const openedLate = rec && y1 != null && yNum(yr(rec.t0)) != null && turnYear(rec.t0) > y1;
-            if (rec && rec.t1 == null && y1 != null && y > y1 && age >= (openedLate ? MIN_T_LATE : MIN_T)) closeChapter(era, pre.k, 'date', null);
+            if (rec && rec.t1 == null && y1 != null && y > y1 && age >= (openedLate ? MIN_T_LATE : MIN_T)) { if (d && pre.k === d.stages.length - 1) METAS.tarde(era, pre.k); else closeChapter(era, pre.k, 'date', null); }
           }
           sync();
         }
       } catch (e) { console.error('cronica/turno2', e); }
       return res;
     };
+    CRONICA.turno = campTurn;
     function introEvent(c) {
       const yrs = yearsOf(c.era, c.k);
       evPush({ kind: 'ev_olimpiadas', img: (window.campArtKey && campArtKey(G.human, c.era)) || 'ev2_logro', kicker: '📖 ' + L('Libro de la Crónica', 'Book of the Chronicle'),
         title: L(`Volumen ${ROM(c.era + 1)}: ${c.d.title}`, `Volume ${ROM(c.era + 1)}: ${c.d.title}`),
-        text: L(`Tu partida es una crónica. Cada época es un volumen y cada etapa de tu historia, un capítulo con sus fechas. Empieza el Capítulo ${ROM(c.k + 1)} · ${c.st.name}, ${yrs}.\n\nSus páginas son preguntas que la historia aún no ha contestado: tú las escribes con lo que hagas. Al lado de cada una verás qué pasó de verdad, y si vas como en la historia o la estás cambiando. El comercio, la diplomacia y la fe son otras maneras de escribirlas.\n\nEl capítulo se cierra al completar sus páginas o al llegar ${c.st.year}. Entonces el cronista de la época lo resume y te da la recompensa.`,
-          `Your game is a chronicle. Each era is a volume and each stage of your history, a chapter with its dates. Chapter ${ROM(c.k + 1)} begins · ${c.st.name}, ${yrs}.\n\nIts pages are questions history has not yet answered: you write them with what you do. Beside each one you will see what really happened, and whether you are following history or changing it. Trade, diplomacy and faith are other ways of writing them.\n\nThe chapter closes when its pages are complete or when ${c.st.year} arrives. Then the chronicler of the era sums it up and gives you the reward.`)
+        text: METAS.intro(c)
           + `\n<button class="btn sm" data-crlib="1">📖 ${L('Abrir el Libro de la Crónica', 'Open the Book of the Chronicle')}</button>` });
     }
 
@@ -28323,7 +28661,7 @@ function vcResFormas(g, cut, k, B, W, H) {
        - Lo escrito desde la última vez que abriste el Libro aparece con tinta que se va secando.
        Lo que hace el jugador se guarda en G.cro.acts (serializable, como mucho 240 entradas). */
     const LB = window.__LB = window.__LB || { seen: -1 };
-    const ACT_MAX = 240;
+    const ACT_MAX = 1200;
     function addAct(txt, kind) {
       try {
         if (!ok() || !txt || (G.t0 && G.turn < G.t0)) return; const C = S(); C.acts = C.acts || [];
@@ -28393,7 +28731,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       const rows = [];
       for (const p of ps) {
         if (p.kind === 'q') rows.push([p.turn, 0, entry(p.turn, ICO.q, `<b class="lb-pq">${esc(p.title)}</b> ${esc(shortText(p))}${p.item ? ` <span class="lb-it">${esc(p.item)}</span>` : ''} ${sealHTML(p)}`, 'pg')]);
-        else rows.push([p.turn, 1, entry(p.turn, ICO.fact, `<b>${esc(p.title)}</b>${p.text ? ' · ' + esc(p.text) : ''} ${sealHTML(p)}${p.histText ? `<div class="lb-hn">${L('En la historia', 'In history')}: ${esc(p.histText)}</div>` : ''}`, 'fact')]);
+        else rows.push([p.turn, 1, entry(p.turn, ICO.fact, `<b>${esc(p.title)}</b>${p.text ? ' · ' + esc(window.__BAT ? __BAT.lee(p) : p.text) : ''} ${sealHTML(p)}${p.histText ? `<div class="lb-hn">${L('En la historia', 'In history')}: ${esc(p.histText)}</div>` : ''}`, 'fact')]);
       }
       const shown = acts.slice(-16);
       for (const a of shown) { const z = a.k === 'sea' && window.__czSello ? __czSello(a.txt) : null; rows.push([a.t, 2, entry(a.t, ICO[a.k] || '·', esc(a.txt) + (z ? ` ${sealHTML({ hist: z.same })}<div class="lb-hn">${L('En la historia', 'In history')}: ${esc(z.txt)}.</div>` : ''), 'act')]); }
@@ -28411,7 +28749,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         const defs = CAMINOS.hitoItems(e, k, G.human), H = ((G.camp && G.camp.hito) || {})[e + '_' + k] || {};
         const col = (p) => { const its = defs[p].map((x) => { const hv = x.have(G.human); return `<li class="${hv >= x.need ? 'ok' : ''}"><b>${Math.min(hv, x.need)}/${x.need}</b> ${esc(x.t)}</li>`; }).join('');
           return `<div class="lb-path ${H[p] ? 'on' : ''}"><b>${PICON[p]} ${PATH[p]}</b>${H[p] ? ` <span class="lb-ok">✓ ${L('hecho', 'done')}</span>` : ''}<ul>${its}</ul></div>`; };
-        return `<h3 class="lb-h">${L('Otras maneras de escribirlo', 'Other ways to write it')}</h3><p class="lb-note">${L('Cumplir un camino escribe la página que más te falte (una por capítulo, nunca una de lugares o conquistas) y da su premio. Escribirla así cambia la historia.', 'Completing a path writes the page you most lack (one per chapter, never one about places or conquests) and gives its prize. Writing it this way changes history.')}</p><div class="lb-paths">${P3.map(col).join('')}</div>`;
+        return `<h3 class="lb-h">${L('Otras maneras de escribirlo', 'Other ways to write it')}</h3><p class="lb-note">${L('Cumplir un camino escribe la página que más te falte (una por capítulo, nunca una de lugares o conquistas) y da su premio. Escribirla así cambia la historia. Cumplir el mismo camino en los tres capítulos también gana la campaña.', 'Completing a path writes the page you most lack (one per chapter, never one about places or conquests) and gives its prize. Writing it this way changes history. Completing the same path in all three chapters also wins the campaign.')}</p><div class="lb-paths">${P3.map(col).join('')}</div>`;
       } catch (er) { return ''; }
     }
     function starsHTML() {
@@ -28459,19 +28797,19 @@ function vcResFormas(g, cut, k, B, W, H) {
           const x = pr && pr.stage === k ? pr.items[i] : { have: 0, need: it.need };
           blanks += blankPage({ q: question(it.t), have: x.have, need: x.need, t: clean(it.t), ready: !!x.ok, wait: x.ok ? pr.wait : 0, ht: isCF(e, k, it.t) ? L('No llegó a ocurrir.', 'It never happened.') : L(`Ocurrió antes de ${st.year}.`, `It happened before ${st.year}.`) });
         });
-      } else if (!rec) blanks = items.map((it) => `<li class="lb-b fut"><div class="lb-bq">${esc(question(it.t))}</div><div class="lb-bh">${it.need} · ${esc(clean(it.t))}</div></li>`).join('');
+      } else if (!rec) blanks = METAS.futuro(items, e, k);
       const missed = rec && rec.t1 != null ? ps.filter((p) => p.kind === 'q' && p.miss) : [];
       const hist = histOf(e, k);
       return `<article class="lb-chap">
         <div class="lb-run">${L('Volumen', 'Volume')} ${ROM(e + 1)} · ${esc(eraName(e))}</div>
         <div class="lb-cap">${L('Capítulo', 'Chapter')} ${ROM(k + 1)}</div><h2 class="lb-t">${esc(st.name)}</h2><div class="lb-y">${esc(yearsOf(e, k))}</div><div class="lb-orn">❦</div>
-        <div class="lb-status">${chip}<p>${line}</p></div>
+        ${isOpen ? METAS.panel(e, k, esc(rewardTxt(st.reward))) : `<div class="lb-status">${chip}<p>${line}</p></div>`}
         <figure class="lb-fig" id="cr-ban"></figure>
         <p class="lb-intro">${esc(st.text)}</p>
         ${hist ? `<aside class="lb-real"><b>${L('Lo que pasó de verdad', 'What really happened')}</b> ${esc(hist)}</aside>` : ''}
         <div class="lb-clear"></div>
         ${rec ? `<h3 class="lb-h">${L('Lo que llevas escrito', 'What you have written so far')}</h3>${diary ? `<ol class="lb-diary">${diary}</ol>` : `<p class="lb-empty">${L('Aún no hay nada escrito en este capítulo. Cada página se escribe sola cuando logras lo que pide; tus decisiones y lo que hagas (fundar, conquistar, levantar obras) también quedan aquí.', 'Nothing is written in this chapter yet. Each page writes itself when you achieve what it asks; your decisions and deeds (founding, conquering, raising works) are recorded here too.')}</p>`}` : ''}
-        ${blanks ? `<h3 class="lb-h">${isOpen ? L(`Páginas en blanco · te faltan ${nIt - written}`, `Blank pages · ${nIt - written} to go`) : L('Lo que pedirá la historia', 'What history will ask')}</h3><ol class="lb-blanks">${blanks}</ol>` : ''}
+        ${blanks && !isOpen ? `<h3 class="lb-h">${isOpen ? L(`Páginas en blanco · te faltan ${nIt - written}`, `Blank pages · ${nIt - written} to go`) : L('Lo que pedirá la historia', 'What history will ask')}</h3><ol class="lb-blanks">${blanks}</ol>` : ''}
         ${missed.length ? `<h3 class="lb-h">${L('Lo que no llegó a escribirse', 'What was never written')}</h3><ol class="lb-blanks">${missed.map((p) => `<li class="lb-b miss"><div class="lb-bq">${esc(p.title)}</div><div class="lb-bh">${esc(p.text)} ${sealHTML(p)}</div></li>`).join('')}</ol>` : ''}
         ${rec && rec.sum && rec.t1 != null ? `<h3 class="lb-h">${L('El cronista escribió', 'The chronicler wrote')}</h3><blockquote class="lb-sum">${rec.sum}</blockquote>` : ''}
         ${isOpen ? caminosHTML(e, k) : ''}
@@ -28503,7 +28841,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       const render = () => {
         const eras = realEras();
         const nav = eras.map((e) => { const d = defOf(e); if (!d) return ''; return `<div class="cr-vol lb-tocv"><small>${L('Volumen', 'Volume')} ${ROM(e + 1)}</small>${esc(eraName(e))}${d.title ? `<i>${esc(d.title)}</i>` : ''}</div>` + d.stages.map((st, k) => {
-          const rec = C.ch[chKey(e, k)], id = 'ch:' + e + '_' + k, mk = !rec ? '○' : rec.t1 == null ? '✒' : rec.how === 'date' ? '⌛' : rec.how === 'era' ? '—' : '✓';
+          const rec = C.ch[chKey(e, k)], id = 'ch:' + e + '_' + k, mk = !rec ? (k === d.stages.length - 1 ? '★' : '○') : rec.t1 == null ? '✒' : rec.how === 'date' ? '⌛' : rec.how === 'era' ? '—' : '✓';
           const tip = !rec ? L('por venir', 'to come') : rec.t1 == null ? L('lo estás escribiendo', 'being written') : rec.how === 'date' ? L('cerrado por fecha', 'closed by date') : rec.how === 'era' ? L('sin terminar', 'unfinished') : L('escrito', 'written');
           return `<button class="cz-tab lb-toc ${sel === id ? 'on' : ''} ${rec && rec.t1 != null ? 'done' : ''} ${!rec ? 'fut' : ''} ${rec && rec.t1 == null ? 'now' : ''}" data-crv="${id}" title="${tip}"><span class="lb-tn">${ROM(k + 1)}</span><span class="lb-tl">${esc(st.name)}<small>${esc(yearsOf(e, k))}</small></span><b>${mk}</b></button>`; }).join(''); }).join('');
         const hasCz = typeof window.showCronica === 'function' && G.cz && G.cz.init;
@@ -28511,9 +28849,9 @@ function vcResFormas(g, cut, k, B, W, H) {
         if (sel === 'all') body = allHTML();
         else { const m = sel.match(/^ch:(\d+)_(\d+)$/); body = m ? chapterHTML(+m[1], +m[2]) : allHTML(); }
         if (!eras.length) body = `<p class="lb-empty">${L('Esta partida no tiene campaña histórica: el Libro queda en blanco.', 'This game has no historical campaign: the Book stays blank.')}</p>`;
-        const tabs = `<nav class="lb-tabs"><button class="lb-tab ${sel !== 'all' ? 'on' : ''}" data-crv="${cur ? 'ch:' + cur.era + '_' + cur.k : 'all'}">✒ ${L('Capítulos', 'Chapters')}</button>${hasCz ? `<button class="lb-tab" id="cr-cz">❦ ${L('Hechos y sus causas', 'Events and their causes')}</button>` : ''}<button class="lb-tab ${sel === 'all' ? 'on' : ''}" data-crv="all">📜 ${L('La crónica entera', 'The whole chronicle')}</button></nav>`;
+        const tabs = `<nav class="lb-tabs"><button class="lb-tab ${sel !== 'all' ? 'on' : ''}" data-crv="${cur ? 'ch:' + cur.era + '_' + cur.k : 'all'}">✒ ${L('Capítulos', 'Chapters')}</button>${hasCz ? `<button class="lb-tab" id="cr-cz">❦ ${L('Hechos y sus causas', 'Events and their causes')}</button>` : ''}<button class="lb-tab ${sel === 'all' ? 'on' : ''}" data-crv="all">📜 ${L('La crónica entera', 'The whole chronicle')}</button><button class="lb-tab" data-hojas="1">📖 ${L('Leer hoja a hoja', 'Read page by page')}</button></nav>`;
         showModal(`<div class="cz-book cr-book lb"><div class="cz-head lb-head"><h2>📖 ${L('Libro de la Crónica', 'Book of the Chronicle')}</h2>${tabs}</div>
-          <div class="cz-body lb-spread"><div class="cz-tabs lb-left"><div class="lb-lh">${L('Índice', 'Contents')}</div>${nav}<div class="lb-legend">✒ ${L('escribiéndose', 'being written')} · ✓ ${L('escrito', 'written')} · ⌛ ${L('cerrado por fecha', 'closed by date')} · ○ ${L('por venir', 'to come')}</div></div><div class="cz-page lb-right"><div class="cz-txt cr-txt lb-page">${body}</div></div></div><div class="mrow"><button class="btn primary" id="cr-close">${L('Cerrar', 'Close')}</button></div></div>`, () => {
+          <div class="cz-body lb-spread"><div class="cz-tabs lb-left"><div class="lb-lh">${L('Índice', 'Contents')}</div>${nav}<div class="lb-legend">✒ ${L('escribiéndose', 'being written')} · ✓ ${L('escrito', 'written')} · ⌛ ${L('cerrado por fecha', 'closed by date')} · ○ ${L('por venir', 'to come')} · ★ ${L('con este ganas', 'this one wins')}</div></div><div class="cz-page lb-right"><div class="cz-txt cr-txt lb-page">${body}</div></div></div><div class="mrow"><button class="btn primary" id="cr-close">${L('Cerrar', 'Close')}</button></div></div>`, () => {
           $('cr-close').onclick = () => { closeModal(); setTimeout(() => { try { if (!UI.modal) showAdvice(); } catch (er) { } }, 50); };
           document.querySelectorAll('[data-crv]').forEach((b) => b.onclick = () => { sel = b.dataset.crv; sfx('click'); render(); });
           const cz = $('cr-cz'); if (cz) cz.onclick = () => { closeModal(); window.showCronica(); };
@@ -31007,7 +31345,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       const sb = Math.max(2, Math.min(40, Math.round(blurSrc || 6)));
       let m = HC.get(c); if (!m) { m = {}; HC.set(c, m); }
       if (m[sb]) return m[sb];
-      const p = sb * 2 + 2, o = document.createElement('canvas'); o.width = c.width + p * 2; o.height = c.height + p * 2;
+      const p = sb * 2 + 2, o = __lz(); o.width = c.width + p * 2; o.height = c.height + p * 2;
       const g = o.getContext('2d'); g.imageSmoothingQuality = 'high';
       try { g.filter = 'contrast(1.3) saturate(1.25) brightness(1.05)'; } catch (e) { /* sin filtro */ }
       g.shadowColor = 'rgba(20,12,4,.75)'; g.shadowBlur = sb; g.drawImage(c, p, p);
@@ -31125,7 +31463,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       const key = ax + ',' + ay + ',' + bx + ',' + by + ',' + K;
       const c0 = FC.get(key); if (c0 && c0.sig === sig) return c0.cv;
       const AX = axis(ax, nx, K), AY = axis(ay, ny, K), Ef = smooth(E, gw, gh, AX, AY), Vf = smooth(V, gw, gh, AX, AY), Nx = AX.N, Ny = AY.N;
-      const cv = (c0 && c0.cv.width === Nx && c0.cv.height === Ny) ? c0.cv : document.createElement('canvas'); cv.width = Nx; cv.height = Ny;
+      const cv = (c0 && c0.cv.width === Nx && c0.cv.height === Ny) ? c0.cv : __lz(); cv.width = Nx; cv.height = Ny;
       const g = cv.getContext('2d'), img = g.createImageData(Nx, Ny), D = img.data;
       for (let j = 0; j < Ny; j++) { const wy = ay + (j + .5) / K;
         for (let i = 0; i < Nx; i++) { const q = j * Nx + i, e = Ef[q], v = Vf[q], o = q * 4;
@@ -31173,7 +31511,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       for (const o of S.out) { const q = Math.max(0, Math.min(1, (o.raw - lo) / (S.mx - lo + 1))), a = .10 + .30 * q, k = (o.y - ay + 2) * gw + (o.x - ax + 2);
         PR[k] = (210 - 150 * q) * a; PG[k] = (170 + 70 * q) * a; PB[k] = 90 * a; PA[k] = a; PI[k] = 1; }
       const AX = axis(ax, nx, K), AY = axis(ay, ny, K), Nx = AX.N, Ny = AY.N, R = smooth(PR, gw, gh, AX, AY), Gg = smooth(PG, gw, gh, AX, AY), B = smooth(PB, gw, gh, AX, AY), A = smooth(PA, gw, gh, AX, AY), I = smooth(PI, gw, gh, AX, AY);
-      const cv = document.createElement('canvas'); cv.width = Nx; cv.height = Ny; const g = cv.getContext('2d'), img = g.createImageData(Nx, Ny), D = img.data;
+      const cv = __lz(); cv.width = Nx; cv.height = Ny; const g = cv.getContext('2d'), img = g.createImageData(Nx, Ny), D = img.data;
       for (let j = 0; j < Ny; j++) { const wy = ay + (j + .5) / K; for (let i = 0; i < Nx; i++) { const q = j * Nx + i, a = A[q]; if (a < .004) continue;
         const wx = ax + (i + .5) / K, m = ss(.22, .62, I[q] + noise(wx + 11.3, wy + 7.7) * .8), al = Math.min(.45, a * m * 1.15), o = q * 4; if (al < .004) continue;
         D[o] = R[q] / a; D[o + 1] = Gg[q] / a; D[o + 2] = B[q] / a; D[o + 3] = al * 255; } }
@@ -31549,7 +31887,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
   // 3) un trozo pintado píxel a píxel (una vez por turno y resolución)
   function buildChunk(cx, cy, S) {
     const w = CH * S + PAD * 2, h = CH * S + PAD * 2;
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cv = __lz(); cv.width = w; cv.height = h;
     const g = cv.getContext('2d'), img = g.createImageData(w, h), d = img.data, dil = IC.dil;
     const ox = cx * CH, oy = cy * CH;
     for (let py = 0; py < h; py++) {
@@ -32031,7 +32369,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     }
     function frame(im) {
       const W = im.naturalWidth, H = im.naturalHeight; if (!W || !H) return null;
-      const c0 = document.createElement('canvas'); c0.width = W; c0.height = H; const g0 = c0.getContext('2d'); g0.drawImage(im, 0, 0);
+      const c0 = __lz(); c0.width = W; c0.height = H; const g0 = c0.getContext('2d'); g0.drawImage(im, 0, 0);
       const a = g0.getImageData(0, 0, W, H).data;
       let tr = 0; for (let i = 3; i < a.length; i += 16) if (a[i] < 128) tr++;
       if (tr < a.length / 16 * 0.01) return null;          // ya es opaca: se deja como está
@@ -32040,7 +32378,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       // fondo: color medio de la lámina y la lámina desenfocada (el canvas premultiplica: lo transparente no ennegrece)
       const m = document.createElement('canvas'); m.width = m.height = 1; const gm = m.getContext('2d'); gm.drawImage(c0, r.x, r.y, r.w, r.h, 0, 0, 1, 1);
       const p = gm.getImageData(0, 0, 1, 1).data; g.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; g.fillRect(0, 0, r.w, r.h);
-      const s = document.createElement('canvas'); s.width = Math.max(4, Math.round(r.w / 10)); s.height = Math.max(4, Math.round(r.h / 10));
+      const s = __lz(); s.width = Math.max(4, Math.round(r.w / 10)); s.height = Math.max(4, Math.round(r.h / 10));
       s.getContext('2d').drawImage(c0, r.x, r.y, r.w, r.h, 0, 0, s.width, s.height);
       g.save(); g.filter = 'blur(4px)'; for (let k = 0; k < 3; k++) g.drawImage(s, 0, 0, r.w, r.h); g.restore();
       g.drawImage(c0, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
@@ -32373,7 +32711,7 @@ try { (function () {
       const st = G.turn + ':' + (G.terrV || 0) + ':' + G.cities.length + ':' + (G.__rrV || 0);
       if (!G._ts || G._ts.stamp !== st) {
         const m = {};
-        for (let i = 0; i < G.res.length; i++) if (G.res[i]) {
+        for (const i of __resL()) if (G.res[i]) {
           const o = G.tileOwner[i]; if (o < 0) continue;
           const c = G.tileCity[i] >= 0 ? cityById(G.tileCity[i]) : null;
           if (!c || c.owner !== o || !(c.bld.mercado || (c.bld.colmado && RES[RES_KEYS[G.res[i] - 1]].t === 'bon'))) continue;
@@ -32389,7 +32727,7 @@ try { (function () {
       const st = G.turn + ':' + (G.terrV || 0) + ':' + G.cities.length + ':' + (G.__rrV || 0);
       if (G._crs && G._crs.stamp === st) return G._crs.m;
       const m = new Map();
-      for (let i = 0; i < G.res.length; i++) if (G.res[i]) {
+      for (const i of __resL()) if (G.res[i]) {
         const o = G.tileOwner[i]; if (o < 0) continue; const cid = G.tileCity[i]; if (cid < 0) continue;
         const k = RES_KEYS[G.res[i] - 1]; if (!resKnown(o, k)) continue;
         if (LS(k)) { const c = cityById(cid); if (!c || obraOK(i, c)) continue; }
@@ -32829,6 +33167,813 @@ try { (function () {
   };
 })();
 
+/* [mundo_real] el terreno y los sitios habitables siguen el clima real (Köppen-Geiger: Rubel y otros, 2017), casilla a casilla.
+   Corrige lo que no existe en la realidad (desierto en los Llanos o en el sur de China, selva en Somalia, nieve en Cuba o Nigeria…) y
+   deja fundar donde de verdad hay ciudades (Moscú, Glasgow, Núremberg, Quito, Lima). En el mundo aleatorio no actúa. */
+(function () {
+  const DAT = 'a89l257a36l50a26l139k2lkl3kl3k43al2k13l5k2l3k5l10k3l4a230l2002k2lkl3kl3k276l478j4lj2l4kl4k2l2kl3k59l5k2l3k5l10k3l664j12l2j4k4l7k53l4k16l9k3l603jl49j2l7j26kj2k56l5k5l4k3l2k2l9k3l576jl22j3l41j50k61l2k8lk5j6l4j61l62j6g45l258a67j64l3j11l2j16l2j7l33j59k73j22l2j46l62j6g5jlj2lj3l3j2l7j18l261a56j75l3j29l2j15lj6l12j58k5j6k68j31l12j10ljl75j11g4j2l16j19l261a51dj12l3j111lj39l12j41k28lk37j34l7j13l80j2l2jl25j25l35j2l4j3l256d5j7l4j159l2jl5j46k22l3k36j40l7jlj8l49j7l20j23l4j5l3j31l2j2l9j4l6j5l2j4l256d4j5l5j216k21l2k20l2k16j2k2j39l59j55l3j55l2jl3j12l185dldj3d2l61d3j5l2j226k3j3k33l4k7l3k4j41l7j4l3j4l42j55l4j75l10j9l162dldl4jl59d5j242k10lk19l8k9l4k2j6k8j15l12j14lj3lj2l33j58l2j13l3j2l2j78l154d2l5dl62d5j246k32l6kl2k2l3k2l4kj6k2j18l10j25l33j74l6j82l11jl137d7ld2l56d7jdj249k26l3k7l2k3l6k5j3k2j10l6j4l3j33l33j33lj6l2j2l2jlj31l5j81l6j2l2j3ljl129d7l2d5l48d11j20iji3j229k23l4k7l3kl8j3k4j9lj2l6jl6j30lj15l17j32l2j17lj30l6j83l3jljljlj3l132d4l2d23ld31j3l3j19ij3i3j231k23l7k5l3j2l5j16l3jlj23l5j12l4j18l12j27l4j7l3j7l8j25ljl4j97l160d30j3l3j18i2j5i5j11i4j11i2j204k17lk2l17jlj2ljlj11lj28l7j16l30j27l4j9lj5l3jljl11j19ljlj101l158d30j23i4d2i30j3i4j203k18l7j4l4jl13j3l2jlj35lj32l13j29lj21l12jlj122l170d18j10i2j10i2d6i31j5i6j19ij2i4j174k8j3kj25l9jlj71l13j36lj24l3jl4jlj8lj107l2j2lj2l160d21j8idi7j3i2d8i31ji40j2i2j170k2j113l14j36lj25l3j4l2j16lj98lj8l14j9l127d30j5d12id11i81j6i18j201lj92l2j36ilj2djdj7lj3l5j2l4j18ij108l126d67i75j4i25j146lj46lj132i2ld5j3l4j4lj2l3j3l2j127l124d67i126j2i2ji5j114l2j46lj98d2j34d8jl5jl7jl2j2l2j26ij100l123d71i139j105lj129dj15dj3d2j35d8j12l3j134l4j3l113d70i145j4i2j93lj44ljl2j79d3j16d2j40d11j25i4j118l2j115d67i149j143l4j2l2j73d8j58d11j23i5j18i2j2ij210d69i141j3i7j96ijij41l3j4lj69d9jd3j58d10lj23iji2j7i2jij7i4j6iji6j194d72i141j4i4j41gj52i2j2i39j4l3j2l2j67d13j2d73j8ij2i4j14i18j5i15j188d71i103g3i12g3i22j5i7j13i2j69i2j7i5j2i32j4l5j69d4ld83j11i2j5l3j8i14ji32j179d72i100g8i6g3ig2i22j4i8j16i5j70i6ji35j3ljl3j28a38d8ld83j11ij7l2jlj7i48j26ij149d75i101g12i27ji5j16lj5i5j6gij42i8j11i2j4i3j2i31j5lj30a28l3d101l2j7i4j6l4j5i26ji21ji4j17i2j2i2j147d77i105g7i28j20l2j7i4j3i2j41i12j9i4jij2i35j5lj30a17d9l4d103l3j5i5j5ljl4j2i8g5i15j2i23j7i4ji12j147d77i107g5i25j13g2j9l3j8i4j43i11j10i5j2i37j37a15d9l4d105ljl4j2i3j5l3jl2j3i4g10i38j6i19j146d77i107g5i16j12ljg3j5g2igj23g2j40i11j3i2j4i6ji10ji25j52a2d9l102d9jl2j4i4dij4ljl2j2i3g10i38jij7i17j41i2ji2j111d65i85g4i20g2ig3ig2i10j13lg10j9ljlj12ig3j15i5j18i13j2ij9i4j4i3j5i24j165d8fd2j2fji4jij2ij2lj2lj2i3g7i43ji4ji19j3i3j18i14jiji3j2i3ji106d49id15i5d3i46g11i14g11i20g2ig5i10j9lg3lg2hgh2g7j21g2igj14i3g2i3ji4j9i19j6i7j3i3j195d7f2d5fj3ij4ij3ij3i2g5i79jiji2j7i4ji14j2i115d52i7d6i4d4i42g17i10g14i6g2i10g10i13j3l5g3hglg4j4g4j18g4j14ig5i2gi5j6i33j3i5j2i2j192d7f3d2j4i6ji4j3i2g15i74j4i7ji131d51i3ji3di8d5i40g22i6g15i4g5i9g11i11j5l4g4hg8j4gj6g2j8g4j15g11i5j5i31jij3i5j2i2j194d5f6j2i14j2ig19i64j3i5j2i6ji132d52i3d6i2ji3d6i38g27i2g15i3g8i9g7i8g2i4j7glg2lghg2hg6j3gj9g4jg6j13g13i3j3i34j5i5j2i3j195d4f4dj2ig3f3i7j3g6i2g12i70j2i24j3i113d63iji3d7i35g37h5g14i5g13i6g10ij3gl2glh7g3j13g9jgj11g14i4j3i34j4i8j199d4f7g4f4i8g4ig15i68j3i24j2i116d38jdj3i2d17i5d12i5d4i20g35h9g14ig17i6g3ig10j2g3h9g2j3l2j6g12jg2jg20i3j3i18ji15j4i7j201d2f9g4f5i8gi4gig12i95j3i10ji107d29l3jl3j2d23iji2d12i3d15i10g9h6g18h12g5h3g15h2g7i6ji2jg10ijg4h6g5j2g3j4g36i3j2i34j4i8ji201df6jfg5f6i7g3ig17i107di108d21jl8dljd22i2d2i5d11id21i6g9h14g3hgh18g3h5g8h9g4i5g5jh6g8hg3hgh4g6jg4j3g8hg26i41ji25j186f10g3f3d3fi5g4ig19i216d20l2d5jd31i4d35i4g10h15g2h42g5i4g5hgh7g7h6gh7ghg12h8g2h4g18i39j2i23j189f10g2f4d2i7g3i3jg17i217d18l2d32idijiji4d11gd23i2d2g10h58g5i5ljh2g3h6g8h12glh9g4h19g15i7g3i52j190f13if4i5g4i2j4g3i2g11i217d17j2d48g2d4g2d21id5g9h57g5i2l4gh9g6h52g13i4g8i47j2ij191f7gfif2i2f4i3jg4i4j3g2hgjg5i2g7i214d18jd2f3dfd42g7d27g9h44gh4g5h2g4i4jil2j2h8g4h54g11i4g10i45j196f8g3i3g4fi2j3g3i3j3g11i2g5i200fd3f2d2f3d15f5d5f5d10f2d52i7d6g9h38g22ig8il5ghg5h10g2h44g7i2gig10i46jij193f9g10f2i4g3i3j3g12ig3i200f3d2f7d15f11df8d6f4d51j3ij2id7g8h38gi2g10i3g2dig11h3gl5g3h2lgh7g2h42g8i2g11i43ji6j192f9g8fg3fg6i3jij2g14i201f6d2fd17f22d4f8d2id47j2l3idi2di2dg7h38gf2i2g7i6jl2ji4jg3ig2jg5l3gh55g8i2g9i244f9ig7i2g7i5jigjig4ig8i68di132f15d11f22d7f6d2i2d8id38i4jij3i3g7h36g2f3i3g2ijli2li2g5ij2l3jl2glg6hg2h52g9i6g6i246f11ig6figigi2gi6g2i2g4ig8i47di18d135f15d2gd9f22d4g3f7d8jd21fd2f13d5i5j3i2g9h33g3f3ij11g5l8h62g11i7g3i2gi246f12g7i3g6i4g6i3g9i43d4i13d140f15d2g6fd2f25dfdg6f4did7id2f10d11f5d10i5d4gj2ig8h30g6f3ij2i6j5gl5h62g15i9gi18j3i22d2id3i202f10g2hg5i2gig4fi4g2ig3ij2i2g8di37d2i3d5i5di4d141f16d2g4f4df27dgf10d5gf13d12f3d5f2d3ji7gd4ilig7h29g7f3j2g3i5g4jl4h65g6i3g3i31ji24d205f10g2hg8ig2hg3dij4i2gi2j4g8d6i26d2i5di2d8id148f17d3f35df29d5fdid5f2d5i2di12g4d2ig7h27g8f3igh2g2i3l4jl2g3h65g14ig2i23j2i26d205f11g2h2g6ig5d2i3g3i4j3ig8d9i3di7d2i3di3d6i4d160f12g2f4df50gf18df12i20dg7hg4h27g2f6g3h2g4i3jl4h69g19i50di2d202f12h4g12i4g3i3j5g8d16i2d180f13g2f4gfgf48gf17gfg2f8i17g2i4dg5h33g2f4g7ilj5g3h70g9ig3igig4i49d2i3d202f11h4g13ig3ig2i2j2lj2g9d197f14g5f3gf65g4f6i6fi13g3ig5fgh33g3f2i2j8l5g2h45l6h19g10igi4g6ei46d3idid203f11h3ghg4ig6ig2hg2igij2lj3g9d155a41f13g2f2gf9g2f64gfgf3i5f5i10g4ig2f3g7h25g4f2j2iji5l4jl3h46l7gh2gh13g9i2gi3g8i22d30i203f11gh7g6i2gh2g2igi4jg12d155a41f17g3f71g5f2i6f7i3f2i3g3i2g2f11h4g5h16g3f2if5i3l3jl2h2lh44l10g3h11g9i3g2ig10ei4ei15d234f11gh5g8ig2hg4ij4g12d155a42f16g4f71g4f3i4f11i5g5i3fd9h4g6h2g2h12g2f3gf4i2j2l4h2l2h26l4h13l13jgh9g10i3gi2g10e7i15d234f11h5g6ifg3hg3i2j3igi2g10d160a36f15g24f53g3f19i4g3i2g2if2d2f6g10ig4h12g7f2i3jl8h24lhl4h2lh12l13g4h5g10i2g2i3g7e14i2e4i5d233f5gf4gfh6g4fg2h3ghg2i4ji3g11d159a36f15g11f68if22if2g6if10g4fg6fg2h6g9hg4fg2il10h21l9h2l2h12g2l2j4lj5gh2g9ig3ig2i3g7e17ie4i4d22id211f4g3f2jgh5gh2g9hg5iji2g2dg7d197f14g10f79g8f10gig3igi2f6g3fgh2g3f2gig2h4g9h3g5igl4gl9h14l16h13g4lj3g2jg3h2g13igigi2g5e24i2e2d18ididid212f4g3f2g2h3gh3g11hg3i2gig10d203f9g6f81g13f7ig3i2f2i3fg4h6g4fg3hg18i2l4ijg2jl11h5l26h8g2l2g3jg9igig3i4g2ig2i3g5e21d3eie2d18id216f5g3fgh4gh3g4fg10did3g9d204f10g6f5g8f2g2fg4f49g3f4g4h4g7f4i3g3i2g3i5gh8g16f2ig3i2fi2l3i2l4hl43hl6gl4jgjg4ig5i2gigi2eigig2i4g4e22d3i2e2d18i3d215f4g3fh6gh2g4fgh2g9dg10d204f6g2fg14h3g39f22g4f4g2h8g6f4if3i4g4fg2h7g6fg8fi7gi2fi2l3fi2jh3ljhl52j3lj2gigi3gi2e3ie3g4e3g2e24d4ie4d18id217f7h9g4f2g6dg3dg10d205f9g3f2g9h5g8hg28f22g4f4g2h9g6f6if3g2h18g4hg5f2i5jg2i4gid5j5ljl51j2lj5i4gi2e7g7e26d4e8d233f7g4h6g4f2g5d2g2dg13d201f9g2f4g10h13g2h28f20g4f4gh12g5f10gh19g3hg3f3i8j2ig3hd8ij2il52j5i6geige2g4ege2ge28d3e8d235f9gh7g3f4d4g17d200f9g4fg8h18g46f10g2h14g4f7ig3h15g4h3g4f2i11gighg2d7j2l2jgl48j4lj2i4ge3ig5e23de10d4e4d239f4g4fh9g3f2d4g2hg13d198f2gf9g5h3g4h20g51f4gh16g3f10g2h15g3h3g3f2i6gi6d4gde4d3ilj3ljgh4l40j8i2g3e4i4e23d17e2d243fg3f2h11g3fd3g2hg13d198f11g3h7g3h23g19f32gh18g2f8if2g2h15g3h5g4ig4i3fgig6e6d2il2jl3h4l45j4i2ge31d263g5fh11g6dg2hg2dg9d198f3gf7h36g20f2g26f4gh18g4f6i2fgh2gh13g3h7g7if3g9e8l5jh2lhl2hgl41j5ege27d267g5f2h10g9h2g11d197fg8fg2h36g19f3g2h24f4gh20g5f4ifgh16g4h7ghg3fg3fg2dg8e6l7h2l3h2l41i2je17d2e4d278g3fh9g10h2g4hg5d198g6f4h38g3h13g4fg3h23f3gfh24g4f5gh16g2h11g4f2g4h3g6e7l4jl5hl5gl3gl28jl3eie18d3e2d280g2f2h7g10h6gh3g3d197g7f4h54g7h23g2f2g2h27g2f5gh2g2h26g8h5g6e6ldjijl18j3l22jl2je2je18d3ed280g4h7g3fg4h12g4d196g6f2gf2h54g6h25g3hgh27g3f5gh2g2h3gh21g6hgh7g5e7j3l8g3l11jlj3l13j2l3j2e2le14d3ed285g3h7g8h8g2hg5d196g2f3g2h2gh54gh33ghgh28g3f5gh7gh21g3h2g2h8g6e5l25jl16jlj2ilj2ejle13d4ed285ghg2h8g8h6g8d196g2h128g2f7g4h3gh19g9h9g5e6l39j2ljlj4e12d8ed286h10g9h2gh2g9d196ghg4h125g2f6gh2g3h21g3hghg2h10g5e8l23jl6jel6j2l3jeje12d7ed287h11g5f2g6h6g4d194h4g2h126g3f3g5hg5h18g2h4g2h11g5e10l19g2l7e2l5e2l3jel2e9d6e3d288h12g5fg4hgh6g4d187h10gh128g4f4g3h2g2fgh18g2h18g5e10l9g12l4ele2l6jgjle2le8d8e2d291h10g5fg5h3gh3g6d179g5h140gh2g2f2g11h16g3h18g5e11l13jglj2l6e6l5gjl2e2le6d301h12g2f3g5hg4h2g7d176fg4h146g8h2g2h19gh19g5e13l9jl11e8l4el3e8d302h12g2fgf2eg3h2g3h2g8d175g2fg2h146g6h44g8e15l16e9le5le9d302h13g3f3g4hg3h2g8d175g3fgh148gh2gh44g9e16l7e22le9d52a251h12g3f4g7h4g7d178g2h195g10e57d301h12g4f2g5h7g6d37cb2dc141h193g13e55d45a256h10g4f4eg3h6g8d33c4b3c139h195g13e17b2e5c2e30d44a258h7ghg3f5g3h4gh2g7d33c4b3c139h193g15e4f2e51d43a259h9g3f4g4h6g7d34c3b6c136h191g18e2f3e10cb2e38d43a260h8g3f4g3h5g3dg6d33c4b3c137h191g9fg4f2e3f5e9c4e39d302h8g4f3g5h3g3dg39c4b3c137h190g10f14e10c4b2e39d300h8g4cf3g5h2g4dgdg36c143h188g10ef17e9c5b3e37d300h9g4f4g5hg4dg38c142h188g6eg3ef21e5c8e11c2e24d26ed275h9g4f3g10dg46c134h188g9c2f21e3c11e6cec4e24d12e3d9e3d277h8g2cf4g9dg2dg33c144h184g2h2g9c5f2cfc2f6ef3e4c11b2e4c7e24d11e5d7e4d278h8c3f3g10ec4g28c3b2c141h186g10c14f3e4fe4c11b4e3c6e26d10e8d4ceced278h8c4f2g9dc36b2c141h185g10c16f2e3f2e4c11b4e3c3gce28d3ed3e15c3ed170a116c4f2g8dec177h186g9c4g2c6f2c3ec5fc14b6e2c2g3e17cbe10d2e20c2e171a2gc117f2g9ec41bc135h186g9c4g3c20ecec7b7e2c2g3ce16c2e10d2e20cb2e170a2g2c117f4g6c2b2c38bc135h186g8c5g3c20ecec7b7e2c2g3ce15cec2e10de21b175g2c115f6geg3d2b2c38bc135h187g2c2g3c5g4c32b5ec2g3e17cece208g2c114f2e2f2g5d3b2c173h188gc2g3c5g5c32b4ec4gce3c2e2c2ece218gc112fe6g6d2cb15c159h189c2g3c4g3c2gc32b5c6e3c2ec3ecece16ce200gc2b107c3e3fe2ge4g2d2b3c50b122h193c2bcg2c37b4c6e2c3ec4ec2e4c5e5c204gd2b106c4gf2e2fe5ged3c50b4c2b117h193cb2cg2c37b5c17e5c14b200cd2b107c4g3f2ece6d2c50b5cb117h193cb2cg4c37b3c14ec2e4c12b3c21b179c3db106c2g3cg4c2e7c3b8c40b3cd2b116h193b3cg4c37b4c17ece2c10eb26c290g2c3g3c3g3e2b11c28b2cb10c4db116h193b3cg3c38b4c17b4eb7c5b24c290g2c3gcgc4g2edb12c29b11c6b2c2b112h192b3cg4c37b4c17b12c25b4c291g4c4g2c3e2db12c28b10c3gc4bc2b3cb108h192b3cg5c38b2c2b3c13b11c25b4c293g2c8e3db18c24b10c10b3cb107h193b2cg6c4g2c31b2c2b4c16b38c294g3c3e6b4c2b12c53b81a19h194b3g7c3g2c31b3cb5c16b331g3c5e4c7eb144a19h194b3cg6c2g4c30b9c18b31eb299g2c5e2gc8eb143a19h194b3cg11c30b10c18b334c5e2gc8b145a17h194b3cg9c32b11c17b335c3g5c7db147a13h121gh74b3cg8c32b11c18b29cb307cg6c4e2d3b6c2b134a15h6g3hg4h107g2h73b3cg8c33b10c16bcb29cb315c4e3c3b4c4b132a14g20h99g6h2gh69b3c2g7c40b3c16b2cbeb343c4e2c11b132a14g22h7g5h80gh3g7hg2h6gh63b3cg7c40b3c20e2b343c16b146g37h77g5c3ge2g3h5g3h62b3cg7c40b4c20eb344c15b147g39h10gh35g2h2gh22g6c4geg3h5gegh63b3cg6c40b4c20ecb344c14b147g51h33g7h20g6c4g2eg2h6g3h63b3cg5c30b15c21e2b346c10b148c6gcg2c6g40h26g10h18g6c4eg2eg2h6g2h64b3c2g2cgc30b15c23e23b325c9b32g19c2b94c21g39h18g14h18g5c4ecg2eg2h6gh65b4c35b15c46b328c6b28g2h2g3c17b95c22g41h6g23h18g5c7ecg2h27g3h42b4c35b16c5b3c8b2c25b331c6b26g4hg2c17b96c28g23c2g38h3g3h4g6h3g4c5e2cecgh31g43b3c35b15c6b4c6b3cec23b332c5b25cg3hg4c16b97c27gc2g17c9g41h2g14c5e4cg2h73b4c34b15c6b4c6b4c24b332c5b22c6g5c11gc6b96c58g39hg14c4e4ce2cgh74b3c2gc31b15c6b4c7b3c23b334c3b21c10g3c10gc6b97c59g53c4e3ce3cgh74b3c2g2c30b16c6b3c7b2c24b334c3b20c5lc7gc4gc5gc6b97c61g5c2g42c6e7cg2h13gh60b2c2g2c42b14c31bc6b328c3b20c13gc17b100c58g2c5g7cg35c6e6cg7h7gh61b3c45b14c38b329c3b19c23gc7b101cb2c62g2c9gc2g28c7e2ce2g9h68b4c44b14c38b329c3b2db15c32b106c74g9c3g15c7ece4g12h65b4c44b16c36b330c2b3db13c8b2c2bcdc18b106c75g6c6g14c7e6g2ce2d2g4h67b2c45b17c35b332cb3db13c7b3c2d2c18b107c75g2cgc11g8c9e5g2cec2g6h67b2c45b17c25b2c9b340cbc2b5c7b3cdlc19b109c3b2c84g7c9e5g2ec3g5h68b2c34a11b45c9b338c3bcb6cb2c3b3d2c19b108c5b2c84g7c7e2ce4d2c4g6h68c35a11b392c5b10c2db2dc21b108c4bc86g7c4bd3e5dc5g6h68c8b3c24b402c6b11cd2b2c21b108c3bc87g7c3bd7cd3c4ghghg3h73b6c24b402c5b13db2c22b108cb3c86g2c2g4cb3d3cd7c3ghg5h73b5cb427c5b5d2b4cd2b2c13b2c5b113c91g3c2bcdc3dcd2ld2c3gh2g5h57a2b18c25b413d2b5dlb2c10b124c41bc48g3c10d4c3g2h3g3h58a15b4c26b414db5dcb2c3b4cb127c30b3c5b2cec48g2c6d2cd3c6h5g2h58a16b3c39b401db3d3cb12eb9db116c26b5c4b4c49g3c6dcd2c6gh81b4c29b63c2b344d2b3d3cb140c17gc7b11cbc49g4c6d2c5g2h83b96cb345db2d3b143c25b12c49g6c5dc5gh116b410lcbd2b144c25b12c50g8c2fdg5h116b410dbcd2b145c24b13c50g8cfcg2cgh6g2h61a48b409dbcd2b28c3b152c50g4h2g3fc2g3h6g2h61a49b408dbcd2b28c4b151c31b6c14g2h5g2cg4h5g4h60a50b406cdbcdb29c4b151c20b6c5b10c10g2h5g6h6g8h106b406cdc2b30c3b153c13b4c2b8c3b10c9g3h5g6h5g10h104b407d2cdb30c2b154c12b5c2b8c3b11c9g2h4g5h4g117b406d2cdb186c12b29c12g5c2g2h4g117b406cdbdb188c4b2c4b30cdc10g8h3g119b404cd2b231c12gcg5h3g121b402d2b193c2b36c13g7h2g122b395c3b3d2b190c7b34c7b2cd3c2dg129b395c2b3d3b55c3b132c8b33cbc3b6d2c2dg129b371a24c2b2dfdb190c10b3c2b26cdc4b6d2cd2fc2g127b369a25gcb2d3b189c11b2c3b26dc5b7dfdfdcg9cg119b368a24g2cb2dldb186c15bc3b25dc6b4cb2d2fd2cg3hg6cg118b54cb313a24g2c3l2b187c18b27c6b4cbd5c2g129b369a23g2c3ldb69c137b26cdc3b5cbd5c3g6c2g121b368a23gc4d2b70c138b23d3c11d2cdc2g6c124b77db313c4elb53c2b16c142b18c2d2c11d2ge2cg5c125b391gc4ldb52c2b16c143b17c15dg9c127b390g2c2dlb71c143b16cdcec12eg2cg6c128b389g2c2ldb71c143b16c15g3c3g4c130b389g2d3b69c146b14c2e2c13ec3dcg3c130b388hg2cdb66c151b2c3bc9e3c11gc7g2c133b384h2gc2db65c167e4c11ec142b76d5b302h2g2edb65c181e2cec141b76d6b300h3gedb64c182e2c143b82db299h3e2db59c24gc7g2c153g2ec143b43c27b311h4edb59c24gc7g2c151g5egc142b40c24b316h4gdcdb51cb5c24gc7g2c152g6c3b2c138b39c24b23d2b291h4e2cd2cb48c2b5c22g3c6g3c152g5ec4b2c138b40c23b22d3bdb2db285h5d5b49cb4c23g3c7g2c151g6c7b200cb30d2b283h5ed3cb46cb7c23g3c6g3c151g5c148b15c3bc14b345h3e2d2c3b44cb6c3bc20g3c6g3c151g5ec147b15c19b23c6b26db289h3e2dcb46cb5c23g5c7g2c105g2c35ec8g5c149b15c8b21c18b316h4e2db46c3b2c23g9c4g2c2bc101g4c34ec2ec4ecg3ec151b17cb24c13bc12b20db288h2e3dcb44c4bc24g10c4gc2b103g3c37e2c3ecg2e2c153b19c9b3c20b35db288h3gld2b16c3b26c26g14c4b104g3c38ec3ecge3c159b13c8b4c20b36db288h3ld2b15c6b21c3bc24g15c4b104g3c38ec6ec163b11c8b4c35b21db288h3l2db15c8b14c10bc21g15c5b104g3c37e9c169b5c7b2cb2c41b4c2b10db287h3l2d2b13c10b11c36g13c6b103g2c30ec5e4ce2ce3c180b3c2b5c37b4c3b298g2l3d2b11c12b9c36g15c108gc31ec5e3c2e2c2e2c180b3c2g5c40bc10b291g3l2d2b10c15b2c41g14c114ec26ec7ec2e3c183b2c3g3c54b290gh2gl3db9c60g6cg5c111g2e4c20ec13ece2c3ec185g2c54b291h3l3db3cb5c60g6cg4c111g3e4c21ec11e2ce3ce2c186gc58b287h3l3d2cbcb6c58g7cg4c111g3e5c3ec14e6c2ec3e4c2e2cec16b172c66b280h3l3dc2db7c2b2c54gcg3c2g3c2b2c108g3e6c3ec11e18ce3c18b188c50b280h3l3d2cdb12c53gcg2c3g2c2b111g2e12c9e18c2e2c19b13c225b281h2gl2e2cdc2db10c52g4c3gc2b111ghge12c8e18c2e3c19b12c507h3l3e2dcd3b9c51g9cb112h2ge12c7e19c2e3c3e2c18b2c514h2l4e3d3b9c51g4cg3cb112g3ece11c7e19c2e3c2e3c18b2c514h3l3e2l4db9c50g2c4gc2b112g2ec2e11c8e2ce14c3e3c3ec19b2c10b171c82b43a208h4l2e2lelel2db2c2b3c50g2cg5cb111g2e2ce13c7e16c4e3c3ec29b165c90b43a208h4l12ec2b4c48g3cg5cb111ghgece14c7e14c4e5c2ec28d2b163c91b43a208h5l11e2cb9c43g8c2b111h2ge17c7e13c2ec4e2c31d2b162c90b47a207h4l12ecb9c44g6c3b111h2ge18c5e12gc8e3c30d2b162c90b254h5gl11gcb8c44g2cgc5b111h2ge19c5e13gec5ecec5ec24bdb161c91b255h4glhl6el2egcb7c45gc7b110h3g2e18c5e4ge7g3c10e4c24bdb161c8gc82b256h7l5e2l2gc2b6c53b110h3g2e2g5e12c3e4g2e5g10c3e4c26bdb159gc23g3c21bc44b257h8l4e2l2dc2b6c52b110h4eg8e11c3eg5e4g2eg10c4ec25bdb158g3c10g2cgc2g2cg7c20eb136a168h7l4el2ed2b7c46gc4b110h4g14e3g2e3g7e3g3e6g6c28ebdb158g3c9g19c66b89a169h7l3elege2db6c45gc5b110h4g28e3g4e6g6c28ed2b157g4c9g20c19bc45b89a171h6l2geg2le2d2b4c51b110h3g29e3g4e7g6c28db158gcg4c3g25c6gc10db139a168h5l2g4lege3dc53b110h3g30eg6e8c31dbdb157g34c2g2cg2c3gc5edb139a169h5l2g4leg2e2dc52b110h4g36e7c29e4db158g47c3edb309h4l2hg3leg2e3c43ec8b110h5g32e2g3e5c27e6db157g48cge3b310h3l2hg5e2g2egc42ec118h7g35e5c27e6db157g48cg3ec49b261h4lhg3lgege2g3c161h9g32e2ge3c26ece4db156g48cg5ec48b261h4lh2ghl2g2e2g6c159h5g33e4g2e2c27e5db154g52eg4ec48b261h3l2h5g3egeg5c158h7g34eg2ec28e4db19a133h4g32h5g20c48b261h3l2h5g2e2geg6c29ec4e3c2ec2dc115h6g34eg2ec23g2c3e4db19a131h7g27h2gh7g21ec39b267h3l2h6gege2g6c32e5ce3cbc115h7g8hg8h2g17ec23g3c2e4db14a132h15g20h15g20ec2e30c3b270h4lh4ghgeg2eg6c29e10c119h7g7h3g7h2g17c23g4c2e3db15a131h19g16h16g20e2ce31c2b42a228h4l2h3g3e2g2eg5c7b2c20e8c122h7g6h3g7h2g21c19g3c3e3db15a130h21g12h20g4hg14de3d31c2b2cb38a228h4l3h2g3e5g5c7b4c4bc13e8c122h7g6h3g7h2g23c16g6e4cb15a127h8g3h13g11h27g14de2d31c5db37a228h5l4g3e6g4c7b4c4b2c10dce7c2ec121h7g5h3g17h4g11c16g5ce4b143h7g5h12g10h28g15ed33c4d3b262h6l4g2e7g4c7b3db3c12dc2de4c3dc122h7g2h7g16h2g12c17g4e5db143h7g5h15g6h30g14d36c2b265h7l3g2e7g4c8b2db4cd4c3d3c3d6c3bc122h6g2h8g15h2g2eg9c17g4e5db143h10g2h19gh31g16d35c2b264h7l3ge7g4ec9bd2b2c2d4cd6cd6cbc2bc122h16g18e2g9c17g5ce3db143h64g15d301h7l3e7g4e4c7bd2b2d19cbcbc124h17g17e2g9c18g4ce3db142h66g15d300h7l3e3ge2g5e3d3c4b2d3bd16bcd2c127h19g15e2g8c19g4ce3c2b141h66g15d300h5l6e4g5e4d6bd19b3dc2d128h19g24c20g4c147h66g16d299h5l2el3eg2eg5e4d25b135h19g17eg5c21g3c148gh65g9dg6d299h4l3gl2e2geg5e5d26b134h19g16e2g3c24g2c148gh66g8d2gdg4d298h4l6ge2ge2g3e5d24bd2b134h18g13ege4g2c24gc148g3h65g17d297h4l6e7ge5d162h18g8eg2e8g2c173g3h66g16d297h4l3hl3e10d164h18g8e11g3c172g3h65g17d212a84h4l4hl2e11d164h18g10e9g2c174g4h35g3h24g17d213a84h4l5g2e6ge4d164h18g10e9g2c174g4h34g3h26g17d212a84h4l3h3gege3g2e5d164h16g11e9g2c175g4h32g2h28g17d296h4l3h5g2eg4e6d162h16g11e9dc176g5h30g3h28g17d295h5l3h5g7e6d162h17g10e7d3c176g6h60g16d296h4l3h5ehg5e5d165h17g9e6d3c178g6h59g13d2gd296h4l2h4gh3g4e5d167h16g8e7d3c178gf2g6h2gh7gh46g11d3gd296h3l3h4ghg5e6d168h17g6e7d3c179f3g5h2ghgh2ghg2h47g10d300h3l3h5g5e7d168h3g2h12g6e6d183f3g5h2g7h48g11d299h4l2h5g5e9d167h3g2h12g6e5d184f4g13h49g9d300h4l2h5g5e8d169h3g3h9g7e5d184f5g15h46g9d300hg3l2h4ghg3e7d171h4g2h9g6d3e2d186f4g15h32gh13g8d301g3l3h6g3e6d173h2g4h8g5d192f5g14h11g2h2g6h11gh13g8d302g3l2h6g4e5d173hg6h3gh3g8d189f6g14h6g7hg10h7g2h11g9d302g2fl2gh4g5e5d174g10h3g8d190f6g39h4g3h10g9d303f2gl2gh4g3e7d173g3f2g4h8g3d192f6g41hg4hgh7g10d302f3gl3h3g3e8d173g2f3g3h3gh5g4d191f7g46h8g10d302f3gfl2h3g3e8d173gf5g12d192f9g8d2g25f2g9hg2h2g13d302f5l2g2hg3e9d173f4g5d7g2d191f9g5f5dg24f3g26d302f5l2g6e9d173f4g6d6g3d190f9gf2g3f5dg24f6g21d302f5l2fg7e8d173f4g10d195f54g17d303f7g8e7d176f3g206f52g17d302f8g2dg5d4e3d387f50g16d303f8dgdg5ed4ed431f9g13d303f9g7e2d436f11g9d304f11g6d445f7d310f10g11d441f5d312f10g12d440f5d312f11h4g8d440f4d312f11h3g8d442f3d312f11gh2g9d756fd2fdf6g13d758fdf6g16d754fd3f5g460d314f4g463d4fd307f4g463d312f5g9hg452d311f5g5hgh456d312f5g4h459d311f5g3h2g3h455d56ld256f3g9h455d54l2d25a221d10f3g465d80a221d10fg3fg508d4ld30a221d9f2g511d264f3ghghg508d2ld258l3f3gh3fg507d255ld4l4f2g2h3g229a279d260l2dl2f2ghg231a281d258l3d2g235a281d263g769d5l2dldg302a467d2l2dl3g4hg299a467d2l2dl2g305a467l2d3l2dg304a211d257ld3l4g24d747l2d2l2d3g21d8l484a257l6d5g19d6l749d7g17d6l751d6g19d747l9d9l10685a209l47a4l16a175l72a7l160a20l15a217l14a26l53a4l16a153l95al200a217l14a18l61a4l16a111l32a6l300a217l14a18l61a4l16a61l23al376a179l40a11l68a77l410a120l17a30l123a69l420a91l199a66l423a73l217a45l444a53l232a35l459a41l238a7l29al463a41l738a41l764a10l5453';
+  // clases: 1 selva, 2 sabana, 3 templado húmedo, 4 templado de invierno seco, 5 mediterráneo, 6 estepa, 7 desierto, 8 continental, 9 subártico, 10 siberiano extremo, 11 polar o alta montaña
+  let K = null;
+  const clase = () => { if (!K) { const N = MAP_W * MAP_H; K = new Uint8Array(N); let p = 0; DAT.replace(/([a-l])(\d*)/g, (m, c, n) => { const q = n ? +n : 1; K.fill(c.charCodeAt(0) - 97, p, p + q); p += q; }); if (p !== N) { console.error('[mundo_real] datos', p, N); K.fill(0); } } return K; };
+  const azar = () => (typeof RAND !== 'undefined' && RAND.on) || (typeof G !== 'undefined' && G && G.rand);
+  // valles altos con ciudad histórica en medio de la cordillera: hay sitio para fundar
+  const VALLES = [[-78.51, -0.22], [-79, -2.9], [-76.8, -9.88], [-71.54, -16.4], [-77.87, -6.23], [-68.15, -16.5], [-71.97, -13.52], [-98.3, 19.06], [-96.3, 16.9], [47.07, 34.31], [91.64, 48], [100.16, 49.64], [104.08, 49.03], [-77.04, -12.05], [-122.33, 47.6]];
+  let CER = null;
+  function cerca() {   // casillas a 2 o menos de una ciudad histórica: no se secan
+    if (CER) return CER; CER = new Uint8Array(MAP_W * MAP_H);
+    for (const k in REAL_CITIES) for (const c of REAL_CITIES[k]) { const x = lonToX(c[1]) | 0, y = latToY(c[2]) | 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (y + dy >= 0 && y + dy < MAP_H) CER[(y + dy) * MAP_W + nrmX(x + dx)] = 1; }
+    return CER;
+  }
+  // devuelve el terreno corregido entero; vale(i, seca) dice si se puede tocar la casilla
+  function corrige(ter, vale) {
+    const C = clase(), W = MAP_W, H = MAP_H, out = Uint8Array.from(ter), rm = riverMask(), ce = cerca(), w1 = t => t <= 1;
+    const junto = (x, y, r, f) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const yy = y + dy; if (yy >= 0 && yy < H && f(yy * W + nrmX(x + dx))) return true; } return false; };
+    const val = new Set(VALLES.map(v => (latToY(v[1]) | 0) * W + nrmX(lonToX(v[0]) | 0)));
+    for (let y = 0; y < H; y++) {
+      const lat = yToLat(y), al = Math.abs(lat); if (lat < -60) continue;
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, t = ter[i], c = C[i]; if (w1(t) || !c) continue;
+        if (t === T.HILLS) continue;
+        const n = Math.max(0, Math.min(1, (vnoise(x * .16, y * .16, 7101) * .6 + vnoise(x * .42, y * .42, 7102) * .4 - .25) / .5)); let r = t, seca = false;
+        if (t === T.DESERT) { if (c === 1) r = n < .7 ? T.JUNGLE : T.GRASS; else if (c === 2) r = n < .55 ? T.PLAINS : T.GRASS; else if (c === 3 || c === 4) r = n < .55 ? T.GRASS : T.PLAINS; else if (c === 5 || c === 8 || c === 9) r = n < .75 ? T.PLAINS : T.GRASS; }
+        else if (t === T.JUNGLE) {
+          if (c === 7) { r = T.DESERT; seca = true; } else if (c === 6) r = rm[i] ? T.GRASS : T.PLAINS;
+          else if (c === 2 || c === 4) { const lon = xToLon(x); if (lon > -17 && lon < 36 && (lat > 9.5 + (n - .5) * 3 || lat < -7 + (n - .5) * 5)) r = n < .25 ? T.FOREST : n < .6 ? T.GRASS : T.PLAINS; }   // sabana y miombo de África
+        } else if (t === T.FOREST) { if (c === 7) { r = T.DESERT; seca = true; } else if (c === 6) r = T.PLAINS; }
+        else if (t === T.GRASS || t === T.PLAINS) { if (c === 7 && n < .85 && !junto(x, y, 2, j => rm[j]) && !junto(x, y, 1, j => w1(ter[j]))) { r = T.DESERT; seca = true; } }
+        else if (t === T.SNOW) {
+          if (c <= 2) r = n < .5 ? T.PLAINS : T.GRASS; else if (c === 7 || c === 6) r = T.HILLS;
+          else if (c <= 5) { const lon = xToLon(x); if (!(lon > -26 && lon < -12)) r = n < .5 ? T.HILLS : T.GRASS; }   // los glaciares de Islandia se quedan
+          else if (c === 8) r = n < .6 ? T.FOREST : T.PLAINS; else if (c === 9 && al < 70) r = n < .6 ? T.FOREST : T.TUNDRA;
+        } else if (t === T.TUNDRA) { if (c === 3 || c === 8) r = n < .5 ? T.FOREST : T.PLAINS; else if (c === 9 && al < 62) r = T.FOREST; }
+        else if (t === T.MOUNTAIN) { if (val.has(i) || (al < 56 && c !== 11 && junto(x, y, 1, j => w1(ter[j])))) r = T.HILLS; }
+        if (r !== t && !(seca && ce[i]) && (!vale || vale(i, seca))) out[i] = r;
+      }
+    }
+    return out;
+  }
+  window.__mundoReal = { clase, corrige };
+  // mundos nuevos
+  const _gw = generateWorld, cache = {};
+  generateWorld = function (seed) {
+    const w = _gw.apply(this, arguments); if (azar() && typeof RAND !== 'undefined' && RAND.on) return w; if (!w || !w.terrain || w.terrain.length !== MAP_W * MAP_H) return w;
+    try { const k = seed || 1492; if (!cache[k]) { cache[k] = { t: corrige(w.terrain), o: w.__datOrig ? corrige(w.__datOrig) : null }; } w.terrain = cache[k].t.slice(); if (cache[k].o) w.__datOrig.set(cache[k].o); } catch (e) { console.error('[mundo_real]', e); }
+    return w;
+  };
+  // partidas ya empezadas: una sola vez, sin tocar lo que ya es de alguien salvo para mejorarlo
+  const _dg = deserializeGame;
+  deserializeGame = function () {
+    const r = _dg.apply(this, arguments);
+    try {
+      if (G && G.terrain && !G.rand && !G.mreal && G.terrain.length === MAP_W * MAP_H) {
+        G.mreal = 1; const b = G.tbase || G.terrain, viejo = Uint8Array.from(b), nu = corrige(viejo, (i, seca) => !(G.tmod && G.tmod[i]) && !G.cmap.has(i) && !G.umap.has(i) && !(G.imp && G.imp[i]) && !(G.res && G.res[i]) && !(seca && (G.tileOwner[i] >= 0 || G.road[i])));
+        const ter = G.terrain.slice(); let n = 0;
+        for (let i = 0; i < nu.length; i++) if (nu[i] !== viejo[i]) { if (G.tbase) G.tbase[i] = nu[i]; if (ter[i] === viejo[i] || ter[i] === T.DESERT || ter[i] === T.SNOW) { ter[i] = nu[i]; n++; } }
+        if (n) { G.terrain = ter; G.terrV = (G.terrV || 0) + 1; G._rc = null; G._ts = null; G._crs = null; for (const f of G.fac) if (f) { f.siteTurn = -99; f.siteCache = null; f.seaTurn = -99; } for (const c of G.cities) { try { computeCity(c); } catch (e) { /* ok */ } } }
+      }
+    } catch (e) { console.error('[mundo_real] cargar', e); }
+    return r;
+  };
+  const _ng = newGame; newGame = function () { const r = _ng.apply(this, arguments); try { if (G && !G.rand) G.mreal = 1; } catch (e) { /* ok */ } return r; };
+  // dónde se puede vivir: por el clima real y no por la latitud
+  const _cw = climateWhy;
+  climateWhy = function (i) {
+    const v = _cw(i); if (v === 'calor' || azar()) return v;
+    const c = clase()[i]; if (!c) return v;
+    if (c === 9) { const y = (i / MAP_W) | 0, x = i % MAP_W; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const j = yy * MAP_W + nrmX(x + dx); if (isRiver(j) || isWaterT(G.terrain[j])) return ''; } return 'frío'; }
+    if (c === 10) return 'frío';
+    if (c === 11) return v;
+    return '';
+  };
+  const _fw = foundWhy;
+  foundWhy = function (f, x, y) {
+    const r = _fw.apply(this, arguments);
+    try { if (r && inB(x, y) && !azar() && /^(Aquí el invierno hiela|Winter freezes)/.test(r) && clase()[gi(x, y)] === 9) return window.IMP_LANG === 'en' ? 'Winter freezes everything here: in these lands people can only settle beside a river or the sea.' : 'Aquí el invierno lo hiela todo: en estas tierras solo se puede vivir junto a un río o al mar.'; } catch (e) { /* ok */ }
+    return r;
+  };
+})();
+/* [/mundo_real] */
+/* [vegetacion_epocas] cada época empieza con los bosques, selvas y desiertos de su siglo, y no con los de hoy.
+   El mapa base es el actual. Aquí, por región y año, qué parte de las tierras llanas estaba arbolada; China (más del 60 % hace 4.000 años, casi la
+   mitad en 221 a. C., 26 % en 1368, 17 % en 1840 y menos del 10 % en 1949), Europa y EE. UU. siguen a la FAO (State of the World's Forests 2012); el resto son estimaciones.
+   Durante la partida solo se tala donde alguien gobierna: la tierra sin dueño conserva su bosque. No se tocan casillas con obra ni recursos que no casen. */
+(function () {
+  const AN = [-3000, -1000, 500, 1000, 1500, 1650, 1800, 1900, 1950, 2000], F = T.FOREST, J = T.JUNGLE;
+  // [lon0, lon1, lat0, lat1, clases, tipo, cubierta en cada año de AN]; manda la primera que contiene la casilla
+  const REG = [
+    [-11, 2, 50, 59.5, [3, 8], F, [.75, .45, .3, .22, .12, .1, .06, .05, .06, .1]],            // islas británicas
+    [26, 45, 36, 42, [3, 5, 8], F, [.55, .42, .3, .26, .22, .2, .16, .12, .1, .2]],               // Anatolia
+    [-10, 37, 30, 45, [5], F, [.5, .4, .22, .22, .2, .18, .14, .1, .12, .2]],                      // Mediterráneo y Levante
+    [-10, 28, 42, 60, [3, 8], F, [.88, .74, .58, .55, .38, .34, .24, .2, .24, .32]],                // Europa templada
+    [28, 60, 48, 62, [8, 9], F, [.85, .82, .8, .76, .7, .62, .5, .4, .4, .45]],                      // Rusia europea
+    [125, 129.6, 34, 43, [3, 4, 8], F, [.85, .8, .72, .65, .6, .55, .4, .25, .2, .6]],            // Corea
+    [129.6, 146, 30, 46, [3, 8], F, [.88, .85, .8, .75, .7, .62, .58, .6, .62, .68]],              // Japón
+    [100, 123, 21, 41, [2, 3, 4, 8], F, [.68, .55, .42, .34, .24, .22, .18, .12, .08, .2]],         // China
+    [68, 91, 6, 30, [1, 2, 4], F, [.65, .55, .45, .42, .38, .35, .28, .18, .14, .15]],              // India
+    [91, 110, 8, 24, [1, 2, 4], J, [.93, .92, .9, .88, .86, .84, .8, .7, .58, .42]],                // Indochina
+    [105, 115, -9, -5.7, [1, 2], J, [.92, .88, .8, .7, .6, .55, .4, .22, .15, .15]],               // Java
+    [117, 127, 5, 19, [1, 2], J, [.96, .95, .94, .93, .92, .9, .86, .7, .5, .25]],                  // Filipinas
+    [94, 141, -9, 8, [1, 2], J, [.97, .97, .96, .96, .95, .95, .93, .88, .82, .55]],                // Sumatra, Borneo, Célebes, Molucas
+    [-96, -66, 29, 47.5, [3, 8], F, [.88, .88, .86, .84, .84, .86, .76, .4, .42, .5]],              // este de EE. UU.
+    [-100, -77, 7, 22, [1, 2], J, [.86, .7, .52, .6, .64, .74, .7, .6, .5, .4]],                    // Mesoamérica: claros mayas y bosque que vuelve tras 1500
+    [-85, -60, 10, 24, [1, 2], J, [.9, .9, .86, .85, .8, .8, .55, .35, .25, .3]],                   // Caribe
+    [-54, -34, -30, -5, [1, 3, 4], J, [.9, .9, .9, .88, .88, .86, .8, .6, .3, .14]],                 // mata atlántica
+    [-80, -45, -14, 8, [1], J, [.98, .97, .96, .95, .94, .97, .97, .97, .96, .84]],                  // Amazonia
+    [-16, 11, 4, 9.5, [1, 2], J, [.9, .88, .85, .82, .8, .78, .72, .6, .45, .25]],                   // selva guineana
+    [43, 51, -26, -11, [1, 2, 4, 3], J, [.9, .9, .88, .8, .7, .65, .55, .4, .3, .16]],                // Madagascar
+    [166, 179, -47.5, -34, [3], F, [.85, .85, .85, .85, .56, .54, .5, .3, .25, .26]],                 // Nueva Zelanda: la quema maorí hacia 1300
+  ];
+  const cub = (c, y) => { if (y <= AN[0]) return c[0]; for (let k = 1; k < AN.length; k++) if (y <= AN[k]) { const q = (y - AN[k - 1]) / (AN[k] - AN[k - 1]); return c[k - 1] + (c[k] - c[k - 1]) * q; } return c[c.length - 1]; };
+  // Sáhara: hasta qué latitud llegaba la hierba. El periodo húmedo se cerró por pasos entre el 4000 y el 2200 a. C.; el juego empieza en el 3000 a. C.
+  const SAH = [[-3000, 23.5], [-2200, 19.5], [-1000, 17], [0, 15]], lim = y => { if (y >= 0) return 0; if (y <= -3000) return 23.5; for (let k = 1; k < SAH.length; k++) if (y <= SAH[k][0]) { const a = SAH[k - 1], b = SAH[k]; return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]); } return 0; };
+  const flex = t => t === T.GRASS || t === T.PLAINS || t === F || t === J;
+  const P = { g: null, reg: null, u: null, n: null };
+  function prepara() {   // región y puesto (0..1) de cada casilla: las primeras en arbolarse son las que hoy tienen bosque y las manchas de alrededor
+    if (P.g === G.seed && P.u && P.u.length === G.tbase.length) return P;
+    const N = MAP_W * MAP_H, C = window.__mundoReal.clase(), b = G.tbase, reg = new Int8Array(N).fill(-1), u = new Float32Array(N), nz = new Float32Array(N), L = REG.map(() => []);
+    for (let y = 0; y < MAP_H; y++) { const lat = yToLat(y); if (Math.abs(lat) > 62) continue; for (let x = 0; x < MAP_W; x++) { const i = y * MAP_W + x; if (b[i] <= 1) continue; const lon = xToLon(x);
+      nz[i] = Math.max(0, Math.min(1, (vnoise(x * .17, y * .17, 8101) * .6 + vnoise(x * .45, y * .45, 8102) * .4 - .22) / .56));
+      if (!flex(b[i])) continue;
+      for (let r = 0; r < REG.length; r++) { const R = REG[r]; if (lon < R[0] || lon > R[1] || lat < R[2] || lat > R[3] || R[4].indexOf(C[i]) < 0) continue; reg[i] = r; L[r].push(i); u[i] = nz[i] - (b[i] === F || b[i] === J ? .4 : 0); break; } } }
+    for (const l of L) { l.sort((p, q) => u[p] - u[q] || p - q); l.forEach((i, k) => { u[i] = (k + .5) / l.length; }); }
+    P.g = G.seed; P.reg = reg; P.u = u; P.n = nz; return P;
+  }
+  window.__epocaY = () => { try { if (G.turn <= 1 && G.startEra > 0 && typeof ERA_START_TURN !== 'undefined') return turnYear(ERA_START_TURN[G.startEra]); } catch (e) { /* ok */ } return turnYear(); };
+  // se llama desde applyClimateDrift con el terreno ya calculado para ese año; nuevo = al crear la partida o al ponerla al día
+  window.__epocaVeg = function (out, y, force) {
+    if (!G || G.rand || (typeof RAND !== 'undefined' && RAND.on) || !window.__mundoReal || G.tbase.length !== MAP_W * MAP_H) return false;
+    try {
+      const nuevo = !!force || !!G._vegYa; if (nuevo || G.vy0 == null) G.vy0 = y;
+      const q = prepara(), C = window.__mundoReal.clase(), b = G.tbase, junto = new Uint8Array(b.length), li = lim(y), fr = warmAt(y) - warmAt(2000);
+      for (const c of G.cities) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (c.y + dy >= 0 && c.y + dy < MAP_H) junto[(c.y + dy) * MAP_W + nrmX(c.x + dx)] = 1;
+      const casa = (i, t) => { if (!G.res || !G.res[i]) return true; const L = RES_TERRAIN[RES_KEYS[G.res[i] - 1]]; return !L || L.indexOf(t) >= 0; };
+      const cv = REG.map(R => [cub(R[6], y), cub(R[6], G.vy0)]);
+      for (let i = 0; i < b.length; i++) {
+        if (out[i] <= 1 || (G.tmod && G.tmod[i])) continue;
+        if (fr < -.3 && out[i] !== b[i]) {   // Pequeña Edad de Hielo: la tundra baja en frente, no a puntos sueltos; selvas y desiertos no se salpican
+          if (out[i] === T.TUNDRA || b[i] === T.DESERT || b[i] === J) out[i] = b[i];
+        }
+        if (fr < -.3 && flex(b[i]) && C[i] >= 9) {   // hasta unos 2° más cerca del ecuador que hoy
+          const la = yToLat((i / MAP_W) | 0), paso = la > 0 ? -MAP_W : MAP_W, m = Math.round(-fr * 8 * (1.1 - q.n[i]));
+          if (Math.abs(la) > 55) for (let k = 1; k <= m; k++) if (b[i + paso * k] === T.TUNDRA) { out[i] = T.TUNDRA; break; }
+        }
+        const t = out[i]; let v = t; const r = q.reg[i], ya = G.terrain[i];
+        if (r >= 0 && flex(t)) {
+          const mio = G.tileOwner[i] >= 0, bosque = q.u[i] < (mio ? cv[r][0] : cv[r][1]);
+          if (bosque) { v = t === F || t === J ? t : REG[r][5]; if (!(ya === F || ya === J) && (!nuevo || junto[i] || (G._vegYa && mio))) v = b[i] === F || b[i] === J ? ya : t; }
+          else if (t === F || t === J) v = q.n[i] < .7 ? T.GRASS : T.PLAINS;
+        } else if (li && b[i] === T.DESERT && (C[i] === 6 || C[i] === 7)) {
+          const x = i % MAP_W, la = yToLat((i / MAP_W) | 0), lo = xToLon(x), n = q.n[i]; v = T.DESERT;
+          if (lo > -18 && lo < 38 && la > 0 && la < 32) {   // Sáhara
+            const d = li - la + (n - .5) * 5 - (lo > 24 ? 1.5 : 0);   // el este se secó antes
+            if (d > 6 && n < .22) v = F; else if (d > 3.5) v = n < .6 ? T.GRASS : T.PLAINS; else if (d > 0) v = T.PLAINS;
+          } else if (y < -1800 && lo >= 38 && lo < 60 && la > 10 && la < 31) { if (n < .5 * (-1800 - y) / 1200 + (la < 20 ? .15 : 0)) v = T.PLAINS; }   // Arabia
+          else if (y < -1700 && lo > 66 && lo < 76 && la > 22 && la < 31) { if (n < .8 * (-1700 - y) / 1300) v = n < .3 ? T.GRASS : T.PLAINS; }   // valle del Indo y Thar
+        }
+        if (v !== t && v !== b[i] && !casa(i, v)) v = t;
+        if ((v === T.DESERT || v === T.TUNDRA) && ya !== v && ya > 1 && y > -900 && G.tileOwner[i] >= 0 && (!nuevo || G._vegYa)) v = ya;   // no se le seca ni se le hiela el campo a una ciudad en marcha
+        if (v !== ya && G.imp && G.imp[i] && !(ya <= 1)) v = ya;   // lo trabajado se queda como está
+        out[i] = v;
+      }
+      // rehacer el mapa pintado cuesta lo mismo por once casillas que por mil (unos 2 s sin tarjeta gráfica): los cambios menudos esperan a juntarse
+      if (!nuevo) { let n = 0; for (let i = 0; i < out.length && n < 150; i++) if (out[i] !== G.terrain[i] && !G.cmap.has(i) && !G.umap.has(i)) n += (out[i] <= 1) !== (G.terrain[i] <= 1) ? 150 : 1; if (n < 150) out.set(G.terrain); }
+      return true;
+    } catch (e) { console.error('[vegetacion_epocas]', e); return false; }
+  };
+  // partidas ya empezadas: una vez, los bosques de su año en tierra sin dueño
+  const _dg = deserializeGame;
+  deserializeGame = function () {
+    const r = _dg.apply(this, arguments);
+    try { if (G && !G.rand && G.vy0 == null && G.tbase) { G._vegYa = 1; try { applyClimateDrift(true); } finally { delete G._vegYa; } } } catch (e) { console.error('[vegetacion_epocas] cargar', e); }
+    return r;
+  };
+})();
+/* [/vegetacion_epocas] */
+/* [ciudades_siguen] el cambio de terreno no puede dejar fuera a ninguna ciudad que ya salía al empezar cada época (24l64).
+   Tras repartir las ciudades se busca cuáles de esa lista faltan. A cada una se le hace sitio: en su casilla o a una o dos, corriendo una casilla (tres como mucho) a las vecinas
+   que estorban o, si no hay otra forma, quitando una vecina que antes salía menos veces que ella. Se respeta la distancia mínima. Solo partidas nuevas. */
+(function () {
+  const EN = window.IMP_LANG === 'en', L = `Acapulco:44cat,149,117,2,1;54cat,149,117,2,1
+Aceh:44neu,572,149,3,1;54neu,572,149,2,1
+Adelaida|Adelaide:64ing,665,260,3,1
+Adrianópolis|Adrianople:64isl,423,55,7,1;74isl,423,55,9,1
+Adulis:24afr,452,120,3,1
+Adén|Aden:14neu,463,128,2,1;24neu,463,128,2,1;34neu,463,128,2,1;44neu,463,128,2,1;54neu,463,128,2,1;64ing,463,128,2,1;74neu,463,128,2,1
+Agadez:44neu,382,117,2,1;54neu,382,117,2,1
+Agra:34ind,534,91,2,1;44ind,534,91,5,1;54ind,534,91,7,1;64ind,534,91,8,1;74ind,534,91,10,1
+Ahmedabad:34neu,522,100,4,1;44ind,522,100,4,1;54ind,522,100,3,1;61ind,522,100,7;74ind,522,100,9,1
+Ahvaz:44per,470,80,4,1;54per,470,80,6,1;64per,470,80,7,1;73per,470,80,9
+Alejandría|Alexandria:24egy,431,79,3,1;34egy,428,80,4,1;44isl,428,80,3,1;54isl,428,80,2,1;64isl,428,80,5,1
+Alepo|Aleppo:34egy,446,67,5,1;44isl,446,67,4,1;54isl,446,67,6,1;64isl,446,67,7,1;74isl,446,67,9,1
+Alesia:11fra,375,43,3
+Amberes|Antwerp:34pro,374,36,3,1
+Ambon:44ned,643,175,1,1;54ned,643,175,1,1
+Ankara:34isl,436,59,3,1;64isl,436,59,7,1;74isl,436,59,9,1
+Antananarivo:44neu,468,218,1,1;54neu,468,218,2,1;64neu,468,218,3,1
+Arcángel|Arkhangelsk:44rus,453,16,2,1;54rus,453,16,2,1;64rus,453,16,7,1
+Arequipa:44cat,210,212,3,1;54cat,210,212,4,1;64inc,210,212,4,1
+Argel|Algiers:34car,372,66,2,1;44isl,372,66,4,1;54isl,372,66,3,1;64fra,372,66,7,1;74isl,372,66,9
+Astracán|Astrakhan:34neu,469,45,2,1;44rus,469,45,2,1;54rus,469,45,3,1;64rus,469,45,7,1
+Asuka:24jap,660,72,4,1
+Asunción:44cat,241,236,2,1;54cat,241,236,2,1;64neu,241,236,3,1
+Atenas|Athens:14gre,417,63,3,1;24gre,417,63,3,1;34isl,417,63,2,1;44isl,417,63,2,1;54gre,417,63,8,1;64gre,417,63,9,1;74gre,417,63,11,1
+Atlanta:64usa,183,73,7,1;74usa,183,73,9,1
+Auckland:64ing,743,264,3,1
+Augsburgo|Augsburg:34pro,389,41,3,1
+Ava:54sea,575,101,6,1
+Avraga:24mon,601,44,3,1
+Awdaghust:14mal,344,113,2,1
+Axum|Aksum:24afr,449,125,4,1;34afr,448,124,3,1;44afr,449,125,6,1;54afr,449,125,8,1;64afr,449,125,9,1;74afr,449,125,11,1
+Ayutthaya:34sea,583,124,5,1;44sea,583,124,6,1;54sea,583,124,8,1;64sea,583,124,9,1;74sea,583,124,11,1
+Babilonia|Babylon:14mso,461,76,3,1
+Bagdad|Baghdad:34per,461,74,4,1;44isl,461,74,5,1;54isl,461,74,7,1;64isl,461,74,8,1;74isl,461,74,10,1
+Baltimore:54usa,199,60,6,1
+Bandar Abbas:53per,487,88,6;64per,487,88,7,1;74per,487,88,9,1
+Barcelona:24cat,370,56,3,1;34cat,370,56,4,1;44cat,370,56,4,1;54cat,370,56,6,1;64cat,370,56,6,1;74cat,370,56,9,1
+Bari:44cat,403,57,4,1;54ita,403,57,6,1;64ita,403,57,7,1;74ita,403,57,9,1
+Basora|Basra:71isl,469,81,9
+Batavia:44ned,596,183,3,1;54ned,596,183,3,1;64ned,596,183,3,1
+Battambang:64sea,589,127,2,1
+Belgrado|Belgrade:44isl,409,48,3,1;54isl,409,48,3,1;64neu,409,48,3,1
+Belo Horizonte:74bra,270,221,9,1
+Belém:44por,260,169,2,1;54por,260,169,3,1;64bra,260,169,7,1;74bra,260,169,9,1
+Benarés|Benares:34ind,545,94,3,1;44ind,544,95,4,1;54ind,544,95,6,1;64ind,544,95,7,1;74ind,544,95,9,1
+Benguela:44por,394,201,1,1;54por,394,201,1,1
+Benín|Benin City:34neu,377,147,2,1;44neu,377,147,2,1;54neu,377,147,2,1;64neu,378,147,2,1;74neu,377,147,2,1
+Berber:44afr,434,112,4,1;54afr,434,112,6,1;64isl,434,112,7,1;74afr,434,112,9,1
+Bergen:44neu,376,21,2,1;54neu,376,21,2,1
+Berlín|Berlin:34pro,394,33,2,1;44pro,394,34,6,1;54pro,394,34,8,1;64pro,394,34,9,1;74pro,394,34,11,1
+Białystok:51pol,416,33,7;63pol,416,33,8;71pol,416,33,10
+Bidar:34neu,533,114,3,1
+Bilbao:64cat,359,52,5,1
+Biskupin:14pro,403,33,2,1
+Bogotá:34neu,206,153,2,1;44cat,205,152,3,1;54cat,205,152,4,1;64neu,205,152,4,1;74neu,205,152,2,1
+Bombay:54ing,523,111,6,1;64ind,523,111,7;74ind,523,111,9,1
+Boroa:44neu,206,268,2,1;54neu,206,268,2,1
+Boston:44ing,212,53,2,1;54usa,211,53,7,1;64usa,211,53,8,1;74usa,211,53,10,1
+Brasilia|Brasília:74bra,261,210,10,1
+Brest:73fra,355,41,9
+Bridgetown:41ing,233,127,2
+Brisbane:64ing,696,241,3,1
+Bristol:34ing,360,37,3,1;44ing,360,36,5,1;54ing,360,36,7,1;64ing,360,36,8,1;74ing,360,36,10,1
+Brunéi|Brunei:44neu,614,151,2,1;54neu,614,151,2,1
+Bruselas|Brussels:43cat,375,39,4;53pro,375,39,4;63neu,375,39,5
+Bucarest|Bucharest:54isl,422,49,3,1;64neu,422,49,4,1
+Buda:34neu,406,43,4,1;44isl,407,43,3,1;54pro,406,43,6,1
+Budapest:64pro,406,43,7,1
+Buenos Aires:44cat,239,259,2,1;54cat,239,259,4,1;64neu,239,259,6,1
+Bujara|Bukhara:44neu,505,59,3,1;54neu,505,59,3,1
+Burdeos|Bordeaux:34fra,363,49,3,1;44fra,364,48,5,1;54fra,364,48,7,1;64fra,364,48,8,1;74fra,364,48,10,1
+Burgos:34cat,357,53,3,1;44cat,357,53,5,1;54cat,357,53,6,1;74cat,357,53,9,1
+Busan:54kor,645,69,6,1;63kor,645,69,8;73kor,645,69,10
+Cabo Francés|Cap-Français:54fra,209,109,3,1
+Cagliari:34cat,385,60,2,1;44cat,385,60,4,1;54ita,385,60,6,1;64ita,385,60,7,1;74ita,385,60,9,1
+Cahokia:14neu,170,61,2,1;24neu,170,61,2,1
+Cahuachi:14inc,203,207,2,1
+Cajamarca:64inc,195,186,8,1;74inc,195,186,10,1
+Calcuta|Calcutta:54ing,556,101,6,1;64ind,556,101,7;74ind,556,101,9
+Calicut:34neu,529,132,2,1;44neu,529,132,2,1;54neu,529,132,2,1;64ind,529,132,3,1;74neu,529,132,2,1
+Camulodunum:11ing,367,35,3
+Candia:44ita,419,69,2,1
+Candía|Candia:34ita,419,69,3,1
+Canterbury:21ing,368,35,3
+Cantón|Canton:34bud,610,100,5,1;44bud,610,100,4,1;54bud,610,100,6,1;64bud,610,100,7;74bud,610,100,9,1
+Capua:14ita,397,56,2,1
+Caracas:44cat,220,135,2,1;54cat,220,135,4,1;64neu,220,135,4,1
+Cartagena de Indias:44cat,202,135,3,1;54cat,202,135,4,1;64neu,202,135,3,1
+Cartagena:24cat,363,64,3,1
+Cartago Nova|Carthago Nova:14car,363,64,2,1
+Cartago|Carthage:14car,388,66,3,1
+Cayena|Cayenne:44fra,252,151,2,1;52fra,252,151,3;64fra,252,151,3,1
+Cebú|Cebu:44cat,633,135,2,1;54cat,633,135,2,1;64cat,632,134,3,1
+Cempoala:74mes,157,110,10,1
+Chajar|Chahar:34mon,615,53,2,1
+Champotón:63may,168,111,8;73may,168,111,10
+Chan Chan:24inc,194,188,3,1;34inc,194,188,4,1
+Chang'an:24bud,601,72,4,1
+Changsha:54bud,610,87,4,1;64bud,610,87,4,1
+Charcas:34inc,224,219,2,1
+Charleston:54usa,192,75,7,1;64usa,192,75,3,1
+Chengdu:24bud,590,80,3,1
+Chengdú|Chengdu:34bud,590,81,4,1;44bud,590,80,5,1;54bud,590,80,7,1;64bud,590,80,8,1;74bud,590,80,10,1
+Chetumal:33may,175,112,2;64may,174,112,7,1;74may,174,112,9,1
+Chiang Mai:34neu,579,112,3,1;64sea,579,112,3,1
+Chicago:64usa,175,54,7,1;74usa,175,54,9,1
+Chichén Itzá:24may,174,106,3,1
+Chihuahua:54cat,136,86,2,1;64mes,136,86,2,1
+Choibalsan:64mon,613,42,8,1;74mon,613,42,9,1
+Cincinnati:64usa,182,61,7,1;74usa,182,61,9,1
+Ciudad de México|Mexico City:44cat,152,109,5,1;54cat,152,109,6,1;64mes,152,109,9,1;74mes,152,109,11,1
+Ciudad del Cabo|Cape Town:54ned,405,257,3,1;64ing,405,257,7,1;74ing,405,257,9,1
+Cochabamba:64neu,223,214,8,1;74inc,223,214,10,1
+Colombo:34neu,538,145,2,1;44por,538,145,3,1;54ned,538,145,3,1;64ing,538,145,4,1;74neu,538,145,2,1
+Colonia|Cologne:24pro,380,34,3,1;34pro,380,36,4,1;44pro,380,36,5,1;54pro,380,36,7,1;64pro,380,36,8,1;74pro,380,36,10,1
+Comayagua:44cat,176,124,2,1;54cat,176,124,2,1
+Concepción:44cat,208,262,2,1;54cat,208,262,2,1;64neu,207,264,3,1
+Constantinopla|Constantinople:24gre,428,57,4,1
+Copenhague|Copenhagen:34neu,392,26,3,1;44neu,392,28,3,1;54neu,392,28,4,1;64neu,392,28,5,1
+Copán:24may,171,124,3,1
+Corfú|Corfu:34ita,408,59,2,1;44ita,408,59,2,1;54gre,408,58,6,1;64gre,408,58,7,1;74gre,408,58,9,1
+Cork:52ing,347,35,6;64ing,347,35,7,1;74ing,347,35,9,1
+Cracovia|Krakow:34pol,408,37,4,1;44pol,409,37,6,1;54pol,409,37,8,1;64pol,409,37,9,1;74pol,409,37,11,1
+Ctesifonte|Ctesiphon:24per,462,75,4,1
+Cuiabá:54por,244,209,2,1;64bra,244,209,2,1;74bra,244,209,9,1
+Cuicuilco:14mes,152,109,2,1
+Curitiba:74bra,259,236,9,1
+Cuzco|Cusco:34inc,209,204,6,1;44cat,209,204,4,1;54cat,209,204,4,1;64inc,209,204,9,1;74inc,209,204,11,1
+Córdoba del Tucumán:44cat,226,251,2,1;54cat,226,251,3,1;64neu,226,251,3,1
+Córdoba:22car,355,63,4
+Cần Thơ:43vie,593,137,4
+Cổ Loa:14vie,594,105,3,1
+Daca|Dhaka:44ind,561,98,4,1
+Dakar:64fra,328,123,7,1;74fra,328,123,9,1
+Dalanzadgad:64mon,591,51,7,1;74mon,591,51,9,1
+Dallas:64usa,156,75,7,1
+Damasco|Damascus:24isl,444,73,3,1;34egy,444,73,5,1;44isl,444,73,5,1;54isl,444,73,7,1;64isl,444,73,8,1;74isl,443,73,10,1
+Datong:34bud,610,58,3,1
+Debre Berhan:34afr,451,137,2,1;44afr,451,137,4,1;54afr,451,137,6,1;64afr,451,137,7,1;74afr,451,137,9,1
+Delhi:34ind,532,86,4,1;44ind,532,86,6,1;54ind,532,86,8,1;64ind,532,86,9,1;74ind,532,86,11,1
+Denver:64usa,138,59,7,1;74usa,138,59,9,1
+Detroit:54ing,185,54,1,1;64usa,185,54,7,1;74usa,185,54,9,1
+Diriyah:54neu,466,96,2,1
+Diyarbakır:34per,452,66,3,1
+Djenné:24mal,355,125,3,1;34mal,355,125,3,1;44mal,355,125,5,1;54mal,355,125,7,1;64mal,355,125,8,1;74mal,355,125,10,1
+Dublín|Dublin:34ing,352,32,2,1;44ing,352,32,5,1;54ing,352,32,7,1;64ing,352,32,8,1;74ing,352,32,10,1
+Dubrovnik:44neu,404,52,2,1;54neu,404,52,2,1;64pro,404,52,2,1;74neu,404,52,2,1
+Durango:44cat,140,96,2,1;54cat,140,96,3,1
+Dzibilchaltún:14may,171,105,2,1
+Dánzig|Danzig:34pol,406,31,4,1
+Ecbatana:14per,470,71,2,1
+Edimburgo|Edinburgh:34neu,358,28,3,1;44ing,358,28,5,1;53ing,358,28,7;63ing,358,28,8;73ing,358,28,10
+Edirne:34isl,422,55,4,1
+Edo:34jap,667,69,2,1;44jap,667,68,5,1;54jap,667,68,7,1;64jap,667,68,8,1;74jap,667,68,10,1
+Ekaterimburgo|Yekaterinburg:54rus,496,26,6,1;64rus,496,26,7,1;74rus,496,26,9,1
+El Cairo|Cairo:34egy,433,82,7,1;44isl,433,82,5,1;54isl,433,82,7,1;64isl,433,82,8,1;74isl,433,82,10,1
+El Mirador:14may,171,114,3,1
+Elmina:34por,362,150,2,1;44ned,362,150,2,1;54ned,362,150,2,1;64ing,362,150,2,1;74neu,362,150,2,1
+Erdenet:74mon,589,41,10,1
+Erzurum:44isl,455,59,2,1;54isl,455,59,2,1
+Esmirna|Smyrna:44isl,424,62,3,1;54isl,424,62,4,1;64isl,424,62,5,1
+Estadacona|Stadacona:34neu,211,44,2,1
+Estambul|Istanbul:34isl,428,57,6,1;44isl,429,56,6,1;54isl,428,57,8,1;64isl,428,57,9,1;74isl,428,57,11,1
+Estocolmo|Stockholm:34neu,405,23,2,1;44neu,405,21,2,1;54neu,405,21,2,1;64neu,405,21,2,1;74neu,405,21,2,1
+Estrasburgo|Strasbourg:34pro,382,41,3,1;44fra,382,41,3,1;54fra,382,41,3,1;64pro,382,41,7,1
+Famagusta:34ita,439,70,2,1
+Fez:34car,354,72,6,1;44neu,351,75,4,1;54neu,351,75,4,1;64neu,351,75,4,1
+Filadelfia|Philadelphia:54usa,204,60,8,1;64usa,204,60,9,1;74usa,203,62,11,1
+Fort-de-France:43fra,233,123,2;54fra,233,123,3,1;64fra,233,123,3,1;74fra,233,123,3,1
+Fortaleza:64bra,282,176,3,1;74bra,282,176,9,1
+Fukuoka:44jap,646,74,5,1;54jap,646,74,7,1;64jap,646,74,8,1;74jap,646,74,10,1
+Fuzhou:34bud,624,92,3,1;44bud,623,92,3,1;54bud,623,92,4,1;64bud,623,92,7,1;74bud,623,92,9,1
+Gadir:14cat,352,66,2,1
+Gao:34mal,365,119,5,1;44mal,365,118,5,1;54mal,365,118,7,1;64mal,365,118,8,1;74mal,365,118,10,1
+Gaur:34neu,556,95,3,1
+Gdansk:44pol,401,26,4,1;54pol,401,26,3,1;64pro,401,26,4,1;74neu,402,26,2,1
+Gerrha:14isl,473,93,2,1
+Glasgow:51ing,356,28,6;61ing,356,28,7;71ing,356,28,9
+Goa:34neu,525,121,2,1;44por,525,121,4,1;54por,525,121,6,1;64por,525,121,7,1;74por,525,121,10,1
+Goiás:54por,257,210,2,1
+Gondar:44afr,445,130,5,1;54afr,445,130,7,1;64afr,445,130,8,1;74afr,445,130,10,1
+Gran Zimbabue|Great Zimbabwe:34neu,432,222,2,1
+Granada:34car,357,64,5,1;44cat,358,64,4,1;54cat,357,65,6,1;74cat,358,64,9,1
+Guadalajara:44cat,142,107,3,1;54cat,142,107,4,1;64mes,141,109,4,1
+Guatemala:44cat,169,123,3,1;54cat,169,123,4,1;64may,169,123,4,1
+Guayaquil:44cat,191,171,2,1;54cat,191,171,3,1;64neu,191,171,3,1
+Gyeongju:34kor,645,68,2,1;44kor,645,68,5,1
+Hakata:34jap,647,74,3,1
+Halifax:54ing,228,49,6,1;64ing,228,49,7,1;74ing,228,49,9,1
+Hallstatt:14pro,396,42,3,1
+Hamadán|Hamadan:42per,470,71,4;53per,470,71,6;63per,470,71,7;73per,470,71,9
+Hamburgo|Hamburg:44pro,387,32,5,1;54pro,387,32,7,1;64pro,387,32,8,1;74pro,387,32,10,1
+Hamhung:34kor,641,59,2,1;51kor,641,59,6
+Hangzhou:34bud,625,80,5,1;44bud,625,82,4,1;54bud,625,82,6,1;64bud,625,82,7,1;74bud,625,82,9,1
+Hankou:44bud,612,82,4,1;54bud,612,82,6,1;64bud,612,82,7,1
+Haojing:14bud,601,72,3,1
+Harar:34neu,456,138,3,1;44afr,456,138,5,1;54afr,456,138,7,1;64afr,456,138,8,1;74afr,456,138,10,1
+Hatun Qolla:34inc,213,209,3,1;74inc,213,209,9,1
+Hawái|Hawaii:34neu,29,109,2,1;44neu,29,109,2,1;54neu,29,109,2,1;64neu,29,109,2,1;74neu,29,109,2,1
+Heraclión|Heraklion:54gre,421,70,7,1;64isl,421,70,8,1;74gre,421,70,10,1
+Herat:34neu,500,72,4,1;64neu,500,72,7,1;74per,500,72,9,1
+Heuneburg:14pro,386,42,2,1
+Hiroshima:44jap,652,71,4,1;54jap,652,71,6,1;64jap,652,71,7,1;74jap,652,71,9,1
+Houston:64usa,159,83,7,1;74usa,159,83,9,1
+Huacas de Moche:14inc,194,188,3,1
+Huari:24inc,205,202,4,1
+Huaxyacac:34mes,155,118,2,1
+Hugli:44ind,556,101,4,1
+Huánuco Pampa:34inc,199,193,2,1;74inc,199,193,9,1
+Huế:44vie,598,118,5,1;54vie,598,118,7,1;64vie,598,118,8,1;74vie,598,118,10,1
+Hyderabad:44ind,535,115,4,1;54ind,535,115,4,1;64ind,535,115,7,1;74ind,535,115,9,1
+Iași:44neu,425,44,2,1
+Ikh Khüree:44mon,597,42,6,1;54mon,597,42,8,1;64mon,597,42,9,1
+Iquitos:64inc,207,176,1,1
+Irkutsk:54rus,591,34,2,1;64rus,591,34,7,1;74rus,591,34,9,1
+Isfahán|Isfahan:34per,477,76,4,1;44per,477,76,6,1;54per,477,76,8,1;64per,477,76,9,1;74per,477,76,11,1
+Istakhr:24per,481,81,3,1
+Ivolga:14mon,599,34,2,1
+Jamestown:44ing,199,65,2,1
+Jeonju:34kor,640,69,3,1;42kor,639,69,4
+Jerusalén|Jerusalem:14neu,441,78,3,1;24neu,441,78,3,1;34egy,442,78,3,1;44isl,441,78,4,1;54isl,441,78,6,1;64isl,441,78,7,1;74isl,441,78,9,1
+Jiankang:24bud,622,77,3,1
+Jinan:34bud,618,66,3,1;44bud,618,66,3,1;54bud,618,66,3,1;64bud,618,66,4,1;74bud,618,66,9,1
+Kabul:44ind,516,71,3,1;54neu,516,71,3,1;64neu,516,71,3,1
+Kaffa:34isl,442,48,3,1
+Kagoshima:34jap,648,79,2,1;44jap,648,79,2,1;54jap,649,79,6,1;64jap,649,79,7,1;74jap,649,79,9,1
+Kaifeng:34bud,613,71,4,1
+Kairuán|Kairouan:24car,387,68,3,1
+Kaminaljuyú:14may,169,123,2,1
+Kanazawa:44jap,661,65,4,1;54jap,661,65,6,1;64jap,661,65,7,1;74jap,661,65,9,1
+Kanchipuram:24ind,538,128,3,1
+Kandahar:54neu,507,78,3,1
+Kano:34neu,384,131,2,1;44neu,384,131,2,1;54neu,384,131,2,1;64neu,384,131,2,1;74neu,384,131,2,1
+Karakórum|Karakorum:34mon,588,44,2,1
+Kashgar:54bud,530,60,2,1
+Katmandú|Kathmandu:44neu,550,88,2,1;54neu,550,88,3,1
+Kayes:44mal,340,124,4,1;54mal,340,124,6,1;64mal,340,124,7,1;74mal,340,124,9,1
+Kazán|Kazan:34neu,471,28,2,1;44rus,471,28,3,1;54rus,471,28,3,1;64rus,471,28,4,1
+Kermanshah:71per,467,72,9
+Kermán|Kerman:34per,489,82,2,1;44per,489,81,4,1;54per,489,81,6,1;64per,489,81,7,1;74per,489,81,9,1
+Kherlen Bars:24mon,613,42,3,1
+Kherlen:34mon,608,43,2,1
+Khovd:44mon,562,43,5,1;54mon,562,43,7,1;64mon,562,43,8,1;74mon,562,43,10,1
+Kidal:54mal,368,113,6,1;64mal,368,113,7,1;74mal,368,113,9,1
+Kiev:24neu,431,37,2,1;34neu,431,37,2,1;44neu,431,37,2,1;54rus,431,37,3,1;64rus,431,37,4,1;74neu,431,37,2,1
+Kilwa:34neu,451,191,2,1
+Kingston:54ing,199,114,3,1;64ing,199,114,3,1
+Kioto|Kyoto:34jap,659,70,5,1;44jap,659,70,6,1;54jap,659,70,8,1;64jap,659,70,9,1;74jap,659,70,11,1
+Konya:34isl,436,64,3,1
+Koumbi Saleh:14mal,348,120,3,1
+Kumasi:54neu,362,145,3,1
+Kunming:34bud,587,95,3,1;44bud,587,95,3,1;54bud,587,95,6,1;64bud,587,95,7,1;74bud,587,95,9,1
+La Coruña|A Coruña:62cat,348,51,3
+La Habana|Havana:44cat,187,100,3,1;54cat,187,100,6,1;64cat,187,100,7,1;74cat,187,100,9,1
+La Meca|Mecca:34egy,451,104,3,1
+La Paz:44cat,218,212,3,1;54cat,218,212,4,1;64neu,218,212,7,1;74inc,218,212,9,1
+La Venta:14mes,163,113,3,1
+Lagos:64ing,373,146,3,1
+Lahore:34ind,526,78,4,1;44ind,526,78,4,1;54ind,526,78,6,1;64ind,526,78,7,1;74ind,526,78,9,1
+Lalibela:34afr,452,132,2,1;44afr,450,130,5,1;54afr,450,130,7,1;64afr,450,130,8,1;74afr,450,130,10,1
+Las Palmas:34cat,332,87,2,1
+León de Nicaragua:44cat,177,129,2,1;54cat,177,129,2,1
+León:44cat,352,54,4,1;54cat,352,54,6,1;74cat,352,54,9,1
+Leópolis|Lviv:44pol,419,38,3,1;54pro,419,38,3,1;64pro,417,38,4,1
+Lhasa:24neu,562,83,2,1;34neu,562,83,2,1;44neu,562,83,2,1;54neu,562,83,2,1;64neu,562,83,2;74bud,562,83,9,1
+Lilibeo|Lilybaeum:14car,393,64,2,1
+Lima:44cat,199,199,5,1;54cat,199,199,5,1;64inc,199,200,7,1;74inc,199,200,9,1
+Linzi:14bud,621,66,2,1
+Lisboa|Lisbon:34por,345,61,5,1;44por,345,61,6,1;54por,345,61,8,1;64por,345,61,9,1;74por,345,61,11,1
+Loango:34neu,391,178,2,1;44neu,391,178,2,1;54neu,391,178,2,1;64neu,391,178,2,1;74neu,391,178,2,1
+Londres|London:34ing,365,35,5,1;44ing,365,35,6,1;54ing,365,35,8,1;64ing,365,35,9,1;74ing,365,35,11,1
+Longcheng:14mon,587,43,3,1
+Los Ángeles|Los Angeles:64usa,109,73,7,1
+Lourenço Marques:54por,436,237,7,1;64por,436,237,8,1;74por,436,237,10,1
+Luanda:44por,394,190,5,1;54por,394,190,7,1;64por,394,190,8,1;74por,394,190,10,1
+Luang Prabang:64sea,586,109,7,1;74sea,586,109,9,1
+Lublin:34pol,414,37,2,1;43pol,414,37,5
+Lucknow:54ind,540,90,4,1;61ind,541,89,7;74ind,541,89,9,1
+Luoyang:24bud,609,71,3,1;44bud,609,71,4,1;54bud,609,71,6,1;64bud,609,71,7,1;74bud,609,71,9,1
+Luoyi:14bud,609,71,2,1
+Lyon:34fra,376,46,4,1;44fra,376,46,5,1;54fra,376,46,7,1;64fra,376,46,8,1;74fra,376,46,10,1
+Lübeck:34pro,389,31,3,1
+Madrid:44cat,357,58,5,1;54cat,357,58,7,1;64cat,357,58,8,1;74cat,357,58,10,1
+Madrás|Madras:44ind,539,127,4;54ing,539,127,6,1;63ind,539,127,7;74ind,539,127,9,1
+Madurái|Madurai:44ind,534,136,4,1;51ind,534,136,6;64ind,534,136,7,1;74ind,534,136,9,1
+Makassar:44neu,624,180,3,1;54ned,624,180,2,1;64ned,624,180,2,1
+Malaca|Malacca:34sea,587,158,4,1;44ned,587,158,5,1;54ned,587,158,7,1;64ing,587,158,8,1;74sea,587,158,10,1
+Managua:64neu,179,129,2,1
+Manaos|Manaus:64bra,235,174,2,1;74bra,235,174,9,1
+Manching:11fra,390,41,2
+Mandalay:64neu,573,103,4,1
+Manila:34neu,627,123,2,1;44cat,627,123,3,1;54cat,627,123,6,1;64cat,627,123,3,1;74cat,627,123,9,1
+Maní:34may,172,107,3,1;74may,171,106,11,1
+Mapungubwe:24zul,429,227,4,1
+Maracaibo:44cat,208,132,2,1;54cat,208,132,2,1;64neu,208,132,3,1
+Maracanda:14neu,510,59,2,1;24neu,510,59,2,1
+Marib:14isl,463,121,2,1
+Marrakech|Marrakesh:34car,347,77,3,1;44neu,346,77,3,1;54neu,346,77,3,1
+Marsella|Marseille:34fra,377,51,3,1;44fra,377,51,5,1;54fra,377,51,7,1;64fra,377,51,8,1;74fra,377,51,10,1
+Mascate|Muscat:44neu,492,99,2,1;54neu,492,99,2,1
+Mashhad:44per,494,67,4,1;54per,494,67,6,1;64per,494,67,7,1;74per,494,67,9,1
+Massawa:44afr,450,120,4,1;54afr,450,120,6,1;64afr,450,120,7,1;74afr,450,120,9,1
+Mataram:44neu,604,187,3,1
+Matola:14zul,436,238,2,1
+Matsumae:54jap,671,52,6,1
+Mbanza Kongo:34neu,396,183,3,1;44neu,396,183,3,1
+Meca|Mecca:24isl,450,105,4,1;44isl,451,105,4,1;54isl,451,105,6,1;64isl,451,105,7,1;74isl,451,105,9,1
+Medina:24isl,451,96,3,1;34egy,451,96,2,1;44isl,451,96,4,1;54isl,451,96,6,1;64isl,451,96,7,1;74isl,451,96,9,1
+Melbourne:63ing,678,267,3
+Mendoza:54cat,217,255,2,1
+Menfis|Memphis:14egy,433,84,2,1;24egy,433,84,4,1
+Meroe:14afr,439,118,2,1
+Miami:74usa,192,93,10,1
+Milán|Milan:34ita,385,48,6,1;44cat,385,48,5,1;54ita,385,48,7,1;64ita,385,48,8,1;74ita,385,48,10,1
+Mineápolis|Minneapolis:64usa,163,48,7,1
+Mitla:74mes,157,117,10,1
+Mogadiscio|Mogadishu:34neu,463,159,2,1;44neu,463,159,2,1;54neu,463,159,2,1;64neu,463,159,2,1;74neu,463,159,2,1
+Mokpo:74kor,639,70,10,1
+Mombasa:34neu,451,177,2,1;44por,451,177,2,1;54neu,451,177,2,1;64neu,451,177,2,1;74neu,451,177,2,1
+Monte Albán:14mes,156,117,2,1;24mes,156,117,3,1
+Monterrey de California|Monterey:54cat,101,65,1,1
+Monterrey:64mes,148,93,3,1
+Montevideo:54cat,244,259,2,1;64neu,244,259,4,1
+Montreal:44fra,206,47,1,1;54ing,206,47,2,1;64ing,206,47,5,1
+Moscú|Moscow:34rus,447,28,5,1;44rus,447,28,6,1;54rus,447,28,8,1;64rus,447,28,9,1;74rus,447,28,11,1
+Mosul:34per,458,67,2,1;64isl,458,67,3,1
+Mozambique:44por,453,208,2,1;54por,453,208,3,1;64por,453,208,3,1
+Msinga:51zul,429,244,7
+Multán|Multan:34ind,520,82,3,1
+Mzimkhulu:34zul,431,248,2,1;44zul,431,249,5,1
+Mzonjani:14zul,432,247,2,1
+Mérida:24cat,351,61,3,1;44cat,171,106,3,1;54cat,171,106,4,1;64mes,171,106,3,1
+Mörön:54mon,582,39,7,1;64mon,582,39,7,1;74mon,582,39,9,1
+Múnich|Munich:54pro,390,42,6,1;64pro,390,42,7,1;74pro,390,42,9,1
+Najrán|Najran:24isl,461,115,3,1
+Naju:54kor,639,70,7,1;64kor,639,70,8,1
+Nakhon Pathom:14sea,582,125,2,1;24sea,582,125,3,1
+Nakhon Si Thammarat:34sea,581,141,2,1
+Nancy:73fra,380,41,9
+Nankín|Nanjing:34bud,620,77,6,1;44bud,622,77,5,1;54bud,622,77,7,1;64bud,622,77,8,1;74bud,622,77,10,1
+Nantes:34fra,362,44,3,1;44fra,361,43,3,1;54fra,361,43,4,1;64fra,361,43,7,1;74fra,361,43,9,1
+Napata:14afr,434,112,2,1
+Ngazargamu:44neu,392,128,3,1;54neu,392,128,3,1
+Nha Trang:54vie,601,130,6,1;74vie,601,130,9,1
+Niani:24mal,345,132,4,1;34neu,345,132,3,1;44mal,345,132,6,1;54mal,345,132,8,1;64mal,345,132,9,1;74mal,345,132,11,1
+Nishapur:24per,492,67,3,1
+Nizhni Nóvgorod|Nizhny Novgorod:34rus,460,27,2,1;44rus,460,27,4,1
+Nojpetén:34may,171,117,2,1;44may,171,117,5,1;64may,171,117,8,1;74may,171,117,10,1
+Novosibirsk:74rus,545,29,9,1
+Noyon Uul:14mon,595,40,2,1
+Nueva Orleans|New Orleans:54cat,170,82,3,1;64usa,170,82,7,1;74usa,170,82,9,1
+Nueva York|New York:54usa,205,55,7,1;64usa,205,55,8,1;74usa,205,57,10,1
+Nueva Ámsterdam|New Amsterdam:44ned,205,57,2,1
+Numancia|Numantia:14cat,359,54,2,1
+Nápoles|Naples:34ita,398,57,6,1;44cat,397,57,5,1;54ita,397,57,7,1;64ita,397,57,8,1;74ita,397,57,10,1
+Nínive|Nineveh:14mso,458,66,2,1
+Nóvgorod|Novgorod:34rus,433,24,4,1;44rus,433,24,5,1;74rus,433,24,10,1
+Núremberg|Nuremberg:44pro,389,39,4,1;54pro,389,37,6,1;64pro,389,37,7,1;74pro,389,37,9,1
+Oaxaca:44cat,155,118,3,1;54cat,155,118,3,1;64mes,155,118,3,1
+Oc Eo:14sea,592,136,3,1
+Odesa:64rus,432,45,5,1
+Ojotsk|Okhotsk:44rus,676,23,2,1;54rus,676,23,3,1;64rus,676,23,3,1
+Olisipo:14neu,346,61,2,1;24neu,346,61,2,1
+Omsk:54rus,524,29,6,1;64rus,524,29,7,1;74rus,524,29,9,1
+Onondaga:34neu,200,52,2,1;44neu,201,51,2,1;54neu,201,50,2,1;74neu,201,51,2,1
+Oporto|Porto:34por,347,56,3,1;44por,346,55,5,1;54por,346,55,7,1;64por,347,55,8,1
+Ordos:34mon,601,59,2,1
+Ormuz|Hormuz:34neu,486,91,2,1;44neu,489,92,2,1;54neu,490,93,2,1;74neu,490,93,2,1
+Orán|Oran:44cat,365,68,2,1;54cat,365,68,2,1;64fra,365,68,3,1
+Ottawa:64ing,201,47,3,1
+Oudong:44sea,590,127,5,1;54sea,590,127,7,1;74sea,590,127,10,1
+Pachacámac:34inc,199,200,3,1
+Palembang:44neu,592,174,2,1;54neu,592,174,2,1
+Palermo:34cat,394,63,4,1;44cat,394,63,4,1;54ita,394,63,6,1;64ita,394,63,7,1;74ita,394,63,9,1
+Panamá|Panama:44cat,193,139,3,1;54cat,193,139,3,1;64neu,193,139,3,1
+Panyu:14neu,612,102,3,1;24neu,612,102,3,1
+Paramaribo:44ned,246,148,2,1;54ned,246,148,7,1;64ned,246,148,8,1;74ned,246,148,10,1
+París|Paris:24fra,370,38,3,1;34fra,369,40,6,1;44fra,370,39,6,1;54fra,369,40,8,1;64fra,370,39,9,1;74fra,369,40,11,1
+Pataliputra:14ind,549,93,3,1;24ind,549,93,4,1
+Patna:44ind,549,93,5,1;54ind,549,93,7,1;64ind,549,93,8,1;74ind,549,93,10,1
+Patras:54gre,412,63,7,1;64gre,412,63,8,1;74gre,412,63,10,1
+Pegu:34neu,574,116,3,1;44sea,570,105,4,1;54sea,570,105,6,1;64ing,574,116,3,1;74sea,570,105,9,1
+Pekín|Beijing:34bud,617,59,7,1;44bud,617,59,6,1;54bud,617,59,8,1;64bud,617,59,9,1;74bud,617,59,11,1
+Pella:14gre,414,57,2,1
+Pensacola:54ing,177,81,3,1
+Persépolis|Persepolis:14per,481,81,3,1
+Perth:64ing,616,252,2,1
+Peshawar:24ind,522,74,3,1
+Petra:14isl,442,83,3,1
+Phitsanulok:34sea,582,117,2,1
+Phnom Penh:34neu,592,132,3,1;44sea,592,132,5,1;54sea,591,132,7,1;64fra,591,133,8,1;74sea,591,132,10,1
+Phoenix:74usa,123,74,9,1
+Phongolo:24zul,434,240,3,1
+Pionyang|Pyongyang:42kor,637,60,5;51kor,637,60,7;61kor,636,60,7;71kor,636,60,9
+Pittsburgh:54usa,192,58,6,1
+Plymouth:52ing,355,38,6;64ing,355,38,7,1;71ing,355,38,9
+Pointe-à-Pitre:41fra,232,119,2
+Pondicherry:53fra,538,132,3
+Ponta Delgada:34por,310,64,2,1;44por,310,64,2,1;54por,310,64,3,1;64por,310,64,3,1;74por,310,64,3,1
+Port-Louis:54fra,490,222,1,1
+Porto Alegre:54por,254,248,2,1;64bra,254,248,3,1;74bra,254,248,9,1
+Potosí:44cat,223,220,5,1;54cat,223,220,4,1;64neu,223,220,7,1;74inc,223,220,9,1
+Poznań:34pol,401,34,3,1;44pol,402,34,5,1;54pol,402,34,7,1;64pol,402,34,8,1;74pol,402,34,10,1
+Praga|Prague:34pro,396,38,4,1;44pro,396,39,4,1;54pro,396,39,4,1;64pro,396,39,5,1
+Prey Nokor:44vie,598,135,5,1
+Pskov:34rus,427,25,3,1;44rus,427,25,4,1
+Pucará:14inc,213,208,2,1
+Puerto Príncipe|Port-au-Prince:64neu,209,112,3,1
+Q'umarkaj:34may,168,122,4,1;74may,167,123,10,1
+Qazvín|Qazvin:34per,473,68,2,1;42per,472,68,4;51per,472,68,6;61per,472,68,7;71per,472,68,9
+Quebec:44fra,211,44,2,1;54ing,211,44,3,1;64ing,211,44,3,1
+Quito:34inc,195,166,4,1;44cat,195,166,4,1;54cat,195,166,4,1;64neu,195,166,8,1;74inc,195,166,10,1
+Rangún|Rangoon:74sea,573,117,9,1
+Ratisbona|Regensburg:24pro,391,40,3,1
+Ray:24per,476,69,3,1
+Recife:44ned,290,188,3,1;54por,290,188,4,1;64bra,290,188,8,1;74bra,290,188,9,1
+Reims:73fra,375,40,9
+Riad|Riyadh:64neu,466,96,2,1
+Richmond:52usa,197,65,6
+Riga:44neu,418,25,3,1;54rus,418,25,3,1;64rus,418,26,4,1
+Rodas|Rhodes:54gre,426,67,6,1;64isl,426,67,7,1;74gre,426,67,9,1
+Roma|Rome:14ita,392,54,3,1;24ita,392,54,3,1;34ita,393,54,4,1;44ita,392,54,6,1;54ita,392,54,8,1;64ita,392,54,9,1;74ita,392,54,11,1
+Rosario:64neu,234,255,3,1
+Rzeszów:53pol,414,38,7;73pol,414,38,10
+Rávena|Ravenna:24ita,392,49,4,1
+Río de Janeiro|Rio de Janeiro:44por,272,229,3,1;54por,272,229,5,1;64bra,272,229,9,1;74bra,272,229,11,1
+Sagunto|Saguntum:14cat,365,59,3,1
+Saigón|Saigon:54vie,596,134,7,1;64fra,596,133,8,1;74vie,596,134,10,1
+Saint-Louis:44fra,330,120,2,1;54fra,330,118,1,1;64fra,330,118,3,1
+Sais:14egy,432,79,3,1
+Salt Lake City:64usa,123,57,2,1
+Salvador de Bahía|Salvador da Bahia:44por,282,202,4,1;54por,282,202,5,1
+Salvador:64bra,282,202,8,1;74bra,282,202,10,1
+Salónica|Thessaloniki:24gre,415,57,3,1;34isl,415,58,4,1;44isl,415,58,3,1;54gre,415,57,7,1;64isl,415,57,8,1;74gre,415,57,10,1
+Samarcanda|Samarkand:34neu,510,59,2,1;44neu,510,59,2,1;54neu,510,59,2,1;64rus,510,59,3,1;74neu,510,59,2,1
+Sambor Prei Kuk:24sea,592,128,4,1
+San Agustín|St. Augustine:44cat,189,82,1,1;54ing,189,82,3,1
+San Antonio:54cat,152,84,3,1
+San Diego:54cat,112,76,1,1
+San Francisco:64usa,100,64,7,1
+San José:64neu,184,135,2,1
+San Juan de Terranova|St. John’s:43ing,251,43,2;54ing,251,43,3,1;64ing,251,43,3,1
+San Juan:44cat,223,113,2,1;54cat,223,113,3,1;64cat,223,113,3,1
+San Luis|St. Louis:54cat,170,62,1,1;64usa,170,62,7,1;74usa,170,62,9,1
+San Miguel de Tucumán:44cat,224,239,1,1;54cat,224,239,2,1;64neu,224,239,3,1
+San Petersburgo|Saint Petersburg:54rus,431,22,6,1;64rus,431,22,7,1
+Sannai Maruyama:14jap,670,57,2,1
+Santa Cruz de Tenerife:44cat,330,86,2,1;54cat,330,86,3,1;64cat,330,86,3,1
+Santa Cruz de la Sierra:44cat,228,215,1,1;54cat,228,215,2,1
+Santa Fe:44cat,138,68,1,1;54cat,138,68,2,1;64usa,138,68,1,1
+Santiago de Chile:44cat,211,256,2,1;54cat,211,256,3,1;64neu,211,256,5,1
+Santiago de Cuba:44cat,202,107,2,1;54cat,202,107,3,1;64cat,202,107,3,1
+Santiago:74cat,347,52,9,1
+Santo Domingo:44cat,215,113,3,1;54cat,214,112,7,1;64neu,214,112,8,1;74cat,214,112,10,1
+Saná|Sanaa:44neu,461,121,3,1;54neu,461,121,3,1;64isl,461,121,3,1
+Sapporo:64jap,671,52,7,1;74jap,671,52,9,1
+Sarajevo:34isl,405,50,2,1
+Seattle:64usa,100,43,7,1
+Semarang:54ned,604,185,3,1;64ned,604,185,4,1
+Sendai:44jap,670,62,5,1;54jap,670,62,7,1;64jap,670,62,8,1;74jap,670,62,10,1
+Sennar:24afr,438,117,3,1;44afr,438,117,4,1;54afr,438,117,6,1;64isl,438,126,2,1;74afr,438,117,9,1
+Seringapatam:44ind,531,121,5,1;54ind,531,121,7,1;64ind,531,121,8,1;74ind,531,121,10,1
+Sevilla|Seville:34cat,352,64,5,1;44cat,352,65,6,1;54cat,352,65,8,1;64cat,352,65,9,1;74cat,352,65,11,1
+Seúl|Seoul:34kor,640,64,5,1;44kor,639,64,6,1;54kor,639,64,8,1;64kor,639,64,9,1;74kor,639,64,11,1
+Shenyang:44bud,632,55,3,1;54bud,632,55,3,1;64bud,632,55,7,1;74bud,632,55,9,1
+Shiraz:34per,480,81,4,1;44per,479,83,5,1;54per,479,83,7,1;64per,479,83,8,1;74per,479,83,10,1
+Sibir:34neu,513,23,2,1
+Sikasso:44mal,353,132,4,1;54mal,353,132,6,1;64mal,353,132,7,1;74mal,353,132,9,1
+Silver Leaves:14zul,431,232,3,1
+Singapur|Singapore:64ing,590,163,3,1
+Smolensk:44rus,435,30,5,1;54rus,435,30,7,1;64rus,435,30,8,1;74rus,435,30,10,1
+Sofía|Sofia:34isl,416,53,2,1;44isl,416,53,2,1;54isl,416,52,2,1
+Songkhla:64sea,583,144,2,1
+Surat:44ind,523,111,4,1
+Susa:14per,469,78,2,1
+Suzhou:54bud,627,77,6,1;64bud,627,77,7,1;74bud,627,77,9,1
+São Luís:44por,269,172,2,1;54por,269,172,3,1;64bra,269,172,3,1;74bra,269,172,9,1
+São Paulo:44por,264,231,1,1;54por,264,231,2,1;64bra,264,231,8,1;74bra,264,231,10,1
+Sídney|Sydney:64ing,692,257,7,1;74ing,692,257,9,1
+Sükhbaatar:64mon,596,37,7,1
+Tabriz:34per,465,63,5,1;44per,465,63,5,1;54per,465,63,7,1;64per,465,63,8,1;74per,465,63,10,1
+Tahití|Tahiti:34neu,42,215,2,1;44neu,42,215,2,1;54neu,42,215,2,1;64fra,42,215,2,1;74neu,42,215,2,1
+Tainan:54bud,625,100,2,1
+Tamworth:21ing,362,32,3
+Taos:34neu,137,66,2,1;74neu,138,68,2,1
+Tarento|Taranto:14ita,402,58,2,1
+Taskent|Tashkent:64rus,515,58,4,1
+Taxila:14ind,522,74,2,1
+Tebas|Thebes:14egy,436,93,2,1;24egy,436,93,3,1
+Tegucigalpa:64neu,177,124,2,1
+Teherán|Tehran:44per,475,69,5,1;54per,475,69,7,1;64per,475,69,8,1;74per,475,69,10,1
+Tenochtitlán|Tenochtitlan:34mes,152,109,7,1
+Teotihuacán:24mes,151,109,4,1
+Thukela:24zul,432,245,3,1
+Thuận Hóa:34vie,598,118,2,1
+Thăng Long:34vie,594,106,5,1;44vie,595,107,6,1;54vie,595,107,8,1;64vie,595,107,9,1;74vie,595,107,11,1
+Tiahuanaco:24inc,217,212,3,1
+Tiflis|Tbilisi:44neu,462,57,2,1;54neu,462,57,2,1;64rus,462,57,4,1
+Tikal:24may,171,116,4,1
+Tingis:14neu,352,71,2,1;24neu,353,69,2,1
+Tlaxcala:34neu,157,110,3,1
+Tobolsk:44rus,513,24,1,1
+Toledo:24cat,357,59,4,1;34cat,356,59,4,1
+Tombuctú|Timbuktu:24mal,359,117,3,1;34mal,359,117,4,1;44mal,359,117,5,1;54mal,359,117,7,1;64mal,359,117,8,1;74mal,359,117,10,1
+Tomsk:54rus,545,29,6,1;64rus,545,29,7,1
+Toronto:64ing,193,51,4,1
+Toulouse:34fra,368,51,4,1;44fra,369,51,3,1;54fra,369,51,3,1;64fra,369,51,7,1;74fra,369,51,9,1
+Tours:24fra,367,43,4,1
+Trebisonda|Trebizond:34isl,451,57,3,1
+Tremecén|Tlemcen:34car,362,70,4,1
+Trujillo:44cat,195,186,2,1;54cat,195,186,3,1
+Tréveris|Trier:24pro,380,39,4,1
+Trípoli|Tripoli:34car,394,75,2,1;44isl,394,75,2,1;54isl,394,75,6,1;64isl,394,75,7,1;74isl,394,75,9,1
+Tsaritsyn:54rus,461,41,7,1;64rus,461,41,7,1
+Tsukushi:24jap,648,74,3,1
+Tucsón|Tucson:54cat,125,77,1,1
+Tumipampa:34inc,194,173,4,1;74inc,194,173,9,1
+Tver:34rus,442,26,3,1;44rus,442,25,5,1
+Tánger|Tangier:44por,353,70,2,1;54neu,353,70,2,1;64neu,353,70,2,1;74neu,353,70,2,1
+Túnez|Tunis:34car,387,66,5,1;44isl,387,66,4,1;54isl,387,66,4,1;64neu,387,66,4,1;74isl,387,66,9,1
+Tống Bình:24vie,595,107,4,1
+Ujjain:14ind,529,100,2,1;24ind,529,100,3,1;44ind,529,100,4,1;54ind,529,100,6,1;64ind,529,100,7,1;74ind,529,100,9,1
+Uliastai:44mon,575,42,5,1;54mon,575,42,7,1;64mon,575,42,8,1;74mon,575,42,10,1
+Ulán Bator|Ulaanbaatar:74mon,597,42,11,1
+Valencia:34cat,364,60,5,1;44cat,364,60,5,1;54cat,364,60,7,1;64cat,364,60,8,1;74cat,364,60,10,1
+Varsovia|Warsaw:34pol,411,32,2,1;44pol,411,32,5,1;54pol,411,32,7,1;64pol,411,32,8,1;74pol,411,32,10,1
+Venecia|Venice:34ita,392,48,6,1;44ita,393,48,5,1;54ita,393,48,7,1;64ita,393,48,8,1;74ita,393,48,10,1
+Veracruz:44cat,157,110,3,1;54cat,157,110,3,1;64mes,157,110,3,1
+Viena|Vienna:34pro,401,41,4,1;44pro,402,41,5,1;54pro,401,41,7,1;64pro,401,41,8,1;74pro,401,41,10,1
+Vientián|Vientiane:44neu,587,114,2,1;54neu,587,114,2,1
+Vigan:64cat,626,115,3,1
+Vijayanagara:34neu,531,121,6,1
+Vila Rica:54por,271,223,4,1
+Vilna|Vilnius:34neu,420,30,3,1;44pol,420,30,4,1;54pol,420,30,3,1
+Vinh:34vie,594,112,2,1;44vie,594,112,5,1;54vie,594,112,7,1;64vie,594,112,8,1;74vie,594,112,10,1
+Vitória:44por,278,222,1,1
+Vladivostok:64rus,651,52,8,1;74rus,651,52,10,1
+Vladímir|Vladimir:34rus,453,28,2,1
+Volgogrado|Volgograd:74rus,461,41,9,1
+Vorónezh|Voronezh:64rus,450,35,7,1;74rus,450,35,9,1
+Vólogda|Vologda:34rus,452,23,2,1
+Walata:14mal,350,115,2,1;34mal,350,116,2,1;44mal,350,116,4,1;54mal,350,116,6,1;64mal,350,116,7,1;74mal,350,116,9,1
+Washington:64usa,198,61,8,1;74usa,198,61,9,1
+Willemstad:44ned,216,130,1,1;54ned,216,130,7,1;64ned,216,130,8,1;74ned,216,130,10,1
+Winchester:21ing,363,37,4
+Wirye:24neu,640,64,2,1
+Wuchang:34bud,612,81,3,1
+Wuhan:74bud,612,82,9,1
+Xi'an:34bud,601,72,4,1;44bud,601,72,5,1;54bud,601,72,7,1;64bud,601,72,8,1;74bud,601,72,10,1
+Yakutsk:44rus,646,19,1,1;54rus,646,19,1,1
+Yarkand:44neu,532,62,2,1
+Yaroslavl:44rus,452,25,4,1
+Yazd:34per,483,76,3,1;44per,483,77,4,1;54per,483,77,6,1;64per,483,77,7,1;74per,483,77,9,1
+Yeha:14afr,450,124,3,1
+York:34ing,363,30,3,1;51ing,363,31,6;61ing,363,31,7;71ing,363,31,9
+Yoshinogari:14jap,647,74,3,1
+Zacatecas:44cat,143,101,3,1;54cat,143,101,4,1
+Zanzíbar|Zanzibar:34neu,450,183,2,1;44neu,450,183,2,1;54neu,450,183,2,1;64neu,450,183,2,1;74neu,450,183,2,1
+Zaragoza:34cat,363,55,3,1;44cat,363,55,4,1;54cat,363,55,6,1;74cat,363,55,9,1
+Zeelandia:44ned,625,100,1,1
+eGoli:64zul,426,238,8,1;74zul,426,238,10,1
+eMakhosini:34zul,433,243,2,1;44zul,434,244,6,1;54zul,434,244,8,1
+eThekwini:74zul,432,247,11,1
+oNdini:64zul,434,244,9,1
+uMgungundlovu:64zul,429,247,8,1
+Ámsterdam|Amsterdam:44ned,375,34,6,1;54ned,375,34,8,1;64ned,375,34,9,1;74ned,375,34,11,1
+Éfeso|Ephesus:14gre,424,63,2,1
+Ötüken:24mon,584,42,4,1
+Đồ Bàn:34vie,601,125,2,1`;
+  // «Nombre|Name:» y por época: época, en cuántos de cuatro mapas salía, dueño, x, y, tamaño y un 1 si siempre era del mismo dueño
+  const TB = L.split('\n').map(l => { const k = l.indexOf(':'), n = l.slice(0, k).split('|'), E = {}; for (const q of l.slice(k + 1).split(';')) { const a = q.split(','); E[+q[0]] = { v: +q[1], o: a[0].slice(2), x: +a[1], y: +a[2], z: +a[3], f: a[4] === '1' }; } return { n, E }; });
+  const nk = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function salva() {
+    const e = G.startEra | 0, md = MIN_CITY_DIST, R = { puestas: [], corridas: [], fuera: [], no: [], dueno: [] }; if (e < 1) return null;
+    const veces = new Map(), hay = new Set(); for (const q of TB) if (q.E[e]) for (const n of q.n) veces.set(nk(n), q.E[e].v);
+    for (const c of G.cities) hay.add(nk(c.name));
+    const falta = TB.filter(q => q.E[e] && !q.n.some(n => hay.has(nk(n)))).sort((a, b) => b.E[e].v - a.E[e].v || b.E[e].z - a.E[e].z);
+    const cab = new Set(), dn = {}; for (const c of G.cities) if (!dn[c.owner]) { dn[c.owner] = 1; cab.add(c); }
+    // la que siempre era del mismo dueño lo sigue siendo (Lima, de los incas en 1936)
+    for (const q of TB) if (q.E[e] && q.E[e].f) { const c = G.cities.find(k => q.n.includes(k.name)), f = FACTIONS.findIndex(F => F.key === q.E[e].o); if (!c || f < 0 || c.owner === f || (f !== NEUTRAL && !G.fac[f].alive) || G.cities.filter(k => k.owner === c.owner).length < 2) continue;
+      R.dueno.push([c.name, FACTIONS[c.owner].key, q.E[e].o]); for (const u of (G.umap.get(gi(c.x, c.y)) || [])) if (u.owner === c.owner) u.owner = f; c.owner = f; }
+    if (R.dueno.length) computeTerritory(); if (!falta.length) return R;
+    const tierra = (x, y) => { if (!inB(x, y)) return false; const i = gi(x, y), t = G.terrain[i]; return !isWaterT(t) && t !== T.SNOW && t !== T.MOUNTAIN && !(typeof hazardBlocks === 'function' && hazardBlocks(i)); };
+    const libre = (x, y, f) => { const i = gi(x, y); if (G.cmap.has(i)) return false; const u = G.umap.get(i); return !(u && u.some(k => k.owner !== f)); };
+    const estorban = (x, y, m) => G.cities.filter(c => c !== m && cheb(c.x, c.y, x, y) < md);
+    const anillo = r => { const o = []; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) o.push([dx, dy]); return o.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1])); };
+    const A = [anillo(0), anillo(1), anillo(2), anillo(3)];
+    const mueve = (c, x, y) => { const i0 = gi(c.x, c.y), us = (G.umap.get(i0) || []).slice(); __mw(G.cmap).delete(i0); if (G.road) __mw(G.road)[i0] = 0; const mar = isCoastal(x, y); if (!mar && c.bld) delete c.bld.puerto; for (const u of us) if (!mar && UNITS[u.type] && UNITS[u.type].kind === 'sea') removeUnit(u); else relocate(u, x, y); R.corridas.push([c.name, c.x, c.y, x, y]); c.x = x; c.y = y; __mw(G.cmap).set(gi(x, y), c); if (G.road) __mw(G.road)[gi(x, y)] = 1; };
+    function sitio(q) {
+      for (const r of [0, 1, 2]) for (const [dx, dy] of A[r]) { const x = nrmX(q.x + dx), y = q.y + dy; if (tierra(x, y) && libre(x, y, -9) && !estorban(x, y).length) return { x, y }; }
+      for (const p of q.v === 4 ? [1, 2, 3] : [1, 2]) for (const n of [1, 2]) for (const r of [0, 1, 2]) for (const [dx, dy] of A[r]) {   // correr a la vecina, o a dos, una casilla; si no, dos; y a las que salían siempre se les hace sitio aunque la vecina se aparte tres y pierda la costa (Bilbao por Burgos en 1880)
+        const x = nrmX(q.x + dx), y = q.y + dy; if (!tierra(x, y) || !libre(x, y, -9)) continue; const b = estorban(x, y); if (b.length !== n) continue;
+        const m = []; for (const c of b) { const costa = isCoastal(c.x, c.y), d = A[1].concat(p > 1 ? A[2] : [], p > 2 ? A[3] : []).map(([ex, ey]) => [nrmX(c.x + ex), c.y + ey]).find(([u, v]) => tierra(u, v) && libre(u, v, c.owner) && (p > 2 || isCoastal(u, v) === costa) && cheb(u, v, x, y) >= md && !estorban(u, v, c).length && !m.some(k => cheb(k[1], k[2], u, v) < md)); if (!d) break; m.push([c, d[0], d[1]]); }
+        if (m.length === n) return { x, y, m };
+      }
+      for (const r of [0, 1, 2]) for (const [dx, dy] of A[r]) {   // quitar a la que salía menos
+        const x = nrmX(q.x + dx), y = q.y + dy; if (!tierra(x, y) || !(libre(x, y, -9) || G.cmap.has(gi(x, y)))) continue; const b = estorban(x, y);
+        if (b.length === 1 && !cab.has(b[0]) && (veces.get(nk(b[0].name)) || 0) < q.v && !Object.keys(b[0].bld || {}).some(k => BUILDINGS[k] && BUILDINGS[k].wonder)) return { x, y, fuera: b[0] };
+      }
+      return null;
+    }
+    for (const q0 of falta) {
+      const q = q0.E[e], nom = q0.n[EN ? q0.n.length - 1 : 0], f = FACTIONS.findIndex(F => F.key === q.o); if (f < 0 || (f !== NEUTRAL && !G.fac[f].alive)) { R.no.push(nom); continue; }
+      const s = sitio(q); if (!s) { R.no.push(nom); continue; }
+      if (s.m) for (const k of s.m) mueve(k[0], k[1], k[2]);
+      if (s.fuera) { const c = s.fuera, i = gi(c.x, c.y); for (const u of (G.umap.get(i) || []).slice()) removeUnit(u); G.cities = G.cities.filter(k => k !== c); c.dead = true; __mw(G.cmap).delete(i); if (G.road) __mw(G.road)[i] = 0; R.fuera.push(c.name); }
+      computeTerritory(); const i = gi(s.x, s.y), to = G.tileOwner[i]; __mw(G.tileOwner)[i] = -1; const c = foundCity(f, s.x, s.y, nom);
+      if (!c) { __mw(G.tileOwner)[i] = to; R.no.push(nom); continue; }
+      c.size = q.z; const h = G.cities.filter(k => k.owner === f && k !== c && !cab.has(k)).sort((a, b) => cheb(a.x, a.y, c.x, c.y) - cheb(b.x, b.y, c.x, c.y))[0];   // edificios como los de su vecina
+      if (h) for (const b in h.bld) if (h.bld[b] && BUILDINGS[b] && !BUILDINGS[b].wonder && (b !== 'puerto' || isCoastal(c.x, c.y))) c.bld[b] = h.bld[b];
+      if (h) for (const k of ['rel', 'cul', 'colonial']) if (h[k] != null && c[k] == null) c[k] = h[k];
+      const us = h && unitsAt(gi(h.x, h.y)).find(u => UNITS[u.type] && UNITS[u.type].a && UNITS[u.type].kind !== 'sea'); addUnit(f, us ? us.type : START_GARRISON[e][0], c.x, c.y);
+      R.puestas.push(nom);
+    }
+    if (R.puestas.length) { computeTerritory(); for (const c of G.cities) try { computeCity(c); } catch (x) { /* ok */ } }
+    return R;
+  }
+  // se engancha al final, después de las ciudades añadidas en cada época
+  setTimeout(() => { const _in = initNeutral; initNeutral = function () { const r = _in.apply(this, arguments); try { if (G && !G.started && !G.rand && !(typeof RAND !== 'undefined' && RAND.on) && MAP_W === 779) G.ciuSig = salva(); } catch (e) { console.error('[ciudades_siguen]', e); } return r; }; }, 0);
+})();
+/* [/ciudades_siguen] */
 /* [terreno_rios] ríos y valles pintados en el suelo */
 ;(function RIOS() {
   window.__riosOn = true;
@@ -33044,7 +34189,7 @@ try { (function () {
   const SHAL = { tr: [64, 196, 190], te: [100, 146, 136], de: [86, 178, 168], co: [104, 128, 138] };
 
   function* costas(D, N, cx, cy, R, MF) {
-    const t0 = performance.now(), C = 8, M = 3, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, NT = TW * TW;
+    MF = MF || R >= 20; /*[paso]*/ const t0 = performance.now(), C = 8, M = 3, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, NT = TW * TW;
     const tw = new Uint8Array(NT), tco = new Float32Array(NT);
     const TA = (x, y) => G.terrain[Math.max(0, Math.min(MAP_H - 1, y)) * MAP_W + nrmX(x)];
     let anyL = 0, anyW = 0;
@@ -33152,7 +34297,7 @@ try { (function () {
         const nA = bil(z81, gq, gfx, gfy, NG);
         // promontorios rocosos ocasionales en costas templadas/frías; las tropicales casi siempre arena
         const rocky = sst(.5, .66, bil(z87, gq, gfx, gfy, NG)) * (te + co * .6 + tr * .15) * (1 - de);
-        cf = Math.max(cf, rocky * (MF ? .85 : .55) * sst(.5, .72, nA)); /* campo_proporciones */ cf *= sst(.3, .55, lbH);
+        cf = Math.max(cf, rocky * (MF ? .85 : .55) * sst(.5, .72, nA)); /* campo_proporciones */ cf *= sst(.3, .55, lbH); if (MF) cf = Math.min(1, cf * 1.6); /*[paso]*/
         if (lf >= .5) {
           const nB = vn(wx * 13, wy * 13, 83), d = lf - .5, dn = d + (bil(z109, gq, gfx, gfy, NG) - .5) * .11 + (nB - .5) * .03;
           const lu = r * .3 + g * .5 + b * .2;
@@ -33185,11 +34330,11 @@ try { (function () {
               const gxl = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, gyl = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, gl = Math.hypot(gxl, gyl) || 1;
               const face = (gxl * .7 + gyl * .7) / gl;   // >0: el mar queda al noroeste → cara iluminada
               const u = cl(d / cw), str = (vn(wx * 3, wy * 26, 93) - .5) * .2 + (nB - .5) * .14;
-              const k = (.84 + .2 * u + .14 * face) * (1 + str), a = f * cf * (MF ? .9 : .8), gr = (r + g + b) / 3;
+              const k = (.5 + .52 * Math.pow(u, .7) + .26 * face) * (1 + str * 1.7), /*[paso]*/ a = f * cf * (MF ? .9 : .8), gr = (r + g + b) / 3;
               const rr = (r * .35 + gr * .2 + 150 * .45) * k, rg = (g * .35 + gr * .2 + 138 * .45) * k, rb = (b * .35 + gr * .2 + 118 * .45) * k;
               r = r * (1 - a) + rr * a; g = g * (1 - a) + rg * a; b = b * (1 - a) + rb * a;
             }
-            const zr = (d - cw * .9) / Math.max(.018, 1.1 * px1), rim = zr * zr < 9 ? Math.exp(-zr * zr) * cf * .42 : 0;
+            const zr = (d - cw * .9) / Math.max(.018, 1.1 * px1), rim = zr * zr < 9 ? Math.exp(-zr * zr) * cf * .75 : 0; /*[paso]*/
             if (rim > .01) { r = r * (1 - rim) + (r * .4 + 140) * rim; g = g * (1 - rim) + (g * .4 + 132) * rim; b = b * (1 - rim) + (b * .4 + 110) * rim; }
           }
         } else {
@@ -33208,7 +34353,7 @@ try { (function () {
           const sb = sN * sN * (tr * .5 + de * .45 + te * .2) * (1 - cf);
           if (sb > .005) { r = r * (1 - sb) + 170 * sb; g = g * (1 - sb) + 214 * sb; b = b * (1 - sb) + 196 * sb; }
           // agua más oscura al pie del acantilado
-          if (cf > .05) { const dk = 1 - .22 * cf * sN; r *= dk; g *= dk; b *= dk; }
+          if (cf > .05) { const ax = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, ay = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, som = Math.max(0, -(ax * .7 + ay * .7) / (Math.hypot(ax, ay) || 1)), dk = 1 - (.22 + .38 * som * (1 - sst(.05, .2, e))) * cf * sN; r *= dk; g *= dk; b *= dk * (.96 + .04 * dk); } /*[paso]*/
           // rompiente: líneas de espuma rota paralelas a la orilla
           if (e < .34) {
             const ew = e + (bil(z95, gq, gfx, gfy, NG) - .5) * .05; let fo = 0;
@@ -33274,7 +34419,7 @@ try { (function () {
       const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;
       tL[q] = isWaterT(t) ? 0 : 1;
       if (t === T.FOREST) { tF[q] = 1; any = 1; } else if (t === T.JUNGLE) { tJ[q] = 1; any = 1; }
-      else if (t === T.HILLS) { tR[q] = 1; any = 1; } else if (t === T.MOUNTAIN) { tR[q] = MF ? .9 : 1.25; any = 1; }
+      else if (t === T.HILLS) { tR[q] = 1; any = 1; if (__colVerde(y * MAP_W + x)) tJ[q] = .5; } else if (t === T.MOUNTAIN) { tR[q] = MF ? .9 : 1.25; any = 1; }
       if (t === T.FOREST || t === T.HILLS) {
         const lat = Math.abs(yToLat(y)); let cold = 0, dry = 0, gr = 0;
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const u = G.terrain[yy * MAP_W + nrmX(x + dx)];
@@ -33346,6 +34491,7 @@ try { (function () {
     const anyJ = tJ.some(v => v > 0), anyF = tF.some(v => v > 0);
     if (anyJ) { layer((MF ? 10 : 6.6) / R, 101, 1, .05, 1, 0, pal.J, 1); layer((MF ? 7 : 4.1) / R, 131, 1, -.3, 0, .6, [pal.J[2], pal.J[0]], .82); }
     if (anyF) { layer((MF ? 9 : 5.2) / R, 241, 2, .1, 0, .1, null, 1); layer((MF ? 8 : 4.4) / R, 211, 3, .1, 2, 0, null, 1); }
+    const SOT = !MF && R >= 40 && (anyF || anyJ) ? new Uint8ClampedArray((N >> 1) * (N >> 1) * 4) : null, NS = N >> 1;   /*[paisaje]*/
     const mT = MF ? .72 : .86, CAU = MF && (anyF || anyJ) && window.__trfCauce ? window.__trfCauce(cx, cy, N, R) : null;   /* trafico */
     const filaR = (j) => { for (let i = 0; i < N; i++) {
       const o = (j * N + i) * 4, fx = (i + .5) * fsc + 1, fy = (j + .5) * fsc + 1;
@@ -33361,7 +34507,8 @@ try { (function () {
         else if (wj >= wf) { if (MF) { cr = 30; cg = 62; cb = 32; } else { cr = 14; cg = 46; cb = 26; } ww *= .92; }   // selva: huecos oscuros y húmedos
         else if (gi(gD, fx, fy) > .45) { cr = r * .8; cg = g * .8; cb = b * .78; ww *= .6; }   // palmeral seco: entre copas, el suelo
         else { cr = 36; cg = 58; cb = 38; if (wf < .7) ww *= .5; }
-        const k = ww * mT * (CAU ? CAU[p] : 1); r = r * (1 - k) + cr * l2 * k; g = g * (1 - k) + cg * l2 * k; b = b * (1 - k) + cb * l2 * k;
+        const k = ww * mT * (CAU ? CAU[p] : 1); if (SOT && !(i & 1) && !(j & 1)) { const q = ((j >> 1) * NS + (i >> 1)) * 4, a = Math.min(1, (wf + wj) * 1.6), v = .34 * a, w = 1 - v; SOT[q] = r * w + (wj >= wf ? 34 : 44) * l2 * v; SOT[q + 1] = g * w + (wj >= wf ? 66 : 64) * l2 * v; SOT[q + 2] = b * w + 32 * l2 * v; SOT[q + 3] = 255 * a; }   /*[paisaje]*/
+        r = r * (1 - k) + cr * l2 * k; g = g * (1 - k) + cg * l2 * k; b = b * (1 - k) + cb * l2 * k;
       }
       // relieve: luz de la loma, valles más oscuros y verdes, crestas algo más claras y secas, curvas de nivel suaves
       // (en la vista de campo el llano ya trae su microrrelieve: solo colinas y montañas)
@@ -33377,9 +34524,11 @@ try { (function () {
       }
       // sombras algo frías y luces algo cálidas (pintura, no un simple oscurecido)
       if (sh < 1) { if (MF) { r *= sh; g *= sh * (1 - (1 - sh) * .05); b *= sh * (1 - (1 - sh) * .2); } else { r *= sh * (1 - (1 - sh) * .12); g *= sh; b *= sh * (1 + (1 - sh) * .18); } } else { r *= sh * (1 + (sh - 1) * .1); g *= sh; b *= sh * (1 - (sh - 1) * .15); }
+      if (SOT && !(i & 1) && !(j & 1)) { const q = ((j >> 1) * NS + (i >> 1)) * 4; if (SOT[q + 3]) { SOT[q] *= sh; SOT[q + 1] *= sh; SOT[q + 2] *= sh; } }   /*[paisaje]*/
       D[o] = r > 255 ? 255 : r; D[o + 1] = g > 255 ? 255 : g; D[o + 2] = b > 255 ? 255 : b;
     } };
     for (let j = 0; j < N; j++) { if (!(j & 15)) yield; filaR(j); }
+    if (SOT) { const h = __lz(); h.width = h.height = NS; h.getContext('2d').putImageData(new ImageData(SOT, NS, NS), 0, 0); D.__sot = h; }   /*[paisaje]*/
     RL.t += performance.now() - t0; RL.n++;
   }
   (window.__terrPost = window.__terrPost || []).push(post);
@@ -33476,7 +34625,7 @@ try { (function () {
   cvIsoTexture = function (c) {
     const Q = [], _q = window.__bbQ;
     window.__bbQ = function (ctx, ax, ay, f, hit) {
-      if (ctx && ctx === ctx2d) { const V = window.__VC, tg = V && (V.cur || V.tag); Q.push({ ax, ay, f, k: tg ? tg.kind : '', mtn: !!(tg && tg.mtn), n: Q.length }); return true; }
+      if (ctx && ctx === ctx2d) { const V = window.__VC, tg = V && (V.cur || V.tag); Q.push({ ax, ay, f, k: tg ? tg.kind : '', mtn: !!(tg && tg.mtn), w: tg && tg.w, h: tg && tg.h, im: window.__cvPais && tg && tg.im, luz: tg && tg.luz, fl: tg && tg.fl, pie: tg && tg.pie /*[paisaje]*/, n: Q.length }); return true; }
       return _q ? _q.apply(this, arguments) : false;
     };
     let tex; try { tex = _tx.apply(this, arguments); } finally { window.__bbQ = _q; }
@@ -33564,12 +34713,12 @@ try { (function () {
     const p = P[k], lat = Math.abs(yToLat(y)), dryS = lat < 38 || G.terrain[i] === T.DESERT || G.terrain[i] === T.PLAINS;
     const soil = k === 'ganado' ? (dryS ? p.dry : p.soil) : p.soil;
     const ang = hs(es, 3) * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
-    c = document.createElement('canvas'); c.width = c.height = N; let g = c.getContext('2d'); const id = g.createImageData(N, N), d = id.data;
+    c = __lz(); c.width = c.height = N; let g = c.getContext('2d'); const id = g.createImageData(N, N), d = id.data;
     const edge = (u, v) => { const wx = x + u, wy = y + v;
       const n = (vn(wx * 2.2, wy * 2.2, 91) - .5) * .62 + (vn(wx * 6.5, wy * 6.5, 93) - .5) * .2;
       return Math.max(0, Math.min(1, (Math.min(nb[3] ? 1 : u, nb[1] ? 1 : 1 - u, nb[0] ? 1 : v, nb[2] ? 1 : 1 - v) + n - .1) / .16)); };
     const W = .42 + hs(es, 5) * .2, ph = hs(es, 7);   // cercados del prado
-    const mask = document.createElement('canvas'); mask.width = mask.height = N; const mg = mask.getContext('2d'), mid = mg.createImageData(N, N);
+    const mask = __lz(); mask.width = mask.height = N; const mg = mask.getContext('2d'), mid = mg.createImageData(N, N);
     // 1) suelo de la finca: tierra labrada (o prado), con surcos tenues y grano, que se funde hacia fuera
     for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
       const u = (xx + .5) / N, v = (yy + .5) / N, wx = x + u, wy = y + v, al = edge(u, v), o = (yy * N + xx) * 4;
@@ -33614,7 +34763,7 @@ try { (function () {
       }
     } else {
       // 2) prado con cercados: setos/cercas en dos direcciones del mundo y algunas reses
-      const g0 = g; { const t2 = document.createElement('canvas'); t2.width = t2.height = N; g = t2.getContext('2d'); }   // setos en un lienzo aparte, recortado luego con el borde
+      const g0 = g; { const t2 = __lz(); t2.width = t2.height = N; g = t2.getContext('2d'); }   // setos en un lienzo aparte, recortado luego con el borde
       g.lineCap = 'round';
       for (const [dx, dy, s] of [[ca, sa, 0], [-sa, ca, 1]]) {
         const o0 = (x * dx + y * dy) / W + ph, o1 = ((x + 1) * dx + (y + 1) * dy) / W + ph, lo = Math.floor(Math.min(o0, o1, ((x + 1) * dx + y * dy) / W + ph, (x * dx + (y + 1) * dy) / W + ph)) - 1;
@@ -33704,23 +34853,25 @@ try { (function () {
       const bands = new Map();
       for (const p of pts) {
         if (window.__cvTope && p.o.k !== 'hill' && __cvTapa(p, bs)) continue;
-        let Y = p.Y; const own = bt.get(p.tk); if (own !== undefined && Y >= own - H2 * .2) Y = own - H2 * .5;   // monte de la casilla del edificio: detrás
+        const MW = p.o.mtn && p.o.w ? p.o.w * S : 0; p.esc = 1; if (MW && window.__cvTope && !(p.esc = __cvBaja(p, bs, MW / 2, p.o.h * S * .94, tex.__vias))) continue;   /*[paisaje]*/
+        let Y = p.Y; const own = bt.get(p.tk); if (own !== undefined && Y >= own - H2 * .2) Y = own - H2 * .5; if (p.tras < Y) Y = p.tras; /*[paisaje]*/   // monte de la casilla del edificio: detrás
         const bk = Math.floor((Y - Y0) / H2);
-        if (p.big === 1) for (const it of bs) if (Y > it.sl.y + H2 * .3 && Y < it.sl.y + CVTH * 1.8 && Math.abs(p.X - it.sl.x) < CVTW * .8) cov.add(it);
+        if (p.big === 1 && !(MW && window.__cvTope)) for (const it of bs) if (Y > it.sl.y + H2 * .3 && Y < it.sl.y + CVTH * 1.8 && Math.abs(p.X - it.sl.x) < CVTW * .8) cov.add(it);
         let B = bands.get(bk); if (!B) bands.set(bk, B = { bk, pts: [], x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
         B.pts.push(p); const k = p.big;
-        B.x0 = Math.min(B.x0, p.X - 1.3 * U * k); B.x1 = Math.max(B.x1, p.X + 1.8 * U * k); B.y0 = Math.min(B.y0, p.Y - 2.4 * U * k); B.y1 = Math.max(B.y1, p.Y + .5 * U * k);
+        const kx = Math.max(1.3 * U * k, MW * .56), ky = Math.max(2.4 * U * k, MW && p.o.h * S);   /*[paisaje]*/
+        B.x0 = Math.min(B.x0, p.X - kx); B.x1 = Math.max(B.x1, p.X + kx + .5 * U * k + (MW ? ky * .3 : 0)); B.y0 = Math.min(B.y0, p.Y - ky); B.y1 = Math.max(B.y1, p.Y + .5 * U * k);
       }
-      const out = []; window.__bbFlat = 1;
+      const out = [__cvMarcas(tiles), ...__cvVias(tex, bs)] /*[paisaje]*/; window.__bbFlat = 1;
       try {
         for (const B of bands.values()) {
           const x0 = Math.max(0, Math.floor(B.x0)), y0 = Math.max(0, Math.floor(B.y0)), x1 = Math.min(CVIW, Math.ceil(B.x1)), y1 = Math.min(CVIH, Math.ceil(B.y1)); if (x1 <= x0 || y1 <= y0) continue;
-          const cv = document.createElement('canvas'); cv.width = (x1 - x0) * 2; cv.height = (y1 - y0) * 2; const g = cv.getContext('2d');
+          const cv = __lz(); cv.width = (x1 - x0) * 2; cv.height = (y1 - y0) * 2; const g = cv.getContext('2d');
           B.pts.sort((A, C2) => (A.d - C2.d) || (A.o.n - C2.o.n));
           for (const p of B.pts) {
             const o = p.o; g.save();
             try {
-              g.setTransform(2, 0, 0, 2, -2 * x0, -2 * y0); g.transform(S, 0, 0, S, p.X - o.ax * S, p.Y - o.ay * S);
+              g.setTransform(2, 0, 0, 2, -2 * x0, -2 * y0); const Sx = S * Math.sqrt(p.esc || 1), Sy = S * (p.esc || 1); g.transform(Sx, 0, 0, Sy, p.X - o.ax * Sx, p.Y - o.ay * Sy); if (o.im) { __cvFigu(g, o, p.dim); continue; }   /*[paisaje]*/
               if (o.k === 'hill' || o.k === 'tree' || o.k === 'obra' || o.k === 'ruin') shadow(g, o, o.mtn ? .36 : .5, o.mtn ? .3 : o.k === 'tree' ? .4 : .32);
               if (p.dim) g.filter = 'brightness(.74) saturate(.9)';
               o.f(g);
@@ -33751,8 +34902,8 @@ try { (function () {
   function upd() {
     try {
       const m = document.getElementById('map'); if (!m || typeof UI === 'undefined' || !UI.cam) return;
-      const ts = UI.cam.ts, u = sm(54, 66, ts), flat = window.__VC && window.__VC.flat, v = flat ? 0 : sm(66, 80, ts);
-      const A = 16 + 22 * u + 5 * v, P = 1150 - 100 * v, M = .3 + .7 * u;
+      const ts = UI.cam.ts, u = sm(54, 72, ts) /*[paso]*/, flat = window.__VC && window.__VC.flat, v = flat ? 0 : sm(70, 84, ts);
+      const A = 3 + 35 * u + 5 * v, P = 1150 - 100 * v, M = .02 + .98 * u;
       // escala justa para que las esquinas de arriba sigan cubriendo el ancho (a 38° da el 1,32 de siempre)
       const K = Math.min(1.45, 1 / Math.max(.6, 1 - .58 * (m.offsetHeight || 800) / P * Math.sin(A * Math.PI / 180)));
       window.__tiltU = u; window.__tiltM = m.classList.contains('tilt') ? M : 1;
@@ -33767,7 +34918,7 @@ try { (function () {
 
   // rótulos: placa del mapa (1 − t) + cartela de campo (t) entre ts 47 y 51 (de 51 a 54 ya la cartela)
   const _vl = window.__vcLabel; if (typeof _vl !== 'function') return;
-  const GA = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha');
+  const GA = __ctxDesc('globalAlpha');
   window.__vcLabel = function (ctx, c, px, py, ts, col) {
     const B = window.__BB;
     if (ts >= 54 || ts < 49 || (B && B.on) || !GA || window.__trOff) return _vl.apply(this, arguments);
@@ -33779,8 +34930,8 @@ try { (function () {
     const f = 1 - t, a0 = ctx.globalAlpha; let depth = 0;
     const done = () => { delete ctx.globalAlpha; delete ctx.save; delete ctx.restore; };
     Object.defineProperty(ctx, 'globalAlpha', { configurable: true, get() { return GA.get.call(ctx); }, set(v) { GA.set.call(ctx, v * f); } });
-    ctx.save = function () { CanvasRenderingContext2D.prototype.save.call(ctx); if (depth++ === 0) GA.set.call(ctx, a0 * f); };
-    ctx.restore = function () { CanvasRenderingContext2D.prototype.restore.call(ctx); if (--depth <= 0) done(); };
+    ctx.save = function () { __ctxProto(ctx).save.call(ctx); if (depth++ === 0) GA.set.call(ctx, a0 * f); };
+    ctx.restore = function () { __ctxProto(ctx).restore.call(ctx); if (--depth <= 0) done(); };
     Promise.resolve().then(() => { if (Object.prototype.hasOwnProperty.call(ctx, 'save')) done(); });   // por si no llegó a pintarse
     return false;
   };
@@ -33853,7 +35004,7 @@ try { (function () {
     // se espera a que el primer fotograma nuevo esté pintado (puede tardar) y entonces se funde
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (busy !== w) return;
-      try { const an = w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR, easing: 'ease-out', fill: 'forwards' }); an.onfinish = end; setTimeout(end, DUR + 3000); }
+      try { const an = w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: S.cam && Math.abs(S.cam.ts - UI.cam.ts) < 9 ? 180 : DUR /*[paso]*/, easing: 'ease-out', fill: 'forwards' }); an.onfinish = end; setTimeout(end, DUR + 3000); }
       catch (e) { end(); }
     }));
   }
@@ -33907,7 +35058,7 @@ try { (function () {
   function seasonKey() { let s = 'x'; try { s = seasonOf(G.turn); } catch (e) { } return s + ':' + G.turn + ':' + (G.impV || 0) + ':' + (G.terrV || 0) + ':' + (G.imp ? G.imp.length : 0); }
   function buildSeason() {
     const W = MAP_W * SPT, H = MAP_H * SPT;
-    const cv = S.cv || document.createElement('canvas'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const cv = S.cv || __lz(); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'), id = g.createImageData(W, H), D = id.data;
     const sN = SI[seasonOf(G.turn)] | 0;
     for (let y = 0; y < MAP_H; y++) {
@@ -33936,7 +35087,7 @@ try { (function () {
     }
     g.putImageData(id, 0, 0);
     // suavizado de una vez: manchas orgánicas en vez de cuadros
-    try { const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'); tg.filter = 'blur(2.4px)'; tg.drawImage(cv, 0, 0); g.clearRect(0, 0, W, H); g.drawImage(tmp, 0, 0); } catch (e) { }
+    try { const tmp = __lz(); tmp.width = W; tmp.height = H; const tg = tmp.getContext('2d'); tg.filter = 'blur(2.4px)'; tg.drawImage(cv, 0, 0); g.clearRect(0, 0, W, H); g.drawImage(tmp, 0, 0); } catch (e) { }
     S.cv = cv;
   }
   // la capa de estación va en su propio lienzo pequeño (¼ de la resolución del mapa) encima del suelo, con la misma
@@ -33948,7 +35099,7 @@ try { (function () {
     const map = document.getElementById('map'); if (!map || !map.parentNode) return null;
     const c = document.createElement('canvas'); c.id = 'season-ov';
     c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:auto;image-rendering:auto';
-    map.parentNode.insertBefore(c, map.nextSibling); OV.cv = c; OV.off = document.createElement('canvas'); OV.g = OV.off.getContext('2d'); OV.tk = ''; return c;
+    map.parentNode.insertBefore(c, map.nextSibling); OV.cv = c; OV.off = __lz(); OV.g = OV.off.getContext('2d'); OV.tk = ''; return c;
   }
   // el panel de la derecha por encima de todas las capas de la vista de campo (nubes, niebla, figuras inclinadas que se salen)
   try { const st = document.createElement('style'); st.textContent = 'body.ingame #side{z-index:4}'; document.head.appendChild(st); } catch (e) { }
@@ -33973,7 +35124,7 @@ try { (function () {
   // se sincroniza al dibujar (la inclinación solo cambia con un dibujo nuevo) y, por si acaso, 4 veces por segundo
   setInterval(ovSync, 250);
   function drawSeason(ctx, x0, y0, x1, y1, sx, sy, ts) {
-    if (!G || !G.terrain || UI.polar) { OV.on = false; return; }
+    if (window.__cvPais) return; /*[paisaje]*/ if (!G || !G.terrain || UI.polar) { OV.on = false; return; }
     const k = seasonKey();
     if (k !== S.key) { S.key = k; try { buildSeason(); } catch (e) { S.cv = null; } }
     const c = ovEl(); if (!c || !S.cv) { OV.on = false; return; }
@@ -33994,7 +35145,7 @@ try { (function () {
   // la capa de nieve y monzón del juego (drawHazards) también va a ese lienzo en la vista de campo: allí las ciudades y
   // unidades están en la capa de pie, así que queda igual por encima del suelo y no cuesta un escalado a pantalla completa
   if (typeof drawHazards === 'function') { const _dh = drawHazards; drawHazards = function (ctx, sx, sy, ts) {
-    if (ts >= 54 && window.__BB && window.__BB.on && OV.on && OV.frame === (window.__cvFrame | 0) && OV.g) {
+    if (!window.__cvPais /*[paisaje]*/ && ts >= 54 && window.__BB && window.__BB.on && OV.on && OV.frame === (window.__cvFrame | 0) && OV.g) {
       const g = OV.g; g.save(); g.setTransform(1 / Q4, 0, 0, 1 / Q4, 0, 0);
       try { return _dh.apply(this, [g].concat([].slice.call(arguments, 1))); } catch (e) { } finally { g.restore(); }
       return;
@@ -34007,7 +35158,7 @@ try { (function () {
   const SPR = new Map();
   function sprite(kind, px, fn, w, h) {
     const key = kind + ':' + px; let c = SPR.get(key); if (c) return c;
-    c = document.createElement('canvas'); c.width = Math.ceil(w * px); c.height = Math.ceil(h * px);
+    c = __lz(); c.width = Math.ceil(w * px); c.height = Math.ceil(h * px);
     const g = c.getContext('2d'); g.scale(px, px); g.lineJoin = 'round'; g.lineCap = 'round'; fn(g);
     if (SPR.size > 260) SPR.clear(); SPR.set(key, c); return c;
   }
@@ -34327,7 +35478,7 @@ try { (function () {
   if (typeof drawMapResources !== 'function') return;
   const K = ['mina', 'cantera', 'ovejas', 'reses', 'cerdos', 'caballos', 'volcan'], IM = {};
   // el borde de abajo de la lámina (hierba o tierra) se funde con el suelo: sin recorte de pegatina
-  function fade(im, k) { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+  function fade(im, k) { const c = __lz(); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
     g.globalCompositeOperation = 'destination-out'; const f = k === 'volcan' ? .1 : .06, gr = g.createLinearGradient(0, c.height * (1 - f), 0, c.height);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.92)'); g.fillStyle = gr; g.fillRect(0, c.height * (1 - f), c.width, c.height * f); return c; }
   for (const k of K) { const im = new Image(); im.onload = () => { try { IM[k] = fade(im, k); } catch (e) { IM[k] = im; } UI.dirty = true; }; im.src = 'arte/' + (k === 'volcan' ? 'mj_' : 'mj2_') + k + '.webp'; }
@@ -34335,7 +35486,7 @@ try { (function () {
   window.__mjImg = (k) => IM[k] || null;
   // aserradero en la vista de mapa: menos saturado y algo más oscuro (se calcula una vez por lámina)
   const TONE = new WeakMap();
-  window.__mjTone = (c) => { let o = TONE.get(c); if (o) return o; try { o = document.createElement('canvas'); o.width = c.width || c.naturalWidth; o.height = c.height || c.naturalHeight;
+  window.__mjTone = (c) => { let o = TONE.get(c); if (o) return o; try { o = __lz(); o.width = c.width || c.naturalWidth; o.height = c.height || c.naturalHeight;
     const g = o.getContext('2d'); g.filter = 'saturate(.62) brightness(.84) contrast(.95)'; g.drawImage(c, 0, 0); } catch (e) { o = c; } TONE.set(c, o); return o; };
   window.__mjOn = (k) => { try { return !!IM[k] && UI.cam && UI.cam.ts >= 54; } catch (e) { return false; } };
   // volcanes reales: [lon, lat]
@@ -34421,7 +35572,7 @@ try { (function () {
 
 /* [costa] orilla para combates entre barco y tierra: el lado del barco es mar y el otro tierra */
 window.__btCoast = function (bd, W, H, side, ev) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(bd, 0, 0, W, H);
+  const c = __lz(); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(bd, 0, 0, W, H);
   // la tierra con su lámina pintada (el trozo del mapa junto a la costa sale casi todo agua)
   try { const F = window.__btxFondos || {}, tt = G.terrain[gi(ev.x, ev.y)], K = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' }[tt] || 'llanura', li = F[K];
     if (li && li.complete && li.naturalWidth) { const sc = Math.max(W / li.naturalWidth, H / li.naturalHeight), w = li.naturalWidth * sc, h = li.naturalHeight * sc; g.drawImage(li, (W - w) / 2, (H - h) * .35, w, h); }
@@ -34429,12 +35580,12 @@ window.__btCoast = function (bd, W, H, side, ev) {
       const hz0 = H * .37, cc = (typeof CV_COL !== 'undefined' && CV_COL[tt]) || [120, 140, 80]; let gr = g.createLinearGradient(0, 0, 0, hz0); gr.addColorStop(0, '#5a8ab8'); gr.addColorStop(1, '#c8d6dc'); g.fillStyle = gr; g.fillRect(0, 0, W, hz0 + 1);
       gr = g.createLinearGradient(0, hz0, 0, H); gr.addColorStop(0, 'rgb(' + (cc[0] * .9 + 20 | 0) + ',' + (cc[1] * .9 + 20 | 0) + ',' + (cc[2] * .9 + 20 | 0) + ')'); gr.addColorStop(1, 'rgb(' + (cc[0] * .7 | 0) + ',' + (cc[1] * .7 | 0) + ',' + (cc[2] * .7 | 0) + ')'); g.fillStyle = gr; g.fillRect(0, hz0, W, H - hz0); } } catch (e) { }
   const hz = Math.round(H * .37), r = (typeof mulberry32 === 'function' ? mulberry32((ev.x * 131 + ev.y * 7) | 0) : Math.random);
-  const ph = r() * 6.28, cx = y => { const t = (y - hz) / (H - hz); const x = W * (.52 + .1 * t) + Math.sin(t * 7 + ph) * 16 + Math.sin(t * 19 + ph * 2) * 6; return side === 'a' ? x : W - x; };
+  const ph = r() * 6.28, cx = y => { const t = (y - hz) / (H - hz); const x = W * (.69 + .06 * t) /*[barcos]*/ + Math.sin(t * 7 + ph) * 16 + Math.sin(t * 19 + ph * 2) * 6; return side === 'a' ? x : W - x; };
   const poly = g => { g.beginPath(); if (side === 'a') { g.moveTo(0, hz); for (let y = hz; y <= H; y += 4) g.lineTo(cx(y), y); g.lineTo(0, H); } else { g.moveTo(W, hz); for (let y = hz; y <= H; y += 4) g.lineTo(cx(y), y); g.lineTo(W, H); } g.closePath(); };
   // playa / roca de la orilla, un poco tierra adentro
   g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(196,178,132,.55)'; g.lineWidth = 26; g.beginPath(); for (let y = hz + 20; y <= H; y += 4) { const x = cx(y) + (side === 'a' ? 8 : -8) * (1 + (y - hz) / (H - hz)); y === hz + 20 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); g.restore();
   // el mar se pinta aparte y se funde con la tierra lejana por arriba (orilla del fondo difuminada)
-  const sc2 = document.createElement('canvas'); sc2.width = W; sc2.height = H; const q = sc2.getContext('2d'), g0 = g;
+  const sc2 = __lz(); sc2.width = W; sc2.height = H; const q = sc2.getContext('2d'), g0 = g;
   { const g = q; g.save(); poly(g); g.clip();
     const im = window.__btxFondos && window.__btxFondos.mar;
     if (im && im.complete && im.naturalWidth) { const sh = im.naturalHeight * .56; g.drawImage(im, 0, im.naturalHeight - sh, im.naturalWidth, sh, 0, hz, W, H - hz); }
@@ -35205,7 +36356,7 @@ try { (function () {
   const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (ini == null) todos(); } catch (e) { console.error('regimenes', e); } return r; };
   const _et = endTurn; endTurn = function () { const a = G ? turnYear() : 0, r = _et.apply(this, arguments); try { const b = turnYear(); if (a !== b && b >= 1517) todos(b > 1517); } catch (e) { console.error('regimenes', e); } return r; };
   // el gobernante que se ve en Diplomacia es el de ese año; con retrato pintado si lo hay
-  const RET = { 'Carlos V': 'carlos', 'Solimán el Magnífico': 'soliman', 'Selim I': 'selim', 'Emperador Jiajing': 'jiajing', 'Francisco I': 'francisco', 'Enrique VIII': 'enrique', 'Guillermo de Orange': 'ldr_guillermo', 'George Washington': 'ldr_washington', 'Pedro II de Brasil': 'ldr_pedro2', 'León X': 'medici', 'Ashikaga Yoshitane': 'ldr_yoshitane' };
+  const RET = { 'Carlos V': 'carlos', 'Solimán el Magnífico': 'soliman', 'Selim I': 'selim', 'Emperador Jiajing': 'jiajing', 'Francisco I': 'francisco', 'Enrique VIII': 'enrique', 'Guillermo de Orange': 'ldr_guillermo', 'George Washington': 'ldr_washington', 'Pedro el Grande': 'ldr_pedro2', 'León X': 'medici', 'Ashikaga Yoshitane': 'ldr_yoshitane' };
   if (typeof leaderOf === 'function') {
     const _lo = leaderOf;
     leaderOf = function (k) { try { const f = FACTIONS.findIndex((F) => F.key === k), r = f >= 0 ? deFac(f) : null; if (r) return { k: RET[r.w] ? [RET[r.w]] : [], n: r.l, t: r.t }; } catch (e) { console.error('regimenes', e); } return _lo.apply(this, arguments); };
@@ -35316,7 +36467,7 @@ try { (function () {
   const css = document.createElement('style');
   css.textContent = `@media (max-width:1000px){
     #tech-close{min-height:54px}
-    #modal-box #cz-close{min-height:54px;min-width:96px} body #modal-box .cz-book .mrow:has(> #cz-close){position:sticky!important;bottom:0;z-index:5;pointer-events:none} #cz-close{pointer-events:auto}
+    #modal-box #cz-close{min-height:54px;min-width:96px} body #modal-box .cz-book .mrow:has(> #cz-close,> #cr-close){position:sticky!important;bottom:0;z-index:5;pointer-events:none} #cz-close,#cr-close{pointer-events:auto}
     #mz #m-close,#mz #p3-back,#mz #cr-close,#mz > h2 .sg-x{min-height:54px;min-width:54px}
     #mz > h2 .sg-x{line-height:40px}
     #mz .min-nav{justify-content:safe center;overflow-x:auto;scrollbar-width:none}
@@ -35464,7 +36615,7 @@ try { (function () {
   setTimeout(() => { try { (window.requestIdleCallback || setTimeout)(loadFondos); } catch (e) { } }, 15000);
   function painted(W, H, ter, sea, season) {
     const k = sea ? 'mar' : FONDO[ter]; if (!k) return null; if (!FIMG[k]) loadFondos(); const im = FIMG[k]; if (!im || !im.complete || !im.naturalWidth) return null;
-    const S = document.createElement('canvas'); S.width = W; S.height = H; const g = S.getContext('2d');
+    const S = __lz(); S.width = W; S.height = H; const g = S.getContext('2d');
     const sc = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * sc, h = im.naturalHeight * sc; g.drawImage(im, (W - w) / 2, (H - h) * .35, w, h);
     const tint = { invierno: 'rgba(205,215,230,.28)', otoño: 'rgba(200,140,60,.16)', primavera: 'rgba(150,200,120,.06)' }[season];
     if (tint && !sea) { g.fillStyle = tint; g.fillRect(0, 0, W, H); }
@@ -35474,7 +36625,7 @@ try { (function () {
   window.__btxFondos = FIMG;
   function battleField(W, H, ter, sea, season, seed) {
     const P = painted(W, H, ter, sea, season); if (P) return P;
-    const S = document.createElement('canvas'); S.width = W; S.height = H; const g = S.getContext('2d');
+    const S = __lz(); S.width = W; S.height = H; const g = S.getContext('2d');
     const r = mulberry32((seed | 0) + 77), NZ = cvNoiseTab(), hz = Math.round(H * .31);
     const SK = { verano: ['#3f78ae', '#c9dbe2'], invierno: ['#6c7e92', '#d3d9de'], otoño: ['#6d7f92', '#e0cfa9'], primavera: ['#5d97c0', '#d4e2d6'] }[season] || ['#4f82b4', '#cfdde2'];
     const top = hex(SK[0]), haze = hex(SK[1]);
@@ -35555,14 +36706,14 @@ try { (function () {
   }
   window.__btxField = (W, H, ter, sea, season, seed) => battleField(W, H, ter, sea, season, seed);
   function fit(S, W, H) {   // stkView dibuja el fondo en (0, −0,32·H) con alto 1,32·H: se compensa
-    const O = document.createElement('canvas'); O.width = W; O.height = H; const g = O.getContext('2d');
+    const O = __lz(); O.width = W; O.height = H; const g = O.getContext('2d');
     g.fillStyle = '#4f82b4'; g.fillRect(0, 0, W, H); g.drawImage(S, 0, H * .32 / 1.32, W, H / 1.32); return O;
   }
 
   // ---------- capa encima: estandartes, polvo, tropa señalada ----------
   function geom(B, ov) {
     const cssW = parseFloat(ov.style.width) || ov.clientWidth, cssH = parseFloat(ov.style.height) || ov.clientHeight, LH = 600, LW = Math.round(LH * cssW / cssH);
-    const __gp = window.__btGap ? __btGap(B) : 0; return { cssW, cssH, LW, LH, baseY: LH * .66, cxA: LW * (.38 - __gp), cxD: LW * (.62 + __gp) };
+    const __gp = window.__btGap ? __btGap(B) : 0; const __nav = __btNav(B, LW, LH); /*[barcos]*/ return { cssW, cssH, LW, LH, baseY: LH * __nav.y, cxA: LW * (.38 - __gp - __nav.mr), cxD: LW * (.62 + __gp + __nav.mr) };
   }
   const SLOT = [[0, 0], [-175, -95], [-175, 80], [-345, -40], [-345, 118], [-480, 35]];
   function formations(B, S, GM, now) {
@@ -35618,7 +36769,7 @@ try { (function () {
     let info = null, tip = null, toast = null;
     if (hs) {
       info = document.createElement('div'); info.className = 'btx-info'; ov.appendChild(info);
-      tip = document.createElement('div'); tip.className = 'btx-tip'; tip.textContent = L.vang; ov.appendChild(tip);
+      tip = document.createElement('div'); tip.className = 'btx-tip'; tip.style.visibility = 'hidden'; ov.appendChild(tip);
     }
     if (info) ov.addEventListener('mouseover', e => { info.style.visibility = e.target.closest && e.target.closest('.bt-ord button') ? 'hidden' : 'visible'; });
     toast = document.createElement('div'); toast.className = 'btx-toast'; ov.appendChild(toast);
@@ -35683,7 +36834,7 @@ try { (function () {
         if (hs && S.mode === 'plan') for (const f of items) if (f.side === hs) {   // marco de la vanguardia propia y de la tropa señalada
           const on = hover === f && !f.front && !f.lead;
           if (f.front || on) { g.save(); g.strokeStyle = f.front ? 'rgba(241,217,138,.9)' : 'rgba(255,255,255,.85)'; g.lineWidth = 2.5; g.setLineDash(f.front ? [] : [7, 5]); g.beginPath(); g.ellipse(f.x, f.y + 4, f.ww * .42, 16, 0, 0, 7); g.stroke(); g.restore();
-            const lab = f.front ? L.front : L.toFront; g.font = '600 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = f.front ? '#f1d98a' : '#ffffff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(lab, f.x, f.y + 34); g.shadowBlur = 0; }
+            const lab = f.front ? '' : '▲'; g.font = '600 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = f.front ? '#f1d98a' : '#ffffff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(lab, f.x, f.y + 34); g.shadowBlur = 0; }
         }
         /* estandartes quitados (24k) */
       }
@@ -35697,7 +36848,7 @@ try { (function () {
             const ri = nf.rel >= .85 ? 2 : nf.rel >= .7 ? 1 : 0, mineAv = (S.avail || []).filter(k => TACT[k]), c = counters(nf.shown, mineAv);
             const key = nf.shown + ri + c.join() + tk;
             if (info.__k !== key) { info.__k = key;
-              info.innerHTML = `<div class="l1">👁 ${L.scout} <b>${ON(nf.shown)}</b> <i class="r${ri}">(${L.rel[ri]})</i></div><div class="l2">${L.beats}: <b>${c.length ? c.map(ON).join(' · ') : L.nobody}</b>${tk !== 'sea' ? ` &nbsp;·&nbsp; ${L.terr}: ${L.T[tk]}` : ''}</div>`; }
+              const c9 = document.createElement('canvas'); c9.width = c9.height = 80; drawOrderIcon(c9.getContext('2d'), nf.shown, 40, 40, 54, '#ffb39c', '#ff7a5a'); info.innerHTML = '<div class="l1">👁 ' + ['?', '', '!'][ri] + ' </div>'; c9.title = ON(nf.shown); info.firstChild.appendChild(c9); }
             info.style.display = 'block';
           }
           if (tip && !S.__tipShown && items.filter(f => f.side === hs && !f.lead).length > 1) tip.style.display = 'block';
@@ -35752,7 +36903,7 @@ try { (function () {
   const done = new WeakSet();
   function whiteClean(src) {
     const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height; if (!w || !h) return null;
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
+    const c = __lz(); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0);
     const id = g.getImageData(0, 0, w, h), p = id.data, N = w * h;
     const isW = i => { const o = i * 4; if (p[o + 3] < 200) return false; const r = p[o], gg = p[o + 1], b = p[o + 2], mn = Math.min(r, gg, b), mx = Math.max(r, gg, b); return mn >= 236 && mx - mn <= 12; };
     const lab = new Uint8Array(N), kill = new Uint8Array(N), st = [];
@@ -35860,7 +37011,14 @@ try { (function () {
   // huecos: con máquinas, la infantería va en una franja más al fondo y las máquinas en otra más cerca, sin pisarse
   const FOOT = [[0, -78], [-175, -122], [-175, -34], [-340, -100], [-340, -12], [-480, -60]], MACH = [[-30, 112], [-300, 128], [-160, 158], [-430, 150], [-560, 120], [-250, 175]];
   function layout(B, side) { const L = []; let nf = 0, nm = 0; const us = B[side].units.slice(0, 6), mix = us.some(e => bigMachine(e.u)) && us.some(e => !bigMachine(e.u) && !UNITS[e.u.type].leader); us.forEach(e => { L.push(!mix ? null : bigMachine(e.u) ? MACH[nm++] : FOOT[nf++]); }); return L; }
-  window.__btSlot = function (u, s, B, side, i) { const U = UNITS[u.type] || {}, kx = 1 - (window.__btGapNow || 0) * 2.4; let q = null; if (B && side) { B.__lay = B.__lay || {}; const L = B.__lay[side] || (B.__lay[side] = layout(B, side)); q = L[i]; } if (q) return [q[0] * kx, q[1]]; if (U.kind === 'sea') return [s[0] * 1.45 * kx, s[1] * 1.25]; if (bigMachine(u)) return [s[0] * 1.1 * kx, s[1] * 1.3]; return [s[0] * kx, s[1]]; };
+  /*[barcos]*/ window.__btNav = function (B, LW, LH) {
+    const n = Math.max(B.a.units.length, B.d.units.length), on = B.a.units.concat(B.d.units).every(e => UNITS[e.u.type].kind === 'sea'); window.__navK = n > 3 ? 1.7 : 2.1;
+    if (!on) { window.__navS = 0; return { mr: 0, y: .66 }; }
+    const S = window.__navS = LW * (n > 3 ? .185 : .225), D = LW * .26 - S / 2 - 24; window.__navH = LH * (n > 3 ? .4 : .44);
+    window.__navP = n > 3 ? [[0, 0], [-D, -78], [-D, 108], [-22, -98], [-12, 100], [-D, 16]] : [[0, 0], [-D, -80], [-D, 100]]; window.__navA = [[0, 0], [-30, -98], [-24, 100], [-D, -80], [-D, 110], [-D * .5, -45]]; window.__navC = [-D, 18];
+    return { mr: .045, y: .7 };
+  };
+  window.__btSlot = function (u, s, B, side, i) { const U = UNITS[u.type] || {}, kx = 1 - (window.__btGapNow || 0) * 2.4; let q = null; if (B && side) { B.__lay = B.__lay || {}; const L = B.__lay[side] || (B.__lay[side] = layout(B, side)); q = L[i]; } if (q) return [q[0] * kx, q[1]]; if (U.kind === 'sea') return window.__navS && window.__navP[i] || [s[0] * 1.45 * kx, s[1] * 1.25] /*[barcos]*/; if (bigMachine(u)) return [s[0] * 1.1 * kx, s[1] * 1.3]; return [s[0] * kx, s[1]]; };
   if (typeof window.__formK === 'function') { const _fk2 = window.__formK; window.__formK = function (im, type) { if (im && im.__P) return Math.max(.72, Math.min(1.8, 258 / im.__P)); return _fk2.apply(this, arguments); }; }
 
   // ======================= fondos pintados: se precargan al abrir el juego =======================
@@ -35990,7 +37148,7 @@ try { (function () {
     CAM.LW = LW; CAM.LH = LH; CAM.begin(B, S, hs);
     { const t0 = G.terrain[gi(B.x, B.y)], sea0 = UNITS[B.ev.at].kind === 'sea' || UNITS[B.ev.dt].kind === 'sea' || isWaterT(t0), key = sea0 ? 'mar' : FKEY()[t0], F = window.__btxFondos, im = F && key && F[key];
       BG.up = null; BG.ok = !key; BG.args = key ? { key, had: !!(im && im.complete && im.naturalWidth), W: LW, H: LH, ter: t0, sea: sea0, season: typeof seasonOf === 'function' ? seasonOf() : '', seed: B.x * 31 + B.y * 17 + G.turn } : null; if (key && !im) try { preFondos(); } catch (e) { } }
-    const T0 = performance.now(), baseY = LH * .66, __gp = window.__btGap ? __btGap(B) : 0, cxA = LW * (.38 - __gp), cxD = LW * (.62 + __gp), fs = hs === 'a' ? 'd' : 'a';
+    const T0 = performance.now(), __nav = __btNav(B, LW, LH) /*[barcos]*/, baseY = LH * __nav.y, __gp = window.__btGap ? __btGap(B) : 0, cxA = LW * (.38 - __gp - __nav.mr), cxD = LW * (.62 + __gp + __nav.mr), fs = hs === 'a' ? 'd' : 'a';
     const ter = G.terrain[gi(B.x, B.y)], sea = UNITS[B.ev.at].kind === 'sea' || UNITS[B.ev.dt].kind === 'sea' || isWaterT(ter);
     const season = typeof seasonOf === 'function' ? seasonOf() : '';
     const lay = document.createElement('canvas'); lay.className = 'bta-lay'; lay.width = main.width; lay.height = main.height; lay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
@@ -36006,7 +37164,7 @@ try { (function () {
     startDrums(ov, S, B, hs);
 
     // ---- capa de primer plano (paralaje fuerte): matas y polvo ----
-    const FG = document.createElement('canvas'); FG.width = Math.round(LW * 1.3); FG.height = 150;
+    const FG = __lz(); FG.width = Math.round(LW * 1.3); FG.height = 150;
     { const g = FG.getContext('2d'), col = sea ? null : ter === T.DESERT ? [96, 72, 40] : ter === T.SNOW || ter === T.TUNDRA || season === 'invierno' ? [70, 74, 80] : [20, 30, 14];
       if (col) { g.filter = 'blur(3px)'; for (let i = 0; i < 90; i++) { const x = Math.random() * FG.width; if (x > FG.width * .3 && x < FG.width * .7 && Math.random() < .8) continue; const h = 40 + Math.random() * 100; for (let q = 0; q < 10; q++) { g.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${.6 + Math.random() * .35})`; g.lineWidth = 3 + Math.random() * 4; const ox = x + (Math.random() - .5) * 40; g.beginPath(); g.moveTo(ox, 150); g.quadraticCurveTo(ox + (Math.random() - .5) * 30, 150 - h * .5, ox + (Math.random() - .5) * 50, 150 - h * (.6 + Math.random() * .4)); g.stroke(); } } } }
     const motes = Array.from({ length: 18 }, () => ({ x: Math.random() * LW, y: LH * (.2 + Math.random() * .75), r: 2 + Math.random() * 5, v: 8 + Math.random() * 26, w: Math.random() * 6, d: 1.25 + Math.random() * .5 }));
@@ -36072,7 +37230,7 @@ try { (function () {
       const good = nf && nf.shown ? mineAv.filter(k => TACT[k].beats.includes(nf.shown)) : [];
       for (const b of bs) b.classList.toggle('bta-rec', good.includes(b.dataset.ord));
       if (R.imp >= 3 && S.mode === 'plan' && !B.over) {
-        if (!decW || !bar.contains(decW)) { decW = document.createElement('div'); decW.className = 'bta-decw'; decW.innerHTML = `<button class="bta-dec" title="${L.decisive} (D)">⚔</button><span>${L.decisive}</span>`; decW.querySelector('button').onclick = e => { e.stopPropagation(); S.choose('__dec', performance.now()); }; bar.insertBefore(decW, bar.firstChild); }
+        if (!decW || !bar.contains(decW)) { decW = document.createElement('div'); decW.className = 'bta-decw'; decW.innerHTML = `<button class="bta-dec" title="${L.decisive} (D)">⚔</button>`; decW.querySelector('button').onclick = e => { e.stopPropagation(); S.choose('__dec', performance.now()); }; bar.insertBefore(decW, bar.firstChild); }
       } else if (decW) { decW.remove(); decW = null; }
     };
 
@@ -36159,7 +37317,7 @@ try { (function () {
       if (hs && S.mode !== 'end') { drawImpetu(g, now); if (S.mode === 'plan' && !B.over) { drawInit(g, now); } drawRoster(g); }
       if (fx.cut) drawCut(g, now);
       for (let i = fx.texts.length - 1; i >= 0; i--) { const T2 = fx.texts[i]; if (!T2.hud) continue; const a = (now - T2.t0) / T2.dur; if (a >= 1) { fx.texts.splice(i, 1); continue; } drawPop(g, T2, a); }
-      if (hs && !COARSE && S.mode === 'plan' && now - T0 < 9000 && R.rounds < 2) { g.save(); g.globalAlpha = Math.min(1, (9000 - (now - T0)) / 800) * .85; g.font = 'italic 12px Georgia,serif'; g.textAlign = 'right'; g.fillStyle = '#e9e3d2'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(L.keys, LW - 16, LH - 96); g.restore(); }
+      if (false) { g.save(); g.globalAlpha = Math.min(1, (9000 - (now - T0)) / 800) * .85; g.font = 'italic 12px Georgia,serif'; g.textAlign = 'right'; g.fillStyle = '#e9e3d2'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(L.keys, LW - 16, LH - 96); g.restore(); }
       requestAnimationFrame(tick);
     };
     function drawPop(g, T2, a) {
@@ -36173,7 +37331,7 @@ try { (function () {
     // iniciativa (como la barra de turno de los RPG): elegir rápido da +4 %
     function drawInit(g, now) {
       const t = S.__pt ? clamp(1 - (now - S.__pt) / QUICK, 0, 1) : 0; if (t <= 0) return;
-      const x = LW / 2 - 55, y = 125, w = 110; g.save(); g.font = '700 9px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#9fe0a0'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(L.init, LW / 2, y - 3); g.shadowBlur = 0;
+      const x = LW / 2 - 55, y = 125, w = 110; g.save(); g.font = '700 9px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#9fe0a0'; g.shadowColor = '#000'; g.shadowBlur = 3;  g.shadowBlur = 0;
       g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, y, w, 5); const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#4fae6a'); gr.addColorStop(1, '#b9f0a8'); g.fillStyle = gr; g.fillRect(x, y, w * t, 5); g.restore();
     }
     // mano/puntero dorado que bota sobre la vanguardia enemiga
@@ -36184,11 +37342,11 @@ try { (function () {
     }
     // fichas de tus tropas: nombre, vida y veteranía
     function drawRoster(g) {
-      const side = B[hs], snap = B.snaps[B.snaps.length - 1], list = side.units.slice(0, 6), x = hs === 'a' ? 16 : LW - 216, y0 = 128, fr = hs === 'a' ? snap.fa : snap.fd;
+      const side = B[hs], snap = B.snaps[B.snaps.length - 1], list = side.units.slice(0, 6), x = window.__navS /*[barcos]*/ ? (hs === 'a' ? 276 : LW - 388) : hs === 'a' ? 16 : LW - 128, y0 = window.__navS ? 15 : 128, fr = hs === 'a' ? snap.fa : snap.fd;
       g.save(); g.globalAlpha = .9;
-      list.forEach((e, i) => { const hp = Math.max(0, snap[hs][i]), y = y0 + i * 19, dead = !(hp > 0); g.fillStyle = i === fr ? 'rgba(60,48,18,.85)' : 'rgba(14,15,18,.72)'; g.fillRect(x, y, 200, 17); g.strokeStyle = i === fr ? '#d9a93f' : 'rgba(143,123,69,.6)'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, 199, 16);
-        g.font = '600 11px Georgia,serif'; g.textAlign = 'left'; g.fillStyle = dead ? '#777' : '#e9e3d2'; g.fillText((i === fr ? '▸ ' : '') + UNITS[e.u.type].n + (e.u.lvl ? ' ' + '★'.repeat(e.u.lvl) : ''), x + 5, y + 12);
-        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x + 128, y + 6, 66, 5); g.fillStyle = hp / HP_MAX > .5 ? '#6fbf5a' : hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(x + 128, y + 6, 66 * hp / HP_MAX, 5); });
+      list.forEach((e, i) => { const hp = Math.max(0, snap[hs][i]), y = y0 + i * 19, dead = !(hp > 0); g.fillStyle = i === fr ? 'rgba(60,48,18,.85)' : 'rgba(14,15,18,.72)'; g.fillRect(x, y, 112, 17); g.strokeStyle = i === fr ? '#d9a93f' : 'rgba(143,123,69,.6)'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, 111, 16);
+        g.font = '600 11px Georgia,serif'; g.textAlign = 'left'; g.fillStyle = dead ? '#777' : '#e9e3d2'; g.fillText(i === fr ? '▸' : '', x + 6, y + 12);
+        g.fillText(e.u.lvl ? '★'.repeat(Math.min(2, e.u.lvl)) : '', x + 88, y + 12); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x + 20, y + 6, 66, 5); g.fillStyle = hp / HP_MAX > .5 ? '#6fbf5a' : hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(x + 20, y + 6, 66 * hp / HP_MAX, 5); });
       g.restore();
     }
     // golpe decisivo: franja de lado a lado con el nombre de la tropa (como un «límite» de RPG)
@@ -36204,7 +37362,7 @@ try { (function () {
     }
     function drawImpetu(g, now) {
       const x = LW / 2, y = 78, full = R.imp >= 3;
-      g.save(); g.font = '700 11px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = full ? '#ffd36a' : '#c9c2ae'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(L.momentum, x, y + 4);
+      g.save(); g.font = '700 11px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = full ? '#ffd36a' : '#c9c2ae'; g.shadowColor = '#000'; g.shadowBlur = 4; 
       for (let i = 0; i < 3; i++) { const px = x - 30 + i * 30, py = y + 18, on = i < R.imp, pul = full ? 1 + Math.sin(now / 140) * .15 : 1;
         g.save(); g.translate(px, py); g.rotate(Math.PI / 4); g.scale(pul, pul); g.fillStyle = on ? (full ? '#ffcf55' : '#e6c15a') : 'rgba(20,20,24,.75)'; g.strokeStyle = on ? '#fff1c0' : '#8f7b45'; g.lineWidth = 1.5; g.shadowColor = on ? '#ffb030' : '#000'; g.shadowBlur = on ? (full ? 18 : 10) : 3; g.fillRect(-7, -7, 14, 14); g.strokeRect(-7, -7, 14, 14); g.restore(); }
       g.restore();
@@ -36293,16 +37451,16 @@ try { (function () {
   window.__btDrawUnit = function (g, f, SC, now) {
     const U = UNITS[f.type] || {}, dir = f.dir > 0 ? 'e' : 'w', tint = f.flash ? 'rgba(255,60,40,.55)' : null, bob = window.__btBob ? __btBob(f, now) : 0, roll = f.rot * .5 + (window.__btRoll ? __btRoll(f, now) : 0);
     if (U.kind !== 'sea') return drawRot(g, f.type, dir, f.x, f.y, f.drop + bob, SC, f.alpha, tint, roll);
-    const H = 35 * SC, W = 40 * SC, back = f.dir > 0 ? -1 : 1, art = SHIP[f.type], useArt = !!(art && art.complete && art.naturalWidth);
-    const Lh = useArt ? W * (SHIP_LEN[f.type] || 1) : W * (__PIRL[f.type] || .72), hh = useArt ? Lh * art.naturalHeight / art.naturalWidth : H, yw = f.y + bob + f.drop - (useArt ? H * .05 : H * .11);
+    const H = 35 * SC, W = 40 * SC, back = f.dir > 0 ? -1 : 1, art = window.__anim && __anim.barco(f, now) || SHIP[f.type], useArt = !!(art && art.complete && art.naturalWidth);
+    const Lh = useArt && f.esl ? Math.min(f.esl[0], f.esl[1] * art.naturalWidth / art.naturalHeight) * Math.min(1, (SHIP_LEN[f.type] || art.L || 1) + .1) /*[barcos]*/ : useArt ? Math.min(window.__navS || 330, (window.__navS ? window.__navH : 400) * art.naturalWidth / art.naturalHeight, (f.type === 'sub_nuc' ? .7 : 1) * W * (SHIP_LEN[f.type] || art.L || 1)) : W * (__PIRL[f.type] || .72), hh = useArt ? Lh * art.naturalHeight / art.naturalWidth : H, yw = f.y + bob + f.drop - (useArt ? H * .05 : H * .11);
     const wave = x => 2.2 * Math.sin(x * .09 + now / 260) + 1.2 * Math.sin(x * .23 - now / 410);
     // sombra del casco en el agua
     g.save(); g.globalAlpha = .3 * f.alpha; const sg = g.createRadialGradient(f.x, yw + 6, 2, f.x, yw + 6, Math.max(2.1, Math.abs(Lh) * .55)); sg.addColorStop(0, 'rgba(4,18,30,.9)'); sg.addColorStop(1, 'rgba(4,18,30,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(f.x, yw + 7, Math.max(0.1, Math.abs(Lh) * .55), 10, 0, 0, 7); g.fill(); g.restore();
     // casco por encima del agua (el agua tapa la quilla con una línea ondulada)
     g.save(); g.beginPath(); g.moveTo(f.x - W * 2, yw - H * 4); g.lineTo(f.x + W * 2, yw - H * 4); for (let x = W * 2; x >= -W * 2; x -= 6) g.lineTo(f.x + x, yw + wave(x)); g.closePath(); g.clip();
     let ok = true;
-    if (useArt) { g.globalAlpha = f.alpha; g.translate(f.x, yw + hh * .06); g.rotate(roll * .6); if (f.dir < 0) g.scale(-1, 1); if (tint) g.filter = 'sepia(1) saturate(3) hue-rotate(-35deg) brightness(1.15)'; g.drawImage(art, -Lh / 2, -hh, Lh, hh); g.filter = 'none'; }
-    else ok = drawRot(g, f.type, dir, f.x, f.y, f.drop + bob, SC, f.alpha, tint, roll);
+    if (useArt) { g.globalAlpha = f.alpha; g.translate(f.x, yw + hh * .06); g.rotate(roll * .6); if (f.dir < 0) g.scale(-1, 1); if (tint) g.filter = 'sepia(1) saturate(3) hue-rotate(-35deg) brightness(1.15)'; if (art.__an) __anim.ponBarco(g, art, Lh, hh); else g.drawImage(art, -Lh / 2, -hh, Lh, hh); g.filter = 'none'; }
+    else ok = drawRot(g, f.type, dir, f.x, f.y, f.drop + bob, SC * (f.type === 'sub_nuc' ? .72 : 1) /*[barcos]*/, f.alpha, tint, roll);
     g.restore();
     // espuma a lo largo del casco, más fuerte en la proa; estela detrás
     g.save(); g.globalAlpha = f.alpha; const sp = (f.act || 0) * 1.5 + .45, n = Math.max(6, Math.round(Lh / 9));
@@ -36323,11 +37481,11 @@ try { (function () {
   TACT.cruzar_t = { n: '', d: '', beats: ['barlovento', 'abordaje'] };
   const NAV = EN ? [
     { andanada: ['Arrow volley', 'Archers and slingers sweep the enemy deck. Beats boarding; loses to the wind.'], abordaje: ['Ram', 'Ram and board them. Beats a ship that manoeuvres; the volley stops you.'], barlovento: ['Outmanoeuvre', 'Row around them and strike the side. Beats the volley; loses to the ram.'], cruzar_t: ['Line abreast', 'The admiral closes the fleet in a wall of rams. Beats manoeuvre and ramming; the volley breaks it.'] },
-    { andanada: ['Broadside', 'Every gun on one side at once. Beats boarding and crossing the T; loses to the weather gauge.'], abordaje: ['Board', 'Grapples and boarding party. Beats a ship that manoeuvres; the broadside stops you.'], barlovento: ['Weather gauge', 'Take the wind and choose the distance. Beats the broadside; loses to boarding.'], cruzar_t: ['Cross the T', 'The admiral puts the line across their bow. Beats the weather gauge and boarding; a broadside breaks it.'] },
+    { andanada: ['Broadside', 'Every gun on one side at once. Beats boarding and crossing the T; loses to the weather gauge.'], abordaje: ['Board', 'Grapples and boarding party. Beats a ship that manoeuvres; the broadside stops you. Finishing this way leaves more ships afloat to take.'], barlovento: ['Weather gauge', 'Take the wind and choose the distance. Beats the broadside; loses to boarding.'], cruzar_t: ['Cross the T', 'The admiral puts the line across their bow. Beats the weather gauge and boarding; a broadside breaks it.'] },
     { andanada: ['Gun salvo', 'Main battery salvo. Beats torpedoes and crossing the T; loses to evasion.'], abordaje: ['Torpedoes', 'Close in and launch torpedoes. Beats evasive action; the salvo stops you.'], barlovento: ['Evasive action', 'Zigzag at full speed. Beats the salvo; loses to torpedoes.'], cruzar_t: ['Cross the T', 'The admiral crosses their bow with the whole line. Beats evasion and torpedoes; a salvo breaks it.'] },
   ] : [
     { andanada: ['Lluvia de flechas', 'Arqueros y honderos barren la cubierta enemiga. Vence al espolonazo; pierde ante la maniobra.'], abordaje: ['Espolonazo', 'Embestir con el espolón y abordar. Vence a quien maniobra; la lluvia de flechas lo frena.'], barlovento: ['Maniobra de remo', 'Rodearlos a golpe de remo y buscar el costado. Vence a las flechas; pierde ante el espolonazo.'], cruzar_t: ['Línea de espolones', 'El almirante cierra la flota en un muro de espolones. Vence a la maniobra y al espolonazo; las flechas la rompen.'] },
-    { andanada: ['Andanada', 'Todos los cañones de una banda a la vez. Vence al abordaje y a cruzar la T; pierde ante quien gana el viento.'], abordaje: ['Abordaje', 'Garfios y gente de abordaje. Vence a quien maniobra; la andanada lo frena.'], barlovento: ['Ganar el viento', 'Tomar el barlovento y elegir la distancia. Vence a la andanada; pierde ante el abordaje.'], cruzar_t: ['Cruzar la T', 'El almirante atraviesa su proa con toda la línea. Vence al barlovento y al abordaje; una andanada la rompe.'] },
+    { andanada: ['Andanada', 'Todos los cañones de una banda a la vez. Vence al abordaje y a cruzar la T; pierde ante quien gana el viento.'], abordaje: ['Abordaje', 'Garfios y gente de abordaje. Vence a quien maniobra; la andanada lo frena. Rematar así deja más barcos a flote para apresarlos.'], barlovento: ['Ganar el viento', 'Tomar el barlovento y elegir la distancia. Vence a la andanada; pierde ante el abordaje.'], cruzar_t: ['Cruzar la T', 'El almirante atraviesa su proa con toda la línea. Vence al barlovento y al abordaje; una andanada la rompe.'] },
     { andanada: ['Salva', 'Salva de la artillería principal. Vence a los torpedos y a cruzar la T; pierde ante la evasión.'], abordaje: ['Torpedos', 'Acercarse y lanzar torpedos. Vence a quien maniobra; la salva lo frena.'], barlovento: ['Maniobra evasiva', 'Zigzag a toda máquina. Vence a la salva; pierde ante los torpedos.'], cruzar_t: ['Cruzar la T', 'El almirante atraviesa su proa con toda la línea. Vence a la evasión y a los torpedos; una salva la rompe.'] },
   ];
   const navEra = owner => { let e = 0; try { e = eraOf(owner); } catch (er) { } return e <= 2 ? 0 : e <= 5 ? 1 : 2; };
@@ -36614,14 +37772,16 @@ try { (function () {
     const L = tordLine(); if (L == null || turnYear(G.turn) >= 1750) return null;
     if (G.rel.state[f] !== 'catolicismo' || capLon(f) < -30) return null;
     const lon = xToLon(x), lat = yToLat(y); if (!newLand(lon, lat)) return null;
-    const z = (lon < L || lon > 145) ? 'cat' : 'por', k = fk(f);
+    const fil = lat > 4.6 && lat < 26 && lon > (lat >= 21.5 ? 119.9 : lat >= 7.3 ? 116.8 : 119.5);   // [raya] Filipinas, Formosa, Marianas y Palaos: de Castilla
+    const z = (lon < L || lon > 145 || fil) ? 'cat' : 'por', k = fk(f);
     return k === z ? null : z;
   };
   const banTxt = (z) => z === 'cat'
-    ? tz('Esta tierra cae del lado de Castilla según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
-    : tz('Esta tierra cae del lado de Portugal según la raya del papa. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
+    ? tz('Esta tierra cae del lado de Castilla según la raya del papa, que rige hasta 1750. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Castile\'s side of the papal line, in force until 1750. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.')
+    : tz('Esta tierra cae del lado de Portugal según la raya del papa, que rige hasta 1750. Mientras tu reino sea católico, no puedes fundar aquí: para hacerlo tendrías que romper con Roma, como Inglaterra u Holanda.', 'This land lies on Portugal\'s side of the papal line, in force until 1750. While your realm is Catholic you cannot found here: you would have to break with Rome, as England or the Dutch did.');
   // Castilla y Portugal firmaron: no pueden. Los demás católicos pueden desobedecer, pero lo pagan (Sofía: «debe sufrir consecuencias»)
   const hard = (f) => fk(f) === 'cat' || fk(f) === 'por';
+  window.__rayaWhy = (f, x, y) => { try { const z = hard(f) && tordBan(f, x, y); return z ? banTxt(z) : ''; } catch (e) { return ''; } };   // [raya]
   const _cfc = canFoundCity;
   canFoundCity = function (f, x, y) { if (!_cfc.apply(this, arguments)) return false; try { if (G.started && hard(f) && tordBan(f, x, y)) return false; } catch (e) { } return true; };
   const _ss = siteScore;
@@ -37043,6 +38203,7 @@ try { (function () {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     uPx = gl.getUniformLocation(prog, 'px'); uSz = gl.getUniformLocation(prog, 'sz');
     cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); kill('contexto WebGL perdido'); });
+    { const c0 = cv; c0.addEventListener('webglcontextrestored', () => { if (cv !== c0) return; c0.remove(); gl = null; puesto = false; FX.dead = null; FX.on = true; try { setup(false); } catch (e) { } UI.dirty = true; }); }
     if (!pre) poner();
     return true;
   }
@@ -37075,7 +38236,7 @@ try { (function () {
   // caja de lo que pinta cada figura (se apunta en cada drawImage): solo para no rellenar de más
   let BX = null, TREE = false;
   const TREE_RE = /arte.t_(bosque|pinar|selva|palmeral)/;
-  const _di = CanvasRenderingContext2D.prototype.drawImage;
+  const _di = __ctxDI;
   dg.drawImage = function (im, a, b, c, d, e, f, g, h) {
     if (BX) try {
       let dx, dy, dw, dh;
@@ -39090,7 +40251,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       im.onload = () => {
         if (!im.naturalWidth) return;
         try {
-          const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0);
+          const c = __lz(); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0);
           c.complete = true; c.naturalWidth = c.width; c.naturalHeight = c.height;
           OWN[id] = [im, c]; lamFicha(id);
           if (typeof UI !== 'undefined') UI.dirty = true;
@@ -39976,7 +41137,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     convert: L('Convertir', 'Convert'), convertD: L('Intenta pasar a tu bando a la vanguardia enemiga de un frente (una vez).', 'Tries to win over an enemy front troop (once).'),
     heal: L('Curar', 'Heal'), healD: L('Rellena la barra de vida de la tropa más herida (más cuanto mejor es quien cura).', 'Refills the life bar of the most wounded troop (more the better the healer).'),
     converted: L('¡Se pasa a tu bando!', 'Joins your side!'), deserts: L('¡Deserta al enemigo!', 'Deserts to the enemy!'), noConv: L('No se deja convencer', 'Not convinced'),
-    keys: L('Teclas: 1-6 acción · A que luchen solas · Espacio desplegar', 'Keys: 1-6 action · A auto · Space deploy'),
+    keys: L('Teclas: 1-6 acción · Espacio desplegar', 'Keys: 1-6 action · Space deploy'),
     cd: L('recargando', 'recharging'),
     deploy2: L('Para mover una tropa: púlsala y luego su sitio (cerca del centro = delante; más atrás = a cubierto).', 'To move a troop: click it, then its spot (near the centre = front line; further back = in cover).'),
     fightMsg: L('En la batalla: pulsa ⚔/🛡 en cada frente para atacar o aguantar. Si ves ❗, el enemigo va a cargar: ¡aguanta ese frente!', 'In battle: click ⚔/🛡 on each front to attack or hold. If you see ❗ the enemy is about to charge: hold that front!'),
@@ -39995,7 +41156,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     tiro: e => e >= 6 ? [L('Fuego de barrido', 'Sweeping fire'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
       : e >= 3 ? [L('Descarga cerrada', 'Volley'), L('Dispara a la vanguardia de los tres frentes.', 'Fires on the front troop of all three fronts.')]
         : [L('Lluvia de flechas', 'Arrow storm'), L('Dispara a la vanguardia de los tres frentes.', 'Shoots at the front troop of all three fronts.')],
-    jinete: e => e >= 6 ? [L('Avance blindado', 'Armoured thrust'), L('+50 % de ataque, el doble contra tiradores y asedio.', '+50% attack, double against shooters and siege.')]
+    jinete: e => e >= 6 ? [L('Fuego blindado', 'Armoured fire'), L('+50 % de ataque, el doble contra tiradores y asedio.', '+50% attack, double against shooters and siege.')]
       : [L('Carga', 'Charge'), L('+50 % de ataque, el doble contra tiradores y asedio. Contra un erizo de picas, se estrella.', '+50% attack, double against shooters and siege. Against a pike hedge it crashes.')],
     asedio: e => e >= 3 ? [L('Andanada', 'Barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')]
       : [L('Lluvia de piedras', 'Stone barrage'), L('Golpea a las dos primeras tropas de un frente.', 'Hits the first two troops of a front.')],
@@ -40041,7 +41202,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       try {
         const U = UNITS[type] || {}, fc = typeof formClass === 'function' ? formClass(type) : -1, neu = !!(typeof FACTIONS !== 'undefined' && FACTIONS[owner] && FACTIONS[owner].neutral);
         /* los neutrales no tienen técnicas (eraOf = 0) y salían con lámina romana: usan la época de la partida */
-        const eo = typeof eraOf === 'function' ? eraOf(owner) : 0, er = neu ? Math.max(eo, (typeof G !== 'undefined' && G.startEra) || 0, typeof G !== 'undefined' && G.fac && G.fac[G.human] && typeof eraOf === 'function' ? eraOf(G.human) - 1 : 0) : eo;
+        const eo = typeof eraOf === 'function' ? eraOf(owner) : 0, er = neu ? Math.max(eo, (typeof G !== 'undefined' && (G.startEra > 3 ? G.startEra - 1 : G.startEra)) || 0 /*[barcos]*/, typeof G !== 'undefined' && G.fac && G.fac[G.human] && typeof eraOf === 'function' ? eraOf(G.human) - 1 : 0) : eo;
         const ei = typeof formEraIdx === 'function' ? formEraIdx(er) : 0;
         if (fc === 0 && U.antiMounted && ei === 0 && SWORD['0_ib']) { const f1 = (typeof FACTIONS !== 'undefined' && FACTIONS[owner]) || {}, k1 = f1.key || f1.civ; if (k1 === 'cat' || k1 === 'por') return SWORD['0_ib']; }   /* [batalla_ritmo] los lanceros íberos salían con la misma lámina que los legionarios: no se distinguían los bandos */
         if (fc === 0 && U.antiMounted && ei === 2 && PIKE_EU.__ok && swGroup(owner) === 'eu') return PIKE_EU;
@@ -40114,11 +41275,56 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     }
     for (const f of F) { f.spd = speed(f); f.rear = RANGED(f.c); }
     for (const s of SUP) s.spd = s.k === 'gen' ? .085 : .13;
-    const hasGen = side => SUP.some(s => s.side === side && s.k === 'gen' && !s.u.dead) || !!(B[side] && B[side].lead && B[side].lead.hp > 0);
-    const alive = side => F.filter(f => f.side === side && !f.dead);
+    const MATE = { a: false, d: false }, hasGen = side => !MATE[side] && SUP.some(s => s.side === side && s.k === 'gen' && !s.u.dead) || (!MATE[side] && !!(B[side] && B[side].lead && B[side].lead.hp > 0));
+    const alive = side => F.filter(f => f.side === side && !f.dead && !f.oc);
     const inLane = (side, lane) => alive(side).filter(f => f.lane === lane).sort((p, q) => ((p.rear ? 1 : 0) - (q.rear ? 1 : 0)) || (p.order - q.order));
     const frontOf = (side, lane) => inLane(side, lane)[0] || null;
     const foeOf = side => side === 'a' ? 'd' : 'a';
+    /*tactica*/ /* terreno por frente, moral, intención del enemigo, plan del general y decisión al ganar */
+    const TC = { terr: ['llano', 'llano', 'llano'], arbol: 't_bosque', cerro: 't_colina', mor: { a: [100, 100, 100], d: [100, 100, 100] }, n0: { a: [1, 1, 1], d: [1, 1, 1] }, sin: { a: false, d: false }, plan: { a: null, d: null }, usado: { a: false, d: false }, falsa: { a: 0, d: 0 }, mom: null, fin: null, t: 0, op: null };
+    const TCT = {
+      llano: [L('Llano', 'Open ground'), L('jinetes +15 %', 'riders +15%')],
+      colina: [L('Colina', 'Hill'), L('tiradores +25 %, jinetes −20 %', 'shooters +25%, riders −20%')],
+      bosque: [L('Bosque', 'Woods'), L('a pie +15 %, jinetes −30 %, a cubierto del tiro', 'foot +15%, riders −30%, sheltered from fire')],
+      plan: L('Plan secreto', 'Secret plan'),
+      emb: [L('Emboscada', 'Ambush'), L('Dos tropas de los flancos caen de golpe sobre un costado enemigo. Más fuerte desde bosque o colina.', 'Two flank troops fall at once on an enemy side. Stronger from woods or hills.'), L('¡Emboscada!', 'Ambush!'), L('¡Emboscada enemiga!', 'Enemy ambush!')],
+      fal: [L('Falsa retirada', 'Feigned retreat'), L('El enemigo os persigue en desorden: sus próximos ataques cuerpo a cuerpo pierden la mitad de su fuerza y lo pagan caro.', 'The enemy chases in disorder: its next hand-to-hand attacks lose half their strength and cost it dearly.'), L('¡Falsa retirada!', 'Feigned retreat!'), L('¡El enemigo finge retirarse!', 'The enemy feigns retreat!')],
+      res: [L('Reserva escondida', 'Hidden reserve'), L('Una de cada cuatro tropas espera oculta y entra descansada por el frente enemigo más débil.', 'One troop in four waits hidden and enters fresh on the weakest enemy front.'), L('¡Entra la reserva!', 'The reserve comes in!'), L('¡Reserva enemiga!', 'Enemy reserve!')],
+      usado: L('Ya usado', 'Already used'), oculta: L('Escondida', 'Hidden'), huyeF: L('¡Ese frente huye!', 'That front is fleeing!'), sinF: L('¡Sin salida: luchan hasta el final!', 'No way out: they fight to the end!'),
+    };
+    (function () {   /* el centro es la casilla de la batalla y los flancos, las de al lado: el campo se parece a su sitio en el mapa */
+      const M = t => t === T.HILLS || t === T.MOUNTAIN ? 'colina' : t === T.FOREST || t === T.JUNGLE ? 'bosque' : 'llano';
+      try {
+        const ax = B.a.units[0].u.x, ay = B.a.units[0].u.y; let dx = B.x - ax, dy = B.y - ay; if (Math.abs(dx) > 1) dx = dx > 0 ? -1 : 1; if (dx && dy) dy = 0;
+        const v = s => { const x = nrmX(B.x + (dy ? s : 0)), y = B.y + (dx || !dy ? s : 0); if (!inB(x, y)) return null; const t = G.terrain[gi(x, y)]; return isWaterT(t) ? null : M(t); };
+        const c = M(ter), h1 = ((B.x * 73856093) ^ (B.y * 19349663)) >>> 0; let a = v(-1) || c, b = v(1) || c;
+        if (a === c && b === c) { const o = ['llano', 'colina', 'bosque'].filter(q => q !== c); if (h1 & 1) a = o[(h1 >> 3) & 1]; else b = o[(h1 >> 3) & 1]; }   /* nunca los tres iguales: siempre hay una loma, un soto o un claro */
+        TC.terr = [a, G.cmap.get(gi(B.x, B.y)) ? 'llano' : c, b];
+        TC.arbol = ter === T.SNOW || ter === T.TUNDRA || ter === T.MOUNTAIN ? 't_pinar' : ter === T.DESERT ? 't_palmeral' : ter === T.JUNGLE ? 't_selva' : 't_bosque'; TC.cerro = ter === T.DESERT || ter === T.PLAINS ? 't_colina_arida' : 't_colina';
+      } catch (e) { }
+    })();
+    for (const k of [TC.arbol, TC.cerro]) { const I = window.__tcIm || (window.__tcIm = {}); if (!I[k]) { I[k] = new Image(); I[k].src = 'arte/' + k + '.webp'; } }
+    const apie = c => c === 'melee' || c === 'pica';
+    const gusto = (c, l) => { const t = TC.terr[l]; return c === 'jinete' ? (t === 'llano' ? .3 : t === 'bosque' ? -.8 : -.5) : apie(c) ? (t === 'bosque' ? .3 : 0) : (t === 'colina' ? .8 : 0); };   /* dónde rinde mejor cada tropa: lo usa el despliegue */
+    /* iconos en lugar de texto (Hugo, 26-dic: «en la batalla hay demasiado texto, mejor iconos siempre»); lo que significan sale en la nota, al pasar el ratón o al dejar el dedo encima */
+    const IC2 = {
+      emb: '<path d="M4 25 C5 17 10 18 11 13 C14 9 20 10 21 14 C26 14 28 19 28 25 Z"/><path d="M11 21 C13 18 19 18 21 21 C19 24 13 24 11 21 Z"/><circle cx="16" cy="21" r="1"/>',
+      fal: '<path d="M27 9 H13 C4 9 4 23 13 23 H26"/><path d="M21 17 L27 23 L21 29"/>',
+      res: '<path d="M3 27 C8 17 24 17 29 27 Z"/><path d="M10 18 V6 M16 16 V3 M22 18 V6"/><path d="M8 9 L10 5 L12 9 M14 6 L16 2 L18 6 M20 9 L22 5 L24 9"/>',
+      presos: '<circle cx="9" cy="20" r="5.5"/><circle cx="23" cy="20" r="5.5"/><path d="M12 13 C13 8 19 8 20 13"/><path d="M9 14.5 V12 M23 14.5 V12"/>',
+      huye: '<path d="M8 29 V4"/><path d="M8 5 C13 2 18 9 26 5 V17 C18 21 13 14 8 17"/>',
+      caido: '<path d="M7 15 C7 1 25 1 25 15 C25 19 22 20 21 21 V26 H11 V21 C10 20 7 19 7 15 Z"/><circle cx="12.5" cy="14.5" r="2"/><circle cx="19.5" cy="14.5" r="2"/><path d="M14 26 V23 M18 26 V23"/>',
+      noche: '<path d="M21 4 C12 5 9 17 17 23 C20 25 24 25 27 23 C23 30 11 30 7 21 C4 12 11 3 21 4 Z"/>',
+      sigue: '<path d="M6 17 L13 24 L27 8"/>', solas: '<path d="M8 5 L26 16 L8 27 Z"/>', salta: '<path d="M6 6 L20 16 L6 26 Z M25 6 V26"/>', oro: '<circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="6.5"/>'
+    };
+    for (const k in IC2) if (!ICON[k]) ICON[k] = SV(IC2[k]); ICON.perseguir = ICON.jinete; ICON.cura = ICON.heal;
+    const BI = (k, t) => `<i class="bi"${t ? ` title="${t}"` : ''}>${ICON[k] || ''}</i>`, pon = (e, t) => { if (e.__t !== t) { e.__t = t; e.title = t; } };
+    function mini(f) {   /* la tropa, en su propia lámina */
+      const n = UNITS[f.u.type].n, im = formImg(f.u.owner, f.u.type); if (!im) return `<span class="tc-mi" title="${n}">${ICON[f.c] || ''}</span>`; const M = window.__tcMi || (window.__tcMi = new Map()); let s = M.get(im);
+      if ((FORM_IMG[5] || []).includes(im) && window.__anim && __anim.ficha) { const v = __anim.ficha(f.u.type, im, f.u.owner); if (v) return `<img class="tc-mi" alt="${n}" title="${n}" src="${v}">`; if (!f.__fi) { f.__fi = 1; let k = 0; const z = setInterval(() => { const w = __anim.ficha(f.u.type, im, f.u.owner), c = cards.get(f), e = c && c.querySelector('img.tc-mi'); if (w && e) e.src = w; if (w || ++k > 40) clearInterval(z); }, 250); } } /*[barcos]*/
+      if (!s) { const c = document.createElement('canvas'), w = im.naturalWidth || im.width, h1 = im.naturalHeight || im.height, k = Math.min(168 / w, 88 / h1); c.width = Math.round(w * k); c.height = Math.round(h1 * k); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(im, 0, 0, c.width, c.height); try { s = c.toDataURL('image/png'); } catch (e) { return `<span class="tc-mi" title="${n}">${ICON[f.c] || ''}</span>`; } M.set(im, s); }
+      return `<img class="tc-mi" alt="${n}" title="${n}" src="${s}">`;
+    }
     // despliegue automático (el enemigo y la propuesta inicial del jugador)
     function autoDeploy(side, vs) {
       const mine = alive(side).slice().sort((p, q) => (RANGED(p.c) - RANGED(q.c)) || (q.u.hp - p.u.hp));
@@ -40127,13 +41333,13 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       const order = [1, 0, 2];
       for (const l of order) {
         if (!melee.length) break; let best = null, bs = -9;
-        for (const f of melee) { if (used.has(f)) continue; const t = theirFront[l]; const sc = t ? match(f.c, t.c) - match(t.c, f.c) : 0; if (sc > bs) { bs = sc; best = f; } }
+        for (const f of melee) { if (used.has(f)) continue; const t = theirFront[l]; const sc = t ? (match(f.c, t.c) - match(t.c, f.c)) * 1.5 + gusto(f.c, l) : gusto(f.c, l); if (sc > bs) { bs = sc; best = f; } }
         if (best) { best.lane = l; used.add(best); }
         if (used.size >= melee.length) break;
       }
       let k = 0; for (const f of melee) if (!used.has(f)) { f.lane = order[k++ % 3]; }
       const cnt = [0, 1, 2].map(l => mine.filter(f => f.lane === l && !RANGED(f.c)).length);
-      for (const f of back) { let bl = 1, bc = 99; for (const l of order) { const n = mine.filter(q => q.lane === l && RANGED(q.c)).length * 2 - cnt[l]; if (n < bc) { bc = n; bl = l; } } f.lane = bl; }
+      for (const f of back) { let bl = 1, bc = 99; for (const l of order) { const n = mine.filter(q => q.lane === l && RANGED(q.c)).length * 2 - cnt[l] - gusto(f.c, l) * 1.5; if (n < bc) { bc = n; bl = l; } } f.lane = bl; }
       mine.forEach((f, i) => f.order = i);
       if (melee.length + back.length === 1) mine[0].lane = 1;
     }
@@ -40162,9 +41368,13 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     ov.style.cssText = `position:fixed;left:8px;top:56px;width:${cssW}px;height:${cssH}px;z-index:60;box-shadow:0 0 0 3px #121418,0 0 0 4px #d9a93f,0 14px 50px rgba(0,0,0,.75);border:1px solid #8f7b45;background:#06080c;overflow:hidden`;
     const cv = document.createElement('canvas'); cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; ov.appendChild(cv);
     const hud = document.createElement('div'); hud.className = 'frx-hud'; ov.appendChild(hud);
+    /*fluidez*/ /* el fondo y el terreno no cambian: van en un lienzo aparte, debajo, y se pintan una sola vez */
+    const cvF = document.createElement('canvas'); cvF.width = cv.width; cvF.height = cv.height; cvF.style.cssText = cv.style.cssText; ov.insertBefore(cvF, cv); let fondoK = '';
+    /* cada lámina, reducida una vez al tamaño al que se ve: reducirla en cada fotograma era lo más caro del dibujo */
+    const CHI = new Map(); function chica(im, ww, hh) { const e = dpr * K, w = Math.max(1, Math.round(ww * e)), h1 = Math.max(1, Math.round(hh * e)); if (w >= im.naturalWidth) return im; let M = CHI.get(im); if (!M) CHI.set(im, M = new Map()); let c = M.get(w); if (!c) { if (M.size > 8) M.clear(); c = __lz(); c.width = w; c.height = h1; const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(im, 0, 0, w, h1); c.naturalWidth = w; c.naturalHeight = h1; M.set(w, c); } return c; }
     document.body.appendChild(ov); BT.el = ov; COMBAT.cur = { ctrl: { fr: true }, stack: true };
     try { Music.combatStart && Music.combatStart(B.ev); } catch (e) { }
-    const g = cv.getContext('2d');
+    const gP = cv.getContext('2d'), gF = cvF.getContext('2d'); let g = gP;
     const fa = __bandoB(B.a), fd = __bandoB(B.d), col = s => (s === 'a' ? fa : fd).color || '#999';
     // fondo pintado
     const FKEY = { [T.GRASS]: 'pradera', [T.PLAINS]: 'llanura', [T.FOREST]: 'bosque', [T.JUNGLE]: 'jungla', [T.DESERT]: 'desierto', [T.HILLS]: 'colinas', [T.MOUNTAIN]: 'montana', [T.SNOW]: 'nieve', [T.TUNDRA]: 'nieve' };
@@ -40174,11 +41384,11 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     /* frentes: lejano, centro, cercano. El lejano nunca por encima del suelo del fondo pintado:
        HOR = fracción de la lámina (3:2) donde empieza el suelo; se pasa a la pantalla con el mismo recorte que draw() */
     const HOR = { bosque: .43, jungla: .46, nieve: .35, montana: .39, colinas: .35, pradera: .34, llanura: .33, desierto: .3 };
-    const LY = (() => { const iw = 1280, ih = 853, sc = Math.max(LW / iw, LH / ih), hh = ih * sc, hor = (LH - hh) * .35 + (HOR[bk] || .35) * hh, top = Math.max(LH * .44, hor + LH * .085), bot = Math.min(LH * .86, LH * (1 - 92 / cssH)); return [top, top + (bot - top) * .5, bot]; })(), LK = [.76, .86, .96];
+    const LY = (() => { const iw = 1280, ih = 853, sc = Math.max(LW / iw, LH / ih), hh = ih * sc, hor = (LH - hh) * .35 + (HOR[bk] || .35) * hh, top = Math.max(LH * .44, hor + LH * .085), bot = Math.min(LH * .86, LH * (1 - (cssW < 640 ? 178 : 92) / cssH));   /* en móvil de pie las fichas ocupan dos filas y tapaban el frente de abajo */ return [top, top + (bot - top) * .5, bot]; })(), LK = [.76, .86, .96];
     const laneScreen = l => l;   // el flanco izquierdo del jugador: arriba si ataca hacia la derecha
     const laneName = l => TX.lanes[l];
     /* frente como icono: tres franjas, la suya encendida */
-    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px" title="${TX.lanes[l]}">${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
+    const laneIco = l => `<svg width="22" height="14" viewBox="0 0 22 14" style="vertical-align:-2px">${[0,1,2].map(i => `<rect x="${3-i}" y="${1+i*4.5}" width="${16+i*2}" height="3" rx="1.5" fill="${i===l?'#f1d58a':'rgba(255,255,255,.22)'}"/>`).join('')}</svg>`;
     const yOfLane = l => LY[laneScreen(l)], kOfLane = l => LK[laneScreen(l)];
     const dirOf = side => side === hs ? 1 : -1;   // el jugador siempre a la izquierda, mirando a la derecha
     const cx = LW / 2;
@@ -40190,20 +41400,23 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       if (j === 0) off = (q.rear || RANGED(q.c) ? 175 : 110) * kf + w / 2; else { off += xs[j - 1].w / 2 + w / 2 + (q.rear && !prevR ? 34 : 14) * kf; if (q.rear && !prevR) off = Math.max(off, 175 * kf + w / 2); } prevR = !!q.rear; xs.push({ q, off, w }); }); const L = xs[xs.length - 1]; return { xs, ext: L ? L.off + L.w / 2 : 0 }; };
     /* sitio de cada bando: el borde queda libre solo si ese bando tiene general, monje o médico */
     const ROOMS = {}; const roomOf = sd => ROOMS[sd] || (ROOMS[sd] = LW / 2 - LW * (SUP.some(x => x.side === sd) ? .11 : .05));
-    /* una sola escala para TODO el campo: si un frente va lleno encogen todas las tropas de los dos bandos por igual, para que las proporciones no cambien de un lado a otro */
-    let gFitT = -1, gFit = 1, gFit0 = 0;
+    /* una sola escala para TODO el campo y toda la batalla */
+    const ESC = clamp(LW / 950, .4, 1);   /*filas*/ /* depende solo de la pantalla: ni el número de tropas ni los caídos cambian el tamaño */
     /* [batalla_ritmo] fila que se ve: quien cae guarda su sitio hasta que se retira y luego avanzan los de atrás; quien ataca desde atrás pasa delante mientras golpea */
-    const CAE = 1000, filaVista = (side, lane) => F.filter(f => f.side === side && f.lane === lane && (!f.dead || clk - f.deadT < CAE)).sort((p, q) => ((q.fwd ? 1 : 0) - (p.fwd ? 1 : 0)) || ((p.rear ? 1 : 0) - (q.rear ? 1 : 0)) || (p.order - q.order));
-    function fieldFit(now) {
-      if (now === gFitT) return gFit; gFitT = now; let m = 1;
-      for (const sd of ['a', 'd']) for (let l = 0; l < 3; l++) { const r = layLane(filaVista(sd, l), kOfLane(l), 1), R = roomOf(sd); if (r.ext > R) m = Math.min(m, R / r.ext); }
-      { const q = Math.max(.4, m); gFit = !gFit0 || q < gFit ? q : gFit + (q - gFit) * .06; gFit0 = 1; } for (const q of F) q.fit = gFit; return gFit;
+    const CAE = 1000, filaVista = (side, lane) => F.filter(f => f.side === side && f.lane === lane && !f.oc && (!f.dead || (!f.huyo && clk - f.deadT < CAE))).sort((p, q) => ((q.fwd ? 1 : 0) - (p.fwd ? 1 : 0)) || ((p.rear ? 1 : 0) - (q.rear ? 1 : 0)) || (p.order - q.order));
+    function pos(f) {   /* en fila desde el centro; si no caben, primero se adelanta la fila y luego se juntan las tropas, una de cada dos un paso más atrás */
+      const l = f.lane, k = kOfLane(l), d = dirOf(f.side), r = layLane(filaVista(f.side, l), k, ESC), X = r.xs, R = roomOf(f.side), i = X.findIndex(o => o.q === f); f.fit = ESC;
+      let off = i < 0 ? 150 * k : X[i].off, atras = 0;
+      if (i >= 0 && r.ext > R) {
+        const a = X[0], z = X[X.length - 1], fin = R - z.w / 2, ini = Math.max(Math.min(a.off, 62 * k * ESC + a.w / 2), a.off - (r.ext - R));
+        if (X.length === 1) off = Math.max(a.w / 2, Math.min(a.off, fin)); else { const q = Math.max(.1, (fin - ini) / (z.off - a.off)); off = ini + (off - a.off) * q; if (q < .9 && i % 2) atras = 20 * k * ESC; }
+      }
+      return [cx - d * (off - (f.lx || 0)), yOfLane(l) - atras, k];
     }
-    function pos(f, now) {   // en fila desde el centro; si no caben, todo el campo encoge un poco (nunca se montan unas sobre otras)
-      const l = f.lane, k = kOfLane(l), d = dirOf(f.side), fit = fieldFit(now), r = layLane(filaVista(f.side, l), k, fit);
-      const me = r.xs.find(o => o.q === f); let x = cx - d * (me ? Math.min(me.off, roomOf(f.side) - me.w / 2 + LW * .02) : 150 * k);
-      if (f.lx) x += d * f.lx;
-      return [x, yOfLane(l), k];
+    /* general, monje y médicos: en columna junto al borde de su bando, entre el frente de arriba y el de abajo, por encima de las fichas y a la escala de las tropas de su altura */
+    function sitioApoyo(s) {
+      const L = SUP.filter(q => q.side === s.side), n = L.length, i = L.indexOf(s), t = n > 1 ? i / (n - 1) : .5;
+      return { x: cx - dirOf(s.side) * (LW / 2 - LW * (n > 2 && i % 2 ? .078 : .032)), y: LY[0] + (LY[2] - 4 - LY[0]) * t, k: (LK[0] + (LK[2] - LK[0]) * t) * ESC };
     }
     // reparto suave: las tropas se deslizan a su sitio
     for (const f of F) { const [x, y] = pos(f, t0); f.x = x - dirOf(f.side) * 380; f.y = y; }
@@ -40256,57 +41469,62 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const cmd = el('div', 'frx-cmd'); hud.appendChild(cmd);
     const formBox = el('div', 'frx-form'); hud.appendChild(formBox);
     const CLR = { pica: '#f1d58a', melee: '#e0705a', jinete: '#7fb2ff', tiro: '#9fe0a0', asedio: '#cfc4a5' };
-    const legend = el('div', 'frx-leg', Object.keys(CLR).filter(c => alive(hs).some(f => f.c === c)).map(c => `<span style="color:${CLR[c]}">●</span> ${TX.cls[c]}`).join(' &nbsp; ') + ' &nbsp;·&nbsp; ' + TX.legend + '<br><i>' + TX.deploy2 + '<br>' + TX.fightMsg + '</i>'); hud.appendChild(legend); msg.style.display = 'none';
+    const legend = el('div', 'frx-leg', Object.keys(CLR).filter(c => alive(hs).some(f => f.c === c)).map(c => `<span style="color:${CLR[c]}">●</span> ${TX.cls[c]}`).join(' &nbsp; ') + ' &nbsp;·&nbsp; ' + TX.legend + '<br><i>' + TX.deploy2 + '<br>' + TX.fightMsg + '</i>'); msg.style.display = 'none';
     function formSvg(id) {   // dibujo de la formación con tus tropas reales: una fila por frente, delante y detrás
       const keep = alive(hs).map(f => [f, f.lane, f.rear, f.order]); formation(id);
-      let sv = '<svg width="170" height="40" viewBox="0 0 170 40">';
+      let sv = '<svg width="112" height="44" viewBox="58 0 112 40">';
       for (let l = 0; l < 3; l++) { const y = 7 + l * 13; sv += `<line x1="4" y1="${y}" x2="166" y2="${y}" stroke="rgba(255,255,255,.12)" stroke-width="9" stroke-linecap="round"/>`; inLane(hs, l).forEach((f, i) => { const x = 160 - i * 13 - (f.rear ? 8 : 0); if (x > 4) sv += `<circle cx="${x}" cy="${y}" r="4.6" fill="${CLR[f.c] || '#ccc'}"/>`; }); }
       keep.forEach(([f, l, r, o]) => { f.lane = l; f.rear = r; f.order = o; }); return sv + '</svg>';
     }
-    const fmBtns = TX.fm.map((t, i) => { const b = el('button', 'fm' + (i === curForm ? ' on' : ''), `<b>${t[0]}</b>${formSvg(i)}<span>${t[1]}</span>`); b.onclick = () => { curForm = i; formation(i); fmBtns.forEach((x, j) => x.classList.toggle('on', j === i)); try { sfx('move'); } catch (e) { } refreshHud(); }; formBox.appendChild(b); return b; });
-    const goBtn = el('button', 'frx-go go', TX.go); formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
+    const fmBtns = TX.fm.map((t, i) => { const b = el('button', 'fm' + (i === curForm ? ' on' : ''), formSvg(i)); b.title = t[0] + '. ' + t[1]; b.onclick = () => { curForm = i; formation(i); fmBtns.forEach((x, j) => x.classList.toggle('on', j === i)); try { sfx('move'); } catch (e) { } refreshHud(); }; formBox.appendChild(b); return b; });
+    const goBtn = el('button', 'frx-go go tc-ic', BI('attack')); goBtn.title = TX.go; formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
     if (noOrd()) { fmBtns.forEach(b => b.remove()); legend.classList.add('sg'); legend.innerHTML = '<b>' + L('Sin general: tus tropas luchan todas a la vez, pero sin orden.', 'No general: your troops all fight at once, but without order.') + '</b><br><i>' + L('Forman en tres frentes según llegan y los tiradores no se quedan detrás. Cuando le toque a una tropa tuya podrás mandarla atacar. Con un general eliges además la formación y das órdenes tácticas.', 'They line up on three fronts as they arrive and the archers do not stay behind. When one of your troops has its turn you can send it to attack. With a general you also choose the formation and give tactical orders.') + '</i>'; }
+    const planBox = el('div', 'tc-plan'); hud.appendChild(planBox);
+    function pintaPlan() { const P = noOrd() ? [] : planes(hs); planBox.style.display = P.length && phase === 'deploy' ? '' : 'none'; if (!P.length) return; if (!P.includes(TC.plan[hs])) TC.plan[hs] = P[0]; planBox.innerHTML = '<b title="' + TCT.plan + '">★</b>'; for (const k of P) { const b = el('button', 'tc-ic' + (TC.plan[hs] === k ? ' on' : ''), BI(k)); b.title = TCT[k][0] + '. ' + TCT[k][1]; b.dataset.plan = k; b.onclick = () => { TC.plan[hs] = k; try { sfx('click'); } catch (e) { } pintaPlan(); }; planBox.appendChild(b); } }
+    pintaPlan();
     const ordBox = el('div', 'frx-ord'); ordBox.style.display = 'none'; hud.appendChild(ordBox);
-    const oB = (ic, n, d) => el('button', '', `${ic} ${n}<small>${d}</small>`);
-    const bAtk = oB('⚔', TX.oAtk, TX.oAtkD), bDef = oB('🛡', TX.oDef, TX.oDefD), bSpec = oB('★', TX.oSpec, TX.oSpecD); bSpec.style.width = '190px';
+    const oB = (ic, n, d) => { const b = el('button', 'tc-ic', BI(ic)); b.title = n + '. ' + d; return b; };
+    const bAtk = oB('attack', TX.oAtk, TX.oAtkD), bDef = oB('cover', TX.oDef, TX.oDefD), bSpec = oB('gen', TX.oSpec, TX.oSpecD);
     const specFill = el('div', 'fill'); bSpec.appendChild(specFill);
-    [bAtk, bDef, bSpec].forEach(b => ordBox.appendChild(b)); bAtk.classList.add('on');
-    const setStance = st => { stance = st; laneSt.fill(st); bAtk.classList.toggle('on', st === 'atk'); bDef.classList.toggle('on', st === 'def'); try { sfx('click'); } catch (e) { } try { st === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } FX.push({ k: 'banner', s: EXC(st === 'atk' ? TX.oAtk : TX.oDef), side: hs, t: performance.now() }); };
+    const bPlan = el('button', 'tc-ic tc-bplan', ''); bPlan.onclick = () => { usaPlan(hs); }; [bAtk, bDef, bSpec, bPlan].forEach(b => ordBox.appendChild(b)); bAtk.classList.add('on');
+    const setStance = st => { stance = st; laneSt.fill(st); bAtk.classList.toggle('on', st === 'atk'); bDef.classList.toggle('on', st === 'def'); try { sfx('click'); } catch (e) { } try { st === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } FX.push({ k: 'ic', ic: st === 'atk' ? 'attack' : 'cover', side: hs, t: performance.now() }); };
     bAtk.onclick = () => setStance('atk'); bDef.onclick = () => setStance('def');
     bSpec.onclick = () => doSpecial();
     function doSpecial() {
       if (phase !== 'fight' || specE < 1) return; specE = 0; specN++; const now = performance.now();
-      const gs = SUP.find(s => s.side === hs && s.k === 'gen' && !s.used && !s.u.dead); if (gs) supAct(gs, 'gen', now); else FX.push({ k: 'banner', s: EXC(TX.oSpec), side: hs, t: now });
+      const gs = SUP.find(s => s.side === hs && s.k === 'gen' && !s.used && !s.u.dead); if (gs) supAct(gs, 'gen', now); else FX.push({ k: 'ic', ic: 'gen', side: hs, t: now });
       for (const f of alive(hs)) { f.forceSpec = true; f.cd = 0; f.bar = 1; }
       try { SFX.horn(); } catch (e) { } refreshHud();
     }
     const menu = el('div', 'frx-menu'); menu.style.display = 'none'; hud.appendChild(menu);
     const btns = el('div', 'frx-btns');
-    const bAuto = el('button', '', '⏩ ' + TX.auto), bFast = el('button', 'br-vel', ''), bSalta = el('button', '', '⏭ ' + __btRitmo.TX.saltar), bRet = el('button', '', '🏳 ' + TX.retreat);
-    const pintaBots = () => { bAuto.classList.toggle('on', auto); bFast.classList.toggle('on', fast); bFast.textContent = fast ? '» ' + __btRitmo.TX.rapido : '› ' + __btRitmo.TX.normal; }; pintaBots();
-    bAuto.title = __btRitmo.TX.solasD; bFast.title = __btRitmo.TX.velD; bSalta.title = __btRitmo.TX.saltarD;
-    bAuto.onclick = () => { auto = !auto; __btRitmo.solas(auto); pintaBots(); if (phase === 'deploy') startFight(); };
+    const bFast = el('button', 'br-vel', ''), bRet = el('button', '', BI('huye')); bRet.title = TX.retreat;
+    const pintaBots = () => { bFast.classList.toggle('on', fast); bFast.textContent = fast ? '×2' : '×1'; }; pintaBots();
+    bFast.title = __btRitmo.TX.velD;
+
     bFast.onclick = () => { fast = !fast; __btRitmo.rapido(fast); pintaBots(); };
-    bSalta.onclick = () => saltar();
+
     bRet.onclick = () => { if (phase === 'end') return; B.retreated = true; finishBattle(); };
-    btns.classList.add('br-bots'); btns.appendChild(bAuto); btns.appendChild(bFast); btns.appendChild(bSalta); if (hs === 'a') btns.appendChild(bRet);
+    btns.classList.add('br-bots'); btns.appendChild(bFast); if (hs === 'a') btns.appendChild(bRet);
     const myF = F.filter(f => f.side === hs), mySup = SUP.filter(s => s.side === hs);
     const cards = new Map();
     for (const f of myF) { const c = el('div', 'frx-card'); c.onclick = () => onCard(f); cards.set(f, c); cmd.appendChild(c); }
     for (const s of mySup) { const c = el('div', 'frx-card sup'); c.onclick = () => onSup(s); cards.set(s, c); cmd.appendChild(c); }
     cmd.appendChild(btns);
     const totHp = s => B[s].units.filter(e => !stkLead(e.u)).reduce((t, e) => t + Math.max(0, e.u.hp), 0), hp0 = { a: Math.max(1, totHp('a')), d: Math.max(1, totHp('d')) };
+    /* escribe solo lo que ha cambiado: antes todas las fichas se rehacían cinco veces por segundo, con sus láminas */
+    const pinta1 = (e, html) => { const W = [], t = html.replace(/width:(-?[\d.]+)%/g, (m, v) => { W.push(v); return 'width:var(--w)'; }); if (e.__t1 !== t) { e.__t1 = t; e.innerHTML = t; e.__b = null; } const B1 = e.__b || (e.__b = [...e.querySelectorAll('[style*="--w"]')]); W.forEach((v, i) => { if (B1[i] && B1[i].__v !== v) { B1[i].__v = v; B1[i].style.setProperty('--w', v + '%'); } }); }, clase = (e, c) => { if (e.className.replace(' lleno', '') !== c) e.className = c; };
     function refreshHud() {
       if (saltando) return;
-      if (phase === 'fight' && noOrd() && ordBox.style.display !== 'none') { ordBox.style.display = 'none'; laneSt.fill('atk'); selMove = null; FX.push({ k: 'banner', s: L('Tu general ha caído: se acabaron las órdenes', 'Your general has fallen: no more orders'), side: hs, t: performance.now() }); }
-      specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight');
-      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s).length, lead = B[s].lead; b.innerHTML = `<b>${(s === hs ? '' : '')}${n} / ${N} ${L('tropas', 'troops')}</b><div style="font-size:12px;color:#cfc4a5">${(s === 'a' ? fa : fd).name}</div><div style="font-size:12.5px;color:${hasGen(s) ? '#ffd36a' : '#cfc4a5'};font-weight:700">${hasGen(s) ? '★ ' + L('General: ejército de hasta ', 'General: army of up to ') + armyCap(B[s].owner, B[s].lead) : L('Sin general: luchan sin orden', 'No general: no battle order')}</div><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`; }
+      if (phase === 'fight' && noOrd() && ordBox.style.display !== 'none') { ordBox.style.display = 'none'; laneSt.fill('atk'); selMove = null; FX.push({ k: 'ic', ic: 'caido', side: fs, t: performance.now() }); }
+      specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight'); if (TC.plan[hs]) { const p = TCT[TC.plan[hs]], hh = TC.plan[hs]; if (bPlan.__h !== hh) { bPlan.innerHTML = BI(hh); bPlan.__h = hh; } pon(bPlan, p[0] + '. ' + (TC.usado[hs] ? TCT.usado : p[1])); bPlan.disabled = !planListo(hs); bPlan.style.display = ''; } else bPlan.style.display = 'none';
+      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s && !f.oc).length, lead = B[s].lead; pinta1(b, `<b>${hasGen(s) ? '<em class="tc-g">★</em> ' : ''}${n} / ${N}</b><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`); pon(b, (s === 'a' ? fa : fd).name + '. ' + (hasGen(s) ? L('Con general: ejército de hasta ', 'With a general: army of up to ') + armyCap(B[s].owner, B[s].lead) : L('Sin general: luchan sin orden', 'No general: no battle order'))); }
       for (const [o, c] of cards) {
-        if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); c.className = 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : '');
-          c.innerHTML = `<div class="n">${o.k === 'gen' ? '★ ' : ''}${nm}</div><div class="l">${o.k === 'gen' ? TX.gen : o.k === 'monk' ? TX.arenga + ' · ' + TX.convert : TX.heal}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`; continue; }
-        const f = o; c.className = 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f || selMove === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : '');
-        const st = f.st.hedge ? ' · ' + TX.hedge : f.st.cover ? ' · ' + TX.shield : '';
-        c.innerHTML = `<div class="n">${UNITS[f.u.type].n}${f.u.lvl ? ' ' + '★'.repeat(f.u.lvl) : ''}</div><div class="l">${laneIco(f.lane)}${st}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div>`;
+        if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); clase(c, 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : ''));
+          pon(c, nm + '. ' + (o.k === 'gen' ? TX.gen + '. ' + TX.genD : o.k === 'monk' ? TX.arengaD + ' ' + TX.convertD : TX.healD)); pinta1(c, `<div class="m">${o.k === 'gen' ? BI('gen') : o.k === 'monk' ? BI('arenga') + BI('convert') : BI('heal')}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`); continue; }
+        const f = o; clase(c, 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f || selMove === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : ''));
+        const st = f.oc ? '◌' : f.st.hedge ? ICON.pica : f.st.cover ? ICON.cover : '';
+        pon(c, UNITS[f.u.type].n + '. ' + TX.lanes[f.lane] + (f.oc ? '. ' + TCT.oculta : '')); pinta1(c, `<div class="m">${mini(f)}</div><div class="l">${laneIco(f.lane)}${ICON[f.c] || ''}${st}${f.u.lvl ? '★'.repeat(f.u.lvl) : ''}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div><div class="lim"><div style="width:${Math.round(100 * clamp(f.lim || 0, 0, 1))}%"></div></div>`); c.classList.toggle('lleno', f.lim >= 1 && !f.dead);
       }
     }
     // ---------------- despliegue ----------------
@@ -40325,9 +41543,10 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       for (const f of V) { const hh = f.hh || 120; if (x > f.x - f.ww / 2 - 10 && x < f.x + f.ww / 2 + 10 && y > f.y - hh - 16 && y < f.y + 16) { const d = Math.abs(f.y - hh * .45 - y) + Math.abs(f.x - x) * .2; if (d < bd) { bd = d; best = f; } } } return best; }
     /* enemigo pulsado: él, o la vanguardia de su frente si está detrás. Si no se alcanza, se dice por qué */
     function pulsa(f) { const t = turno.ok.includes(f) ? f : turno.ok.find(q => q.lane === f.lane); if (t) return ordena('attack', t); const u = turno.f, mio = frontOf(foeOf(u.side), u.lane); let a = caja.querySelector('.av'); if (!a) { a = el('div', 'av'); a.style.cssText = 'font:italic 13px Georgia,serif;color:#ffd9a0;margin-top:5px;white-space:normal;max-width:420px'; caja.insertBefore(a, caja.querySelector('.t')); }
-      a.textContent = mio ? L('Pelea cuerpo a cuerpo: antes tiene que vencer al enemigo de su frente, ' + UNITS[mio.u.type].n + '. Los tiradores y el asedio alcanzan los tres frentes.', 'It fights hand to hand: first it must beat the enemy on its own front, ' + UNITS[mio.u.type].n + '. Shooters and siege reach all three fronts.') : L('Desde aquí no lo alcanza.', 'Out of reach from here.'); turno.queda = turno.T; try { sfx('error'); } catch (e) { } }
+      a.textContent = mio ? L('Pelea cuerpo a cuerpo: antes tiene que vencer al enemigo de su frente, ' + UNITS[mio.u.type].n + '. Los tiradores y el asedio alcanzan los tres frentes.', 'It fights hand to hand: first it must beat the enemy on its own front, ' + UNITS[mio.u.type].n + '. Shooters and siege reach all three fronts.') : L('Desde aquí no lo alcanza.', 'Out of reach from here.'); turno.queda = turno.T; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 110) * .5, s: '✕', c: '#ff9a7a', t: clk }); try { sfx('error'); } catch (e) { } }
     cv.addEventListener('click', ev => {
       const [x, y] = toLogical(ev);
+      if (phase === 'fight' && turno && turno.st === 'elige' && turno.ops.some(o => o.id === 'jaque') && enGeneral(x, y)) { ordena('jaque', null); return; }
       if (phase === 'fight' && turno && turno.st === 'elige') { const f = figAt(x, y); if (f && f.side !== hs) { pulsa(f); return; } }   /* [batalla_ritmo] pulsar al enemigo que brilla = atacarlo */
       if (noOrd() && !pickMode && (phase === 'deploy' || phase === 'fight')) return;   /* sin general no hay órdenes */
       if (phase === 'deploy') {
@@ -40336,7 +41555,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
         return;
       }
       if (phase === 'fight') { for (let l = 0; l < 3; l++) { const k = kOfLane(l), yy = yOfLane(l) - 8 * k, r = 13 * k + 7; if (Math.hypot(x - cx, y - yy) < r + 6) { laneSt[l] = laneSt[l] === 'atk' ? 'def' : 'atk'; bAtk.classList.toggle('on', laneSt.every(v => v === 'atk')); bDef.classList.toggle('on', laneSt.every(v => v === 'def')); try { sfx('click'); laneSt[l] === 'atk' ? SFX.horn() : SFX.clash(); } catch (e) { } return; } } }
-      if (phase === 'fight' && !pickMode) { const f = figAt(x, y); if (f && f.side === hs) { selMove = selMove === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; } if (selMove && !selMove.dead && x < cx) { const l = laneAt(y); if (l !== selMove.lane) { selMove.lane = l; selMove.order = -1; selMove.rear = (cx - x) > LW * .2; selMove.bar = Math.min(selMove.bar, .35); try { sfx('move'); } catch (e) { } } selMove = null; refreshHud(); return; } }
+      if (phase === 'fight' && !pickMode) { const f = figAt(x, y); if (f && f.side === hs) { selMove = selMove === f ? null : f; try { sfx('click'); } catch (e) { } refreshHud(); return; } if (selMove && !selMove.dead && x < cx) { const l = laneAt(y); if (l !== selMove.lane && clavos(selMove)) { FX.push({ k: 'ic', ic: 'clava', x: selMove.x, y: selMove.y - (selMove.hh || 110) * .6, c: '#ff9a7a', t: clk }); try { sfx('error'); } catch (e) { } } else if (l !== selMove.lane) { selMove.lane = l; selMove.order = -1; selMove.rear = (cx - x) > LW * .2; selMove.bar = Math.min(selMove.bar, .35); try { sfx('move'); } catch (e) { } } selMove = null; refreshHud(); return; } }
       if (phase === 'fight' && pickMode) { const f = figAt(x, y); if (f && pickMode.ok.includes(f)) { const pm = pickMode; pickMode = null; pm.go(f); } return; }
       /* [batalla_ritmo] el turno se elige en la franja de arriba o pulsando al enemigo que brilla */
     });
@@ -40344,10 +41563,10 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     let hoverF = null, hoverY = 0, hoverX = 0;
     function startFight() {
       try { if (!ov.__amb) ov.__amb = startAmb(ov) || 1; } catch (e) { }
-      if (phase !== 'deploy') return; phase = 'fight'; formBox.remove(); legend.remove(); ordBox.style.display = noOrd() ? 'none' : ''; ordBox.style.top = '10px'; selDeploy = null; keys.textContent = L('Teclas: 1-6 acción · A que luchen solas · R rápido', 'Keys: 1-6 action · A auto · R fast');
+      if (phase !== 'deploy') return; phase = 'fight'; empiezaPlan(); formBox.remove(); planBox.remove(); legend.remove(); ordBox.style.display = noOrd() ? 'none' : ''; ordBox.style.top = '10px'; selDeploy = null; keys.textContent = L('Teclas: 1-6 acción · R rápido', 'Keys: 1-6 action · R fast');
       msg.textContent = noOrd() ? L('Cuando le toque a una tropa tuya, pulsa Atacar o el enemigo que brilla. Sin general no hay formaciones ni órdenes tácticas.', 'When one of your troops has its turn, press Attack or the glowing enemy. Without a general there are no formations or tactical orders.') : TX.fightMsg; /* [batalla_ritmo] el mando ya se lee en las placas de arriba: el cartel tapaba el primer frente */
       if (!noOrd()) return void (() => { try { SFX.horn(); } catch (e) { } refreshHud(); })();   /* [batalla_ritmo] con general, esas instrucciones se leen al desplegar: aquí tapaban las órdenes */
-      msg.style.display = ''; setTimeout(() => { if (phase === 'fight') msg.style.display = 'none'; }, 10000);
+      
       try { SFX.horn(); } catch (e) { }
       refreshHud();
     }
@@ -40363,21 +41582,19 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       const ls = f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1]; return ls.filter(l => l >= 0 && l <= 2 && l !== f.lane).map(l => frontOf(foeOf(f.side), l)).filter(Boolean);
     }
     function dmg(f, n, now) {
-      f.u.hp -= n; f.flash = now; f.e.fought = true;
+      f.u.hp -= n; f.flash = now; f.e.fought = true; cargaLim(f, n);
       FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120) * .8, s: '−' + n, c: '#ff8a6a', t: now });
-      if (f.u.hp <= 0) { f.u.hp = 0; f.dead = true; f.deadT = now; try { SFX.hurt(); } catch (e) { } }
+      const muere = f.u.hp <= 0; if (muere) { f.u.hp = 0; f.dead = true; f.deadT = now; try { SFX.hurt(); } catch (e) { } }
+      if (muere) { moral(foeOf(f.side), f.lane, 10); if (inLane(f.side, f.lane).length) moral(f.side, f.lane, -35); else vecinos(f.side, f.lane, -20); } else moral(f.side, f.lane, -5 * n);   /*tactica*/
     }
     const genB = f => hasGen(f.side) && !(f.u.gen) ? 1.15 : 1;   /* mando del general: +15 % al ataque y la defensa */
     function roll(f, t, mult, now, counterK) {
-      let P = pw(f, t) * mult * (1 + f.buff), Q = pw(t, f);
-      if (f.side === hs && stOf(f) === 'atk') P *= 1.1; if (t.side === hs && stOf(t) === 'def') Q *= 1.3;
-      if (t.st.cover) Q *= 1.5;
-      if (t.st.hedge) { Q *= 1.5; if (f.c === 'jinete') Q *= 1.6; }
-      P *= 1 + Math.max(0, match(f.c, t.c)) * .25; Q *= 1 + Math.max(0, match(t.c, f.c)) * .25;
+      const [P, Q] = fuerzas(f, t, mult), lado = t.lane !== f.lane && !RANGED(f.c) || f.__fl, fal = !RANGED(f.c) && TC.falsa[t.side] > 0;   /*tactica*/
+      if (fal) { TC.falsa[t.side]--; counterK = 2; }
       const p = clamp(P / (P + Q), .08, .92), hit = G.rng() < p; f.buff = 0; f.e.fought = true; t.e.fought = true;
-      B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1));
-      if (hit) dmg(t, HIT_DMG, now);
-      else { FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '✕', c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const hold = t.side === hs && stOf(t) === 'def' ? 1.5 : 1, n = HIT_DMG * (counterK || 1) * hold * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); if (hold > 1) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '🛡', c: '#cfe3ff', t: now + 60 }); } }
+      B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1)); clava(f, t);
+      if (hit) { dmg(t, HIT_DMG, now); if (lado && !t.dead) { moral(t.side, t.lane, f.emb ? -30 : -15); } if (lado) TC.op = TC.op && TC.op.side === f.side && nTurno - TC.op.n < 12 ? TC.op : { side: f.side, k: 'flanco', unit: f.u.type, n: nTurno }; }
+      else { moral(t.side, t.lane, 5); if (fal) moral(f.side, f.lane, -15); FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '✕', c: '#e8e2cf', t: now }); if (!RANGED(f.c)) { const hold = t.side === hs && stOf(t) === 'def' ? 1.5 : 1, n = HIT_DMG * (counterK || 1) * hold * (t.st.hedge && f.c === 'jinete' ? 2 : 1); dmg(f, Math.min(n, 6), now + 120); if (hold > 1) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '🛡', c: '#cfe3ff', t: now + 60 }); } }
       return hit;
     }
     /* andar, cabalgar y rodar: la lámina se parte en franjas (grupos de soldados) y cada una sigue su paso con su propio desfase.
@@ -40403,13 +41620,13 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const hitMs = f => Math.round((f.lungeD || 1100) * .45);
     function lunge(f, t, now) {
       f.act = now; let L = 80; if (t) { const [fx] = pos(f, now), [tx] = pos(t, now); L = clamp(Math.abs(tx - fx) - ((f.ww || 140) + (t.ww || 140)) * .4, 36, 420); }
-      f.lungeTo = L; f.lungeD = ((f.c === 'jinete' ? 1350 : 1600) + L * 1.4) * [1, .92, .75][tam()]; f.lungeS = 1; emitDust(f, f.lungeD * .5); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { }
+      f.lungeTo = L; f.lungeD = ((f.c === 'jinete' ? 900 : 1050) + L * 1.1) * [1, .92, .75][tam()]; f.lungeS = 1; emitDust(f, f.lungeD * .5); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { }
       if (t) setTimeout(() => { if (!t.dead) emitClash((f.x + dirOf(f.side) * L + t.x) / 2, t.y - (t.hh || 110) * rnd(.35, .6)); }, hitMs(f) - 40);
     }
     // ---------------- efectos pintados (humo, polvo, chispas, luz): partículas con manchas suaves, mismo tono de óleo ----------------
     const PS = [], EM = [], PUFF = {};
     function puffImg(rgb) {
-      const key = rgb + ((Math.random() * 4) | 0); if (PUFF[key]) return PUFF[key]; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      const key = rgb + ((Math.random() * 4) | 0); if (PUFF[key]) return PUFF[key]; const c = __lz(); c.width = c.height = 64; const x = c.getContext('2d');
       for (let i = 0; i < 22; i++) { const r = 5 + Math.random() * 11, px = 32 + (Math.random() - .5) * 30, py = 32 + (Math.random() - .5) * 26, gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${rgb},.5)`); gr.addColorStop(.6, `rgba(${rgb},.22)`); gr.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = gr; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
       return (PUFF[key] = c);
     }
@@ -40454,42 +41671,43 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     }
     /* el sonido y el proyectil van por tipo de tropa, no por época: un arquero maya dispara flechas aunque sea 1492 */
     const GUN = /mosquet|arcabu|fusil|tirador|ametrall|infanter|francotir|rifle|granader|dragon|musket|marine|paracaid|comando|mecaniz/i, STONE = /catapult|trabuc|balist|onagro|ariete|mangonel/i;
-    function shoot(f, t, now) { const nm = f.u.type + ' ' + ((UNITS[f.u.type] || {}).n || ''), gun = f.c === 'asedio' ? !STONE.test(nm) && eraU(f.u) >= 3 : GUN.test(nm) && !/arquer|ballest|honder|arco|bow|sling|cross/i.test(nm), e = gun ? Math.max(3, eraU(f.u)) : Math.min(2, eraU(f.u)); FX.push({ k: f.c === 'asedio' ? 'ball' : e >= 3 ? 'tracer' : 'arrow', x0: f.x + dirOf(f.side) * 40, y0: f.y - (f.hh || 100) * .55, x1: t.x, y1: t.y - (t.hh || 100) * .45, ty: t.y, t: now, d: f.c === 'asedio' ? 700 : 420 }); if (f.c === 'asedio' && e >= 3) emitCannon(f); else if (e >= 3) emitMusket(f); try { f.c === 'asedio' ? (gun ? SFX.boom() : SFX.clash()) : SFX.shot(e); } catch (e2) { } }
+    function shoot(f, t, now) { f.tiro = now; const nm = f.u.type + ' ' + ((UNITS[f.u.type] || {}).n || ''), gun = f.c === 'asedio' ? !STONE.test(nm) && eraU(f.u) >= 3 : GUN.test(nm) && !/arquer|ballest|honder|arco|bow|sling|cross/i.test(nm), e = gun ? Math.max(3, eraU(f.u)) : Math.min(2, eraU(f.u)); FX.push({ k: f.c === 'asedio' ? 'ball' : e >= 3 ? 'tracer' : 'arrow', x0: f.x + dirOf(f.side) * 40, y0: f.y - (f.hh || 100) * .55, x1: t.x, y1: t.y - (t.hh || 100) * .45, ty: t.y, t: now, d: f.c === 'asedio' ? 700 : 420 }); if (f.c === 'asedio' && e >= 3) emitCannon(f); else if (e >= 3) emitMusket(f); try { f.c === 'asedio' ? (gun ? SFX.boom() : SFX.clash()) : SFX.shot(e); } catch (e2) { } }
     function doAct(f, id, tgt, now) {
-      f.ready = false; f.bar = 0; f.st = {}; if (f.cd > 0) f.cd--;
+      f.ready = false; f.bar = 0; f.st = {}; f.clv = null; if (f.cd > 0) f.cd--;
       const e = eraU(f.u), txt = (s, c) => FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 120), s, c: c || '#ffe9a8', t: clk });
       f.cubre = id === 'cover' || (id === 'spec' && f.c === 'pica'); if (f.cubre) f.vioAtq = nAtq; else if (id !== 'move') nAtq++;
       const fin = () => { after(clk); if (turno && turno.st === 'actua') turno.fin = clk; };
-      if (id === 'cover') { f.st.cover = 1; txt('🛡', '#cfe3ff'); return fin(); }
-      if (id === 'move') { f.lane = tgt; f.order = -1; return fin(); }
+      if (id === 'cover') { f.st.cover = 1; moral(f.side, f.lane, 6); txt('🛡', '#cfe3ff'); return fin(); }
+      if (id === 'move') { f.lane = typeof tgt === 'number' ? tgt : f.guarda; f.order = -1; return fin(); }
+      if (id === 'jaque') return daJaque(f, fin); if (id === 'spec' && f.lim >= 1) return daLimite(f, tgt, fin);
       if (id === 'spec' && f.c === 'pica') { f.st.hedge = 1; f.cd = 2; txt('★'); try { SFX.clash(); } catch (e2) { } return fin(); }
       if (id === 'spec') f.cd = 2;
       /* tiro y asedio: un blanco detrás de otro */
-      const dispara = (L, m, vuelo) => { const sig = i => { while (i < L.length && L[i].dead) i++; if (i >= L.length || f.dead) return fin(); const t = L[i]; shoot(f, t, clk); setTimeout(() => { if (!t.dead) roll(f, t, m, clk, 1); if (i + 1 < L.length) setTimeout(() => sig(i + 1), 420); else fin(); }, vuelo); }; sig(0); };
+      const dispara = (L, m, vuelo) => { const sig = i => { while (i < L.length && L[i].dead) i++; if (i >= L.length || f.dead) return fin(); const t = L[i]; shoot(f, t, clk); setTimeout(() => { if (!t.dead) roll(f, t, m, clk, 1); if (i + 1 < L.length) setTimeout(() => sig(i + 1), 220); else fin(); }, vuelo); }; sig(0); };
       if (id === 'spec' && f.c === 'tiro') { txt('★'); return dispara([0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean), .62, 420); }
       const A = blancos(f); let t = tgt && !tgt.dead ? tgt : A.L[0]; if (!t) return fin();
       if (id === 'spec' && f.c === 'asedio') { txt('★'); return dispara(inLane(t.side, t.lane).slice(0, 2), .9, 700); }
       let mult = 1, ck = 1;
-      if (id === 'flank') { mult = 1.35; txt('↪'); }
+      f.__fl = id === 'flank'; if (id === 'flank') { mult = f.emb || 1.35; txt('↪'); }
       if (id === 'spec' && f.c === 'melee') { mult = 1.3; ck = 2; }
       if (id === 'spec' && f.c === 'jinete') { mult = (t.c === 'tiro' || t.c === 'asedio') ? 2 : t.st.hedge ? .6 : 1.5; }
       if (id === 'spec' && t.side === hs && stOf(t) === 'def' && (f.c === 'jinete' || f.c === 'melee')) { mult *= .5; ck = 2; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '🛡', c: '#cfe3ff', t: clk }); }
       if (id === 'spec') txt('★');
       if (RANGED(f.c)) return dispara([t], mult, f.c === 'asedio' ? 700 : 420);
       /* cuerpo a cuerpo: primero se coloca (cambia de frente o pasa delante de su fila) y luego carga */
-      let prep = 0; if (t.lane !== f.lane) { f.lane = t.lane; f.order = Math.min(0, ...F.map(q => q.order)) - 1; f.rear = false; prep = [750, 650, 480][tam()]; } else if (filaVista(f.side, f.lane)[0] !== f) { f.fwd = true; prep = [480, 420, 300][tam()]; }
-      const carga = () => { lunge(f, t, clk); setTimeout(() => { if (!t.dead && !f.dead) { roll(f, t, mult, clk, ck); try { SFX.clash(); } catch (e2) { } } fin(); }, hitMs(f)); };
+      const blind = window.__anim && __anim.dispara(f); let prep = 0; if (blind) { } else if (t.lane !== f.lane) { f.lane = t.lane; f.order = Math.min(0, ...F.map(q => q.order)) - 1; f.rear = false; prep = [420, 360, 280][tam()]; } else if (filaVista(f.side, f.lane)[0] !== f) { f.fwd = true; prep = [280, 240, 190][tam()]; }
+      const carga = () => { if (blind) { shoot(Object.assign(Object.create(f), { c: 'asedio' }), t, clk); f.tiro = clk; setTimeout(() => { if (!t.dead && !f.dead) roll(f, t, mult, clk, ck); fin(); }, 700); return; } lunge(f, t, clk); setTimeout(() => { if (!t.dead && !f.dead) { roll(f, t, mult, clk, ck); try { SFX.clash(); } catch (e2) { } } fin(); }, hitMs(f)); };
       prep ? setTimeout(carga, prep) : carga();
     }
     function supAct(s, id, now) {
-      s.bar = 0; const mine = alive(s.side);
-      if (s.k === 'gen') { s.used = true; for (const f of mine) { f.bar = 1; f.buff = Math.max(f.buff, .2); emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150) * .7, '255,210,120'); } FX.push({ k: 'banner', s: EXC(TX.gen), side: s.side, t: now }); try { SFX.horn(); } catch (e) { } }
-      else if (id === 'arenga') { for (const f of mine) { f.buff = Math.max(f.buff, .15); if (!f.ready) f.bar = Math.min(.99, f.bar + .4); emitMotes(f.x, f.y - (f.hh || 110) * .4, (f.ww || 150) * .4, '255,226,150', 10); } FX.push({ k: 'banner', s: EXC(TX.arenga), side: s.side, t: now }); try { SFX.holy(); } catch (e) { } }
+      s.bar = 0; s.anT = now; const mine = alive(s.side);
+      if (s.k === 'gen') { s.used = true; for (const f of mine) { f.bar = 1; f.buff = Math.max(f.buff, .2); emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150) * .7, '255,210,120'); } FX.push({ k: 'ic', ic: 'gen', side: s.side, t: now }); try { SFX.horn(); } catch (e) { } }
+      else if (id === 'arenga') { for (const f of mine) { f.buff = Math.max(f.buff, .15); if (!f.ready) f.bar = Math.min(.99, f.bar + .4); emitMotes(f.x, f.y - (f.hh || 110) * .4, (f.ww || 150) * .4, '255,226,150', 10); } FX.push({ k: 'ic', ic: 'arenga', side: s.side, t: now }); try { SFX.holy(); } catch (e) { } }
       else if (id === 'convert') {
         s.conv = true; const opts = [0, 1, 2].map(l => frontOf(foeOf(s.side), l)).filter(t => t && !RANGED(t.c) || t); const t = opts.sort((p, q) => p.u.hp - q.u.hp)[0];
         if (t && !G.cmap.has(gi(B.x, B.y)) && G.rng() < .22 + .35 * (1 - t.u.hp / HP_MAX)) {
           // pasa al otro bando: deja la batalla y se une al ejército del monje al terminar
-          emitGlow(t.x, t.y - (t.hh || 110) * .5, (t.ww || 150) * .8, '255,250,225'); emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '255,246,210', 16); t.dead = true; t.conv = true; t.deadT = now; t.e.gone = 'conv'; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: s.side === hs ? TX.converted : TX.deserts, c: '#fff3b0', t: now }); B.__conv = B.__conv || []; B.__conv.push({ u: t.u, to: B[s.side].owner });
+          emitGlow(t.x, t.y - (t.hh || 110) * .5, (t.ww || 150) * .8, '255,250,225'); emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '255,246,210', 16); t.dead = true; t.conv = true; t.deadT = now; t.e.gone = 'conv'; FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '⇄', c: s.side === hs ? '#fff3b0' : '#ff9a7a', t: now }); B.__conv = B.__conv || []; B.__conv.push({ u: t.u, to: B[s.side].owner });
         } else if (t) FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120), s: '✕', c: '#e8e2cf', t: now });
         try { SFX.holy(); } catch (e) { }
       } else if (id === 'heal') { const t = mine.filter(f => f.u.hp < HP_MAX).sort((p, q) => p.u.hp - q.u.hp)[0]; if (t) { const ee = typeof eraOf === 'function' ? eraOf(s.u.owner) : 3, n = Math.min(HP_MAX - t.u.hp, Math.max(__medNivel(s.u.owner), ee >= 6 ? 4 : 0));   /* antes de las Luces cura poco; luego cura de verdad y mejora con la época */ t.u.hp += n; emitMotes(t.x, t.y - (t.hh || 110) * .4, (t.ww || 150) * .4, '170,240,170', 14); FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .8, s: '+' + n, c: '#9fe0a0', t: now }); } try { SFX.holy(); } catch (e) { } }
@@ -40497,25 +41715,208 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     }
     function after(now) { if (phase !== 'fight') return; checkEnd(now); refreshHud(); }
     function checkEnd(now) {
+      if (phase !== 'fight') return; for (const sd of ['a', 'd']) if (!alive(sd).length && F.some(f => f.side === sd && f.oc)) { if (!usaPlan(sd)) for (const f of F) if (f.side === sd) f.oc = false; }   /* la reserva no se queda mirando */
       const A = alive('a').length, D = alive('d').length; if (A && D) return;
-      phase = 'ending'; closeMenu(); cierraTurno(); setTimeout(() => showEnd(), 1700);
+      phase = 'ending'; closeMenu(); cierraTurno(); setTimeout(() => showEnd(), 950);
     }
     /* [batalla_ritmo] CAUSA del bloqueo de escudos: cada tropa solo llegaba a su frente y al de al lado, y si no había nadie se cubría.
        Con un superviviente en cada flanco (arriba y abajo) los dos se cubrían para siempre. Ahora:
        - blancos(): enemigo de su frente; si no hay, flanquea el de al lado; si tampoco, cruza al frente donde quede alguien.
        - puedeCubrirse(): nadie se cubre dos turnos seguidos si es el último de su bando si nadie ha atacado desde que se cubrió o si ya son el triple.
        - noche(): tope de turnos; si se agota, el atacante se retira. */
+    /*tactica*/ // ---------------- moral, intención y plan ----------------
+    const vacila = (sd, l) => TC.mor[sd][l] <= 35;
+    /* fuerza de cada uno en este golpe: es la misma cuenta para resolverlo y para enseñar la probabilidad */
+    function fuerzas(f, t, mult) {
+      let P = pw(f, t) * mult * (1 + f.buff), Q = pw(t, f); const Tt = TC.terr[t.lane], Tf = TC.terr[f.lane];
+      if (f.side === hs && stOf(f) === 'atk') P *= 1.1; if (t.side === hs && stOf(t) === 'def') Q *= 1.3;
+      if (t.st.cover) Q *= 1.5;
+      if (t.st.hedge) { Q *= 1.5; if (f.c === 'jinete') Q *= 1.6; }
+      P *= 1 + Math.max(0, match(f.c, t.c)) * .25; Q *= 1 + Math.max(0, match(t.c, f.c)) * .25;
+      if (RANGED(f.c)) { if (Tf === 'colina') P *= 1.25; if (Tt === 'bosque') P *= .75; }
+      else { if (f.c === 'jinete') P *= Tt === 'llano' ? 1.15 : Tt === 'bosque' ? .7 : .8; else if (Tt === 'bosque') P *= 1.15; if (Tt === 'bosque' && apie(t.c)) Q *= 1.15; if (TC.falsa[t.side] > 0) P *= .5; }
+      if (vacila(f.side, f.lane)) P *= .85; if (vacila(t.side, t.lane)) Q *= .85;
+      P *= 1 + .2 * clavos(t, f); if (f.c === 'asedio') P *= pantalla(f) ? 1.3 : .85;   /*jugadas*/
+      return [P, Q];
+    }
+    const pct = (f, id, t) => {
+      let m = 1; if (id === 'jaque') return Math.round(100 * pJaque(f)); if (f.lim >= 1 && id === 'spec') m = 1.8; else if (id === 'flank') m = f.emb ? f.emb : 1.35; else if (id === 'spec') { m = f.c === 'tiro' ? .62 : f.c === 'asedio' ? .9 : f.c === 'melee' ? 1.3 : f.c === 'jinete' ? ((t.c === 'tiro' || t.c === 'asedio') ? 2 : t.st.hedge ? .6 : 1.5) : 1; if (t.side === hs && stOf(t) === 'def' && (f.c === 'jinete' || f.c === 'melee')) m *= .5; }
+      const [P, Q] = fuerzas(f, t, m); return Math.round(100 * clamp(P / (P + Q), .08, .92));
+    };
+    function escapa(sd) { if (sd === 'a') return true; if (G.cmap.get(gi(B.x, B.y))) return false; const f = alive(sd)[0]; try { return !!(f && stkRetreatSpot(f.u)); } catch (e) { return false; } }
+    function moral(sd, l, d) {
+      if (phase !== 'fight' || !inLane(sd, l).length) return; const n = Math.max(TC.n0[sd][l], inLane(sd, l).length);
+      if (d < 0) d *= Math.pow(2 / Math.max(2, n), .6) * (hasGen(sd) ? .85 : 1);
+      const m0 = TC.mor[sd][l], m = clamp(m0 + d, 0, 100); TC.mor[sd][l] = m; if (m > 0) return;
+      if (TC.sin[sd] || !escapa(sd)) { TC.mor[sd][l] = 1; if (!TC.sin[sd]) { TC.sin[sd] = true;  } return; }
+      desbanda(sd, l);
+    }
+    function vecinos(sd, l, d) { for (const q of [l - 1, l + 1]) if (q >= 0 && q <= 2) setTimeout(() => moral(sd, q, d), 650); }
+    function desbanda(sd, l) {
+      const L1 = inLane(sd, l); if (!L1.length) return; const rv = foeOf(sd), por = TC.op && TC.op.side === rv ? TC.op : null;
+      for (const f of L1) { f.huyo = true; f.dead = true; f.deadT = clk + 900; f.ready = false; f.tele = null; f.plan = null; f.e.fought = true; emitDust(f, 1400); f.e.gone = 'ret'; }
+      TC.mor[sd][l] = 50; if (!TC.mom || TC.mom.k === 'flanco') TC.mom = { k: por ? por.k : 'desbandada', side: rv, lane: l, unit: por && por.unit || (frontOf(rv, l) || alive(rv)[0] || L1[0]).u.type, foe: L1[0].u.type };
+      const y = yOfLane(l); FX.push({ k: 'ic', ic: 'huye', x: cx - dirOf(sd) * LW * (MINI ? .16 : .2), y: y - 110 * kOfLane(l), c: sd === hs ? '#ff9a7a' : '#ffe9a8', t: clk }); try { SFX.horn(); } catch (e) { }
+      vecinos(sd, l, -25); checkEnd(clk); refreshHud();
+    }
+    /* el enemigo dice lo que va a hacer y lo cumple, salvo que ya no pueda */
+    function planOk(f) { const p = f.plan; if (!p || p.delante !== (frontOf(f.side, f.lane) === f)) return false; if (p.id === 'jaque') return puedeJaque(f); if (p.id === 'move') return guardia(f) >= 0; if (p.id === 'spec' && f.cd > 0 && !(f.lim >= 1)) return false; if (!p.t) return p.id === 'cover' ? puedeCubrirse(f) || !blancos(f).L.length : true; return !p.t.dead && blancos(f).L.includes(p.t); }
+    function planea(f) { const [id, t] = decide(f); f.plan = { id, t: id === 'cover' || id === 'jaque' || id === 'move' || (id === 'spec' && !(f.lim >= 1) && (f.c === 'pica' || f.c === 'tiro')) ? null : t, delante: frontOf(f.side, f.lane) === f }; }
+    function mira() { if (phase !== 'fight') return; for (const f of alive(fs)) if (!(turno && turno.f === f) && !planOk(f)) planea(f); }
+    /* plan secreto: uno por general y batalla */
+    function planes(sd) { return hasGen(sd) ? ['emb', 'fal'].concat(alive(sd).length >= 4 ? ['res'] : []) : []; }
+    function empiezaPlan() {
+      for (const sd of ['a', 'd']) { const P = planes(sd); if (!P.length) { TC.plan[sd] = null; continue; } if (sd === fs || !P.includes(TC.plan[sd])) TC.plan[sd] = sd === fs ? P[G.rng() * P.length | 0] : P[0];
+        if (TC.plan[sd] === 'res') { const n = Math.max(1, alive(sd).length >> 2), C = alive(sd).filter(f => f.c !== 'asedio').sort((p, q) => (inLane(sd, q.lane).length - inLane(sd, p.lane).length) || ((RANGED(p.c) ? 1 : 0) - (RANGED(q.c) ? 1 : 0)) || (q.u.hp - p.u.hp)); for (let i = 0; i < n && C.length; i++) C.shift().oc = true; } }
+      for (const sd of ['a', 'd']) for (let l = 0; l < 3; l++) TC.n0[sd][l] = Math.max(1, inLane(sd, l).length); mira();
+    }
+    function emboscados(sd) {   /* una tropa por flanco, contra el frente de al lado que más moral haya perdido */
+      const R = []; for (const l of [0, 2]) { const f = inLane(sd, l).filter(q => !RANGED(q.c)).sort((p, q) => q.u.hp - p.u.hp)[0] || inLane(sd, l)[0]; if (!f) continue; const t = [0, 1, 2].filter(q => q !== l).map(q => frontOf(foeOf(sd), q)).filter(Boolean).sort((p, q) => Math.abs(p.lane - l) - Math.abs(q.lane - l) || TC.mor[p.side][p.lane] - TC.mor[q.side][q.lane])[0]; if (t) R.push([f, t, TC.terr[l] === 'llano' ? 1.7 : 2.2]); } return R;
+    }
+    function planListo(sd) { const p = TC.plan[sd]; return !!p && !TC.usado[sd] && phase === 'fight' && hasGen(sd) && (p !== 'emb' || emboscados(sd).length > 0) && (p !== 'res' || F.some(f => f.side === sd && f.oc)); }
+    function usaPlan(sd) {
+      if (!planListo(sd)) return false; const p = TC.plan[sd], rv = foeOf(sd); TC.usado[sd] = true;
+      FX.push({ k: 'ic', ic: p, side: sd, t: clk }); try { SFX.horn(); } catch (e) { } let u = null;
+      if (p === 'emb') for (const [f, t, m] of emboscados(sd)) { f.emb = m; f.embT = t; f.bar = 1; u = u || f.u.type; }
+      else if (p === 'fal') { TC.falsa[sd] = clamp(alive(rv).filter(f => !RANGED(f.c)).length, 2, 5); for (const f of alive(rv)) if (!RANGED(f.c)) f.plan = null; }
+      else { const E = [0, 1, 2].filter(l => frontOf(rv, l)).sort((p1, q) => TC.mor[rv][p1] - TC.mor[rv][q] || inLane(rv, p1).length - inLane(rv, q).length); F.filter(f => f.side === sd && f.oc).forEach((f, i) => { f.oc = false; f.lane = E.length ? E[i % Math.min(2, E.length)] : 1; f.order = -2 + i * .1; f.rear = RANGED(f.c); f.bar = 1; f.buff = .35; f.x = cx - dirOf(sd) * LW * .6; f.y = yOfLane(f.lane); u = u || f.u.type; }); for (let l = 0; l < 3; l++) moral(sd, l, 20); }
+      TC.op = { side: sd, k: { emb: 'emboscada', fal: 'falsa', res: 'reserva' }[p], unit: u, n: nTurno }; mira(); refreshHud(); return true;
+    }
+    function planSolo(sd) {   /* cuándo lo usa la máquina (y tus tropas si luchan solas) */
+      if (!planListo(sd) || nTurno < 4) return; const p = TC.plan[sd], n = alive(sd).length, N = F.filter(f => f.side === sd).length, mal = [0, 1, 2].some(l => inLane(sd, l).length && TC.mor[sd][l] < 65);
+      if (p === 'emb' ? nTurno >= 6 || mal : p === 'fal' ? mal || nTurno >= 9 : n <= N * .6 || mal || nTurno >= 12) usaPlan(sd);
+    }
+    // ---- lo que se ve
+    const PTH = {}; function icono(k, x, y, s, c) { const P = PTH[k] || (PTH[k] = [...String(ICON[k] || '').matchAll(/ d="([^"]+)"/g)].map(m => new Path2D(m[1]))); g.save(); g.translate(x - 16 * s, y - 16 * s); g.scale(s, s); g.strokeStyle = c; g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round'; for (const p of P) g.stroke(p); g.restore(); }
+    const PE = clamp(1.12 / K, .8, 1.6), MINI = window.innerWidth < 700 || window.innerHeight < 520;   /* el rótulo se lee igual de grande en móvil que en ordenador */
+    function pastilla(x, y, ic, s, c, brd) { g.save(); g.font = '700 13px Georgia,serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; const w = (ic ? 20 : 0) + (s ? g.measureText(s).width : 0) + 10; x = clamp(x, w * PE / 2 + 4, LW - w * PE / 2 - 4); g.translate(x, y); g.scale(PE, PE); x = y = 0; g.fillStyle = 'rgba(14,15,18,.86)'; g.strokeStyle = brd || c; g.lineWidth = 1.2; g.beginPath(); if (g.roundRect) g.roundRect(x - w / 2, y - 10, w, 20, 5); else g.rect(x - w / 2, y - 10, w, 20); g.fill(); g.stroke(); if (ic) icono(ic, x - w / 2 + 13, y, .5, c); g.fillStyle = c; g.fillText(s, x - w / 2 + (ic ? 25 : 5), y + 1); g.restore(); }
+    function pintaTerreno() {   /* arboledas y lomas pintadas, en el hueco del centro y en los bordes: marcan el frente sin tapar a nadie */
+      const I = window.__tcIm || {}; for (let l = 0; l < 3; l++) { const t = TC.terr[l], im = t === 'bosque' ? I[TC.arbol] : t === 'colina' ? I[TC.cerro] : null; if (!im || !im.complete || !im.naturalWidth) continue; const k = kOfLane(l) * ESC, y = yOfLane(l);
+        for (const [dx, s, dy] of t === 'bosque' ? [[-.47, 1, -14], [.47, .95, -12], [-.36, .7, -34], [.35, .74, -32], [0, .62, -30]] : [[-.44, 1.25, -8], [.44, 1.2, -8], [0, .85, -22]]) { const w = 175 * k * s, h1 = w * im.naturalHeight / im.naturalWidth; g.save(); g.globalAlpha = .95; g.translate(cx + dx * LW, y + dy * k); if (dx > 0) g.scale(-1, 1); g.drawImage(im, -w / 2, -h1, w, h1); g.restore(); } } }
+    function pintaFrente(l, y, k) {   /* aro de moral: tu mitad a tu lado, la suya al otro */
+      const r = 13 * k + 10, yy = y - 8 * k; if (phase === 'fight') { if (noOrd()) { g.save(); g.fillStyle = 'rgba(12,12,10,.7)'; g.beginPath(); g.arc(cx, yy, 13 * k + 5, 0, 7); g.fill(); g.restore(); icono('attack', cx, yy, .55, '#cfc4a5'); }
+        for (const sd of [hs, fs]) { if (!inLane(sd, l).length) continue; const m = TC.mor[sd][l] / 100, izq = sd === hs, c = m > .6 ? '#7fcf6a' : m > .35 ? '#e8bf45' : '#ef5a40', a0 = Math.PI / 2, L1 = Math.PI * .94; g.save(); g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(cx, yy, r, izq ? a0 + .1 : a0 - .1, izq ? a0 + L1 : a0 - L1, !izq); g.stroke(); if (m <= .35) g.globalAlpha = .6 + .4 * Math.sin(clk / 130); g.strokeStyle = c; g.lineWidth = 3.6; g.beginPath(); g.arc(cx, yy, r, izq ? a0 + .1 : a0 - .1, izq ? a0 + .1 + (L1 - .1) * m : a0 - .1 - (L1 - .1) * m, !izq); g.stroke(); g.restore(); } }
+    }
+    const TBON = { llano: [['jinete', 1]], colina: [['tiro', 1], ['jinete', 0]], bosque: [['pica', 1], ['jinete', 0], ['tiro', 0]] };
+    function rotulaTerreno(M) {   /* a quién favorece (▲) o estorba (▼) cada frente: al desplegar, o con el ratón encima del aro */
+      if (phase === 'end' || phase === 'ending') return;
+      for (const [l, y, k] of M) { const yy = y - 8 * k, r = 13 * k + 10; if (phase !== 'deploy' && Math.hypot(hoverX - cx, hoverY - yy) > r + 6) continue; const T1 = TBON[TC.terr[l]], w = T1.length * 40 + 8; g.save(); g.translate(cx, MINI && phase === 'deploy' && innerHeight > innerWidth ? yy + r + 14 * PE : yy - r - 14 * PE); g.scale(PE, PE); g.fillStyle = 'rgba(14,15,18,.86)'; g.beginPath(); if (g.roundRect) g.roundRect(-w / 2, -13, w, 26, 6); else g.rect(-w / 2, -13, w, 26); g.fill();
+        T1.forEach(([c, si], i) => { const x = -w / 2 + 16 + i * 40, q = si ? '#9fe0a0' : '#ff9a7a'; icono(c, x, 0, .62, q); g.fillStyle = q; g.beginPath(); const d = si ? 1 : -1; g.moveTo(x + 18, -5 * d); g.lineTo(x + 23, 4 * d); g.lineTo(x + 13, 4 * d); g.fill(); }); g.restore(); }
+    }
+    function pintaIc(x, a) {   /* aviso con dibujo: grande en el centro (plan u orden) o pequeño sobre un frente */
+      const gr = x.side != null, T1 = gr ? 1900 : 1300; if (a > T1) return false; if (a < 0) return true; const q = a / T1, R1 = gr ? 44 : 19, c = gr ? (x.side === hs ? '#ffd36a' : '#ff7a5a') : x.c; g.save(); g.globalAlpha = q < .1 ? q / .1 : q > .7 ? (1 - q) / .3 : 1; g.translate(gr ? LW / 2 : x.x, gr ? LH * .33 : x.y - a * .02); const e = PE * (gr ? .8 + .2 * Math.min(1, q / .1) : 1); g.scale(e, e); g.fillStyle = 'rgba(18,14,8,.88)'; g.strokeStyle = c; g.lineWidth = gr ? 4 : 2.5; g.beginPath(); g.arc(0, 0, R1, 0, 7); g.fill(); g.stroke(); icono(x.ic, 0, 0, R1 / 16 * .72, c); g.restore(); return true;
+    }
+    const icoDe = (f, p) => p.id === 'cover' ? 'cover' : p.id === 'jaque' ? 'jaque' : p.id === 'move' ? 'flank' : p.id === 'spec' && f.lim >= 1 ? 'limite' : p.id === 'spec' ? f.c : p.id === 'flank' ? 'flank' : RANGED(f.c) ? f.c : 'attack';
+    function pintaIntencion(items) {
+      if (phase !== 'fight' || saltando) return; const E = items.filter(i => i.f && !i.caido && !i.f.dead && !i.f.oc), elige = turno && turno.st === 'elige';
+      const prox = E.filter(i => i.f.side === fs && i.f.plan).sort((p, q) => (1 - p.f.bar) / p.f.spd - (1 - q.f.bar) / q.f.spd)[0], cuenta = new Map();
+      for (const i of E) { const f = i.f; if (f.side !== fs || !f.plan) continue; const p = f.plan, y = i.y - f.hh - 28; if (p.t) cuenta.set(p.t, (cuenta.get(p.t) || 0) + 1);
+        const hv = hoverF === f, ya = turno && turno.f === f; if (ya && turno.st !== 'avisa') continue; if (p.id === 'cover' && !hv && frontOf(fs, f.lane) !== f) continue;
+        const pr = p.t || p.id === 'jaque' ? pct(f, p.id, p.t) + ' %' : '';
+        if (!(elige && turno.ok.includes(f))) pastilla(i.x, y, icoDe(f, p), pr, i === prox || hv || ya ? '#ffb39c' : '#d9a08c', i === prox || ya ? '#ff7a5a' : 'rgba(201,101,76,.6)');
+        if ((hv || (i === prox && elige)) && p.t && !p.t.dead) { const t = p.t, d = dirOf(f.side); g.save(); g.strokeStyle = '#ff7a5a'; g.globalAlpha = hv ? .9 : .5; g.lineWidth = 2.5; g.setLineDash([5, 7]); g.beginPath(); g.moveTo(f.x + d * f.ww * .4, f.y + 8); g.quadraticCurveTo((f.x + t.x) / 2, (f.y + t.y) / 2 + 26, t.x - d * (t.ww || 140) * .44, t.y + 8); g.stroke(); g.restore(); } }
+      for (const i of E) { const n = cuenta.get(i.f); if (n) { g.save(); g.font = '700 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#ff8a6a'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 3; const s = '◎' + (n > 1 ? ' ' + n : ''), x = i.x + Math.max(46, i.f.ww * .32) / 2 + 13, y = i.y - i.f.hh - 9; g.strokeText(s, x, y); g.fillText(s, x, y); g.restore(); } }
+      if (elige) for (const i of E) if (turno.ok.includes(i.f)) { const f = turno.f, t = i.f, id = TC.sob === 'spec' && turno.ops.some(q => q.id === 'spec') ? 'spec' : modo(f, t); pastilla(i.x, i.y - t.hh - 28, id === 'spec' ? (f.lim >= 1 ? 'limite' : f.c) : id === 'flank' ? 'flank' : 'attack', pct(f, id, t) + ' %', '#ffe9a8', t === (hoverF && turno.ok.includes(hoverF) ? hoverF : turno.t) ? '#ffd36a' : 'rgba(217,169,63,.55)'); }
+    }
+    function balance(sd) {   /* un renglón por bando: caídos y huidos, con su lámina */
+      const M = F.filter(f => f.side === sd && f.dead && !f.conv && !f.huyo), H = F.filter(f => f.side === sd && f.huyo), g1 = (k, A, t) => A.length ? `<span class="g">${BI(k, t)}<b>${A.length}</b>${A.slice(0, 6).map(mini).join('')}</span>` : '';
+      return `<div class="tc-ba" style="border-color:${col(sd)}">${g1('caido', M, sd === hs ? TX.lostMine : TX.lostFoe)}${g1('huye', H, L('Huyen', 'In flight'))}${M.length + H.length ? '' : '<span class="g">' + BI('caido') + '<b>0</b></span>'}</div>`;
+    }
+    // ---- al ganar
+    function finales(caja2) {
+      const E = F.filter(f => f.side === fs && f.huyo), M = F.filter(f => f.side === fs && f.dead && !f.huyo && !f.conv), mios = alive(hs), jin = mios.some(f => f.c === 'jinete'), pc = jin ? 65 : 45, her = mios.some(f => f.u.hp < HP_MAX), np = Math.ceil(E.length / 2) + Math.floor((M.length + 1) / 2), oro = np * (15 + 10 * eraU({ owner: h })), med = SUP.some(s => s.side === hs && s.k === 'medic' && !s.u.dead), cu = med ? 4 : 3;
+      const O = []; if (E.length) O.push(['perseguir', `${pc} %`, L('Perseguir. ', 'Pursue. ') + L(`Alcanzas a cada tropa que huye con un ${pc} %. Puedes salir herido.`, `You catch each fleeing troop with a ${pc}% chance. You may be wounded.`)]);
+      if (np) O.push(['presos', '+' + oro + ICON.oro, L('Hacer prisioneros. ', 'Take prisoners. ') + L(`${np} ${np === 1 ? 'grupo' : 'grupos'} de prisioneros: ${oro} de oro por su rescate.` + (E.length > 1 ? ' El resto escapa.' : ''), `${np} ${np === 1 ? 'group' : 'groups'} of prisoners: ${oro} gold in ransom.` + (E.length > 1 ? ' The rest escape.' : ''))]);
+      if (her) O.push(['curar', `+${cu} ♥`, L('Parar y curar. ', 'Stop and heal. ') + L(`Tus tropas recuperan ${cu} de vida.` + (E.length ? ' Los que huyen escapan.' : ''), `Your troops recover ${cu} life.` + (E.length ? ' Those fleeing escape.' : ''))]);
+      if (!O.length) return false; const w = el('div', 'tc-fin'); caja2.appendChild(w);
+      const hecho = s => { w.remove(); caja2.appendChild(el('div', 'tc-res', s)); const b = el('button', 'frx-go tc-si', BI('sigue')); b.title = TX.cont; b.style.cssText = 'position:static;transform:none;margin-top:8px'; b.onclick = finishBattle; caja2.appendChild(b); refreshHud(); };
+      for (const [k, n, d] of O) { const b = el('button', '', BI(k === 'curar' ? 'heal' : k) + `<b>${n}</b>`); b.title = d; b.dataset.fin = k; b.onclick = () => { if (TC.fin) return; TC.fin = k; try { sfx('click'); } catch (e) { }
+        if (k === 'perseguir') { let c = 0, her2 = 0; const V = mios.slice().sort((p, q) => q.u.hp - p.u.hp); E.forEach((f, i) => { if (G.rng() * 100 < pc) { f.caza = true; c++; } if (G.rng() < .3) { const m = V[i % V.length]; if (m.u.hp > 2) { m.u.hp -= 2; her2++; } } }); hecho(BI('caido', L('Alcanzados en la huida', 'Cut down in flight')) + `<b>${c} / ${E.length}</b>` + (her2 ? `<b class="mal">−2 ♥</b>` : '')); }
+        else if (k === 'presos') { E.slice().sort((p, q) => p.u.hp - q.u.hp).slice(0, Math.ceil(E.length / 2)).forEach(f => { f.preso = true; }); G.fac[h].gold += oro; hecho(BI('presos') + `<b>+${oro}</b>` + BI('oro', L('oro', 'gold'))); }
+        else { for (const f of mios) f.u.hp = Math.min(HP_MAX, f.u.hp + cu); hecho(BI('heal') + `<b>+${cu} ♥</b>`); } }; w.appendChild(b); }
+      return true;
+    }
+    function persiguenTe() {   /* si pierdes, sus jinetes también te persiguen */
+      const E = F.filter(f => f.side === hs && f.huyo); if (!E.length || !alive(fs).some(f => f.c === 'jinete')) return ''; let n = 0; for (const f of E) if (G.rng() < .4) { f.caza = true; n++; }
+      return n ? BI('perseguir', L('Sus jinetes os persiguen', 'Their riders pursue')) + BI('caido') + `<b>${n} / ${E.length}</b>` : '';
+    }
+    function cierraHuidos() {   /* justo antes de llevar el resultado al mapa */
+      for (const f of F) { if (f.oc) f.oc = false; if (!f.huyo) continue; const e = f.e, u = f.u; if (f.caza) { u.hp = 0; e.gone = false; } else if (f.preso) { e.gone = 'cap'; try { removeUnit(u); } catch (er) { } u.dead = true; } else { const sp = f.side === 'a' ? [u.x, u.y] : stkRetreatSpot(u); if (sp) { e.gone = 'ret'; e.to = sp; } else { u.hp = 0; e.gone = false; } } }
+      const n = sd => F.filter(f => f.side === sd && f.huyo).length; if (B.__noche && !TC.mom) TC.mom = { k: 'noche', side: 'd', lane: 1 };
+      B.__tac = { momento: TC.mom, fin: TC.fin, huidos: { a: n('a'), d: n('d') }, terreno: TC.terr.slice() };
+    }
+
+    /*jugadas*/ // ---------------- cuatro jugadas (Hugo, 26-dic: «aplica más táctica, inspírate en chess, xiangqi, chaturanga, FFVII») ----------------
+    /* 1 jaque: con su frente vacío, una tropa llega hasta el general rival; a los tres golpes, su ejército se desbanda.
+       2 pantalla: el asedio con una tropa propia delante pega más y elige también a los de detrás; sin ella, pega menos.
+       3 clavada: a quien acaban de atacar no puede cambiar de frente y el siguiente golpe de otra tropa va con ventaja; los jinetes clavan dos frentes a la vez.
+       4 límite: el castigo recibido carga un golpe heroico, una vez por tropa y batalla. */
+    const JG = {
+      jaque: [L('Jaque', 'Check'), L('Ataca al general por el frente vacío. Al tercer golpe, su ejército huye.', 'Attacks the general through the empty front. On the third hit, his army flees.')],
+      lim: [L('Golpe límite', 'Limit break'), L('Mucha más fuerza, el doble de daño y sin réplica. Una vez por batalla.', 'Far stronger, double damage and no counter-blow. Once per battle.')],
+      clava: [L('Clavada', 'Pinned'), L('Acaba de ser atacada por otra tropa.', 'Another troop has just attacked it.')],
+      pant: [L('Dispara por encima de los tuyos: +30 % y alcanza a los de detrás.', 'Fires over your own troops: +30% and reaches the rear.'), L('Sin nadie delante: −15 %.', 'Nobody in front: −15%.')],
+    };
+    { const N = { jaque: '<path d="M16 3 V9 M13 6 H19"/><path d="M8 27 H24 L23 22 H9 Z"/><path d="M10 22 C2 15 9 8 16 14 C23 8 30 15 22 22"/>', limite: '<path d="M16 29 C8 29 6 22 9 17 C10 20 12 20 13 19 C11 12 15 7 20 3 C19 9 26 13 25 21 C24 26 21 29 16 29 Z"/><path d="M16 29 C12 27 13 23 16 20 C19 23 20 27 16 29"/>', clava: '<path d="M11 4 H21 M13 4 V13 L8 18 H24 L19 13 V4 M16 18 V29"/>' }; for (const k in N) if (!ICON[k]) ICON[k] = SV(N[k]); }
+    const GUARDIA = 3, golpesG = { a: 0, d: 0 };
+    const elGen = sd => MATE[sd] ? null : SUP.find(s => s.side === sd && s.k === 'gen' && !s.u.dead) || null;
+    const clavos = (t, f) => t && t.clv ? Math.min(2, t.clv.filter(q => q !== f).length) : 0;
+    const pantalla = f => { const Q = inLane(f.side, f.lane); return Q.indexOf(f) > 0 && !RANGED(Q[0].c); };
+    function segunda(f, R) { if (f.c !== 'asedio' || !pantalla(f)) return []; return alive(foeOf(f.side)).filter(t => !R.includes(t)).sort((p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp)); }
+    function clava(f, t) { const p = (q, v) => { if (!q || q.dead) return; q.clv = (q.clv || []).filter(x => x !== v && !x.dead).concat(v); }; p(t, f); if (f.c === 'jinete') p([t.lane - 1, t.lane + 1].map(l => frontOf(t.side, l)).filter(Boolean).sort((a, b) => a.u.hp - b.u.hp)[0], f); }
+    function cargaLim(f, n) { if (f.limU) return; const a = f.lim || 0; f.lim = Math.min(1, a + n / 6); if (a < 1 && f.lim >= 1 && f.u.hp > 0 && !saltando) { emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150) * .7, '255,150,60'); if (f.side === hs) try { SFX.ready(); } catch (e) { } } }
+    /* jaque: solo a pie o a caballo, con el frente propio libre de enemigos y el general rival en pie */
+    const puedeJaque = f => !f.dead && !RANGED(f.c) && !frontOf(foeOf(f.side), f.lane) && !!elGen(foeOf(f.side)) && alive(foeOf(f.side)).length > 0;
+    const amenazado = sd => elGen(sd) ? [0, 1, 2].filter(l => !inLane(sd, l).length && inLane(foeOf(sd), l).some(f => !RANGED(f.c))) : [];
+    const pJaque = f => clamp((f.c === 'jinete' ? .55 : .45) * (vacila(f.side, f.lane) ? .85 : 1) * (1 + f.buff), .1, .9);
+    /* frente que esta tropa puede ir a tapar sin dejar otro abierto; −1 si ninguno */
+    function guardia(f) { if (clavos(f) || inLane(f.side, f.lane).length < 2) return -1; const l = amenazado(f.side).find(l => f.c === 'jinete' || Math.abs(l - f.lane) === 1); return l == null ? -1 : l; }
+    function jugada(f) {   /* lo que añade la máquina a su forma de decidir */
+      if (f.forceSpec && !(f.lim >= 1)) return null; const g = guardia(f); if (g >= 0 && !RANGED(f.c)) { f.guarda = g; return ['move', g]; }
+      if (puedeJaque(f) && (golpesG[foeOf(f.side)] >= GUARDIA - 1 || (f.id9 = (f.id9 || 0) + 1) % 2)) return ['jaque', null];
+      if (f.lim >= 1) { const t = blancos(f).L[0]; if (t) { f.forceSpec = false; return ['spec', t]; } } return null;
+    }
+    function daLimite(f, tgt, fin) {
+      const t = tgt && !tgt.dead ? tgt : blancos(f).L[0]; if (!t) return fin(); f.lim = 0; f.limU = true;
+      FX.push({ k: 'ic', ic: 'limite', side: f.side, t: clk }); emitGlow(f.x, f.y - (f.hh || 110) * .5, (f.ww || 150), '255,150,60'); try { SFX.horn(); } catch (e) { }
+      const da = () => { if (!t.dead && !f.dead) { const [P, Q] = fuerzas(f, t, 1.8), hit = G.rng() < clamp(P / (P + Q), .08, .92); f.buff = 0; f.e.fought = t.e.fought = true; B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1)); clava(f, t);
+        if (hit) { emitClash(t.x, t.y - (t.hh || 110) * .5); dmg(t, HIT_DMG * 2, clk); } else FX.push({ k: 'txt', x: t.x, y: t.y - (t.hh || 120) * .9, s: '✕', c: '#e8e2cf', t: clk }); try { SFX.clash(); } catch (e) { } } fin(); };
+      if (RANGED(f.c) || (window.__anim && __anim.dispara && __anim.dispara(f))) { shoot(f, t, clk); f.tiro = clk; setTimeout(da, f.c === 'asedio' ? 700 : 420); return; }
+      if (t.lane !== f.lane) { f.lane = t.lane; f.order = Math.min(0, ...F.map(q => q.order)) - 1; f.rear = false; } else if (filaVista(f.side, f.lane)[0] !== f) f.fwd = true;
+      setTimeout(() => { if (f.dead) return fin(); lunge(f, t, clk); setTimeout(da, hitMs(f)); }, 260);
+    }
+    function daJaque(f, fin) {
+      const sd = foeOf(f.side), s = elGen(sd); if (!s) return fin(); const p = pJaque(f), q = sitioApoyo(s);
+      const da = () => { if (!f.dead && elGen(sd)) { const hit = G.rng() < p; f.buff = 0; f.e.fought = true; B.seq.push(f.side === 'a' ? (hit ? 1 : 0) : (hit ? 0 : 1));
+        if (hit) { golpesG[sd]++; s.fl = clk; emitClash(q.x, q.y - 60 * q.k); if (golpesG[sd] >= GUARDIA) mate(f, sd, q); } else { FX.push({ k: 'txt', x: q.x + dirOf(sd) * 30, y: q.y - 120 * q.k, s: '✕', c: '#e8e2cf', t: clk }); dmg(f, HIT_DMG, clk + 120); } try { SFX.clash(); } catch (e) { } } fin(); };
+      if (window.__anim && __anim.dispara && __anim.dispara(f)) { shoot(Object.assign(Object.create(f), { c: 'asedio' }), { x: q.x, y: q.y, hh: 110 * q.k }, clk); f.tiro = clk; setTimeout(da, 700); return; }
+      f.act = clk; f.lungeTo = Math.max(36, Math.abs(q.x - f.x) - (f.ww || 140) * .5); f.lungeD = (f.c === 'jinete' ? 1000 : 1250) + f.lungeTo * .8; f.lungeS = 1; emitDust(f, f.lungeD * .5); if (f.c === 'jinete') try { SFX.charge(); } catch (e) { } setTimeout(da, hitMs(f));
+    }
+    function mate(f, sd, q) {   /* el general se retira del campo, vivo, y su ejército con él; si no hay salida, luchan sin mando y con la moral por los suelos */
+      MATE[sd] = clk || 1; TC.mom = { k: 'jaque', side: f.side, lane: f.lane, unit: f.u.type, foe: (alive(sd)[0] || f).u.type }; FX.push({ k: 'ic', ic: 'jaque', side: f.side, t: clk }); try { SFX.horn(); } catch (e) { }
+      const op = TC.mom; if (escapa(sd)) for (let l = 0; l < 3; l++) desbanda(sd, l); else { TC.sin[sd] = true; for (let l = 0; l < 3; l++) TC.mor[sd][l] = 10; } TC.mom = op;
+    }
+    const enGeneral = (x, y) => { const s = elGen(fs); if (!s) return false; const q = sitioApoyo(s); return Math.abs(x - q.x) < 45 * q.k + 10 && y > q.y - 135 * q.k && y < q.y + 14; };
+    // ---- lo que se ve: solo cuando hace falta
+    function pintaGeneral(s, it, now) {
+      if (phase !== 'fight' || MATE[s.side]) return; const n = golpesG[s.side], ame = amenazado(s.side).length, k = it.k, y = it.y - 132 * k; if (!n && !ame) return;
+      g.save(); if (ame) { g.globalAlpha = .55 + .35 * Math.sin(now / 160); g.strokeStyle = '#ff5a3a'; g.lineWidth = 3; g.beginPath(); g.ellipse(it.x, it.y + 2, 30, 10, 0, 0, 7); g.stroke(); g.globalAlpha = 1; icono('jaque', it.x, y - 14 * PE, .7 * PE, '#ff7a5a'); }
+      for (let i = 0; i < GUARDIA; i++) { g.fillStyle = i < GUARDIA - n ? '#ffd36a' : 'rgba(0,0,0,.65)'; g.strokeStyle = '#1a1206'; g.lineWidth = 1.5; g.beginPath(); g.arc(it.x + (i - (GUARDIA - 1) / 2) * 11, y + 4, 4, 0, 7); g.fill(); g.stroke(); } g.restore();
+      if (s.fl && now - s.fl < 260) { g.save(); g.globalAlpha = .5; g.fillStyle = '#ff5a3a'; g.beginPath(); g.ellipse(it.x, it.y - 55 * k, 26 * k, 60 * k, 0, 0, 7); g.fill(); g.restore(); }
+    }
+    function marcas(f, x, by, bw, now) { if (phase !== 'fight') return; let X = x - bw / 2 - 20; if (clavos(f) && alive(foeOf(f.side)).length > 1) { icono('clava', X, by - 6, .8, '#ff9a7a'); X -= 23; } if (f.lim >= 1) icono('limite', X, by - 8, .85 + .08 * Math.sin(now / 150), '#ffb347'); }
+    /*fin jugadas*/
     let nAtq = 0, nTurno = 0, turno = null, hueco = 1, ultHud = 0; const MAXT = 90 + F.length * 16;
-    const cerca = f => (p, q) => (match(f.c, q.c) - match(f.c, p.c)) || (p.u.hp - q.u.hp);
+    const cerca = f => (p, q) => (match(f.c, q.c) + .4 * clavos(q, f) - match(f.c, p.c) - .4 * clavos(p, f)) || (p.u.hp - q.u.hp);
     function blancos(f) {
-      const R = reach(f); if (R.length) return { k: 'attack', L: R.slice().sort(cerca(f)) };
+      const R = reach(f); if (R.length) return { k: 'attack', L: R.slice().sort(cerca(f)).concat(segunda(f, R)) };
       const FL = flankTargets(f); if (FL.length) return { k: 'flank', L: FL.slice().sort(cerca(f)).concat([0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(t => t && !FL.includes(t))) };   /* con su frente libre puede ir a cualquiera; el +35 % es solo por el costado de al lado */
       return { k: 'attack', L: [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean).sort((p, q) => Math.abs(p.lane - f.lane) - Math.abs(q.lane - f.lane)) };
     }
     const modo = (f, t) => RANGED(f.c) || t.lane === f.lane || (f.c !== 'jinete' && Math.abs(t.lane - f.lane) > 1) ? 'attack' : 'flank';
     const puedeCubrirse = f => !f.cubre || (alive(f.side).length > 1 && nAtq > (f.vioAtq || 0) && alive(f.side).length < 3 * alive(foeOf(f.side)).length);
     function decide(f) {
-      let [id, t] = aiPick(f); const A = blancos(f);
+      { const j = jugada(f); if (j) return j; } let [id, t] = aiPick(f); const A = blancos(f);
       if ((id === 'cover' || (id === 'spec' && f.c === 'pica')) && !puedeCubrirse(f) && A.L.length) { id = A.k; t = A.L[0]; }
       if (id === 'attack' || id === 'flank') { if (!t || t.dead || !A.L.includes(t)) t = A.L[0]; id = t ? modo(f, t) : 'cover'; }
       return [id, t];
@@ -40527,30 +41928,32 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const sitio = () => { caja.style.top = (noOrd() || !ordBox.offsetHeight ? 84 : ordBox.offsetTop + ordBox.offsetHeight + 6) + 'px'; };
     function rotulo(f, id, t) {
       if (saltando) return; const mio = f.side === hs; caja.className = 'br-turno ' + (mio ? 'mio' : 'suyo'); caja.style.display = ''; sitio();
-      const verbo = id === 'cover' ? RT.cubre : id === 'spec' && f.c === 'pica' ? SPEC.pica(eraU(f.u))[0] : id === 'spec' ? SPEC[f.c](eraU(f.u))[0] : id === 'flank' ? RT.flanquea : RANGED(f.c) ? RT.dispara : RT.ataca;
+      const verbo = id === 'cover' || id === 'move' ? RT.cubre : id === 'jaque' ? JG.jaque[0] : id === 'spec' && f.lim >= 1 ? JG.lim[0] : id === 'spec' && f.c === 'pica' ? SPEC.pica(eraU(f.u))[0] : id === 'spec' ? SPEC[f.c](eraU(f.u))[0] : id === 'flank' ? RT.flanquea : RANGED(f.c) ? RT.dispara : RT.ataca;
       caja.innerHTML = '<div class="q"><b>' + nomb(f) + '</b> <i>' + verbo + '</i>' + (t && id !== 'cover' && !(id === 'spec' && (f.c === 'pica' || f.c === 'tiro')) ? ' <b class="e">' + nomb(t) + '</b>' : '') + '</div>';
     }
     function empieza(f) {
       nTurno++; if (nTurno > MAXT) { noche(); return; }
+      if (f.side === fs || auto || saltando) planSolo(f.side); if (phase !== 'fight' || f.dead) return;
+      if (f.embT) { const t = f.embT.dead ? blancos(f).L[0] : f.embT; f.embT = null; if (t) { f.ready = true; turno = { f, st: 'avisa', id: 'flank', t, at: clk + 350 }; rotulo(f, 'flank', t); return; } }
       f.ready = true; const A = blancos(f); if (!A.L.length) { turno = null; checkEnd(clk); return; }
       if (f.side === hs && !auto && !saltando && !f.forceSpec) {
-        const n = nT(), T = n <= 6 ? 3200 : n <= 14 ? 2600 : 1500, ops = [{ id: 'attack', k: 'a', n: TX.attack + (A.k === 'flank' ? ' ↪ +35 %' : ''), d: A.k === 'flank' ? L('Entra por el costado de otro frente: +35 %.', 'Hits another front from the side: +35%.') : '', ic: A.k === 'flank' ? ICON.flank : ICON.attack }];
-        if (!noOrd()) { const sp = SPEC[f.c] && SPEC[f.c](eraU(f.u)); if (sp && f.cd === 0 && (f.c === 'pica' ? puedeCubrirse(f) : RANGED(f.c) || reach(f).length)) ops.push({ id: 'spec', k: 's', n: sp[0], d: sp[1], ic: ICON[f.c] || ICON.melee }); if (puedeCubrirse(f)) ops.push({ id: 'cover', k: 'd', n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.'), ic: ICON.cover }); }
-        turno = { f, st: 'elige', ok: A.L, t: A.L[0], ops, T, queda: T }; encima = false;
-        caja.className = 'br-turno mio elige'; caja.style.display = ''; sitio(); caja.innerHTML = '<div class="q">' + RT.toca + ' <b>' + nomb(f) + '</b> → <b class="e">' + nomb(A.L[0]) + '</b></div><div class="o"></div><div class="t"><div></div></div>';
-        const o = caja.querySelector('.o'); ops.forEach((q, i) => { const b = el('button', i ? '' : 'pri', q.ic + '<span>' + q.n + '</span><kbd>' + q.k.toUpperCase() + '</kbd>'); b.dataset.br = q.id; if (q.d) b.title = q.d; b.onclick = ev => { ev.stopPropagation(); ordena(q.id, null); }; o.appendChild(b); });
+        const ops = [{ id: 'attack', k: 'a', n: TX.attack + (A.k === 'flank' ? ' ↪ +35 %' : ''), d: A.k === 'flank' ? L('Entra por el costado de otro frente: +35 %.', 'Hits another front from the side: +35%.') : '', ic: A.k === 'flank' ? ICON.flank : ICON.attack }];
+        if (!noOrd()) { const sp = SPEC[f.c] && SPEC[f.c](eraU(f.u)); if (f.lim >= 1) ops.push({ id: 'spec', k: 's', n: JG.lim[0], d: JG.lim[1], ic: ICON.limite }); else if (sp && f.cd === 0 && (f.c === 'pica' ? puedeCubrirse(f) : RANGED(f.c) || reach(f).length)) ops.push({ id: 'spec', k: 's', n: sp[0], d: sp[1], ic: ICON[f.c] || ICON.melee }); if (puedeCubrirse(f)) ops.push({ id: 'cover', k: 'd', n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.'), ic: ICON.cover }); } if (puedeJaque(f)) ops.push({ id: 'jaque', k: 'w', n: JG.jaque[0], d: JG.jaque[1], ic: ICON.jaque });
+        turno = { f, st: 'elige', ok: A.L, t: A.L[0], ops }; encima = false;
+        caja.className = 'br-turno mio elige'; caja.style.display = ''; sitio(); caja.innerHTML = '<div class="q">' + RT.toca + ' <b>' + nomb(f) + '</b> → <b class="e">' + nomb(A.L[0]) + '</b></div><div class="o"></div>';
+        const o = caja.querySelector('.o'); ops.forEach((q, i) => { const b = el('button', i ? '' : 'pri', q.ic + '<span>' + q.n + '</span><kbd>' + q.k.toUpperCase() + '</kbd>'); b.dataset.br = q.id; b.title = q.n + ' (' + q.k.toUpperCase() + ')' + (q.d ? '. ' + q.d : ''); b.onclick = ev => { ev.stopPropagation(); ordena(q.id, null); }; if (q.id === 'jaque' || (q.id === 'spec' && f.lim >= 1)) b.classList.add('jg'); if (q.id === 'attack') { const m = []; if (clavos(A.L[0], f)) m.push(JG.clava[0] + ': +' + 20 * clavos(A.L[0], f) + ' %. ' + JG.clava[1]); if (f.c === 'asedio') m.push(pantalla(f) ? JG.pant[0] : JG.pant[1]); if (m.length) b.title += '. ' + m.join(' '); } if (q.id !== 'cover' && !(q.id === 'spec' && f.c === 'pica' && !(f.lim >= 1))) b.appendChild(el('em', 'tc-p', pct(f, q.id === 'attack' ? modo(f, A.L[0]) : q.id, A.L[0]) + ' %')); b.onmouseenter = () => { TC.sob = q.id; }; b.onmouseleave = () => { TC.sob = null; }; o.appendChild(b); }); TC.sob = null;
         try { SFX.ready(); } catch (e) { } refreshHud(); return;
       }
-      const [id, t] = decide(f), carga = f.side !== hs && (id === 'spec' || id === 'flank') && (f.c === 'jinete' || f.c === 'melee'); f.tele = carga ? { id } : null;
-      turno = { f, st: 'avisa', id, t, at: clk + (carga ? (hasGen(hs) ? 1500 : 800) : [480, 340, 200][tam()]) }; rotulo(f, id, t); if (carga) try { SFX.ready(); } catch (e) { }
+      if (f.side === fs && !planOk(f)) planea(f); const [id, t] = f.side === fs ? [f.plan.id, f.plan.t || A.L[0]] : decide(f), carga = f.side !== hs && (id === 'spec' || id === 'flank') && (f.c === 'jinete' || f.c === 'melee'); f.tele = carga ? { id } : null;
+      turno = { f, st: 'avisa', id, t, at: clk + (carga ? (hasGen(hs) ? 1000 : 500) : [220, 170, 110][tam()]) }; rotulo(f, id, t); if (carga) try { SFX.ready(); } catch (e) { }
     }
     function ordena(id, t) {
-      const q = turno; if (!q || q.st !== 'elige') return; const f = q.f, A = blancos(f); if (id === 'attack') { t = t && A.L.includes(t) ? t : A.L[0]; id = t ? modo(f, t) : A.k; } else if (id === 'spec' && !t && f.c !== 'pica' && f.c !== 'tiro') t = A.L[0];
+      const q = turno; if (!q || q.st !== 'elige') return; const f = q.f, A = blancos(f); if (id === 'attack') { t = t && A.L.includes(t) ? t : A.L[0]; id = t ? modo(f, t) : A.k; } else if (id === 'spec' && !t && (f.lim >= 1 || f.c !== 'pica' && f.c !== 'tiro')) t = A.L[0];
       try { sfx('click'); } catch (e) { } hace(f, id, t);
     }
     function hace(f, id, t) { f.tele = null; if (t && t.dead) { const d = decide(f); id = d[0]; t = d[1]; } turno = { f, st: 'actua', id, t, t0: clk, fin: 0 }; rotulo(f, id, t); doAct(f, id, t, clk); }
-    function cierraTurno() { if (turno && turno.f) { turno.f.ready = false; turno.f.fwd = false; turno.f.tele = null; } turno = null; hueco = 0; caja.style.display = 'none'; }
-    function noche() { if (phase !== 'fight') return; B.__noche = true; cierraTurno(); phase = 'ending'; closeMenu(); FX.push({ k: 'banner', s: RT.noche, side: hs, t: clk }); setTimeout(() => showEnd(), 1700); }
+    function cierraTurno() { if (turno && turno.f) { if (turno.st === 'actua') { turno.f.emb = 0; turno.f.plan = null; } TC.sob = null; turno.f.ready = false; turno.f.fwd = false; turno.f.tele = null; } turno = null; hueco = 0; caja.style.display = 'none'; }
+    function noche() { if (phase !== 'fight') return; B.__noche = true; cierraTurno(); phase = 'ending'; closeMenu(); FX.push({ k: 'ic', ic: 'noche', side: hs, t: clk }); setTimeout(() => showEnd(), 950); }
     function turnos(dt) {
       if (phase !== 'fight') return;
       if (clk - ultHud > 220) { ultHud = clk; refreshHud(); }
@@ -40558,25 +41961,26 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
         const f = turno.f;
         if (turno.st === 'elige') {
           if (f.dead) { cierraTurno(); return; } if (auto || saltando || f.forceSpec) { const [id, t] = decide(f); hace(f, id, t); return; }
-          if (!encima && !(hoverF && hoverF.side !== hs && !hoverF.dead)) turno.queda -= dt; const b = caja.querySelector('.t div'); if (b) b.style.width = Math.round(100 * clamp(turno.queda / turno.T, 0, 1)) + '%';
-          if (turno.queda <= 0) { const [id, t] = decide(f); hace(f, id, t); } return;
+
+          return;   /* espera tu orden, sin reloj */
         }
         if (turno.st === 'avisa') { if (f.dead) cierraTurno(); else if (clk >= turno.at) { let { id, t } = turno; if (f.side === hs && f.forceSpec) [id, t] = decide(f); hace(f, id, t); } return; }
         if (turno.st === 'apoyo') { if (clk >= turno.fin) cierraTurno(); return; }
         if (!turno.fin) { if (clk - turno.t0 > 9000) cierraTurno(); return; }
         /* el turno acaba cuando la tropa ha vuelto a su sitio, el caído se ha retirado y el de atrás ha avanzado; en batallas grandes no se espera a la vuelta */
-        const n = nT(), vuelve = f.dead || !f.act || f.act < turno.t0 ? 0 : (f.lungeD || 0) * (n > 16 ? .5 : n > 8 ? .75 : 1) + f.act, cae = Math.max(0, ...F.map(q => q.dead && q.deadT >= turno.t0 ? q.deadT + (n > 16 ? 550 : CAE + 450) : 0));
-        if (clk >= Math.max(turno.fin + [520, 360, 160][tam()], vuelve, cae)) cierraTurno(); return;
+        const n = nT(), vuelve = f.dead || !f.act || f.act < turno.t0 ? 0 : (f.lungeD || 0) * .62 + f.act, cae = Math.max(0, ...F.map(q => q.dead && q.deadT >= turno.t0 ? q.deadT + 380 : 0));   /*fluidez*/ /* el siguiente arranca mientras este vuelve y el caído termina de caer */
+        if (clk >= Math.max(turno.fin + [200, 150, 90][tam()], vuelve, cae)) cierraTurno(); return;
       }
-      for (const s of SUP) if (s.bar >= 1 && !s.u.dead && !(s.k === 'gen' && (s.used || s.side === hs)) && alive(s.side).length) { const id = aiSup(s); if (id) { turno = { s, st: 'apoyo', fin: clk + 1300 }; supAct(s, id, clk); if (turno) { caja.className = 'br-turno ' + (s.side === hs ? 'mio' : 'suyo'); caja.style.display = saltando ? 'none' : ''; sitio(); caja.innerHTML = '<div class="q"><b>' + UNITS[s.u.type].n + '</b> <i>' + (s.k === 'gen' ? TX.gen : TX[id] || '') + '</i></div>'; } return; } }
+      for (const s of SUP) if (s.bar >= 1 && !s.u.dead && !(s.k === 'gen' && (s.used || s.side === hs)) && alive(s.side).length) { const id = aiSup(s); if (id) { turno = { s, st: 'apoyo', fin: clk + 750 }; supAct(s, id, clk); if (turno) { caja.className = 'br-turno ' + (s.side === hs ? 'mio' : 'suyo'); caja.style.display = saltando ? 'none' : ''; sitio(); caja.innerHTML = '<div class="q"><b>' + UNITS[s.u.type].n + '</b> <i>' + (s.k === 'gen' ? TX.gen : TX[id] || '') + '</i></div>'; } return; } }
       /* barras: entre turno y turno corren deprisa hasta que alguien está listo (como mucho un tercio de segundo) */
-      const V = F.filter(f => !f.dead); let falta = 9; for (const f of V) falta = Math.min(falta, Math.max(0, 1 - f.bar) / f.spd);
-      if (!hueco) hueco = Math.max(1, falta / [.3, .2, .1][tam()]); const d = Math.min(falta, dt / 1000 * hueco);
+      const V = F.filter(f => !f.dead && !f.oc); let falta = 9; for (const f of V) falta = Math.min(falta, Math.max(0, 1 - f.bar) / f.spd);
+      if (!hueco) hueco = Math.max(1, falta / [.12, .09, .06][tam()]); const d = Math.min(falta, dt / 1000 * hueco);
       if (specE < 1) { specE = Math.min(1, specE + d / (specN ? 24 : 14)); if (specE >= 1) { try { SFX.ready(); } catch (e) { } refreshHud(); } }
       for (const f of V) f.bar = Math.min(1, f.bar + d * f.spd); for (const s of SUP) if (s.bar < 1 && !s.u.dead && !(s.k === 'gen' && s.used)) s.bar = Math.min(1, s.bar + d * s.spd);
-      const L1 = V.filter(f => f.bar >= .9999); if (L1.length) empieza(L1.sort((p, q) => (q.bar - p.bar) || (p.order - q.order))[0]);
+      const L1 = V.filter(f => f.bar >= .9999); if (L1.length) empieza(L1.sort((p, q) => ((q.embT ? 1 : 0) - (p.embT ? 1 : 0)) || (q.bar - p.bar) || (p.order - q.order))[0]);
     }
-    function avanza(ms) { const fin = clk + ms; for (let g = 0; g < 400; g++) { let k = -1; for (let i = 0; i < TAREAS.length; i++) if (TAREAS[i].at <= fin && (k < 0 || TAREAS[i].at < TAREAS[k].at)) k = i; if (k < 0) break; const o = TAREAS.splice(k, 1)[0]; clk = Math.max(clk, o.at); try { o.fn(); } catch (e) { console.error('[frentes] tarea', e); } } clk = fin; turnos(ms); }
+    const MIRA = () => { if (phase === 'fight' && clk - TC.t > 200) { TC.t = clk; mira(); } };
+    function avanza(ms) { MIRA(); const fin = clk + ms; for (let g = 0; g < 400; g++) { let k = -1; for (let i = 0; i < TAREAS.length; i++) if (TAREAS[i].at <= fin && (k < 0 || TAREAS[i].at < TAREAS[k].at)) k = i; if (k < 0) break; const o = TAREAS.splice(k, 1)[0]; clk = Math.max(clk, o.at); try { o.fn(); } catch (e) { console.error('[frentes] tarea', e); } } clk = fin; turnos(ms); }
     function saltar() {   /* resuelve lo que queda con las mismas reglas, sin animación ni sonido */
       if (phase === 'deploy') startFight(); if (phase !== 'fight' || saltando) return; saltando = true; const m = window.UI && UI.muted; if (window.UI) UI.muted = true;
       try { for (let i = 0; i < 60000 && phase === 'fight'; i++) avanza(50); if (phase === 'fight') noche(); for (let i = 0; i < 80 && phase !== 'end'; i++) avanza(50); } finally { saltando = false; if (window.UI) UI.muted = m; }
@@ -40654,19 +42058,20 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
 
     // ---------------- final ----------------
     function showEnd() {
-      phase = 'end'; closeMenu(); msg.style.display = 'none';   /* la ayuda ya no hace falta y asomaba detrás */
+      phase = 'end'; for (let i = FX.length - 1; i >= 0; i--) if (FX[i].k === 'ic') FX.splice(i, 1); closeMenu(); msg.style.display = 'none';   /* la ayuda ya no hace falta y asomaba detrás */
       const win = alive(hs).length > 0 && !alive(fs).length;
       try { win ? SFX.win() : SFX.lose(); } catch (e) { }
-      const lostN = side => F.filter(f => f.side === side && f.dead && !f.conv).map(f => UNITS[f.u.type].n);
+      const lostN = side => F.filter(f => f.side === side && f.dead && !f.conv && !f.huyo).map(f => UNITS[f.u.type].n);
       const ls = a => a.length ? a.join(', ') : TX.none;
-      overInfo = el('div', 'frx-end', `<h2>${B.__noche ? __btRitmo.TX.noche : win ? TX.wins : TX.loses}</h2><p>${TX.lostFoe}: ${ls(lostN(fs))}</p><p>${TX.lostMine}: ${ls(lostN(hs))}</p>`);
-      const b = el('button', 'frx-go', TX.cont); b.style.cssText = 'position:static;transform:none;margin-top:12px'; b.onclick = finishBattle; overInfo.appendChild(b); hud.appendChild(overInfo);
+      overInfo = el('div', 'frx-end', `<h2>${B.__noche ? '<span title="' + __btRitmo.TX.noche + '">' + BI('noche') + '</span>' : win ? TX.wins : TX.loses}</h2>${balance(fs)}${balance(hs)}`);
+      { if (!win) { const s = persiguenTe(); if (s) overInfo.appendChild(el('div', 'tc-res', s)); } hud.appendChild(overInfo); cmd.style.opacity = '.5'; if (win && finales(overInfo)) return; }
+      const b = el('button', 'frx-go tc-si', BI('sigue')); b.title = TX.cont; b.style.cssText = 'position:static;transform:none;margin-top:12px'; b.onclick = finishBattle; overInfo.appendChild(b); hud.appendChild(overInfo);
       cmd.style.opacity = '.5';
     }
     let finished = false;
     function finishBattle() {
       if (finished) return; finished = true; phase = 'end'; window.removeEventListener('keydown', onKey, true);
-      const acted = B.seq.length > 0;
+      const acted = B.seq.length > 0; if (!(B.retreated && !acted)) cierraHuidos();   /*tactica*/
       // convertidos: se quitan de la batalla y cambian de bando
       const conv = B.__conv || [];
       B.over = true;
@@ -40694,13 +42099,19 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       try { draw(now); } catch (e) { if (!frame.__err) { frame.__err = 1; console.warn('[frentes] draw', e); } }
       requestAnimationFrame(frame);
     }
-    function draw(now) {
-      for (let i = 0; i < 40; i++) g.restore();   /* vacía la pila por si algo quedó sin restaurar */ g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.shadowBlur = 0; g.shadowColor = 'transparent'; g.setLineDash([]);
-      g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
-      // fondo
+    function pintaFondo() {
       const im = bgIm && bgIm.complete && bgIm.naturalWidth ? bgIm : null;
       if (im) { const sc = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * sc, hh = im.naturalHeight * sc; g.drawImage(im, (LW - w) / 2, (LH - hh) * .35, w, hh); }
       else if (bgFallback) g.drawImage(bgFallback, 0, 0, LW, LH); else { g.fillStyle = '#6b7a4a'; g.fillRect(0, 0, LW, LH); }
+      pintaTerreno();   /*tactica*/
+    }
+    function draw(now) {
+      const MARCAS = [];
+      for (let i = 0; i < 40; i++) g.restore();   /* vacía la pila por si algo quedó sin restaurar */ g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.shadowBlur = 0; g.shadowColor = 'transparent'; g.setLineDash([]);
+      g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
+      // fondo
+      { const I = window.__tcIm || {}, kf = [TC.arbol, TC.cerro].map(k => I[k] && I[k].complete ? 1 : 0).join('') + (bgIm && bgIm.complete && bgIm.naturalWidth ? 'f' : '') + ':' + __gpuEp; if (kf !== fondoK) { fondoK = kf; g = gF; try { g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0); g.imageSmoothingQuality = 'high'; pintaFondo(); } finally { g = gP; } } }
+      g.clearRect(0, 0, LW, LH);
       // frentes: franjas en el suelo
       for (let l = 0; l < 3; l++) {
         const y = yOfLane(l), k = kOfLane(l), hl = phase === 'deploy' && selDeploy && laneAt(hoverY) === l;
@@ -40713,42 +42124,45 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
             const ic = lab2.split(' ')[0], r = 13 * k + 3, yy = y - 8 * k; g.save(); g.fillStyle = 'rgba(12,12,10,.72)'; g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke();
             g.fillStyle = c2; g.font = `700 ${Math.round(r * 1.15)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, cx, yy + 1); g.restore();
           }
+          MARCAS.push([l, y, k]);
         }
       }
       if (phase === 'fight') for (const f of F) if (f.tele && !f.dead) { const p = .6 + .4 * Math.sin(now / 90); g.save(); g.globalAlpha = p; g.fillStyle = '#ff5a3a'; g.strokeStyle = '#2a0a04'; g.lineWidth = 4; g.font = '700 34px Georgia,serif'; g.textAlign = 'center'; g.strokeText('!', f.x, f.y - (f.hh || 110) - 14); g.fillText('!', f.x, f.y - (f.hh || 110) - 14); g.restore(); }
       /* [batalla_ritmo] quién va contra quién: línea en el suelo desde la tropa que tiene el turno hasta su blanco */
-      if (phase === 'fight' && turno && turno.t && turno.st !== 'apoyo' && turno.id !== 'cover' && !turno.fin && !turno.t.dead) { const f = turno.f, t = turno.st === 'elige' && hoverF && turno.ok.includes(hoverF) ? hoverF : turno.t, d = dirOf(f.side), x0 = f.x + d * (f.ww || 140) * .4, x1 = t.x - d * (t.ww || 140) * .46, y0 = f.y + 4, y1 = t.y + 4, c = f.side === hs ? '#ffd36a' : '#ff7a5a';
+      if (phase === 'fight' && turno && turno.t && turno.st !== 'apoyo' && turno.id !== 'cover' && turno.id !== 'jaque' && turno.id !== 'move' && !turno.fin && !turno.t.dead) { const f = turno.f, t = turno.st === 'elige' && hoverF && turno.ok.includes(hoverF) ? hoverF : turno.t, d = dirOf(f.side), x0 = f.x + d * (f.ww || 140) * .4, x1 = t.x - d * (t.ww || 140) * .46, y0 = f.y + 4, y1 = t.y + 4, c = f.side === hs ? '#ffd36a' : '#ff7a5a';
         if ((x1 - x0) * d > 24 || Math.abs(y1 - y0) > 20) { g.save(); g.strokeStyle = c; g.fillStyle = c; g.globalAlpha = .85; g.lineWidth = 4; g.setLineDash([12, 9]); g.lineDashOffset = -now / 28; const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + 12; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1); g.stroke(); g.setLineDash([]); const an = Math.atan2(y1 - my, x1 - mx); g.translate(x1, y1); g.rotate(an); g.beginPath(); g.moveTo(8, 0); g.lineTo(-10, -8); g.lineTo(-10, 8); g.closePath(); g.fill(); g.restore(); } }
       // tropas
-      const items = [];
+      const items = []; for (const m of MARCAS) pintaFrente(...m);
       for (const f of F) {
-        const [tx, ty, k] = pos(f, now);
-        if (f.dead && f.deadT && f.conv && now - f.deadT > CAE + 150) continue;
-        if (f.dead && f.deadT && !f.conv && window.__caido) {   /* cae donde estaba y ahí se queda; si ya hay otro caído, un poco al lado */
+        if (f.oc) continue; let [tx, ty, k] = pos(f, now); if (f.huyo) { tx = cx - dirOf(f.side) * LW * .72; ty = f.y; }
+        if (f.dead && f.deadT && (f.conv || f.huyo) && now - f.deadT > CAE + 150) continue;
+        if (f.dead && f.deadT && !f.conv && !f.huyo && window.__caido) {   /* cae donde estaba y ahí se queda; si ya hay otro caído, un poco al lado */
           if (f.cx == null) { let [x, y] = [f.px == null ? f.x : f.px, f.y]; const C = F.filter(q => q !== f && q.cx != null), d = dirOf(f.side), w = f.ww || 150; for (const [a, b] of [[0, 0], [-.42, 9], [.36, -9], [-.8, 2], [.7, 7], [-1.2, 8]]) { const X = x + d * a * w, Y = y + b; if (!C.some(q => Math.abs(q.cx - X) < w * .34 && Math.abs(q.cy - Y) < 30) || a === -1.2) { x = X; y = Y; break; } } f.cx = x; f.cy = y; }
           items.push({ f, x: f.cx, y: f.cy, k: f.dk || k, caido: 1 }); continue; }
         const dd = Math.min(.05, Math.max(0, (now - (f.__t || now)) / 1000 * 1.6)); f.__t = now;
-        const gx = tx - f.x; f.x += gx * (1 - Math.exp(-dd * 2.6)); f.y += (ty - f.y) * (1 - Math.exp(-dd * 3.2)); f.dk = k; f.walk = Math.abs(gx) > 10;   /* se desliza a su sitio sin saltos */
-        let lx = 0; f.mv = f.walk ? .8 : 0; const D = (f.lungeD || 1100) / (f.lungeS || 1);
+        const gx = tx - f.x; f.x += gx * (1 - Math.exp(-dd * 4.4)); f.y += (ty - f.y) * (1 - Math.exp(-dd * 5)); f.dk = k; f.walk = Math.abs(gx) > 10; if (f.huyo) { f.lungeD = 1; f.mv = 1; }   /* se desliza a su sitio sin saltos */
+        let lx = 0; f.mv = f.huyo ? 1 : f.walk ? .8 : 0; const D = (f.lungeD || 1100) / (f.lungeS || 1);
         if (f.act && now - f.act < D) { const q = (now - f.act) / D, L = f.lungeTo || 80;
           f.mv = q < .45 ? 1 : q < .6 ? .35 : .85; lx = q < .45 ? ease(q / .45) * L : q < .6 ? L + Math.sin((q - .45) / .15 * Math.PI * 2) * 5 : L * (1 - ease((q - .6) / .4)); }   /* avanza, choca y vuelve, con aceleración suave */
         if (f.flash && now - f.flash < 380) lx -= Math.sin((now - f.flash) / 380 * Math.PI) * 12;   /* retrocede un poco al encajar el golpe */
         f.px = f.x + dirOf(f.side) * lx; items.push({ f, x: f.x + dirOf(f.side) * lx, y: f.y + (f.fwd ? Math.min(16, Math.abs(gx) * .2) : 0), k });
       }
-      for (const s of SUP) if (!s.u.dead) { const side = s.side, k = .8 * (typeof fieldFit === 'function' ? fieldFit(now) : 1), d = dirOf(side);   /* monjes, médicos y general a la misma escala que las tropas */ const idx = SUP.filter(q => q.side === side).indexOf(s); items.push({ s, x: cx - d * (LW * .45 - (idx % 2) * 44), y: LY[1] + 30 + idx * 92, k }); }
+      for (const s of SUP) if (!s.u.dead && !(s.k === 'gen' && MATE[s.side] && (phase === 'end' || now - MATE[s.side] > 1500))) items.push(Object.assign({ s }, sitioApoyo(s)));
       items.sort((p, q) => ((q.caido || 0) - (p.caido || 0)) || (p.y - q.y));   /* los caídos, debajo de los que siguen en pie */
+      if (window.__anim) for (const f of F) if (f.__f5) { if (f.dead && !f.conv && !f.huyo) __anim.muere(f, now); __anim.suelo(g, f, now); }   /* [animacion] */
       for (const it of items) {
+        if (it.caido && it.f.__f5 && it.f.__f5.C.length) continue;
         if (it.caido) { const f = it.f, pie = formImg(f.u.owner, f.u.type); if (pie && f.hh) __caido.tropa(g, { pie, type: f.u.type, owner: f.u.owner, x: it.x, y: it.y, dir: dirOf(f.side), hh: f.hh, ww: f.ww, age: now - f.deadT }); continue; }
-        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 170 * it.k); g.restore(); } continue; }
+        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { if (!window.__anim || !__anim.apoyo(g, s, it.x, it.y, it.k, dirOf(s.side) < 0, now)) drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.k === 'gen') pintaGeneral(s, it, now); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 128 * it.k); g.restore(); } continue; }
         const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
         let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; if (f.c === 'asedio' && hh > 118 * it.k) { ww *= 118 * it.k / hh; hh = 118 * it.k; }   /* catapultas y trabuquetes: máquinas grandes pero no gigantes */ f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
-        const tq = phase === 'fight' && turno && turno.st !== 'apoyo' ? turno : null, sel = (selDeploy === f) || (selMove === f) || (tq && tq.f === f), tg = tq && f !== tq.f && !f.dead && (tq.st === 'elige' ? tq.ok.includes(f) : tq.id !== 'cover' && tq.t === f), hov = hoverF === f || (tg && tq.t === f);
+        const tq = phase === 'fight' && turno && turno.st !== 'apoyo' && turno.id !== 'jaque' && turno.id !== 'move' ? turno : null, sel = (selDeploy === f) || (selMove === f) || (tq && tq.f === f), tg = tq && f !== tq.f && !f.dead && (tq.st === 'elige' ? tq.ok.includes(f) : tq.id !== 'cover' && tq.t === f), hov = hoverF === f || (tg && tq.t === f);
         // sombra y anillo
         g.save(); g.globalAlpha = .28 * (f.dead ? .5 : 1); g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .42, 14 * it.k, 0, 0, 7); g.fill(); if (!f.dead) { g.globalAlpha = .75; g.strokeStyle = col(f.side); g.lineWidth = 2.5; g.stroke(); } g.restore();
         if (sel || tg || (f.ready && f.side === hs && phase === 'fight' && !auto)) { g.save(); g.strokeStyle = tq && (tg || tq.f === f) ? (tq.f.side === hs ? '#ffd36a' : '#ff7a5a') : sel ? '#ffd36a' : 'rgba(159,224,160,.9)'; g.lineWidth = 3; g.setLineDash(tg && tq.t !== f && !(hoverF === f) ? [8, 6] : []); g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .46, 17 * it.k, 0, 0, 7); g.stroke(); g.restore(); }
         const fobj = { type: f.u.type, side: f.side, seed: f.seed, act: f.mv || 0, alpha: f.dead ? clamp(1 - (now - f.deadT) / (CAE + 150), 0, 1) : 1, rot: 0, flash: f.flash && now - f.flash < 260 };
         g.save(); g.translate(it.x, it.y); if (f.dead) g.globalAlpha = fobj.alpha;
-        if (fim) { if (dirOf(f.side) < 0) g.scale(-1, 1); if (fobj.flash) g.filter = 'brightness(1.3) sepia(.35) saturate(1.5)'; const veh = /tanque|blindad|mecaniz|infanteria_mec|autopropuls|helic|carro_comb|apc/i.test(f.u.type) || ((f.c === 'jinete' || f.c === 'asedio') && eraU(f.u) >= 6);   /* vehículos: de una pieza (las franjas animadas los partían) */ if (veh) { const m = fobj.act || 0, bob = Math.sin(now / 900 + f.seed) * .8 + (m ? (Math.sin(now / 37 + f.seed) * .9 + Math.sin(now / 61) * .6) * m : 0); g.save(); g.rotate(m * .012 * Math.sin(now / 210 + f.seed)); g.drawImage(fim, -ww / 2, -hh + bob, ww, hh); g.restore(); } else gait(g, fim, ww, hh, fobj, now, f.c); g.filter = 'none'; }
+        if (fim) { if (dirOf(f.side) * (f.huyo ? -1 : 1) < 0) g.scale(-1, 1);  const veh = /tanque|blindad|mecaniz|infanteria_mec|autopropuls|helic|carro_comb|apc/i.test(f.u.type) || ((f.c === 'jinete' || f.c === 'asedio') && eraU(f.u) >= 6);   /* vehículos: de una pieza (las franjas animadas los partían) */ if (window.__anim && __anim.tropa(g, { type: f.u.type, owner: f.u.owner, ww, hh, im: fim, now, hp: f.u.hp, st: f, per: 132 * .86 * it.k * (f.fit || 1), wx: it.x, wy: it.y, sg: dirOf(f.side) * (f.huyo ? -1 : 1), e: { mv: f.mv, act: f.act, D: (f.lungeD || 1100) / (f.lungeS || 1), tiro: f.tiro, apunta: tq && tq.f === f && !tq.fin, hit: fobj.flash, cubre: f.st.cover || f.st.hedge, seed: f.seed, side: f.side, huye: f.huyo } })) { } else if (veh) { const m = fobj.act || 0, bob = Math.sin(now / 900 + f.seed) * .8 + (m ? (Math.sin(now / 37 + f.seed) * .9 + Math.sin(now / 61) * .6) * m : 0); g.save(); g.rotate(m * .012 * Math.sin(now / 210 + f.seed)); g.drawImage(chica(fim, ww, hh), -ww / 2, -hh + bob, ww, hh); g.restore(); } else gait(g, chica(fim, ww, hh), ww, hh, fobj, now, f.c); }
         else { g.translate(-it.x, -it.y); try { drawRot(g, f.u.type, dirOf(f.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 2.2 * it.k, fobj.alpha, fobj.flash ? 'rgba(255,60,40,.55)' : null, 0); } catch (e) { } }
         g.restore();
         // estado y barra encima
@@ -40758,10 +42172,12 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
           if (phase === 'fight') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 3, bw, 3); g.fillStyle = f.ready ? '#ffd36a' : '#7fb8ff'; g.fillRect(it.x - bw / 2, by - 3, bw * clamp(f.bar, 0, 1), 3); }
           g.fillStyle = col(f.side); g.fillRect(it.x - bw / 2 - 7, by - 9, 4, 9);
           if (f.st.hedge || f.st.cover) { g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.fillText(f.st.hedge ? '⟰' : '🛡', it.x + bw / 2 + 10, by - 2); }
-          if (hov || sel) { g.font = '600 12px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(UNITS[f.u.type].n, it.x, by - 14); }
+          marcas(f, it.x, by, bw, now);   /*jugadas*/
+          if (hoverF === f) { g.font = '600 12px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(UNITS[f.u.type].n, it.x, by - 14); }
           g.restore();
         }
       }
+      try { rotulaTerreno(MARCAS); pintaIntencion(items); } catch (e) { if (!draw.__e) { draw.__e = 1; console.warn('[frentes] intención', e); } }
       // efectos
       try { drawFx(now); } catch (e) { }
       for (let i = FX.length - 1; i >= 0; i--) {
@@ -40774,6 +42190,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
           else { g.fillStyle = '#1b1b1b'; g.beginPath(); g.arc(X, Y, 5, 0, 7); g.fill(); }
           g.restore();
         } else if (x.k === 'smoke' || x.k === 'dust') { const D = x.k === 'dust' ? 900 : 1100; if (a > D) { FX.splice(i, 1); continue; } const q = a / D; g.save(); g.globalAlpha = (1 - q) * (x.k === 'dust' ? .6 : .5); g.fillStyle = x.k === 'dust' ? '#8a7350' : '#eae6dc'; for (let n = 0; n < 6; n++) { g.beginPath(); g.arc(x.x + Math.cos(n * 1.7) * 18 * (1 + q), x.y - q * 30 + Math.sin(n * 2.3) * 10, 10 + q * 22, 0, 7); g.fill(); } g.restore(); }
+        else if (x.k === 'ic') { if (!pintaIc(x, a)) FX.splice(i, 1); }
         else if (x.k === 'banner') { if (a > 2400) { FX.splice(i, 1); continue; } const q = a / 2400, y = LH * .3; g.save(); g.globalAlpha = q < .12 ? q / .12 : q > .8 ? (1 - q) / .2 : 1; g.font = '700 26px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(x.s).width + 70, sc = .9 + .1 * Math.min(1, q / .12); g.translate(LW / 2, y); g.scale(sc, sc); g.fillStyle = 'rgba(40,18,6,.82)'; g.beginPath(); g.moveTo(-w / 2 - 14, 0); g.lineTo(-w / 2, -22); g.lineTo(w / 2, -22); g.lineTo(w / 2 + 14, 0); g.lineTo(w / 2, 22); g.lineTo(-w / 2, 22); g.closePath(); g.fill(); g.strokeStyle = '#d9a93f'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#ffe9a8'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(x.s, 0, 1); g.restore(); }
       }
       // fichas de despliegue de tropas enemigas: nombre encima al pasar
@@ -40781,7 +42198,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     refreshHud();
     requestAnimationFrame(frame);
     // prueba: acceso desde la consola
-    window.__fr = { B, F, SUP, start: startFight, act: (f, id, t) => doAct(f, id, t, performance.now()), set auto(v) { auto = v; }, get phase() { return phase; }, finish: finishBattle, open: openMenu };
+    window.__fr = { B, F, SUP, start: startFight, act: (f, id, t) => doAct(f, id, t, performance.now()), TC, plan: usaPlan, JQ: { golpes: golpesG, blancos, clavos, pantalla, amenazado, puedeJaque, guardia }, moral, pct, saltar, get turno() { return turno; }, elige: ordena, desbanda, get nT() { return nTurno; }, set auto(v) { auto = v; }, get phase() { return phase; }, finish: finishBattle, open: openMenu };
   }
 
   // la batalla dirigida de tierra pasa a ser por frentes
@@ -41246,7 +42663,7 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
     return out;
   }
   function merge(o, h, g, mate) {
-    MATE = mate;
+    MATE = mate; METAS.vuelve(o, h, g, mate);
     for (const s of [o, h, g]) for (const k of RLE) if (s[k]) s[k] = dec(s[k]);
     const r = {};
     for (const k of new Set([...Object.keys(h), ...Object.keys(g)])) {
@@ -41294,13 +42711,13 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
 
   // ---------- estado de partida que viaja ----------
   function stateFor(mate) {
-    const str = serializeGame(); C.base = str;
+    METAS.abre2(mate); const str = serializeGame(); C.base = str;
     const s = JSON.parse(str);
     s.human = mate;
     if (G.coopExp && G.coopExp[mate]) s.explored = G.coopExp[mate];
     s.log = (G.coopLog && G.coopLog[mate]) || [];
     s.defQ = (G.coopDef && G.coopDef[mate]) || []; s.coopEv = (G.coopEv && G.coopEv[mate]) || []; delete s.coopDef;
-    s.proposals = []; s.advice = []; if (s.guia) s.guia = Object.assign({}, s.guia, { on: false });
+    s.proposals = []; s.advice = []; METAS.viaja(s, mate); if (s.guia) s.guia = Object.assign({}, s.guia, { on: false });
     return J(s);
   }
   async function sendState() {
@@ -41608,7 +43025,7 @@ try { (function () {
   const isSea = (u) => KU(u).kind === 'sea';
   const isPax = (u) => !!(u && UNITS[u.type]) && KU(u).kind !== 'sea' && KU(u).kind !== 'air';
   const wet = (i) => isWaterT(G.terrain[i]);
-  const un = (u) => (KU(u).n || u.type) + (u.nm ? ' ' + u.nm : '');
+  const un = (u) => (KU(u).n || u.type) + __nmU(u);
   const lista = (us) => { const m = new Map(); for (const u of us) m.set(un(u), (m.get(un(u)) || 0) + 1); return [...m].map(([n, k]) => (k > 1 ? k + ' × ' : '') + n).join(', '); };
   const byId = (id) => G.units.find((v) => v.id === id && !v.dead);
   const nearCity = (f, x, y) => { let b = null, bd = 1e9; for (const c of G.cities) if (c.owner === f && !c.dead) { const d = cheb(c.x, c.y, x, y); if (d < bd) { bd = d; b = c; } } return b; };
@@ -42190,7 +43607,7 @@ try { (function () {
         const B = BUILDINGS[k]; if (!B || B.wonder || c.bld[k] || canBuildBase(c, 'building', k)) continue;
         if (B.needCoast && !isCoastal(c.x, c.y)) continue;
         const t = teq(B.tech); if (t === false) continue;
-        const miss = []; if (t) miss.push(t); if (B.reqB && !c.bld[B.reqB]) miss.push('@b:' + B.reqB); if (k === 'colmado' && !c.bld.mercado) miss.push('@x');
+        const miss = []; if (t) miss.push(t); if (B.reqB && !c.bld[B.reqB]) miss.push('@b:' + B.reqB); if (k === 'colmado') miss.push('@x');
         if (miss.length) out.push(['building', k, bName(c, k), 0, B.desc || '', miss]);
       }
     } catch (e) { console.error('[ritmo_epocas] falta', e); }
@@ -42206,11 +43623,11 @@ try { (function () {
 (function () {
   const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
   const lee = k => { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } }, pon = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) { } };
-  let vel = lee('imperios.btRapido'), sol = lee('imperios.btSolas');
-  const paso = () => { window.__btPaso = vel ? 750 : 1400; }; paso();
+  let vel = lee('imperios.btRapido'), sol = false;
+  const paso = () => { window.__btPaso = vel ? 600 : 1050; }; paso();
   window.__btRitmo = {
     rapido(v) { if (v != null) { vel = !!v; pon('imperios.btRapido', vel); paso(); } return vel; },
-    solas(v) { if (v != null) { sol = !!v; pon('imperios.btSolas', sol); } return sol; },
+    solas(v) { if (v != null) { sol = !!v; } return sol; },
     TX: {
       normal: L('Normal', 'Normal'), rapido: L('Rápido', 'Fast'), velD: L('Velocidad de la batalla: cambia entre normal y rápida (tecla R). Se recuerda.', 'Battle speed: switch between normal and fast (R key). Remembered.'),
       saltar: L('Saltar', 'Skip'), saltarD: L('Resuelve lo que queda de la batalla con las mismas reglas, sin animación.', 'Resolves the rest of the battle with the same rules, without animation.'),
@@ -42231,7 +43648,7 @@ try { (function () {
   // mar: botón de velocidad en la batalla de barcos
   if (typeof stkView === 'function') { const _sv = stkView; stkView = function (B, S, hs, mode) {
     const r = _sv.apply(this, arguments);
-    try { const ov = BT.el, R = window.__btRitmo; if (ov && !ov.querySelector('.br-velmar')) { const b = document.createElement('button'); b.className = 'br-velmar'; const pinta = () => { b.textContent = R.rapido() ? '» ' + R.TX.rapido : '› ' + R.TX.normal; }; pinta(); b.title = R.TX.velD.replace(/ \((tecla R|R key)\)/, ''); b.onclick = e => { e.stopPropagation(); R.rapido(!R.rapido()); pinta(); }; b.onpointerdown = e => e.stopPropagation(); ov.appendChild(b); } } catch (e) { }
+    try { const ov = BT.el, R = window.__btRitmo; if (ov && !ov.querySelector('.br-velmar')) { const b = document.createElement('button'); b.className = 'br-velmar'; const pinta = () => { b.textContent = R.rapido() ? '×2' : '×1'; }; pinta(); b.title = R.TX.velD.replace(/ \((tecla R|R key)\)/, ''); b.onclick = e => { e.stopPropagation(); R.rapido(!R.rapido()); pinta(); }; b.onpointerdown = e => e.stopPropagation(); ov.appendChild(b); } } catch (e) { }
     return r;
   }; }
 })();
@@ -42369,7 +43786,7 @@ try { (function () {
   // año real en que se ACABÓ cada obra (el de QA): ninguna se empieza tan pronto que acabe más de 500/40/25 años antes
   const FIN = {"piramides":-2560,"stonehenge":-2500,"zigurat_ur":-2100,"karnak":-1500,"cnosos":-1700,"mohenjo_bano":-2500,"odisea":-700,"gobekli":-9500,"caral":-2600,"jardines":-600,"artemisa":-550,"zeus":-435,"mausoleo":-350,"coloso":-280,"faro":-280,"muralla":-210,"coliseo":80,"biblioteca_alej":-285,"periplo":-600,"anabasis":-326,"helesponto":-480,"puerto_cartago":-200,"anibal_alpes":-218,"danta_mirador":-300,"santa_sofia":537,"casa_sabiduria":830,"alhambra":1360,"angkor_wat":1150,"catedral":1260,"machu_picchu":1450,"gran_canal":610,"marco_polo":1271,"zheng_he":1405,"ruta_guinea":1434,"mezquita_cordoba":987,"qhapaq_nan":1450,"templo_inscripciones":683,"castillo_chichen":1000,"karakorum_obra":1235,"yam":1230,"mapungubwe":1220,"templo_mayor":1487,"vuelta_mundo":1522,"tornaviaje":1565,"golfo_retorno":1513,"ruta_cabo":1498,"colon":1492,"escorial":1584,"san_pedro":1626,"taj":1653,"ciudad_prohibida":1420,"himeji":1609,"san_basilio":1561,"solimaniye":1557,"wieliczka":1500,"ponce_leon":1513,"balboa":1513,"orellana":1542,"hernando_soto":1541,"coronado":1541,"versalles":1682,"canal_midi":1681,"san_petersburgo":1712,"potala":1694,"jantar_mantar":1734,"cook":1770,"lewis_clark":1806,"greenwich":1676,"schonbrunn":1743,"socorro_viena":1683,"suez":1869,"libertad":1886,"brooklyn":1883,"crystal":1851,"transcontinental":1869,"beagle":1836,"corinto":1893,"westminster":1870,"garnier":1875,"victoria_terminus":1888,"sagrada_familia":1926,"kwabulawayo":1820,"panama":1914,"eiffel":1889,"kiel":1895,"bosforo":1973,"transiberiano":1916,"hoover":1936,"empire_state":1931,"vuelo_atlantico":1927,"cristo_redentor":1931,"chrysler":1930,"golden_gate":1937,"sydney_bridge":1932,"gdynia":1926,"eurotunel":1994,"oresund":2000,"messina":2032,"seikan":1988,"gibraltar":2040,"bering":2050,"tres_gargantas":2006,"centro_espacial":1962,"cern":2008,"burj":2010,"iter":2035,"panamericana":1960,"opera_sidney":1973,"selimiye":1568,"fuerte_agra":1565,"uffizi":1560,"potosi_moneda":1572,"catedral_mexico":1573,"templo_dorado":1581,"isfahan":1598,"mezquita_azul":1609,"bolsa_amsterdam":1608,"cartier":1535,"san_pablo":1675,"invalidos":1671,"condamine":1735,"palacio_real_madrid":1738,"canal_castilla":1753,"iron_bridge":1777,"brandeburgo":1788,"malaspina":1789,"capitolio":1793,"humboldt":1799,"arco_triunfo":1806,"erie":1817,"liverpool_manchester":1826,"cable_atlantico":1857,"bering_exp":1733,"kremlin":1495,"alcala":1508,"casa_contratacion":1503,"capilla_sixtina":1512,"hampton_court":1521,"chambord":1547,"balmis":1806,"panteon":126,"stadhuis_amsterdam":1665,"badshahi":1673,"jama_masjid":1656,"columnata_bernini":1667,"grand_coulee":1942,"pentagono":1943,"mgu":1953,"torre_tokio":1958,"brasilia":1960,"piramide_sol":250,"aksum":330,"ajanta":480,"tower_bridge":1894,"metro_paris":1900,"puente_vizcaya":1893,"akasaka":1909,"ellis_island":1892};
   const FINM = (y) => y < 1492 ? 500 : y < 1800 ? 40 : 25;
-  const LEAD = (y) => { if (y < 1492) return 500; let ypt = 1; try { ypt = (turnYear(G.turn + 40) - turnYear(G.turn)) / 40; } catch (e) { } return Math.max(6, Math.min(y < 1800 ? 25 : 20, Math.round(30 * ypt))); };
+  const LEAD = (y) => { if (y < 1492) return 500; let ypt = 1; try { ypt = (turnYear(G.turn + 40) - turnYear(G.turn)) / 40; } catch (e) { } return Math.max(eraH() === 5 ? 12 : 6, Math.min(y < 1800 ? 25 : 20, Math.round(30 * ypt))); };
   function optPRJ(f, p) {
     const s = prjState(p.id); if (s.st !== 'open') return null;
     const pe = prjEra(f); if (pe < p.era || p.era < pe - 1) return null; if (PRJ_OBS[p.id] && pe >= PRJ_OBS[p.id]) return null;
@@ -42395,7 +43812,7 @@ try { (function () {
     if (!prjTechOK(f, p)) falta.tech = TECHS[p.tech] ? TECHS[p.tech].n : p.tech;
     { const y0 = YR[p.id], yf = FIN[p.id]; let gate = y0 != null ? y0 - LEAD(y0) : null; if (yf != null) gate = Math.max(gate == null ? -1e9 : gate, yf - FINM(yf) + 3); const yS = y0 != null ? Math.max(y0, gate) : gate; if (gate != null && turnYear(G.turn) < gate) falta.fecha = tz(`su tiempo aún no ha llegado (hacia ${yS < 0 ? -yS + ' a. C.' : yS})`, `its time has not come yet (around ${yS < 0 ? -yS + ' BC' : yS})`); }
     try { const pm = window.prjMissing && window.prjMissing(p.id); if (pm) falta.antes = (PRJ_BY[pm] || {}).n || pm; } catch (e) { }
-    const v = motScore(f, mot, city); if (v < NEED[mot]) falta[mot] = why(f, mot, v);
+    let v = motScore(f, mot, city); if (p.id === 'capitolio' && FACTIONS[f].key === 'usa') v = Math.max(v, NEED[mot]); if (v < NEED[mot]) falta[mot] = why(f, mot, v);
     const coste = p.kind === 'W' ? Math.round(p.gold * 0.15) : (p.kind === 'S' || p.kind === 'L') ? prjCost(f, p) : Math.round(p.gold * 0.15);
     if (G.fac[f].gold < coste) falta.oro = coste - Math.floor(G.fac[f].gold);
     let goal = 0; try { goal = civGoals(f).includes(p.id) ? 1 : 0; } catch (e) { }
@@ -42804,7 +44221,7 @@ try { (function () {
   function bbWarn() { const now = new Set(); for (const b of bbList) { if (b.f !== G.human) continue; const ks = BBK.filter((k) => bbList[BB.get(k)] === b), sig = ks.slice().sort().join(','); now.add(sig); if (bbSeen.has(sig)) continue;
       const k = ks[0], x = k % MAP_W, y = (k / MAP_W) | 0, r = Math.round(bridgeRisk(b) * 100), open = ks.filter((q) => { const qx = q % MAP_W, qy = (q / MAP_W) | 0; return !DIRS8.some(([a, c]) => landAt(nrmX(qx + a), qy + c)); }).length, cur = ks.some((q) => bbCur(q) > 1);
       const why = [open ? tz(`${open} en mar abierto`, `${open} in open sea`) : '', cur ? tz('corriente fuerte', 'strong current') : '', bbWin() ? tz('invierno', 'winter') : ''].filter(Boolean).join(', ');
-      note(G.human, tz(`Puente de barcas tendido: ${b.n} barco${b.n > 1 ? 's' : ''}${why ? ' (' + why + ')' : ''}. Riesgo de perder alguno este turno: ${r} %, y quien vaya encima se hunde con él.`, `Pontoon bridge laid: ${b.n} ship${b.n > 1 ? 's' : ''}${why ? ' (' + why + ')' : ''}. Risk of losing one this turn: ${r}%, and whoever is on it sinks with it.`), x, y); }
+      note(G.human, tz(`Puente de barcas tendido: ${b.n} barco${b.n > 1 ? 's' : ''}${why ? ' (' + why + ')' : ''}. Riesgo de perder alguno este turno: ${r} %, y quien vaya encima se hunde con él. Tus unidades ya pueden cruzarlo a pie con «Ir a».` /*[paso_barcos]*/, `Pontoon bridge laid: ${b.n} ship${b.n > 1 ? 's' : ''}${why ? ' (' + why + ')' : ''}. Risk of losing one this turn: ${r}%, and whoever is on it sinks with it. Your units can now cross it on foot with “Go to”.` /*[paso_barcos]*/), x, y); }
     bbSeen = now; }
   function bbCross(u, b, fx, fy) {
     const f = u.owner, p = PRJ_BY.helesponto, y = turnYear(G.turn); if (!p) return;
@@ -42974,8 +44391,8 @@ try { (function () {
     return out.slice(0, 3);
   }
   function hudHTML() {
-    const L0 = hudLines(); if (!L0.length) return '';
-    return `<div class="czm-hud"><b>${tz('La Crónica', 'The Chronicle')}</b>` + L0.map((x) => `<div class="gch-th czm-l" data-czgo="${x.go}"><i>${x.ic}</i><div><em>${esc(x.t)}</em>${x.w ? `<span>${esc(x.w)}</span>` : ''}</div></div>`).join('') + '</div>';
+    const M0 = METAS.hud(), L0 = hudLines().slice(0, M0 ? 2 : 3); if (!L0.length) return M0 ? `<div class="czm-hud">${M0}</div>` : '';
+    return `<div class="czm-hud">${M0}<b class="${M0 ? 'mt-z' : ''}">${tz('La Crónica', 'The Chronicle')}</b>` + L0.map((x) => `<div class="gch-th czm-l" data-czgo="${x.go}"><i>${x.ic}</i><div><em>${esc(x.t)}</em>${x.w ? `<span>${esc(x.w)}</span>` : ''}</div></div>`).join('') + '</div>';
   }
   let hudCache = '', hudTurn = -1;
   function paint() {
@@ -42998,7 +44415,7 @@ try { (function () {
   }
   document.addEventListener('click', (e) => {
     const t = e.target.closest && e.target.closest('[data-czgo]'); if (!t) return; const g = t.getAttribute('data-czgo');
-    try { if (g === 'libro' && CZ.showCronica) CZ.showCronica(); else if (g === 'exp' && typeof showExpeditions === 'function') showExpeditions(); else if (typeof showWorks === 'function') showWorks(); } catch (er) { }
+    try { if (g === 'meta') openLibro(); else if (g === 'libro' && CZ.showCronica) CZ.showCronica(); else if (g === 'exp' && typeof showExpeditions === 'function') showExpeditions(); else if (typeof showWorks === 'function') showWorks(); } catch (er) { }
   });
   // tus actos en la Crónica: cuando un hecho de tu reino sube de golpe, se dice qué lo empujó
   function feedback() {
@@ -43023,7 +44440,7 @@ try { (function () {
   // corre dentro del turno del motor de causas (CZ.tick), después de que la IA haya movido
   const _tk = CZ.tick;
   CZ.tick = function () { const r = _tk ? _tk.apply(this, arguments) : undefined; try { turn(); } catch (e) { } return r; };
-  setInterval(() => { try { if (G && G.human >= 0) { watch(); if (hudTurn !== G.turn) paint(); } } catch (e) { } }, 1500);
+  setInterval(() => { try { if (G && G.human >= 0) { watch(); if (hudTurn !== G.turn || (hudCache && document.getElementById('dec-mis').style.display === 'none')) paint(); } } catch (e) { } }, 1500);
   const css = document.createElement('style');
   css.textContent = '.czm-hud{margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(212,175,55,.35)}.czm-hud .czm-l{cursor:pointer}.czm-hud .czm-l:hover em{text-decoration:underline}.czm-mot{font-size:.82em;color:#b9a27a;margin:2px 0}.czm-mot.ok{color:#d4af37}';
   document.head.appendChild(css);
@@ -44500,10 +45917,10 @@ try { (function () {
   const POLAR = [.5, .15, .08, .012, 0], INV = [.08, .012, .006, .002, 0], ABRE = [.08, .0007, .0004, 0, 0], CIERRA = [.08, .003, .002, 0, 0], HIEL = [.15, .06, .04, .01, 0];
   const CASCO = { trirreme: REMO, carabela: VELA, galeon: VELA, nave_expedicion: VELA, fragata: NAVIO, vapor: VAPOR, destructor: MODERNO, crucero: MODERNO, portaaviones: MODERNO, sub_nuc: MODERNO,
     pir_galera: REMO, pir_drakkar: REMO, pir_galeota: REMO, pir_junco: VELA, pir_coca: VELA, pir_lancha: VELA, pir_bergantin: NAVIO };   // piratas: no corren el riesgo, pero lo consultan para no meterse ahí
-  const casco1 = (t) => { if (CASCO[t] != null) return CASCO[t]; const U = UNITS[t] || {}, R = U.res || []; return U.tech === 'remo' ? REMO : R.includes('petroleo') || R.includes('uranio') ? MODERNO : R.includes('carbon') ? VAPOR : VELA; };
+  const casco1 = (t) => { t = __nv(t); if (CASCO[t] != null) return CASCO[t]; const U = UNITS[t] || {}, R = U.res || []; return U.tech === 'remo' ? REMO : R.includes('petroleo') || R.includes('uranio') ? MODERNO : R.includes('carbon') ? VAPOR : VELA; };
   const esMar = (u) => !!u && !!UNITS[u.type] && UNITS[u.type].kind === 'sea';
   const cuenta = (u) => esMar(u) && !u.envoy && !UNITS[u.type].envoy && u.owner >= 0 && !isNeutral(u.owner);   // ni embajadas ni piratas
-  function casco(u) { if (!UNITS[u.type].leader) return casco1(u.type); let h = 9; for (const v of unitsAt(gi(u.x, u.y))) if (v !== u && v.owner === u.owner && esMar(v) && !UNITS[v.type].leader) h = Math.min(h, casco1(v.type)); return h === 9 ? NAVIO : h; }   // el almirante navega como el peor de sus barcos
+  function casco(u) { if (!UNITS[u.type].leader) return casco1(u.type); let h = UNITS[u.type].almDe ? casco1(u.type) : 9; for (const v of unitsAt(gi(u.x, u.y))) if (v !== u && v.owner === u.owner && esMar(v) && !UNITS[v.type].leader) h = Math.min(h, casco1(v.type)); return h === 9 ? NAVIO : h; }   // el almirante navega como el peor de sus barcos
   function riesgos(f, h) {   // riesgo por casilla para ese casco, según rutas y mes
     const m = mapa(), mes = turnMonth(), gw = typeof wOwn === 'function' && wOwn(f, 'greenwich'), ok = h === VELA || h === NAVIO ? gw ? todo() : pasos(f, { alta: 1 }) : null, k = h + ':' + mes + ':' + (ok ? ok.join('') : '');
     let K = m.riesgo.get(k); if (K) return K; K = new Float32Array(N); if (m.riesgo.size > 24) m.riesgo.clear(); m.riesgo.set(k, K); if (h === MODERNO) return K;
@@ -45413,16 +46830,18 @@ try { (function () {
 /* [/corte] */
 /* [colmado] 24-dic (Hugo: «un colmado que se pueda hacer antes en el juego y permita intercambiar entre civs recursos básicos solo; el mercado ya permite lujos y estratégicos»)
    Edificio desde el primer turno, sin técnica. La ciudad que explota un recurso básico lo vende a otros pueblos con Colmado o con Mercado (la regla está en tradeSources).
-   El Mercado lo sustituye: al terminarlo, el Colmado desaparece. La IA usa la misma regla. */
+   Desde el 26-dic da también comida y convive con el Mercado (oro y lujos). La IA usa la misma regla. */
 (function () {
   if (typeof BUILDINGS === 'undefined' || typeof tradeSources !== 'function') return;
   const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
   const bon = (k) => !!RES[k] && RES[k].t === 'bon';
   const basicos = (c) => { const s = cityResSets().get(c.id); return s ? [...s].filter(bon) : []; };   // básicos conocidos que explota la ciudad
   window.__colmadoBasicos = basicos;
+  // comida del Colmado: +10 % por cada básico distinto que explota la ciudad (hasta +30 %), y al menos 1 por cada uno
+  window.__colmadoComida = (c, f) => { const n = Math.min(3, basicos(c).length); return n ? Math.max(n, Math.floor(f * .1 * n)) : 0; };
 
   // ---------- 1. ficha y lámina ----------
-  BUILDINGS.colmado = { n: L('Colmado', 'Grocer'), cost: 14, upkeep: 0, desc: L('Vende a otros pueblos los recursos básicos de la ciudad (cereal, ganado, pesca). Los lujos y los estratégicos necesitan Mercado, que lo sustituye', 'Sells the city\'s basic resources (grain, livestock, fish) to other peoples. Luxuries and strategic resources need a Market, which replaces it') };
+  BUILDINGS.colmado = { n: L('Colmado', 'Grocer'), cost: 14, upkeep: 0, desc: L('+10 % de comida por cada recurso básico distinto que explota la ciudad (hasta +30 %), y los vende a otros pueblos (cereal, ganado, pesca). Para vender lujos y estratégicos hace falta un Mercado', '+10 % food for each different basic resource the city works (up to +30 %), and sells them to other peoples (grain, livestock, fish). Luxuries and strategic resources need a Market') };
   if (!BUILDING_ORDER.includes('colmado')) BUILDING_ORDER.splice(Math.max(0, BUILDING_ORDER.indexOf('mercado')), 0, 'colmado');
   HIST_IMG.b_colmado = 'arte/b_colmado.webp';
   if (typeof BLD_ALIAS !== 'undefined') BLD_ALIAS.colmado = 'mercado';   // respaldo mientras carga su figura
@@ -45431,14 +46850,12 @@ try { (function () {
   // ---------- 2. dónde se puede hacer: solo donde sirve ----------
   const _cb = canBuildBase;
   canBuildBase = function (c, kind, key) {
-    if (kind === 'building' && key === 'colmado' && c && (c.bld.mercado || !basicos(c).length)) return false;
+    if (kind === 'building' && key === 'colmado' && c && !basicos(c).length) return false;
     return _cb.apply(this, arguments);
   };
-  // el Mercado ocupa su sitio
   const _pc = processCity;
   processCity = function (c) {
     const col = c.bld.colmado, mk = c.bld.mercado, r = _pc.apply(this, arguments);
-    if (c.bld.mercado && c.bld.colmado) delete c.bld.colmado;
     if (col !== c.bld.colmado || mk !== c.bld.mercado) G._ts = null;   // vende desde este mismo turno
     return r;
   };
@@ -45470,6 +46887,12 @@ try { (function () {
     } catch (e) { console.error('[colmado] consejo', e); }
     return R;
   };
+  const _cac = cityAdvisorRecs;
+  cityAdvisorRecs = function (c) {
+    const R = _cac.apply(this, arguments);
+    try { const n = Math.min(3, basicos(c).length); if (n && canBuild(c, 'building', 'colmado') && !R.some((x) => x.key === 'colmado')) R.push({ field: 'obr', kind: 'building', key: 'colmado', score: 64, missing: [], reason: L(`Un colmado dará un ${n * 10} % más de comida a ${c.name}.`, `A grocer will give ${c.name} ${n * 10} % more food.`) }); } catch (e) { console.error('[colmado] consejo', e); }
+    return R;
+  };
   const _ar = advisorRecs;
   advisorRecs = function (f, k) {
     const R = _ar.apply(this, arguments);
@@ -45482,12 +46905,12 @@ try { (function () {
     return R;
   };
 
-  // ---------- 5. la IA: misma regla; lo levanta donde tiene a quién vender y aún no puede hacer Mercado ----------
+  // ---------- 5. la IA: misma regla; lo levanta por la comida en cuanto tiene guarnición y no está en guerra ----------
   const _ai = aiChooseBuild;
   aiChooseBuild = function (c, ctx) {
     try {
-      if (!__cH(c.owner) && !isNeutral(c.owner) && c.size >= 2 && !c.bld.mercado && !c.bld.colmado && !ctx.warOn.length && canBuild(c, 'building', 'colmado') && !canBuild(c, 'building', 'mercado')
-        && unitsAt(gi(c.x, c.y)).some((u) => u.owner === c.owner && UNITS[u.type].kind === 'land' && UNITS[u.type].a > 0) && G.rng() < .4 && compradores(c).length && setBuild(c, 'building', 'colmado')) return true;
+      if (!__cH(c.owner) && !isNeutral(c.owner) && c.size >= 2 && !c.bld.colmado && !ctx.warOn.length && canBuild(c, 'building', 'colmado')
+        && unitsAt(gi(c.x, c.y)).some((u) => u.owner === c.owner && UNITS[u.type].kind === 'land' && UNITS[u.type].a > 0) && G.rng() < .4 && setBuild(c, 'building', 'colmado')) return true;
     } catch (e) { console.error('[colmado] ia', e); }
     return _ai.apply(this, arguments);
   };
@@ -45541,7 +46964,7 @@ try { (function () {
   window.__topeAserr = topeN;
   let AS = null;
   function aserr(c) {   // aserraderos de cada ciudad, contados una vez por turno y obra
-    const st = G.turn + ':' + (G.terrV || 0) + ':' + AS_V; if (!AS || AS.g !== G || AS.st !== st) { const m = new Map(), I = G.imp, C = G.tileCity, n = I.length; for (let i = 0; i < n; i++) if (I[i] === 5 && C[i] >= 0) m.set(C[i], (m.get(C[i]) || 0) + 1); AS = { g: G, st, m }; }
+    const st = G.turn + ':' + (G.terrV || 0) + ':' + AS_V; if (!AS || AS.g !== G || AS.st !== st) { const m = new Map(), I = G.imp, C = G.tileCity, n = I.length; for (let i = I.indexOf(5); i >= 0; i = I.indexOf(5, i + 1)) if (C[i] >= 0) m.set(C[i], (m.get(C[i]) || 0) + 1); AS = { g: G, st, m }; }
     return AS.m.get(c.id) || 0;
   }
   let AS_V = 0;
@@ -45594,12 +47017,22 @@ try { (function () {
     const lo = xToLon(i % MAP_W), la = yToLat((i / MAP_W) | 0), real = !(typeof RAND !== 'undefined' && RAND.on);
     return hs(i, 21) < .45 && (!real || (lo > -20 && la > 0 && !(lo < 50 && la < 28))) ? 'jabalies' : 'ciervos';   // jabalíes: Eurasia y norte de África
   }
-  const SZ = { ciervos: [.72, .93], jabalies: [.66, .93], campamento: [1.02, .9] };
+  const SZ = { ciervos: [.72, .93], jabalies: [.66, .93], campamento: [.76, .9] };
+  // [campamento_tono] la lámina se tiñe una vez para el campo y otra para el mapa (allí, como los aserraderos), y la tierra se funde con el suelo
+  const TONO = { campo: 'saturate(.85) brightness(.93) contrast(.96)', mapa: 'saturate(.72) hue-rotate(10deg) brightness(.8) contrast(.98)' };
+  function tono(im, k) {
+    const c = typeof __lz === 'function' ? __lz() : document.createElement('canvas'), w = c.width = im.naturalWidth, h = c.height = im.naturalHeight, g = c.getContext('2d');
+    g.filter = TONO[k]; g.drawImage(im, 0, 0); g.filter = 'none';
+    g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.rect(0, h * .58, w, h * .42); g.clip();
+    g.translate(w / 2, h * .58); g.scale(w / 2, h * .42); const r = g.createRadialGradient(0, 0, .74, 0, 0, 1); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = r; g.fillRect(-1, 0, 2, 1);
+    return c;
+  }
+  const TON = {}; const campa = (k) => TON[k] || (TON[k] = tono(IM.campamento, k));
   function pinta(ctx, L, sx, sy, ts) {
     for (const [i, x, y, k] of L) {
       const im = IM[k], camp = k === 'campamento', [wT, foot] = SZ[k], w = ts * wT, h = w * im.naturalHeight / im.naturalWidth, flip = hs(i, 5) < .5, dim = !G.visible[i];
       const lado = camp ? .5 : hs(i, 7) < .5 ? .36 : .64, X = sx(x) + ts * lado, Y = sy(y) + ts * (camp ? .84 : .8);
-      const f = (g) => { g.save(); if (dim) g.globalAlpha *= .8; g.fillStyle = 'rgba(30,22,12,.24)'; g.beginPath(); g.ellipse(X, Y - h * .03, w * .4, w * .08, 0, 0, 7); g.fill(); g.translate(X, Y); if (flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -h * foot, w, h); g.restore(); };
+      const f = (g) => { g.save(); if (dim) g.globalAlpha *= .8; g.fillStyle = 'rgba(30,22,12,.24)'; g.beginPath(); g.ellipse(X, Y - h * .03, w * .4, w * .08, 0, 0, 7); g.fill(); g.translate(X, Y); if (flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; if (camp) { const m = document.getElementById('cv-iso') ? .85 : Math.max(0, Math.min(1, (66 - ts) / 24)), a = g.globalAlpha; if (m < 1) g.drawImage(campa('campo'), -w / 2, -h * foot, w, h); if (m > 0) { g.globalAlpha = a * m; g.drawImage(campa('mapa'), -w / 2, -h * foot, w, h); } } else g.drawImage(im, -w / 2, -h * foot, w, h); g.restore(); };
       const VC = window.__VC, t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
       try { if (!(window.__bbQ && window.__bbQ(ctx, X, Y, f, null))) f(ctx); } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
     }
@@ -45609,7 +47042,7 @@ try { (function () {
     const L = [], hid = [];
     for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) for (let x = x0 - 1; x <= x1 + 1; x++) { const i = y * MAP_W + nrmX(x); if (G.res[i] !== ID || !isExplored(i) || G.cmap.has(i)) continue;
       if (ts < 20 && G.tileOwner[i] < 0) { hid.push(i); continue; }   // de lejos, solo la caza de tierras con dueño
-      const k = ts < 14 ? '' : figura(i); if (k === null) { hid.push(i); continue; } if (IM[k] && (ts >= 54 || k === 'campamento')) { L.push([i, x, y, k]); hid.push(i); } }
+      const k = ts < 14 ? '' : figura(i); if (k === null) { hid.push(i); continue; } if (IM[k] && (ts >= 17 || k === 'campamento')) { L.push([i, x, y, k]); hid.push(i); } }
     for (const i of hid) G.res[i] = 0;
     let r; try { r = _dm.apply(this, arguments); } finally { for (const i of hid) G.res[i] = ID; }
     if (L.length) try { pinta(ctx, L, sx, sy, ts); } catch (e) { err('dibujo', e); }
@@ -45740,7 +47173,7 @@ try { (function () {
   /* o: { pie, type, owner, x, y, dir, hh, ww, age }. Devuelve true si la tropa queda en el suelo */
   function tropa(g, o) {
     const kd = clave('cd_', o.pie, o.type, o.owner), d = kd && im(kd), km = d && clave('cm_', o.pie, o.type, o.owner), m = km && km.slice(3) === kd.slice(3) ? im(km) : null, per = o.hh * persona(o.pie, o.type), a = o.age;
-    const pinta = (q, k, al) => { if (al <= .01) return; let hh = o.hh, ww = o.ww; if (k) { hh = per * q.naturalHeight / CDAT[k].P; ww = hh * q.naturalWidth / q.naturalHeight; const mx = o.ww * 1.25; if (ww > mx) { hh *= mx / ww; ww = mx; } } g.save(); g.globalAlpha = al; g.translate(o.x, o.y + (k ? 4 : 0)); if (o.dir < 0) g.scale(-1, 1); g.drawImage(q, -ww / 2, -hh, ww, hh); g.restore(); };
+    const pinta = (q, k, al) => { if (al <= .01) return; let hh = o.hh, ww = o.ww; if (k) { hh = per * q.naturalHeight / CDAT[k].P; ww = hh * q.naturalWidth / q.naturalHeight; const mx = o.ww * 1.25; if (ww > mx) { hh *= mx / ww; ww = mx; } } g.save(); g.globalAlpha = al; g.translate(o.x, o.y + (k ? 4 : 0)); if (o.dir < 0) g.scale(-1, 1); if (k || !window.__anim || !__anim.tropa(g, { type: o.type, owner: o.owner, ww, hh, im: q, now: a, e: { hit: 1, seed: 1, side: o.dir > 0 ? 'a' : 'd' } })) g.drawImage(q, -ww / 2, -hh, ww, hh); g.restore(); };
     if (!d) {   /* sin lámina propia todavía: la tropa se retira del campo tapada por el polvo, quieta; en la Antigüedad quedan sus armas (ruina_batalla) */
       pinta(o.pie, null, 1 - sua((a - 260) / 420)); const r = indice(o.pie, o.type, o.owner)[0] === 0 && resto(); if (r) { const hh = per * .72, ww = hh * r.naturalWidth / r.naturalHeight; g.save(); g.globalAlpha = sua((a - 300) / 350); g.drawImage(r, o.x - ww / 2, o.y + 8 - hh, ww, hh); g.restore(); }
       polvo(g, o.x, o.y, o.ww, a); return !!r; }
@@ -45750,9 +47183,9 @@ try { (function () {
   }
   // ---------- mar ----------
   const LARGO = { coca: .8, trirreme: 1.05, carabela: .82, galeon: .98, fragata: 1.08, vapor: 1.08, destructor: 1.05, crucero: 1.12, portaaviones: 1.32 }, COMO = { coca: 'pir_coca', barco_tortuga: 'galeon', nave_diplomatica: 'carabela', nave_expedicion: 'carabela', almirante: 'galeon', sub_nuc: 'destructor' };
-  const hu = (t, n) => CDAT['hu_' + t + '_' + n] ? 'hu_' + t + '_' + n : CDAT['hu_' + COMO[t] + '_' + n] ? 'hu_' + COMO[t] + '_' + n : null;
+  const hu = (t, n) => (t = __nv(t), CDAT['hu_' + t + '_' + n] ? 'hu_' + t + '_' + n : CDAT['hu_' + COMO[t] + '_' + n] ? 'hu_' + COMO[t] + '_' + n : null);
   function barco(g, f, SC, now) {
-    const a = f.caido, k1 = hu(f.type, 1), k2 = hu(f.type, 2), i1 = k1 && im(k1), i2 = k2 && im(k2), W = 40 * SC, Lh = W * (LARGO[f.type] || __PIRL[f.type] || LARGO[COMO[f.type]] || .9), yw = f.y - 35 * SC * (f.type === 'sub_nuc' || f.type === 'barco_tortuga' || /^pir_/.test(f.type) ? .11 : .05), /* esos dos no tienen b_ propio y flotan más altos */ bob = Math.sin(now / 1100 + (f.seed || 0)) * 2;
+    const a = f.caido, k1 = hu(f.type, 1), k2 = hu(f.type, 2), i1 = k1 && im(k1), i2 = k2 && im(k2), W = 40 * SC, Lh = (v => f.esl ? Math.min(f.esl[0], v * 1.3) : Math.min((window.__navS || 330) * 1.08, f.type === 'sub_nuc' ? v * .7 : v))(W * (LARGO[f.type] || __PIRL[f.type] || LARGO[COMO[f.type]] || .9)) /*[barcos]*/, yw = f.y - 35 * SC * (f.type === 'sub_nuc' || f.type === 'barco_tortuga' || /^pir_/.test(f.type) ? .11 : .05), /* esos dos no tienen b_ propio y flotan más altos */ bob = Math.sin(now / 1100 + (f.seed || 0)) * 2;
     const pie = Object.assign({}, f, { alpha: 1, drop: 0, rot: 0, act: 0, flash: a < 260 });
     const hunde = baja => { if (baja >= 1) return; g.save(); g.beginPath(); g.rect(f.x - W * 3, f.y - W * 6, W * 6, W * 6 + 4); g.clip(); pie.y = f.y + baja * W * 1.35; __btDrawUnit(g, pie, SC, now); g.restore(); };
     const pinta = (q, k, al, baja) => { if (al <= .01) return; const ww = Lh * q.naturalWidth / CDAT[k].L, hh = ww * q.naturalHeight / q.naturalWidth, ag = (CDAT[k].agua || 0) * hh; g.save(); g.globalAlpha = al; if (baja) { g.beginPath(); g.rect(f.x - ww, yw - hh * 2, ww * 2, hh * 2 + ag + 3); g.clip(); } g.translate(f.x, yw + bob + ag + (baja || 0)); if (f.dir < 0) g.scale(-1, 1); g.drawImage(q, -ww / 2, -hh, ww, hh); g.restore(); };
@@ -45980,7 +47413,7 @@ try { (function () {
   // ---- generales y almirantes: de su pueblo y de su tiempo ----
   const OFF = (r) => r.off > 0 ? T(' En la historia real vivió más tarde; en la tuya, su momento es ahora.', ' In real history they lived later; in yours, their moment is now.') : r.off < 0 ? T(' En la historia real vivió antes; en la tuya, su momento es ahora.', ' In real history they lived earlier; in yours, their moment is now.') : '';
   const INV = T('No sale en los libros de historia: es alguien de tu partida, con un nombre de su pueblo y de su época.', 'Not in the history books: this is someone from your game, with a name of their people and their time.');
-  const post = (g) => { const c = G.cities.filter((c) => c.owner === g.owner && !c.dead).sort((a, b) => cheb(a.x, a.y, g.x, g.y) - cheb(b.x, b.y, g.x, g.y))[0]; return c ? T('Comandante de ', 'Commander of ') + c.name : g.type === 'almirante' ? T('Almirante', 'Admiral') : 'General'; };   // sin nombre conservado: por su plaza
+  const post = (g) => { const c = G.cities.filter((c) => c.owner === g.owner && !c.dead).sort((a, b) => cheb(a.x, a.y, g.x, g.y) - cheb(b.x, b.y, g.x, g.y))[0]; return c ? T('Comandante de ', 'Commander of ') + c.name : UNITS[g.type].almDe ? T('Almirante', 'Admiral') : 'General'; };   // sin nombre conservado: por su plaza
   function chief(t, f) { const r = realPerson(t, f); if (r) return r; const n = nameFor(f, true); return { name: n ? n.n : '' }; }
   const _gm = generalMaybe;
   generalMaybe = function (a) {
@@ -46000,7 +47433,7 @@ try { (function () {
   };
   // mandos formados en el cuartel o en el astillero (lo llama leaderBtns)
   function mando(g) {
-    const p = chief(g.type === 'almirante' ? 'a' : 'g', g.owner);
+    const p = chief(UNITS[g.type].almDe ? 'a' : 'g', g.owner);
     g.nm = p.name || post(g);
     if (p.real) note(g.owner, T(`${p.name} (${p.years}). Quién fue en la historia: ${p.role}.`, `${p.name} (${p.years}). Who this was in history: ${p.role}.`), g.x, g.y);
   }
@@ -46107,7 +47540,7 @@ ${P}#log{bottom:58px!important}
 
   function retratos(us, u) {
     const f = document.createElement('div'); f.className = 'fi-fila';
-    for (const v of us) { const b = document.createElement('button'); b.className = 'fi-ret' + (v === u ? ' on' : ''); b.title = `${UNITS[v.type].n}${v.nm ? ' ' + v.nm : ''} · ${v.hp}/${HP_MAX} · ${orderText(v)}`;
+    for (const v of us) { const b = document.createElement('button'); b.className = 'fi-ret' + (v === u ? ' on' : ''); b.title = `${UNITS[v.type].n}${__nmU(v)} · ${v.hp}/${HP_MAX} · ${orderText(v)}`;
       b.appendChild(histCanvas(unitArtKey(v), 92, 92)); b.insertAdjacentHTML('beforeend', `<i style="width:${v.hp * 10}%;background:${hpc(v.hp)}"></i>`);
       b.onclick = e => { e.stopPropagation(); sfx('click'); UI.sel = v; UI.selTile = { x: v.x, y: v.y }; UI.cityOpen = null; refreshPanel(); UI.dirty = true; }; f.appendChild(b); }
     return f;
@@ -46305,14 +47738,14 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   // ---------- suelo nítido: se pinta con lo que haya y se repasa cuando terminan de llegar los trozos y las láminas
   window.__cvSuelo = c => { const e = window.__cvE; try { return cvIsoTexture(c); } finally { window.__cvE = e; } };
   window.__cvBorde = (b, tex, N) => {   // el suelo se funde con la lejanía en vez de acabar en un filo; fuera del rombo, algo más oscuro
-    const o = document.createElement('canvas'); o.width = b.canvas.width; o.height = b.canvas.height; const g = o.getContext('2d'), m = tex.width / 2, W = tex.width, e = tex.__e * tex.__ts, w = N * tex.__ts;
+    const o = __lz(); o.width = b.canvas.width; o.height = b.canvas.height; const g = o.getContext('2d'), m = tex.width / 2, W = tex.width, e = tex.__e * tex.__ts, w = N * tex.__ts;
     g.setTransform(b.getTransform()); g.imageSmoothingQuality = 'high'; g.drawImage(tex, 0, 0);
     g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(8,12,18,.22)'; g.beginPath(); g.rect(0, 0, W, W); g.rect(e, e, w, w); g.fill('evenodd');
     g.globalCompositeOperation = 'destination-in'; const gr = g.createRadialGradient(m, m, w / 2 * 1.42, m, m, m * 1.2); gr.addColorStop(0, '#000'); gr.addColorStop(1, 'transparent'); g.fillStyle = gr; g.setTransform(b.getTransform()); g.fillRect(-W, -W, 3 * W, 3 * W);
     b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(o, 0, 0); b.restore();
   };
   { const d = document.createElement('div'); d.innerHTML = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="cvp-afina" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="3" edgeMode="duplicate" result="b"/><feComposite in="SourceGraphic" in2="b" operator="arithmetic" k1="0" k2="2.1" k3="-1.1" k4="0"/></filter></svg>'; document.body.appendChild(d.firstChild); }
-  window.__cvAfina = t => { const o = document.createElement('canvas'); o.width = o.height = t.width; const g = o.getContext('2d'); g.filter = 'url(#cvp-afina)'; g.drawImage(t, 0, 0); g.filter = 'none'; return o; };
+  window.__cvAfina = t => { const o = __lz(); o.width = o.height = t.width; const g = o.getContext('2d'); g.filter = 'url(#cvp-afina)'; g.drawImage(t, 0, 0); g.filter = 'none'; return o; };
   // el suelo se vuelve a pintar como mucho tres veces por ciudad y turno, cuando ya han llegado los trozos y nadie está pulsando
   let vez = 0, toque = 0, rep = { k: '', n: 0, pie: -1 };
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { toque = performance.now(); }, true);
@@ -46327,7 +47760,7 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
       if (cola && now - ini < 20000) { window.__cvBomba = 1; try { V.pump(); nuevos++; } catch (e) { } finally { window.__cvBomba = 0; } return void setTimeout(paso, 24); }
       if (now - ult < (rep.n ? 1800 : 900)) return void setTimeout(paso, 120);
       try { window.__cvFino = 1; let t; try { t = __cvSuelo(c); } finally { window.__cvFino = 0; } const pie = (t.__stand || []).length; rep.n++; _isoTex = { id: k, cv: t }; startIsoScene(c, mine); sigueRaton();
-        if (rep.n >= 3 || (rep.n > 1 && pie === rep.pie && !V.GRq()[0])) { listo = k; return; } rep.pie = pie; } catch (e) { return; }
+        const falta = window.__cvFalta && window.__cvFalta.n; if (rep.n >= (falta ? 8 : 3) || (!falta && rep.n > 1 && pie === rep.pie && !V.GRq()[0])) { listo = k; return; }   /*[paisaje]*/ rep.pie = pie; } catch (e) { return; }
       ult = performance.now(); setTimeout(paso, 120);
     };
     setTimeout(paso, 300);
@@ -46352,7 +47785,7 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   }
   window.__cvFigura = (items, mx, my, mine) => {
     const l = items.filter(it => it.sl).sort((p, q) => q.sl.y - p.sl.y);
-    if (mine) for (const it of l) if (it.fr >= 1 && STAFF[it.key]) { const R = cvSprRect(it.key, it.sl.x, it.sl.y); if (R && Math.hypot(mx - R.x - R.w * .86, my - R.y - R.h * .8) < 12) return it; }
+    if (mine) for (const it of l) if (it.fr >= 1 && STAFF[it.key]) { const R = cvSprRect(it.key, it.sl.x, it.sl.y); if (R && __cvPuestoEn(R, it.key, mx, my)) return it; }
     for (const it of l) { const R = cvSprRect(it.key, it.sl.x, it.sl.y), im = (CV_B3 && CV_B3(it.key)) || bldImg(it.key); if (R && im && mx > R.x - 2 && mx < R.x + R.w + 2 && my > R.y - 2 && my < R.y + R.h + 2 && pinta(im, (mx - R.x) / R.w, (my - R.y) / R.h)) return it; }
     return null;
   };
@@ -46393,15 +47826,15 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   window.__cvPinta = (g, cv, c, { estatico, cifras, H, items, mine, fac, now, time }) => {
     __cvRitmo(now);
     const img = it => (CV_B3 && CV_B3(it.key)) || bldImg(it.key), nubes = CV._cloud || (CV._cloud = Array.from({ length: 4 }, (_, i) => ({ x: i * CVIW / 4, y: CVIH * (.2 + .6 * ((i * 37 % 10) / 10)), r: 120 + i * 40, v: 6 + i * 2 })));
-    const nu = typeof coreImg === 'function' ? coreImg(c.size) : null, k = [cv.width, cv.height, (c.stf || []).join(), (c.worked || []).join(), items.map(it => img(it) ? 1 : 0).join(''), nu && nu.complete ? 1 : 0].join('|');
+    const nu = typeof coreImg === 'function' ? coreImg(c.size) : null, k = [cv.width, cv.height, (c.stf || []).join(), (c.worked || []).join(), items.map(it => img(it) ? 1 : 0).join(''), nu && nu.complete ? 1 : 0, window.__cvPuestoIconos ? __cvPuestoIconos() : 0].join('|');
     let cambia = false;
-    if (!capa) capa = document.createElement('canvas');
+    if (!capa) capa = __lz();
     if (esc0 !== estatico || capa.k !== k) { if (capa.width !== cv.width || capa.height !== cv.height) { capa.width = cv.width; capa.height = cv.height; } estatico(capa.getContext('2d'), time); capa.k = k; esc0 = estatico; cambia = true; }
     const sobre = H.s && H.s.key ? H.s : items.find(it => it.key === CV.hoverStaff), ver = CV.cifras || (H.t && H.t.inWork && !H.s), d = [sobre && sobre.key, H.t && H.t.i, CV.cifras].join('|');
     if (!cambia && d === dicho && now - ultF < 80 && (CV.cifA || 0) === (ver ? 1 : 0)) return; dicho = d; ultF = now;
     const q = cv.width / CVIW; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(capa, 0, 0); g.setTransform(q, 0, 0, q, 0, 0);
     g.globalCompositeOperation = 'multiply'; for (const n of nubes) { const X = ((n.x + time * n.v) % (CVIW + 2 * n.r)) - n.r, gr = g.createRadialGradient(X, n.y, 0, X, n.y, n.r); gr.addColorStop(0, 'rgba(120,130,150,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(X - n.r, n.y - n.r, 2 * n.r, 2 * n.r); } g.globalCompositeOperation = 'source-over';
-    if (sobre) { const im = img(sobre), R = cvSprRect(sobre.key, sobre.sl.x, sobre.sl.y); if (im && R && sobre.fr >= 1) { g.save(); g.shadowColor = '#ffe08a'; g.shadowBlur = 16; g.drawImage(im, R.x, R.y, R.w, R.h); g.restore(); if (STAFF[sobre.key] && mine) __cvPuesto(g, R.x + R.w * .86, R.y + R.h * .8, (c.stf || []).includes(sobre.key), true, fac.color); } }
+    if (sobre) { const im = img(sobre), R = cvSprRect(sobre.key, sobre.sl.x, sobre.sl.y); if (im && R && sobre.fr >= 1) { g.save(); g.shadowColor = '#ffe08a'; g.shadowBlur = 16; g.drawImage(im, R.x, R.y, R.w, R.h); g.restore(); if (STAFF[sobre.key] && mine) __cvPuesto(g, ...__cvPuestoXY(R), (c.stf || []).includes(sobre.key), true, fac.color, sobre.key); } }
     __cvCifras(g, c, cifras, H, items, now); __cvLugar(g, c, H, mine);
   };
   let avT = 0;
@@ -47109,3 +48542,2777 @@ try { (function () {
   setInterval(() => { if (el && !el.isConnected) fuera(); }, 250);
 })();
 /* [/notas] */
+
+/* [almirante] El almirante es su barco (Hugo, 25-dic: «blas de lezo es un gigante; debería seguir siendo un barco con el
+   almirante a bordo, y al formar armada que ataque en formación y multiplique su fuerza de bombardeo o ataque»).
+   - Cada barco de guerra tiene su versión insignia, 'alm_<barco>': hereda todo de él (láminas, cañones, velocidad, carga,
+     riesgos del mar, mejoras) y además manda. No se enumera en UNITS, así que no aparece en Producir, la IA ni la enciclopedia.
+   - Armada = insignia con naves unidas: cada nave suma el 60 % de su fuerza (antes 35 %), hasta ×4; la insignia también pelea y
+     es la última en caer. En la batalla va en cuña, con la insignia en el centro, y disparan todas las bandas.
+   - Bombardeo: la armada suma los cañones de todas sus naves, también a vela (a una casilla). */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es, P = 'alm_';
+  const oculto = (o, k, d) => { if (!Object.prototype.hasOwnProperty.call(o, k)) Object.defineProperty(o, k, Object.assign({ enumerable: false, configurable: true }, d)); };
+  const guerra = (t) => { const U = UNITS[t]; return !!U && U.kind === 'sea' && U.a > 0 && !U.leader && !U.envoy && !/^(pir_|alm_)/.test(t); };
+  // versión insignia de un barco (la crea la primera vez que hace falta)
+  function insignia(t) {
+    const id = P + t; if (UNITS[id]) return id; if (!guerra(t)) return null;
+    const U = Object.create(UNITS[t]);
+    Object.defineProperty(U, 'n', { get: () => UNITS[t].n + L(' insignia', ' flagship'), enumerable: true });
+    U.leader = true; U.almDe = t; U.sym = '★';
+    oculto(UNITS, id, { value: U });
+    oculto(UNIT_ISO_ALIAS, id, { get: () => UNIT_ISO_ALIAS[t] || t });
+    if (window.UNIT_SIZE) oculto(UNIT_SIZE, id, { get: () => UNIT_SIZE[t] });
+    oculto(HIST_IMG, 'u_' + id, { get: () => HIST_IMG['u_' + t] });
+    return id;
+  }
+  for (const t of Object.keys(UNITS)) insignia(t);
+  window.__insignia = insignia;
+  // partidas de antes: el almirante sin barco sube al mejor que su pueblo sepa construir
+  window.__almNave = function (f) {
+    for (const t of ['crucero', 'destructor', 'vapor', 'fragata', 'galeon', 'carabela', 'trirreme']) if (UNITS[t] && (!UNITS[t].tech || hasTech(f, UNITS[t].tech))) return insignia(t);
+    return insignia('trirreme');
+  };
+  { const _au = addUnit; addUnit = function (f, type, x, y) {
+    if (type === 'almirante') type = __almNave(f);
+    const t = __nv(type); if (t === type) return _au.apply(this, arguments);
+    const u = _au.call(this, f, t, x, y), id = u && insignia(u.type); if (id) u.type = id; return u;
+  }; }
+  { const _mm = unitMaxMp; unitMaxMp = function (f, type) { return _mm.call(this, f, __nv(type)); }; }
+
+  // ---------- la armada ----------
+  const naves = (g) => armyOf(g).filter((v) => UNITS[v.type].kind === 'sea' && UNITS[v.type].a > 0);
+  // bando de una batalla que lucha como armada
+  window.__armada = (S) => !!(S && S.lead && UNITS[S.lead.type].almDe && S.lead.hp > 0 && S.units.some((e) => e.u !== S.lead && e.u.gen === S.lead.id && !e.gone && e.u.hp > 0));
+  // cuántas veces la fuerza de su mejor nave
+  window.__fuerzaArmada = function (g) {
+    const s = (u) => UNITS[u.type].a * (u.hp / HP_MAX) * (1 + .15 * (u.lvl || 0)), N = naves(g); if (!N.length) return 1;
+    const F = N.concat(g).map(s).sort((a, b) => b - a), sum = F.reduce((a, b) => a + b, 0); return Math.min(4, 1 + (sum / F[0] - 1) * .6) * armyMod(g);
+  };
+  // potencia de bombardeo: la de su barco o, con armada, la suma de todas sus naves
+  const canon = (t) => { t = __nv(t); const b = bmbPow(t); if (b) return b; const U = UNITS[t]; return U.a >= 4 ? U.a * .035 : 0; };
+  window.__bmbPowU = function (u) {
+    if (!UNITS[u.type] || !UNITS[u.type].almDe) return bmbPow(u.type); const b = bmbPow(__nv(u.type));
+    const N = naves(u); return N.length ? Math.min(1.8, N.concat(u).reduce((s, v) => s + canon(v.type) * (.4 + .6 * v.hp / HP_MAX), 0)) : b;
+  };
+  { const _br = bmbRange; bmbRange = function (u) { return UNITS[u.type].almDe && !bmbPow(__nv(u.type)) ? 1 : _br.apply(this, arguments); }; }
+  { const _bo = bmbOrder; bmbOrder = function (u) {   // disparan todas: todas gastan el turno
+    const N = UNITS[u.type].almDe ? naves(u) : [], r = _bo.apply(this, arguments);
+    if (r && r.ok) for (const v of N) if (!v.dead) { v.mp = 0; v.moved = true; v.fort = false; v.sleep = false; } return r; }; }
+  { const _rp = renderUnitPanel; renderUnitPanel = function (p, u) {
+    const r = _rp.apply(this, arguments);
+    try { const n = u && UNITS[u.type].almDe ? naves(u).length : 0, d = n && p.querySelector('.card.unit .stats');
+      if (d) { const e = document.createElement('div'), x = __fuerzaArmada(u).toFixed(1); e.className = 'dim alm-f'; e.innerHTML = L('Armada <b>×' + x.replace('.', ',') + '</b>', 'Fleet <b>×' + x + '</b>');
+        e.title = L(`${n + 1} naves en formación atacan con ×${x.replace('.', ',')} la fuerza de la mejor de ellas`, `${n + 1} ships in formation attack at ×${x} the strength of the best of them`); d.after(e); } } catch (e) { console.error('[almirante] ficha', e); }
+    return r; }; }
+
+  // ---------- dibujo: siempre el barco ----------
+  { const _d = drawUnitIso; drawUnitIso = function (g, type) { const t = __nv(type); if (t === type) return _d.apply(this, arguments); const a = [...arguments]; a[1] = t; const r = _d.apply(this, a);
+    if (r && window.__mapUnit) try {   // en el mapa, la estrella del mando sobre el palo mayor
+      const sc = a[5] * 1.5 /*[barcos]*/, im = (UNEW_IMG[t] || UNEW_IMG[UNIT_ISO_ALIAS[t]] || [])[0], h = im ? Math.min(36 * sc * (im.naturalHeight || im.height) / UNEW_REF, 62 * sc) : 40 * sc;
+      g.save(); g.fillStyle = '#f1d98a'; g.font = `700 ${Math.max(7, 9 * sc)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText('★', a[3], a[4] - h * .99); g.restore(); } catch (e) { }
+    return r; }; }
+  const conBarco = (fn) => function (g, f) { const t = f && f.type, b = __nv(t); if (b === t) return fn.apply(this, arguments); f.type = b; try { return fn.apply(this, arguments); } finally { f.type = t; } };
+  window.__btDrawUnit = conBarco(window.__btDrawUnit); __caido.fig = conBarco(__caido.fig);
+  // cuña: vanguardia, alas y la insignia al abrigo en el centro
+  const CUNA = [[0, 0], [-128, -122], [-150, 132], [-236, -86], [-240, 88], [-40, -205]], CENTRO = [-218, 6];
+  { const _sl = window.__btSlot; window.__btSlot = function (u, s, B, side, i) {
+    if (B && side && UNITS[u.type].kind === 'sea' && __armada(B[side])) return UNITS[u.type].leader ? window.__navS ? window.__navC : CENTRO : (window.__navS ? window.__navA : CUNA)[i % 6]; /*[barcos]*/
+    return _sl.apply(this, arguments); }; }
+  // todas las bandas disparan a la vez que la vanguardia
+  let BA = null;
+  { const _sv = stkView; stkView = function (B, S) { BA = { B, S }; return _sv.apply(this, arguments); }; }
+  { const _du = window.__btDrawUnit; window.__btDrawUnit = function (g, f, SC, now) {
+    const r = _du.apply(this, arguments);
+    try {
+      const A = BA; if (!A || A.S.mode !== 'strike' || f.caido != null || f.act) return r;
+      const lado = f.dir > 0 ? 'a' : 'd'; if (!__armada(A.B[lado])) return r;
+      const s = A.B.snaps[A.B.snaps.length - 1], t = __nv(f.type); if (!s || (lado === 'a') !== !!s.hit || !canon(t)) return r;
+      const W = 40 * SC, w = (now - A.S.t0 - 120 - (Math.abs(f.y) % 4) * 70) / 850; if (w <= 0 || w >= 1) return r;
+      for (let q = -1; q <= 1; q++) fxDraw(g, 'humo2', w, f.x + f.dir * W * (.2 + q * .2), f.y - W * .2, W * (.4 + w * .5), { flip: f.dir < 0, alpha: .85 * (1 - w) });
+    } catch (e) { }
+    return r; }; }
+})();
+/* [/almirante] */
+/* [animacion] Movimiento pintado de las unidades (Hugo, 25-dic: «que su movimiento sea más realista»).
+   - Cada unidad lleva una tira arte/an_<nombre>.webp de 8 fotogramas, de perfil y mirando a la derecha: 1-4 ciclo de marcha, galope o rodar;
+     5 en guardia; 6 arma el golpe o apunta; 7 golpea o dispara; 8 se cubre, encaja o recarga (los jinetes: 6 al paso, 7 lanza baja, 8 lancea).
+   - En el campo se ve la figura; en la batalla, una compañía de la misma figura en la que cada soldado lleva su propio compás.
+   - Barcos («mar»): 1-4 remos, velas o radar; 5 fondeado; 6 vela llena o torreta en alto; 7 da la banda; 8 averiado. Los de vela van enteros.
+   - Si la tira falta o no ha llegado, se dibuja lo de siempre. Las tiras se piden la primera vez que hacen falta. */
+(function () {
+  'use strict';
+  const TIRA = /*TIRAS*/{"legionario":{"H":240,"c":"pie"},"jinete_antiguo":{"H":240,"c":"cab","m":1.2},"arquero":{"H":240,"c":"pie","t":1},"catapulta":{"H":240,"c":"maq","p":0.68,"m":1.2},"lancero":{"H":240,"c":"pie"},"piquero":{"H":240,"c":"pie","cu":1},"espadachin":{"H":240,"c":"pie"},"caballero_pesado":{"H":240,"c":"cab","m":1.2},"hombre_armas":{"H":240,"c":"pie"},"hondero":{"H":240,"c":"pie","t":1},"ballestero":{"H":240,"c":"pie","t":1},"arquero_largo":{"H":240,"c":"pie","t":1},"fusilero":{"H":240,"c":"pie","t":1},"partisano":{"H":240,"c":"pie","t":1},"mosquetero":{"H":240,"c":"pie","t":1},"conquistador":{"H":240,"c":"cab","m":1.2},"canon":{"H":240,"c":"maq","p":1.15,"m":0.85},"fundibulo":{"H":240,"c":"maq","p":0.63,"m":1.45},"canon_campo":{"H":240,"c":"maq","p":1.12,"m":0.85},"husar_alado":{"H":240,"c":"cab","m":1.2},"jinete_dragon":{"H":240,"c":"cab","m":1.2},"jinete_arquero":{"H":240,"c":"cab","t":1,"m":1.2},"cosaco":{"H":240,"c":"cab","m":1.2},"hoplita":{"H":240,"c":"pie"},"inmortal":{"H":240,"c":"pie"},"arquero_kush":{"H":240,"c":"pie","t":1},"carro_guerra":{"H":240,"c":"maq","m":1.3,"p":0.62,"k":1.2},"samurai":{"H":240,"c":"pie","dup":[[6,8]]},"chu_ko_nu":{"H":240,"c":"pie","t":1},"guerrero_jaguar":{"H":240,"c":"pie"},"hondero_inca":{"H":240,"c":"pie","t":1},"rajput":{"H":240,"c":"pie"},"tercio":{"H":240,"c":"pie"},"jinete_mandinga":{"H":240,"c":"cab","m":1.2},"jenizaro":{"H":240,"c":"pie","t":1},"casaca_roja":{"H":240,"c":"pie","t":1},"tanque":{"H":240,"c":"maq","m":1.3,"p":0.54,"v":1,"k":1.4},"obus":{"H":240,"c":"maq","m":1.3,"p":0.72,"k":1.25},"fusilero_adua":{"H":240,"c":"pie","t":1},"granadero_guardia":{"H":240,"c":"pie","t":1},"panzer":{"H":240,"c":"maq","m":1.3,"p":0.56,"v":1,"k":1.4},"elefante":{"H":240,"c":"maq","m":1.3,"p":0.46,"k":1.45},"colono":{"H":240,"c":"pie"},"infanteria_mec":{"H":240,"c":"pie","t":1},"paracaidista":{"H":240,"c":"pie","t":1},"obrero":{"H":240,"c":"obra"},"diplomatico":{"H":240,"c":"pie"},"sanador":{"H":240,"c":"pie"},"maquinaria":{"H":240,"c":"obra"},"medico":{"H":240,"c":"pie"},"monje":{"H":240,"c":"pie"},"general":{"H":240,"c":"pie"},"trirreme":{"H":240,"c":"mar","r":1},"pir_galera":{"H":240,"c":"mar","r":1},"carabela":{"H":240,"c":"mar"},"fragata":{"H":240,"c":"mar"},"pir_galeota":{"H":240,"c":"mar","r":1},"pir_coca":{"H":240,"c":"mar"},"barco_tortuga":{"H":240,"c":"mar","r":1},"pir_junco":{"H":240,"c":"mar"},"vapor":{"H":240,"c":"mar","v":1},"destructor":{"H":240,"c":"mar","v":1},"galeon":{"H":240,"c":"mar"},"portaaviones":{"H":240,"c":"mar","v":1},"pir_drakkar":{"H":240,"c":"mar","r":1},"coca":{"H":240,"c":"mar"},"crucero":{"H":240,"c":"mar","v":1},"pir_bergantin":{"H":240,"c":"mar"},"holkan":{"H":240,"c":"pie"},"impi":{"H":240,"c":"pie"},"pir_lancha":{"H":110,"c":"mar","v":1,"alto":110},"cirujano":{"H":240,"c":"pie"},"mech":{"H":240,"c":"maq","m":1.3,"p":0.53,"v":1,"k":1.5},"fijo_0_ib":{"H":227,"c":"pie","fijo":1},"fijo_1_is":{"H":269,"c":"pie","fijo":1},"fijo_2_is":{"H":271,"c":"pie","fijo":1},"fijo_4_2":{"H":276,"c":"cab","fijo":1,"m":1.2},"fijo_4_0":{"H":240,"c":"pie","fijo":1,"t":1,"n":4},"fijo_0_1":{"H":212,"c":"pie","fijo":1,"t":1}}/*FIN*/, SUELTO = /*CAIDOS*/{"0_0":[0,0,289,81,284],"0_1":[293,0,228,76,270],"1_0":[525,0,239,113,270],"1_1":[768,0,231,79,270],"2_0":[0,117,247,95,297],"2_1":[251,117,226,96,270],"3_0":[481,117,223,57,310],"3_1":[708,117,293,110,273],"4_0":[0,231,221,85,320],"4_1":[225,231,229,119,299],"5_0":[458,231,286,120,326],"0_2":[0,355,318,172,215],"1_2":[322,355,307,186,238],"2_2":[633,355,307,199,255],"3_2":[0,558,307,196,261],"4_2":[311,558,322,195,240],"jin":[637,558,298,219,285],"mon":[0,781,297,228,285]}/*FINC*/, IM = {}, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hs = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const U = t => UNITS[t] || {};
+  /* qué tira usa cada tipo: la suya; el Jinete cambia con el año, como su lámina */
+  function nombre(type) {
+    type = window.__nv ? __nv(type) : type;
+    if (type === 'caballero') { let y = -1; try { y = turnYear(); } catch (e) { } if (typeof y !== 'number') { try { y = eraOf(G.human) >= 4 ? 1700 : eraOf(G.human) === 3 ? 1500 : 0; } catch (e) { y = 0; } } const n = y >= 1650 ? 'jinete_dragon' : y >= 1492 ? 'conquistador' : 'jinete_antiguo'; return TIRA[n] ? n : null; }
+    if (type === 'medico') { let k = 3; try { k = __medNivel(G.human); } catch (e) { } const n = ['sanador', 'cirujano', 'medico'][clamp(k, 1, 3) - 1]; return TIRA[n] ? n : null; }
+    if (type === 'nave_diplomatica' || type === 'nave_expedicion') return null;
+    return TIRA[type] ? type : null;
+  }
+  /* en batalla manda la formación que le toca por época y pueblo (formImg): 0 Antigüedad … 5 siglo XX. Si no hay tira de esa época o de ese pueblo, se queda la lámina */
+  const EPOCA = { lancero: [0, 0], legionario: [0, 0], hondero: [0, 0], arquero: [1, 1], espadachin: [1, 2], hombre_armas: [1, 2], piquero: [1, 2], arquero_largo: [1, 2], ballestero: [1, 2], mosquetero: [2, 2], fusilero: [3, 3], partisano: [4, 5], paracaidista: [4, 5], infanteria_mec: [5, 5], caballero_pesado: [1, 2], catapulta: [0, 0], fundibulo: [1, 1], canon: [2, 2], canon_campo: [3, 3], obus: [4, 5], tanque: [4, 5], granadero: [9, 9], francotirador: [9, 9] },
+    TOCA = [['lancero', 'fijo_0_1', 'jinete_antiguo', 'catapulta'], ['hombre_armas', 'arquero_largo', 'caballero_pesado', 'fundibulo'], ['piquero', 'mosquetero', 'conquistador', 'canon'], ['fusilero', 'fusilero', 'jinete_dragon', 'canon_campo'], ['fijo_4_0', 'fijo_4_0', 'fijo_4_2', 'obus'], ['infanteria_mec', 'infanteria_mec', 'tanque', null]];
+  /* antes de 1965 la tropa de la última época es la de los años 40, no la de hoy */
+  const antes65 = () => { try { const y = turnYear(); return typeof y === 'number' && y < 1965; } catch (e) { return false; } };
+  /* fuera de Europa, en la Edad Media y en 1492: cada pueblo con su propio guerrero, no con capucha, chaleco ni morrión */
+  const MELE = { jap: 'samurai', ind: 'rajput', mes: 'guerrero_jaguar', may: 'holkan', inc: 'holkan', zul: 'impi', afr: 'impi', mal: 'impi' };
+  const ARCO = /^(bud|jap|ind|sea|vie|kor|mon|mes|may|inc|usa|bra|afr|mal|zul|egy|car)$/;   /* por clave: el nombre de la región cambia en inglés */
+  function deAqui(type, owner, e) {
+    if (e < 1 || e > 2 || owner == null) return null; const f = FACTIONS[owner] || {}, k = f.key || f.civ;
+    if (/^(arquero|arquero_largo)$/.test(type)) return ARCO.test(k) ? 'fijo_0_1' : null;
+    return /^(lancero|piquero|espadachin|hombre_armas)$/.test(type) ? MELE[k] || null : null;
+  }
+  function nombreB(type, im, owner) {
+    const src = im && im.src || ''; const fj = /f_espada_(0_ib|._is)/.exec(src); if (fj) return TIRA['fijo_' + fj[1]] ? 'fijo_' + fj[1] : null;
+    if (type === 'caballero' && /f_jinete(_2)?\.webp/.test(src)) { const n = /_2\.webp/.test(src) ? 'conquistador' : 'jinete_antiguo'; return TIRA[n] ? n : null; }
+    const r = EPOCA[type]; if (!r && type !== 'caballero') return nombre(type);
+    let e = -1, c = -1; for (let i = 0; i < 6 && e < 0; i++) { c = (FORM_IMG[i] || []).indexOf(im); if (c >= 0) e = i; }
+    { const a = deAqui(type, owner, e); if (a && TIRA[a]) return a; }
+    if (e < 0 || r && e >= r[0] && e <= r[1]) return nombre(type); const n = e === 5 && c < 2 && antes65() ? 'paracaidista' : TOCA[e][c]; return n && TIRA[n] ? n : null;
+  }
+  /* corta la tira en 8 figuras ajustadas; ox, oy: del punto de apoyo (cadera y suelo) a la esquina */
+  function corta(im, d) {
+    if (d.n) { const W = im.naturalWidth / d.n, H = im.naturalHeight, F = []; for (let k = 0; k < d.n; k++) { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, k * W, 0, W, H, 0, 0, W, H); F.push({ c, ox: -W / 2, oy: -H, w: W, h: H }); } const R = Array(8).fill(F[0]); R.V = F.map(f => ({ d, F: Array(8).fill(f) })); return R; }   /* varias figuras distintas, sin fotogramas */
+    if (d.fijo) { const f = { c: im, ox: -im.naturalWidth / 2, oy: -im.naturalHeight, w: im.naturalWidth, h: im.naturalHeight }; return Array(8).fill(f); }   /* una sola figura, sin fotogramas: anda a saltitos */
+    const n = 8, W = im.naturalWidth / n, H = im.naturalHeight, F = [], c0 = __lz(); c0.width = Math.round(W); c0.height = H; const g0 = c0.getContext('2d', { willReadFrequently: true });
+    for (let k = 0; k < n; k++) {
+      g0.clearRect(0, 0, c0.width, H); g0.drawImage(im, k * W, 0, W, H, 0, 0, W, H);
+      const a = g0.getImageData(0, 0, c0.width, H).data; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+      for (let y = 0; y < H; y += 2) for (let x = 0; x < c0.width; x += 2) if (a[(y * c0.width + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(c0.width, x1 + 3); y1 = Math.min(H, y1 + 3);
+      const c = __lz(); c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0); c.getContext('2d').drawImage(c0, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+      const ox = x0 - W / 2, oy = y0 - (H - 1), P = d.H / (d.m || 1);
+      c.__limpia = 1; c.__bb = { x0: -ox / c.width, x1: -ox / c.width, y1: -oy / c.height, y0: (-oy - P) / c.height };   /* misma altura y mismo apoyo en los 8 fotogramas; m: jinetes y máquinas, algo mayores que un infante */
+      F.push({ c, ox, oy, w: c.width, h: c.height });
+    }
+    return F;
+  }
+  /* tropa del fondo algo más oscura: da profundidad y evita que todos parezcan el mismo */
+  const OSC = new WeakMap();
+  function tono(f, k) { let o = OSC.get(f.c); if (!o) OSC.set(f.c, o = []); if (!o[k]) { const c = __lz(); c.width = f.w; c.height = f.h; const g = c.getContext('2d'); g.filter = ['none', 'brightness(.86) saturate(.92)', 'brightness(1.05) saturate(.88) hue-rotate(-7deg)', 'brightness(.93) saturate(1.05) hue-rotate(6deg)', 'brightness(.5) saturate(.5)'][k]; g.drawImage(f.c, 0, 0); o[k] = c; } return o[k]; }
+  function tira(n) {
+    if (!n) return null; let q = IM[n];
+    if (!q) { q = IM[n] = { d: TIRA[n], F: null }; const im = new Image(); im.decoding = 'async'; im.onload = () => { try { q.F = corta(im, q.d); if (typeof UI !== 'undefined') UI.dirty = true; } catch (e) { q.F = null; console.error('[animacion]', n, e); } }; im.onerror = () => { }; im.src = 'arte/an_' + n + '.webp'; }
+    return q.F ? q : null;
+  }
+  const pon = (g, q, k, x, y, s, t) => { const f = q.F[k]; g.drawImage(t ? tono(f, t) : f.c, x + f.ox * s, y + f.oy * s, f.w * s, f.h * s); };
+
+  /* paso continuo (Hugo, 26-dic: «que sea más fluido»). Entre dibujo y dibujo la figura no se queda quieta: en las dos zancadas las piernas se cierran y se abren
+     (z: 0 en plena zancada, 3 casi juntas), el cuerpo sube y baja, el caballo cabecea; y al cambiar de dibujo, el nuevo entra encima del anterior en unas centésimas */
+  function zanca(q, k, z) {
+    const f = q.F[k]; if (!z || q.d.fijo) return f; const Z = q.Z || (q.Z = {}), id = k * 4 + z; if (Z[id]) return Z[id];
+    const c = __lz(), g = c.getContext('2d'), hx = Math.round(-f.ox), pie = Math.round(-f.oy), hy = Math.max(4, Math.round(pie - q.d.H * .45)), L = Math.max(1, f.h - hy); c.width = f.w; c.height = f.h;
+    if (hx < 4 || hx > f.w - 4 || hy > f.h - 8) return Z[id] = f;
+    g.drawImage(f.c, 0, 0, f.w, hy, 0, 0, f.w, hy); const m = q.d.H * .19 * z / 3;
+    for (const lado of [0, 1]) for (let y = hy; y < f.h; y += 2) { const v = (y - hy) / L, h = Math.min(2, f.h - y), dx = (lado ? -1 : 1) * m * v; if (lado) g.drawImage(f.c, hx, y, f.w - hx, h, hx + dx, y, f.w - hx, h); else g.drawImage(f.c, 0, y, hx, h, dx, y, hx, h); }
+    return Z[id] = { c, ox: f.ox, oy: f.oy, w: f.w, h: f.h };
+  }
+  const pinta = (g, q, k, z, x, y, s, t) => { const f = z && q.d.c === 'pie' && !(k & 1) && k < 4 ? zanca(q, k, z) : q.F[k]; g.drawImage(t ? tono(f, t) : f.c, x + f.ox * s, y + f.oy * s, f.w * s, f.h * s); };
+  /* K: memoria de la figura (qué dibujo tenía y desde cuándo) */
+  function funde(g, q, K, k, z, x, y, s, t, now, ms) {
+    if (K.k !== k) { K.a = K.k; K.az = K.z; K.t = now; K.k = k; } K.z = z; const v = K.a == null || q.d.fijo || k === 6 ? 1 : (now - K.t) / ms;
+    if (!(v >= 0 && v < 1)) return pinta(g, q, k, z, x, y, s, t); const A = g.globalAlpha;
+    g.globalAlpha = A * Math.min(1, 2 - 2 * v); pinta(g, q, K.a, K.az, x, y, s, t); g.globalAlpha = A * Math.min(1, 2 * v); pinta(g, q, k, z, x, y, s, t); g.globalAlpha = A;
+  }
+  /* fase del paso (0-4, un dibujo por unidad): cuánto se han juntado las piernas y cómo va el cuerpo */
+  const junta = ph => Math.min(3, Math.floor(Math.abs(ph - Math.floor(ph) - .5) * 7));
+  // ---------- campo ----------
+  const GOLPE = new Map(), PASO = new Map();
+  function pasoCampo(u, q) {
+    const V = window.__VC, a = V && V.animOf ? V.animOf(u) : null, t = performance.now(), c = q.d.c;
+    if (c === 'mar') {   /* boga o navega; quieto, la vela flamea despacio; fondeado si está en puerto o fortificado; averiado con poca vida */
+      if (a && a.moving) return Math.floor(t / (q.d.r ? 210 : 300)) % 4; const h = GOLPE.get(u.id), z = h == null ? -1 : t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return z < 420 ? 5 : z < 900 ? 6 : 0;
+      if (u.hp != null && typeof HP_MAX !== 'undefined' && u.hp < HP_MAX * .35) return 7; if (u.fort || u.fortified || u.sleep || (G.cmap && G.cmap.has(gi(u.x, u.y)))) return 4;
+      return q.d.r ? 5 : Math.floor(t / 900 + u.id * 1.3) % 4;
+    }
+    if (a && a.moving) { const e = a.p < .5 ? 2 * a.p * a.p : 1 - Math.pow(-2 * a.p + 2, 2) / 2; return Math.min(3, Math.floor(q.ph = e * 4)); }
+    const h = GOLPE.get(u.id); if (h != null) { const z = t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return c === 'cab' ? (z < 350 ? 6 : z < 800 ? 7 : 4) : z < 380 ? 5 : z < 760 ? 6 : 4; }
+    if (c === 'obra' && u.order && /road|rail|terra|imp|obra|enlace/.test(u.order.t || '')) { const z = (t / 260 + u.id * 1.7) % 4; return z < 1.4 ? 5 : z < 2.4 ? 6 : 7; }
+    if (c === 'cab') { const z = (t + u.id * 1777) % 9000; return z < 650 ? 5 : 4; }   /* de vez en cuando el caballo levanta una mano */
+    return 4;
+  }
+  /* eslora en el campo: la misma que tenía su dibujo de siempre */
+  function eslora(type, sc, F0) { sc *= 1.5; /*[barcos]*/ if (/^pir_/.test(type)) return 70 * sc * (type === 'pir_lancha' ? .7 : 1); const t = window.__nv ? __nv(type) : type, im = (UNEW_IMG[t] || UNEW_IMG[UNIT_ISO_ALIAS[t]] || [])[0]; if (!im || !im.naturalWidth) return 56 * sc; const h = Math.min(36 * sc * im.naturalHeight / 196, 62 * sc); return Math.min(clamp(h * im.naturalWidth / im.naturalHeight * 1.05, 44 * sc, 76 * sc), h * 1.08 * F0.w / F0.h); }
+  /* [obreros] cuadrilla: dos pican frente a frente, cada uno a su ritmo, y el tercero pica al fondo y a ratos sale a un lado. Unidades de la tira (la figura mide q.d.H) */
+  const OBRA = /road|rail|terra|imp|enlace/;
+  function enObra(u) {
+    const o = u.order; if (!o) return false; if (o.t !== 'obra') return OBRA.test(o.t || '');
+    try { const p = PRJ_BY[o.id || o.p || o.prj], t = p && prjTile(p); return !t || cheb(u.x, u.y, t[0], t[1]) <= 1; } catch (e) { return true; }
+  }
+  const GOLPE_MS = 1500, pica = f => f < .4 ? 5 : f < .64 ? 6 : 7;
+  function cuadrilla(g, q, u, a, s, now, atacan) {
+    const H = q.d.H, anda = a && a.moving, obra = !anda && !atacan && enObra(u), t = now + u.id * 977, L = [];
+    if (anda) for (const [x, y, tn, d] of [[-.5, -.14, 1, 1.3], [.46, -.05, 3, 2.6], [-.02, .08, 0, 0]]) { const ph = (t / 170 + d) % 4; L.push({ x, y, tn, k: Math.floor(ph), z: junta(ph), ms: 55 }); }
+    else if (obra) {
+      const c = t % 14000, va = c < 1500, viene = c >= 4200 && c < 5700, fuera = c >= 1500 && c < 4200, v = sua(va ? c / 1500 : viene ? 1 - (c - 4200) / 1500 : 0), lado = (Math.floor(t / 14000) + u.id) % 2 ? -1 : 1;   /* el tercero pica al fondo; de vez en cuando sale a un lado, descansa y vuelve */
+      if (va || viene) { const ph = (t / 190) % 4; L.push({ x: lado * .95 * v, y: -.42 + .16 * v, tn: 1, k: Math.floor(ph), z: junta(ph), ms: 55, izq: va ? lado < 0 : lado > 0 }); }
+      else if (fuera) L.push({ x: lado * .95, y: -.26, tn: 1, k: 4, ms: 130, izq: lado > 0 });
+      else L.push({ x: 0, y: -.42, tn: 1, f: (t / GOLPE_MS + .3) % 1, izq: lado > 0 });
+      L.push({ x: -.5, y: .02, tn: 0, f: (t / GOLPE_MS) % 1 }, { x: .52, y: .1, tn: 3, f: (t / (GOLPE_MS * 1.12) + .5) % 1, izq: 1 });
+    } else for (const [x, y, tn, j, izq] of [[-.4, -.14, 1, 0, 0], [.42, -.08, 3, 1, 1], [0, .08, 0, 2, 0]]) { const r = (t + j * 3700) % 11000; L.push({ x, y, tn, izq, k: atacan ? atacan : r < 1500 ? 7 : 4, ms: 120 }); }   /* de vez en cuando uno coge el pico */
+    L.forEach((m, j) => {
+      const id = u.id + '_' + j; let K = PASO.get(id); if (!K || now - K.v > 600) { if (PASO.size > 300) PASO.clear(); PASO.set(id, K = {}); } K.v = now;
+      let k = m.k, gira = 0, ms = m.ms || 90; if (m.f != null) { k = pica(m.f); gira = m.f < .4 ? -.05 * sua(m.f / .4) : m.f < .5 ? .05 * (m.f - .4) / .1 : .05 * (1 - (m.f - .5) / .5); }
+      g.save(); g.translate(m.x * H * s, m.y * H * s); if (m.izq) g.scale(-1, 1); if (gira) g.rotate(gira);
+      funde(g, q, K, k, m.z || 0, 0, 0, s * .94, m.tn, now, ms);
+      if (m.f != null && m.f >= .4 && m.f < .8) { g.shadowBlur = 0; g.shadowColor = 'transparent'; g.rotate(-gira); fxDraw(g, 'polvo', (m.f - .4) / .4, H * .42 * s, 3 * s, H * .4 * s, { base: true, alpha: .5 }); }   /* tierra que salta donde da el pico */
+      g.restore();
+    });
+  }
+  const _d = drawUnitIso;
+  drawUnitIso = function (g, type, dir, cx, by, sc, alpha, tint) {
+    if (!window.__mapUnit) {   /* figuras sueltas en batalla (mandos y apoyo) */
+      const q = window.__btSmooth && TIRA[nombre(type)] && TIRA[nombre(type)].c === 'pie' ? tira(nombre(type)) : null; if (!q) return _d.apply(this, arguments);
+      g.save(); g.globalAlpha = alpha == null ? 1 : alpha; if (tint) g.filter = 'brightness(1.3) sepia(.35) saturate(1.5)'; g.translate(cx, by); if (/w/.test(dir || '')) g.scale(-1, 1); g.imageSmoothingQuality = 'high';
+      pon(g, q, (window.__btAct || 0) > .05 ? Math.floor(performance.now() / 190) % 4 : 4, 0, 0, 36 * sc / q.d.H); g.restore(); return true;
+    }
+    const q = tira(nombre(type)); if (!q) return _d.call(this, g, type, dir, cx, by, sc * (type === 'sub_nuc' ? 1.15 : UNITS[type] && UNITS[type].kind === 'sea' ? 1.5 : 1), alpha, tint); /*[barcos]*/
+    const V = window.__VC, id = window.__mapSeed, u = V && V.cur && V.cur.u && V.cur.u.id === id ? V.cur.u : window.__anU && __anU.id === id ? __anU : null;
+    q.ph = -1; const k = u ? pasoCampo(u, q) : 4, ph = q.ph, now = performance.now(), a = u && V && V.animOf ? V.animOf(u) : null, izq = a && a.dir ? a.dir < 0 : /w/.test(dir || ''), mar = q.d.c === 'mar', s = mar ? eslora(type, sc, q.F[0]) / q.F[0].w : 36 * sc / q.d.H * (q.d.k || 1);
+    window.__skinOwner = null; g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(cx, by); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.shadowColor = 'rgba(12,9,5,.9)'; g.shadowBlur = Math.max(2, sc * 1.4); const x0 = mar ? -(q.F[0].ox + q.F[0].w / 2) * s : 0;
+    if (u && q.d === TIRA.obrero && sc >= 1.1) { cuadrilla(g, q, u, a, s, now, GOLPE.has(u.id) ? k : 0); UI.dirty = true; } else   /* [obreros] de lejos, uno solo */
+    if (u) { let K = PASO.get(u.id); if (!K || now - K.v > 600) PASO.set(u.id, K = {}); K.v = now; if (PASO.size > 300) PASO.clear(); if (ph >= 0 && q.d.c === 'cab') g.rotate(Math.sin(ph * Math.PI / 2) * .03); funde(g, q, K, k, ph >= 0 ? junta(ph) : 0, x0, 0, s, 0, now, ph >= 0 ? 55 : mar ? 260 : 130); if (now - K.t < 300) UI.dirty = true; } else pon(g, q, k, x0, 0, s);
+    g.restore(); return true;
+  };
+  { const _a = doAttack; doAttack = function (a, x, y) { try { const t = performance.now(); if (a && a.id != null) GOLPE.set(a.id, t); const L = G.umap.get(gi(x, y)) || []; for (const v of L.slice(0, 1)) if (v && v.owner !== a.owner) GOLPE.set(v.id, t + 260); if (GOLPE.size > 60) GOLPE.clear(); } catch (e) { } return _a.apply(this, arguments); }; }
+
+  // ---------- batalla ----------
+  /* Cinco figuras por tropa y 2 PV cada una (Hugo, 26-dic): cada golpe tumba a una, que se queda en el suelo donde cayó.
+     Las máquinas van con cuatro hombres: caen primero ellos y la máquina es la última. Sitio: [x, y en personas, tono]; de atrás adelante */
+  const POR = 2, PUESTO = {
+    pie: [[-.24, -.24, 1], [.2, -.21, 3], [-.4, .01, 0], [-.01, .04, 2], [.37, 0, 0]],
+    cab: [[-.2, -.3, 1], [.25, -.26, 3], [-.4, -.02, 2], [.03, .06, 0], [.43, .02, 1]]
+  }, ORDEN = [4, 2, 0, 3, 1], sua = q => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
+  const persona = (im, type) => !im ? .86 : im.__P ? im.__P / im.naturalHeight : 258 / 300 / ((window.__formK ? __formK(im, type) : 1) || 1);
+  /* la artillería de motor no tiene tira: su propia lámina hace de máquina */
+  const ENT = new Map(), entera = im => { let q = ENT.get(im); if (!q) { const w = im.naturalWidth, h = im.naturalHeight; if (!w) return null; ENT.set(im, q = { d: { H: h, c: 'maq', p: .6, fijo: 1, v: 1 }, F: Array(8).fill({ c: im, ox: -w / 2, oy: -h, w, h }) }); } return q; };
+  const claveC = (type, im, owner) => { let k = null; try { k = __caido.clave('cd_', im, type, owner); } catch (e) { } k = k ? k.slice(3) : '0_0'; return k[0] === '5' && antes65() && !(im && im === (FORM_IMG[5] || [])[3] && type !== 'obus') ? '4' + k.slice(1) : k; };
+  const cual = (q, j) => q.F.V ? q.F.V[[1, 0, 2, 3, 1][j]] : q;
+  const DOTA = ['hondero', 'arquero_largo', 'mosquetero', 'fusilero', 'paracaidista', 'infanteria_mec'];
+  function dotacion(type, k) { return tira(type === 'elefante' || type === 'carro_guerra' ? 'lancero' : type === 'mech' || type === 'icbm' ? 'infanteria_mec' : +k[0] === 4 && !antes65() || +k[0] === 4 && turnYear() < 1914 ? 'fijo_4_0' : DOTA[+k[0] || 0]); }
+  let ATL = null, IMC = {};
+  const atlas = () => { if (!ATL) { ATL = new Image(); ATL.src = 'arte/an_caidos.webp'; } return ATL.naturalWidth ? ATL : null; };
+  const lamC = k => { let q = IMC[k]; if (!q) { q = IMC[k] = new Image(); q.src = 'arte/cd_' + k + '.webp'; } return q.naturalWidth ? q : null; };
+  const pideB = (type, im, owner) => { const n = nombreB(type, im, owner), k = claveC(type, im, owner); atlas(); tira(n); if (!n || TIRA[n].c === 'maq') { dotacion(type, k); if (/^5_[23]|_3$/.test(k)) lamC(k); } };
+  /* o: type, owner, ww, hh, im, now, hp, st = dónde se apunta quién ha caído, wx, wy, sg = sitio y lado en el campo, e = { mv, act, D, tiro, apunta, hit, cubre, seed, side, huye } */
+  function tropa(g, o) {
+    const nm = nombreB(o.type, o.im, o.owner), q = nm ? tira(nm) : o.im && o.im === (FORM_IMG[5] || [])[3] ? entera(o.im) : null; if (!q) return false;
+    const c = q.d.c, e = o.e, now = o.now, cab = c === 'cab', maq = c === 'maq', per0 = o.per || o.hh * persona(o.im, o.type) * (maq && q.d.v ? .7 : 1), sd = (e.seed || 0) * 3.7 + (e.side === 'a' ? 0 : 51), st = o.st, k0 = st && st.__kc && st.__kim === o.im ? st.__kc : claveC(o.type, o.im, o.owner), L = []; if (st) { st.__kc = k0; st.__kim = o.im; }
+    if (maq) {
+      const s = per0 * (q.d.v || !o.per ? 1 : 1) / (q.d.H * (q.d.p || 1)), hw = q.F[4].w * s / 2, alta = q.F[4].h * s > per0 * 1.25, dq = dotacion(o.type, k0), x0 = per0 * (q.d.v ? -.18 : .3);   /* los blindados, más atrás: tiran de lejos */
+      if (dq) for (const [x, y, tn] of [[x0 - hw - per0 * .22, -.2, 1], [x0 - hw - per0 * .52, .04, 3], alta ? [x0 - hw * .62, .2, 0] : [x0 - hw * .5, -.24, 2], alta ? [x0 - hw * .02, .24, 2] : [x0 + hw * .2, -.27, 0]]) L.push({ q: cual(dq, L.length), x, y: y * per0, tn, per: per0 });
+      while (L.length < 4) L.push(null);
+      L.push({ q, x: x0, y: 0, tn: 0, per: per0, gran: 1 });
+    } else {
+      const per = per0 * (cab ? 1.12 : 1), an = clamp(o.ww, per * (cab ? 1.9 : 1.25), per * (cab ? 2.7 : 1.9));
+      PUESTO[cab ? 'cab' : 'pie'].forEach(([px, py, tn], j) => { const r = hs(j + sd), r2 = hs(j * 7.3 + sd); L.push({ q: cual(q, j), x: px * an + (r - .5) * per * .07, y: py * per + (r2 - .5) * per * .03, tn, per }); });
+    }
+    /* quién sigue en pie */
+    const vivos = o.hp == null ? 5 : clamp(Math.ceil(o.hp / POR - 1e-6), 0, 5), ord = maq ? [1, 0, 2, 3, 4] : ORDEN; let S = null;
+    if (st) { S = st.__f5; if (!S) S = st.__f5 = { n: vivos, vivo: [0, 1, 2, 3, 4].map(j => ord.indexOf(j) >= 5 - vivos), C: [], X: [], K: [] };
+      while (S.n > vivos) { const j = ord[5 - S.n]; S.n--; S.vivo[j] = false; cae(S, j, now); }   /* se dibuja ya desde el suelo */
+      if (S.n < vivos) { S.n = vivos; S.vivo = [0, 1, 2, 3, 4].map(j => ord.indexOf(j) >= 5 - vivos); }
+      S.k = k0; S.cab = cab; }
+    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; if (e.huye) g.scale(-1, 1);
+    const sg = (o.sg || 1) * (e.huye ? -1 : 1);
+    for (const j of L.map((m, i) => i).filter(i => L[i]).sort((a, b) => L[a].y - L[b].y)) {
+      if (S ? !S.vivo[j] : ord.indexOf(j) < 5 - vivos) continue;
+      const m = L[j], d = m.q.d, per = m.per, esMaq = d.c === 'maq', per4 = cab ? 460 : esMaq ? (d.v ? 700 : 1100) : maq ? 900 : e.huye ? 520 : 760;
+      const r = hs(j + sd), r2 = hs(j * 7.3 + sd), re = (r - .5) * 130, s = per / (d.H * (d.p || 1)) * (d.b || 1); let k = 4, x = m.x, y = m.y, esc = s * (m.gran ? 1 : 1 + m.y / per * .16), gira = 0, zz = 0, anda = 0;
+      const z = e.act && e.D ? (now - re - e.act) / e.D : 9, marcha = rev => { const ph = (now / per4 * 4 + r * 4) % 4, f = Math.floor(ph), ba = (ph - .5) * Math.PI; anda = 1; zz = junta(ph);
+        if (!d.v && !d.fijo) { if (cab) { gira = Math.sin(ba / 2) * .035; y -= (1 + Math.cos(ba / 2 - .6)) * per * .022; } else if (esMaq) { gira = Math.sin(ba / 2) * .008; y -= (1 - Math.cos(ba)) * per * .006; } else { y -= (1 - Math.cos(ba)) * per * .012; gira = .012; } }
+        if (d.fijo && !d.n && !esMaq) { const w = now / per4 * 6.283 + r * 6; y -= Math.abs(Math.sin(w)) * per * .045; gira = Math.sin(w) * .035; } return rev ? 3 - f : f; };
+      if (z >= 0 && z < 1) k = z < (cab ? .3 : .33) ? marcha() : z < .43 ? (cab ? 6 : 5) : z < .6 ? (cab ? 7 : 6) : z < .66 ? 4 : cab ? marcha() : marcha(1);   /* corre, arma el golpe, golpea y vuelve */
+      else if (e.tiro && now - re - e.tiro < 1500 && (d.t || esMaq)) { const w = now - re - e.tiro; k = w < 330 ? 6 : w < 1300 ? 7 : 4; if (w >= 0 && w < 200) x -= per * (esMaq ? .09 : .03) * Math.sin(w / 200 * Math.PI); }
+      else if (e.mv > .05) k = marcha();
+      else if (e.apunta && (d.t || esMaq)) k = 5;
+      else if (e.hit && !d.t && !cab && !esMaq) k = d.cu ? 4 : 7;
+      else if (e.cubre && !d.t && !cab && !esMaq) k = 7;
+      else if (cab && (now + r * 9000) % 8000 < 600) k = 5;
+      else if (d.t && !esMaq && (now + r * 9000 + r2 * 4000) % 7000 < 1500) k = 7;   /* los tiradores repasan el arma por turnos */
+      if (d.fijo && !d.t && z >= .4 && z < .62) { x += per * .12; gira = .07; }
+      if (e.hit) x -= per * .06 + Math.sin(now / 45 + j) * 1.5;
+      if (k === 4) { esc *= 1 + Math.sin(now / 820 + r * 9) * .004; y += Math.sin(now / 820 + r * 9) * .4; }   /* respiran */
+      if (d.v && e.mv > .05) y += Math.sin(now / 37 + j) * .8;
+      if (S && o.wx != null) S.X[j] = { X: o.wx + sg * m.x, Y: o.wy + m.y, sg, q: m.q, esc, per, tn: m.tn, gran: m.gran, j };
+      const K = S ? S.K[j] || (S.K[j] = {}) : {}, dur = anda ? (cab ? 60 : 75) : 130;
+      if (gira) { g.save(); g.translate(x, y); g.rotate(gira); funde(g, m.q, K, k, zz, 0, 0, esc, m.tn, now, dur); g.restore(); } else funde(g, m.q, K, k, zz, x, y, esc, m.tn, now, dur);
+    }
+    g.restore(); return true;
+  }
+  /* carros de combate y robots: no embisten, disparan desde su sitio (Hugo, 26-dic) */
+  const dispara = f => { try { const im = formImg(f.u.owner, f.u.type), n = nombreB(f.u.type, im, f.u.owner); return n === 'tanque' || n === 'panzer' || n === 'mech' || n === 'icbm' || !!im && im === (FORM_IMG[5] || [])[2]; } catch (e) { return false; } };
+  /* apunta una baja en el sitio donde estaba la figura */
+  function cae(S, j, now) { const p = S.X[j]; if (p) S.C.push(Object.assign({ t: now }, p)); }
+  /* los caídos de una tropa, en coordenadas del campo y por debajo de los que siguen en pie */
+  function suelo(g, st, now) {
+    const S = st && st.__f5; if (!S || !S.C.length) return; const A = atlas(), e = S.k[0], c = S.k[2];
+    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    for (const p of S.C.slice().sort((a, b) => a.Y - b.Y)) {
+      const a = now - p.t, al = 1 - sua((a - 170) / 170), ca = sua((a - 110) / 200);
+      const kb = p.gran ? null : S.cab ? (SUELTO[S.k] && /^\D|_2$/.test(S.k) ? S.k : e + '_2') : /^\D/.test(S.k) ? '0_1' : e === '5' ? '5_0' : c === '0' || c === '1' ? S.k : e + (e === '4' || e === '3' ? '_0' : '_1'), z = kb && (SUELTO[kb] || SUELTO['4_2']), G = p.gran && !p.q.d.v && lamC(S.k);
+      if (ca > 0) { g.save(); g.globalAlpha = ca; g.translate(p.X, p.Y); if ((p.sg < 0) !== (!p.gran && p.j % 2 === 1)) g.scale(-1, 1);
+        if (G) { const w = Math.max(p.q.F[4].w * p.esc * (p.q.d.v ? .95 : 1.1), 1), h = w * G.naturalHeight / G.naturalWidth; g.drawImage(G, -w / 2, -h + 8, w, h); }
+        else if (p.gran && p.q.d.v) { g.save(); g.rotate(.035); pon(g, p.q, 4, 0, p.per * .05, p.esc, 4); g.restore(); }   /* carro destruido: el mismo, quemado */
+        else if (z && A) { const k = p.per / (S.cab ? 1.12 : 1) / z[4]; g.drawImage(A, z[0], z[1], z[2], z[3], -z[2] * k / 2, -z[3] * k + p.per * (S.cab ? .12 : .06), z[2] * k, z[3] * k); }
+        g.restore(); }
+      if (al > 0) { g.save(); g.globalAlpha = al; g.translate(p.X, p.Y); if (p.sg < 0) g.scale(-1, 1); pon(g, p.q, S.cab || p.q.d.cu ? 4 : 7, 0, 0, p.esc, p.tn); g.restore(); }
+    }
+    g.restore();
+  }
+  /* la tropa ha muerto: caen los que quedaban. false si no se dibuja por figuras */
+  function muere(st, now) { const S = st && st.__f5; if (!S) return false; S.vivo.forEach((v, j) => { if (v) { S.vivo[j] = false; cae(S, j, now); } }); S.n = 0; return S.C.length > 0; }
+  if (typeof window.__btForm === 'function') { const _f = window.__btForm; window.__btForm = function (g, im, ww, hh, f, now) {   /* batallas de pilas y automáticas */
+    try { const a = f.act || 0; let v0 = null, e = f.type && { mv: 0, hit: f.flash, seed: f.seed, side: f.side };
+      if (e) { const M = window.__anM || (window.__anM = new Map()), id = f.side + f.seed + f.type, v = M.get(id) || { a: 0, t: 0 }; if (a > 0 && !v.a) v.t = now; v.a = a > 0 ? 1 : 0; const X = f.x + (f.sc != null ? a * f.dir * 6 : 0), Y = f.y + 6; if (v.ult == null || Math.abs(now - v.ult) > 1500) v.__f5 = null; v.ult = now; v.X = X; v.Y = Y; v0 = v; M.set(id, v); if (v.__f5 && v.__f5.C.length) { g.save(); if (f.dir < 0) g.scale(-1, 1); g.translate(-X, -Y); g.filter = 'none'; suelo(g, v, now); g.restore(); } if (M.size > 40) M.clear(); const q = TIRA[nombreB(f.type, im, f.owner)]; if (a > 0 && q) { if (q.t || q.c === 'maq') { e.tiro = v.t + 150; e.apunta = now < v.t + 150; } else { e.act = v.t; e.D = 1000; } }
+        if (tropa(g, { type: f.type, owner: f.owner, ww, hh, im, now, e, st: v0, hp: f.hpf == null ? null : f.hpf * HP_MAX, wx: v0 && v0.X, wy: v0 && v0.Y, sg: f.dir < 0 ? -1 : 1 })) return; } } catch (x) { console.error('[animacion]', x); }
+    return _f.apply(this, arguments); }; }
+  { const _s = stkPlay; stkPlay = function (B) { try { for (const e of B.a.units.concat(B.d.units)) { const m = formImg(e.u.owner, e.u.type); m ? pideB(e.u.type, m, e.u.owner) : tira(nombre(e.u.type)); } } catch (e) { } return _s.apply(this, arguments); }; }
+  if (window.__caido && __caido.fig) { const _g = __caido.fig; __caido.fig = function (g, f, now) { try { const v = f.form && window.__anM && __anM.get(f.side + f.seed + f.type); if (v && v.__f5 && Math.abs(now - v.ult) < 1500 && muere(v, now)) { v.ult = now; suelo(g, v, now); return true; } } catch (x) { console.error('[animacion]', x); } return _g.apply(this, arguments); }; }
+  /* general, monje y médico en la batalla de frentes: esperan y, al actuar (s.anT), arengan, bendicen o curan */
+  function apoyo(g, s, x, y, k, izq, now) {
+    const q = tira(nombre(s.u.type)); if (!q || q.d.c !== 'pie') return false; const z = s.anT ? now - s.anT : 9e9, gen = s.k === 'gen', r = (now + (s.u.id || 0) * 1300) % 9000;
+    const f = z < 700 ? (gen ? 6 : 5) : z < 2600 ? (gen ? 7 : 6) : gen && r < 2600 ? 5 : s.k === 'monk' && r < 1800 ? 7 : 4, e = 111 * k / q.d.H * (1 + (f === 4 ? Math.sin(now / 820 + (s.u.id || 0)) * .004 : 0));
+    g.save(); g.translate(x, y); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; pon(g, q, f, 0, 0, e); g.restore(); return true;
+  }
+  /* barcos en batalla: el lienzo del fotograma que toca, con las medidas del primero para que el casco no se mueva */
+  const ESL = { coca: .8, barco_tortuga: .9 };
+  function barco(f, now) {
+    const q = tira(nombre(f.type)); if (!q || q.d.c !== 'mar') return null; const r = q.d.r, sd = (f.seed || 0) * 137 + (f.dir < 0 ? 90 : 0), ac = f.act || 0;
+    const k = f.caido != null ? 7 : f.flash ? 6 : ac > .02 ? (q.d.v && ac > .75 ? 6 : Math.floor((now + sd) / (r ? 150 : 240)) % 4) : f.hpf != null && f.hpf < .45 ? 7 : Math.floor((now + sd) / (r ? 330 : 620)) % 4, F0 = q.F[0];
+    const id = 'b' + sd + f.type; let K = PASO.get(id); if (!K || Math.abs(now - K.v) > 600) PASO.set(id, K = {}); K.v = now;
+    return { K, now, complete: true, naturalWidth: F0.w, naturalHeight: F0.h, __an: 1, q, k, L: ESL[f.type] || (window.__PIRL || {})[f.type] || 0 };
+  }
+  const ponBarco = (g, a, Lh, hh) => { const F0 = a.q.F[0], s = Lh / F0.w; funde(g, a.q, a.K, a.k, 0, -(F0.ox + F0.w / 2) * s, -(F0.oy + F0.h) * s, s, 0, a.now, 200); };
+  /*[barcos]*/ const FICHA = {};
+  function ficha(type, im, owner) {
+    const n = nombreB(type, im, owner), q = n && tira(n); if (!q || TIRA[n].fijo) return null; if (FICHA[n]) return FICHA[n];
+    const F = q.F[4], maq = q.d.c === 'maq', L = maq ? [[0, 0, 1]] : [[-.3, -.1, .94], [.3, -.08, .94], [0, 0, 1]], k = 88 / (F.h * 1.06), c = document.createElement('canvas'); c.width = Math.round(Math.min(168, (F.w + (maq ? 0 : q.d.H * .7)) * k)); c.height = 88;
+    const g = c.getContext('2d'), e = Math.min(k, maq ? c.width / F.w : k); g.imageSmoothingQuality = 'high'; for (const [x, y, z] of L) g.drawImage(F.c, c.width / 2 - F.w * e * z / 2 + x * q.d.H * k, 88 - F.h * e * z + y * 30, F.w * e * z, F.h * e * z);
+    try { return FICHA[n] = c.toDataURL('image/png'); } catch (x) { return null; }
+  }
+  window.__anim = { ficha, dispara, suelo, muere, pideB, nombreB, apoyo, barco, ponBarco,  tropa, tiene: t => { const n = nombre(t); return !!(n && IM[n] && IM[n].F); }, pide: t => tira(nombre(t)), nombre, TIRA, IM };
+})();
+/* [/animacion] */
+/* [tactica] estilos de la batalla por frentes: plan del general, probabilidad y decisión al ganar */
+(function () {
+  const css = document.createElement('style'); css.id = 'tc-css';
+  css.textContent = `.bi{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;vertical-align:middle;font-style:normal}.bi svg{width:100%;height:100%;display:block}
+  .frx .frx-side{min-width:150px;pointer-events:auto;padding:6px 12px 8px}.tc-g{font-style:normal;color:#ffd36a}
+  .frx .tc-ic{width:58px!important;height:52px;padding:0;display:flex;align-items:center;justify-content:center}.frx .frx-form .go.tc-ic{width:74px!important;height:auto;align-self:stretch}
+  .frx .frx-form .fm{width:auto;padding:4px 10px;display:flex;align-items:center}.frx .frx-form .fm svg{margin:0;width:112px;height:44px}
+  .tc-plan{position:absolute;left:50%;top:82px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;pointer-events:auto}.tc-plan b{color:#ffd36a;font-size:22px;text-shadow:0 1px 4px #000}
+  .tc-plan button{background:linear-gradient(#3a3020,#211b10);border:1px solid #6b5a33;cursor:pointer}.tc-plan button.on{border:2px solid #ffd36a;box-shadow:0 0 12px rgba(255,211,106,.5)}.tc-plan button:not(.on) .bi{opacity:.6}.tc-plan button:hover .bi{opacity:1}
+  .frx .frx-ord .tc-bplan{border-color:#b98f3a;border-style:dashed}.frx .frx-ord button[disabled] .bi{opacity:.45}
+  .frx .br-turno{background:rgba(14,16,22,.8);padding:6px 8px}.frx .br-turno:not(.elige){display:none!important}.br-turno .q,.br-turno .av,.br-turno .o span,.br-turno .o kbd{display:none}.br-turno .o{margin-top:0}
+  .frx .br-turno .o button{min-width:92px;min-height:44px;padding:3px 10px;justify-content:center;gap:6px}.br-turno .o em.tc-p{font:700 15px Georgia,serif;color:#ffe9a8;white-space:nowrap}
+  .frx .frx-cmd .frx-card{flex:0 1 96px;padding:4px 6px}.frx .frx-cmd .frx-card.sup{flex:0 0 76px}.frx-card .m{height:42px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}.tc-mi{height:100%;max-width:100%;object-fit:contain;object-position:50% 100%}span.tc-mi{display:inline-flex}.frx-card.sup .bi{width:auto;height:100%}span.tc-mi svg{height:100%;width:auto}
+  .frx .frx-card .l{display:flex;align-items:center;gap:4px;height:15px;color:#ffd36a}.frx .frx-card .l svg:not([viewBox="0 0 22 14"]){width:15px;height:15px}
+  .frx .br-bots{grid-template-columns:auto auto}.frx .br-bots button{width:48px;height:44px;padding:0;text-align:center;font:700 16px Georgia,serif}.br-bots .bi{width:26px;height:26px}
+  .frx .frx-end{min-width:0;padding:12px 22px 16px;max-width:calc(100% - 24px);box-sizing:border-box}.frx-end h2 .bi{width:52px;height:52px}
+  .tc-ba{display:flex;gap:18px;align-items:center;border-left:5px solid;padding:3px 0 3px 10px;margin:6px 0;flex-wrap:wrap}.tc-ba .g{display:flex;align-items:center;gap:6px;height:40px}.tc-ba b{font-size:19px;color:#efe6cf}.tc-ba .bi{width:28px;height:28px}.tc-ba .tc-mi{height:38px;max-width:64px}
+  .tc-fin{display:flex;gap:12px;justify-content:center;margin-top:12px}.frx .frx-end .tc-fin button{width:112px;margin:0;color:#ffe9a8;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:8px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font:700 18px Georgia,serif}.tc-fin button:hover{border-color:#ffd36a!important;filter:brightness(1.15)}.tc-fin b{display:flex;align-items:center;gap:3px}.tc-fin b svg{width:18px;height:18px}
+  .tc-res{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:22px;color:#ffe9a8}.tc-res .mal{color:#ff9a7a}.frx .tc-si{padding:4px 26px}
+  .tc-nota{position:fixed;z-index:99999;max-width:min(300px,calc(100vw - 16px));background:rgba(14,15,18,.96);border:1px solid #8f7b45;color:#efe6cf;font:14px/1.35 Georgia,serif;padding:8px 12px;pointer-events:none}
+  #bt-ov .btx-info .l1{display:flex;align-items:center;gap:6px;font-size:20px}#bt-ov .btx-info canvas{width:40px;height:40px}#bt-ov .btx-info{padding:4px 12px}#bt-ov .br-velmar,#bt-ov .bt-au{min-width:44px;min-height:40px;font-size:16px!important}#bt-ov .br-velmar{bottom:54px}
+  /* con el móvil de pie, un teléfono que gira recuerda unos segundos que la batalla se ve mejor apaisada */
+  @keyframes tc-gira{0%,15%{transform:rotate(0)}50%,85%{transform:rotate(-90deg)}100%{transform:rotate(-90deg)}}@keyframes tc-fuera{0%,82%{opacity:1}100%{opacity:0;visibility:hidden}}
+  @media (orientation:portrait) and (max-width:640px){.frx::after{content:'';position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;z-index:9;pointer-events:none;border-radius:50%;background:rgba(18,14,8,.9) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23ffd36a' stroke-width='2' stroke-linecap='round'%3E%3Crect x='11' y='7' width='10' height='18' rx='2'/%3E%3Cpath d='M15 22h2'/%3E%3C/svg%3E") center/84px no-repeat;box-shadow:0 0 0 2px #ffd36a;animation:tc-gira 1.6s ease-in-out 2,tc-fuera 3.4s linear forwards}}
+  @media (max-width:640px){.frx .tc-plan{top:148px}.frx .tc-ic{flex:1 1 0;width:auto!important}.tc-plan button.tc-ic{flex:none;width:66px!important}.frx .frx-form .fm{flex:1 1 0;padding:4px}.frx .frx-form .fm svg{width:100%;height:auto}.frx .frx-form .go.tc-ic{flex:0 0 62px;width:62px!important;padding:0}.frx .frx-form{flex-wrap:nowrap;top:70px}.frx .frx-ord{top:70px!important}.frx .br-turno{left:50%;right:auto;transform:translateX(-50%)}.frx .br-turno .o button{min-width:84px}.frx .frx-cmd .frx-card{flex:1 1 40px;padding:3px}.frx .frx-cmd .frx-card.sup{flex:1 1 40px}.frx-card .m{height:30px}.frx .br-bots button{height:44px;width:auto}.tc-ba .tc-mi{max-width:46px}.frx .frx-end .tc-fin button{width:auto;flex:1 1 90px}}
+  @media (max-height:520px) and (min-width:641px){.frx .tc-ic{height:44px}.frx .frx-side{min-width:110px;width:auto}.frx .frx-form .fm{width:auto;height:44px;min-height:0;box-sizing:border-box;padding:2px 8px}.frx .frx-form .fm svg{width:84px;height:32px}.frx .frx-form .go.tc-ic{align-self:auto;height:44px;min-height:0}.tc-plan{top:58px}.frx .frx-ord button.tc-ic,.frx .frx-ord button{width:92px!important;min-width:0}.frx-card .m{height:28px}.frx .frx-cmd .frx-card{flex:0 1 72px}.frx .br-bots button{height:44px}.frx .frx-end h2{font-size:22px;margin:0 0 2px}.frx .frx-end{padding:6px 16px 10px}.tc-ba{flex-wrap:nowrap;margin:3px 0}.tc-ba .g{height:30px}.tc-ba .tc-mi{height:28px;max-width:40px}.tc-fin{margin-top:6px}}
+  @media (max-height:520px) and (min-width:641px) and (max-width:760px){.frx .frx-side{min-width:84px;padding:6px 8px}.frx .frx-form .fm svg{width:70px}.frx .frx-form .go.tc-ic{width:60px!important}.frx .frx-ord button.tc-ic,.frx .frx-ord button{width:76px!important}}`;
+  document.head.appendChild(css);
+  /* en pantallas táctiles no hay ratón: dejar el dedo encima de un icono enseña su nota (y no lo pulsa) */
+  let t = 0, n = null, no = 0; const fuera = () => { clearTimeout(t); if (n) { n.remove(); n = null; } };
+  document.addEventListener('pointerdown', ev => { fuera(); if (ev.pointerType === 'mouse' || !ev.target.closest) return; const e = ev.target.closest('.frx [title],#bt-ov [title]'); if (!e) return;
+    t = setTimeout(() => { no = 1; n = document.createElement('div'); n.className = 'tc-nota'; n.textContent = e.title; document.body.appendChild(n); const r = e.getBoundingClientRect(), y = r.bottom + 8; n.style.left = Math.max(8, Math.min(innerWidth - n.offsetWidth - 8, r.left + r.width / 2 - n.offsetWidth / 2)) + 'px'; n.style.top = (y + n.offsetHeight > innerHeight - 8 ? r.top - n.offsetHeight - 8 : y) + 'px'; }, 420); }, true);
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { clearTimeout(t); if (n) setTimeout(fuera, 1600); setTimeout(() => { no = 0; }, 60); }, true);
+  document.addEventListener('click', ev => { if (no) { no = 0; ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+  document.addEventListener('contextmenu', ev => { if (n) ev.preventDefault(); }, true);
+})();
+/* [/tactica] */
+/* [cronica_batallas] Las grandes batallas se recuerdan.
+   - Una batalla grande en la que luchas recibe nombre («Batalla de Toledo», «Segundo asalto a Granada»). El sitio sale de la
+     ciudad más cercana de la partida; si no hay, del gazetero real del juego (geoTable) con los nombres de su época; si no,
+     del rumbo desde la ciudad conocida más próxima. Nunca se inventa un topónimo.
+   - El Libro de la Crónica guarda una entrada (CRONICA.addPage): quién contra quién, quién mandaba, qué la decidió y las bajas.
+   - Las supervivientes que lucharon guardan u.hist = [{ n, l, y, w }] (las 4 últimas; con general lucha el ejército entero) y su ficha lo cuenta.
+   G.bats = { clave: { n nombre, b base, o ordinal, l lugar, y año, t turno, x, y0, a, d, r resultado } } (se guarda; objeto y no lista para
+   que el modo de dos jugadores lo una bien). window.__BAT.nombra(B) da el nombre que tendrá una batalla sin escribir nada. */
+(function () {
+  if (typeof stkApply !== 'function' || window.__BAT) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const human = f => typeof __cH === 'function' ? __cH(f) : f === G.human;
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  const lista = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + L(' y ', ' and ') + a[a.length - 1];
+  const NUM = L(['ninguna', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce'], ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']);
+  const num = n => NUM[n] || String(n);
+  const anio = y => typeof yearStr === 'function' ? yearStr(y) : String(y);
+
+  // ---------- nombres con su artículo ----------
+  /* tropas en plural: [género, español, inglés]; la «s» final marca las que se dicen en singular */
+  const U = {
+    ballestero: ['m', 'ballesteros', 'crossbowmen'], piquero: ['m', 'piqueros', 'pikemen'], granadero: ['m', 'granaderos', 'grenadiers'], lancero: ['m', 'lanceros', 'spearmen'], arquero: ['m', 'arqueros', 'archers'],
+    caballero: ['m', 'jinetes', 'horsemen'], canon: ['m', 'cañones', 'cannons'], mosquetero: ['m', 'mosqueteros', 'musketeers'], fusilero: ['m', 'fusileros', 'riflemen'], tanque: ['m', 'tanques', 'tanks'],
+    infanteria_mec: ['f', 'infantería mecanizada', 'mechanized infantry', 's'], obus: ['m', 'obuses', 'howitzers'], mech: ['m', 'mechs', 'mechs'], partisano: ['m', 'partisanos', 'partisans'], espadachin: ['m', 'espadachines', 'swordsmen'],
+    catapulta: ['f', 'catapultas', 'catapults'], hondero: ['m', 'honderos', 'slingers'], legionario: ['m', 'legionarios', 'legionaries'], elefante: ['m', 'elefantes de guerra', 'war elephants'], canon_campo: ['f', 'artillería de campaña', 'field artillery', 's'],
+    francotirador: ['m', 'francotiradores', 'snipers'], paracaidista: ['m', 'paracaidistas', 'paratroopers'], hombre_armas: ['m', 'hombres de armas', 'men-at-arms'], arquero_largo: ['m', 'arqueros de arco largo', 'longbowmen'],
+    caballero_pesado: ['m', 'caballeros', 'knights'], fundibulo: ['m', 'fundíbulos', 'trebuchets'], jinete_arquero: ['m', 'jinetes arqueros', 'horse archers'], holkan: ['m', 'guerreros holkan', 'holkan warriors'], impi: ['m', 'guerreros impi', 'impi warriors'],
+    hoplita: ['m', 'hoplitas', 'hoplites'], inmortal: ['m', 'inmortales', 'Immortals'], arquero_kush: ['m', 'arqueros de Kush', 'Kushite archers'], carro_guerra: ['m', 'carros de guerra', 'war chariots'], chu_ko_nu: ['m', 'ballesteros de repetición', 'repeating crossbowmen'],
+    samurai: ['m', 'samuráis', 'samurai'], guerrero_jaguar: ['m', 'guerreros jaguar', 'jaguar warriors'], hondero_inca: ['m', 'honderos incas', 'Inca slingers'], rajput: ['m', 'guerreros rajput', 'Rajput warriors'], jinete_mandinga: ['m', 'jinetes mandingas', 'Mandinka horsemen'],
+    tercio: ['m', 'tercios', 'tercios'], conquistador: ['m', 'conquistadores', 'conquistadors'], jenizaro: ['m', 'jenízaros', 'Janissaries'], husar_alado: ['m', 'húsares alados', 'winged hussars'], cosaco: ['m', 'cosacos', 'Cossacks'],
+    casaca_roja: ['m', 'casacas rojas', 'redcoats'], granadero_guardia: ['m', 'granaderos de la Guardia', 'Guard grenadiers'], fusilero_adua: ['m', 'fusileros etíopes', 'Ethiopian riflemen'], panzer: ['m', 'panzer', 'panzers']
+  };
+  // «tus jinetes», «los arqueros enemigos»: { t texto, s singular, f femenino }
+  function tropa(tipo, mia) {
+    const d = U[tipo] || ['f', 'tropas', 'troops'], s = d[3] === 's', f = d[0] === 'f';
+    if (EN) return { t: (mia ? 'your ' : 'the enemy ') + d[2], s, f };
+    return { t: mia ? (s ? 'tu ' : 'tus ') + d[1] : (s ? 'la ' : f ? 'las ' : 'los ') + d[1] + (s ? ' enemiga' : f ? ' enemigas' : ' enemigos'), s, f };
+  }
+  // «el Califato», «los visigodos y reinos cristianos», «la España borbónica», «Cartago»
+  function pueblo(n) {
+    if (EN) {
+      if (/^the /i.test(n)) return 'the ' + n.slice(4); if (/^(Teotihuacan|Mapungubwe)/.test(n)) return n; if (/^(Bantu farmers|Greek cities)/.test(n)) return 'the ' + n; if (/^Peoples of/.test(n)) return 'the p' + n.slice(1);
+      if (/ (Spain|Japan|France|Egypt|Persia|Italy|Ethiopia|Mexico|Morocco|Brazil|Portugal|Poland|Mongolia|India|Britain|England|China|Mesopotamia|Greece|Vietnam)( |$)/.test(' ' + n + ' ') && !/^(Empire|Kingdom|Commonwealth|Khedivate|Sultanate|Tsardom)/.test(n)) return n;
+      return /Empire|Caliphate|Kingdom|Monarchy|dynasty|Republic|Commonwealth|Union|Khedivate|Pashalik|Tsardom|Principality|Sultanate|Netherlands|paramountcy|civilization|Colony|colony|Yuan|Maya\b/i.test(n) || /^\S*[a-z]s\b/.test(n) && !/^(Wales|Honduras)/.test(n) || /(s|Tang|Song|Nguni)$/.test(n) && / /.test(n) ? 'the ' + n : n;
+    }
+    if (/^(Los|Las) /.test(n)) return n[0].toLowerCase() + n.slice(1);
+    const p = n.split(' '), w = p[0], solo = p.length < 2 || p[1] === 'y';
+    if (n === 'Estados Unidos' || n === 'Marruecos') return n;
+    if (n === 'Trece Colonias') return 'las ' + n;
+    if (/^(Imperio|Reino|Califato|Sacro|Jedivato|Bajalato|Zarato|Sultanato|Kaganato|Tawantinsuyu)$/.test(w) || /^Gran Principado/.test(n)) return 'el ' + n;
+    if (/^(Monarquía|Dinastía|Mancomunidad|República|Civilización|Colonia|Unión|Confederación|Commonwealth)$/.test(w)) return 'la ' + (/^(Dinastía|Civilización|Colonia)$/.test(w) ? n[0].toLowerCase() + n.slice(1) : n);
+    if (/^(Ciudades|Ciudades-estado|Colonias|Jefaturas)$/.test(w)) return 'las ' + n[0].toLowerCase() + n.slice(1);
+    if (/^Países/.test(w) || /^(Tang|Gupta) y/.test(n)) return 'los ' + n;
+    if (/[aeo]s$/.test(w) && w.length > 4 && w !== 'Marruecos') return 'los ' + n.replace(/(^|\s)(\p{Lu})(\p{Ll}+s)(?=\s|$)/gu, (m, a, b, c) => /^(Habsburgos|Marruecos|Dos)$/.test(b + c) ? m : a + b.toLowerCase() + c);
+    if (!solo) { if (/^(Egipto|Japón|Brasil|Marruecos|Portugal|Vietnam|México|Irán|Sudán|Perú|Yuan)$/.test(w)) return 'el ' + n; if (/^(España|Francia|Persia|Italia|Etiopía|Mesopotamia|Polonia|Mongolia|China|India|Grecia|Britania|Inglaterra|Rusia|Alemania)$/.test(w)) return 'la ' + n; }
+    return n;
+  }
+  const de = s => /^el /.test(s) ? 'del ' + s.slice(3) : 'de ' + s;
+  // quién manda: «Harún al-Rashid», «el comandante de Toledo» o, sin nombre, «su general»
+  function mando(g) {
+    if (g.nm) return /^(Comandante|Almirante|General|Commander|Admiral)( |$)/.test(g.nm) && / /.test(g.nm) ? L('el ', 'the ') + g.nm[0].toLowerCase() + g.nm.slice(1) : /^(Almirante|General|Admiral)$/.test(g.nm) ? null : g.nm;
+    return null;
+  }
+  const cargo = g => g.tipo === 'almirante' || (UNITS[g.tipo] || {}).almDe ? L('almirante', 'admiral') : 'general';
+
+  // ---------- el sitio ----------
+  const RUMBO = L(['norte', 'nordeste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'], ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']);
+  const T0 = (n, fn) => { try { return fn(); } catch (e) { return n; } };
+  function gazetero(x, y, yr) {   // lugar real a menos de unos 150 km, con el nombre que tenía en ese año
+    if (G.rand) return null;
+    const geo = geoTable(), S = gazetero.s || (gazetero.s = {}), viejo = yr < 500, k = viejo ? 'v' : 'n';
+    if (!S[k]) { const s = S[k] = new Map(), add = (a, key) => { for (const c of a || []) { const n = typeof c === 'string' ? c : c[0]; if (geo[n]) { if (!s.has(n)) s.set(n, new Set()); s.get(n).add(key); } } };
+      for (const F of FACTIONS) { if (viejo) { add(F.namesE, F.key); add(F.startE && F.startE[0], F.key); add(F.startE && F.startE[1], F.key); } else { add(F.names, F.key); add(F.start, F.key); add(REAL_CITIES[F.key], F.key); } } }
+    const lon = xToLon(x), lat = yToLat(y), cl = Math.cos(lat * Math.PI / 180), hay = new Set(G.cities.map(c => c.name)), AMER = ['mes', 'inc', 'may'];
+    let b = null, bd = 1.4;
+    for (const [n, ks] of S[k]) {
+      let dl = Math.abs(geo[n][0] - lon); if (dl > 180) dl = 360 - dl; const d = Math.hypot(dl * cl, geo[n][1] - lat); if (d >= bd || hay.has(n)) continue;
+      if (yr < 1500 && (geo[n][0] < -32 || geo[n][0] > 112 && geo[n][1] < -10) && !AMER.some(q => ks.has(q))) continue;   // ciudad colonial antes de su tiempo
+      const m = epoca(n, yr); if (!m) continue; b = m; bd = d;
+    }
+    return b;
+  }
+  function epoca(n, yr) {   // el nombre de ese lugar en ese año, o null si aún no existía o ya no
+    const f = T0(null, () => H24_FOUND[n]), g = T0(null, () => H24_GONE[n]); if (f != null && yr < f || g != null && yr > g) return null;
+    const r = T0(null, () => RUIN[n]); if (r && yr > r[0]) return r[1];
+    const e = T0(null, () => NAME_ERA[n]); if (e && yr < e[0]) return e[1];
+    for (const q of T0(null, () => H24_NAMES[n]) || []) { if (q[1] == null) { if (yr >= q[2]) return q[3]; } else if (yr < q[0]) return q[1]; }
+    return n;
+  }
+  function sitio(x, y, mar) {   // { l nombre del lugar, tx con su preposición, c si es una ciudad que se asalta }
+    const c0 = G.cmap.get(gi(x, y)); if (c0) return { l: c0.name, c: c0 };
+    const lat = yToLat(y), cl = Math.max(.2, Math.cos(lat * Math.PI / 180)); let b = null, bd = 1e9;
+    for (const c of G.cities) { let dx = Math.abs(c.x - x); if (dx > MAP_W / 2) dx = MAP_W - dx; const dy = Math.abs(c.y - y); if (Math.max(dx, dy) > 30) continue;
+      if (Math.max(dx, dy) > 5 && G.explored && !G.explored[gi(c.x, c.y)]) continue; const d = Math.hypot(dx, dy); if (d < bd) { bd = d; b = c; } }
+    const cerca = b ? Math.max(Math.min(Math.abs(b.x - x), MAP_W - Math.abs(b.x - x)), Math.abs(b.y - y)) : 99;
+    if (cerca <= (mar ? 5 : 4)) return { l: b.name, tx: L('de ', 'of ') + b.name };
+    const g = T0(null, () => gazetero(x, y, turnYear(G.turn))); if (g) return { l: g, tx: L('de ', 'of ') + g };
+    if (b) { let dl = xToLon(x) - xToLon(b.x); if (dl > 180) dl -= 360; if (dl < -180) dl += 360; const r = RUMBO[(Math.round(Math.atan2(dl * cl, lat - yToLat(b.y)) / (Math.PI / 4)) + 8) % 8];
+      return { l: L(`${r} de ${b.name}`, `${r} of ${b.name}`), tx: L(`al ${r} de ${b.name}`, `${r} of ${b.name}`) }; }
+    return { l: '', tx: mar ? L('en alta mar', 'on the high seas') : L('en campo abierto', 'in open country') };
+  }
+  const ORD = L([['', ''], ['Segunda', 'Segundo'], ['Tercera', 'Tercer'], ['Cuarta', 'Cuarto'], ['Quinta', 'Quinto'], ['Sexta', 'Sexto'], ['Séptima', 'Séptimo'], ['Octava', 'Octavo'], ['Novena', 'Noveno'], ['Décima', 'Décimo']],
+    ['', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'].map(s => [s, s]));
+  function bautiza(B) {
+    const agua = isWaterT(G.terrain[gi(B.x, B.y)]), s = sitio(B.x, B.y, agua), as = !!s.c;
+    const b = as ? L('Asalto a ', 'Assault on ') + s.l : agua ? L('Batalla naval ', 'Naval Battle ') + s.tx : L('Batalla ', 'Battle ') + s.tx;
+    let o = 1; const H = G.bats || {}; for (const k in H) if (H[k].b === b) o = Math.max(o, (H[k].o || 1) + 1);
+    let n = b; if (o > 1) { const q = ORD[o - 1]; n = q ? q[as ? 1 : 0] + ' ' + (EN ? b : b[0].toLowerCase() + b.slice(1)) : `${b} (${o}${L(as ? '.º' : '.ª', '')})`; }
+    return { n, b, o, l: s.l, c: s.c || null, agua };
+  }
+
+  // ---------- la batalla, antes y después ----------
+  /* el almirante es su barco: cuenta como nave, además de mandar */
+  const esTropa = t => { const q = UNITS[t]; return !!q && (!q.leader || !!q.almDe) && !q.monk && !q.healer; };
+  function antes(B) {
+    const S = {};
+    for (const k of ['a', 'd']) {
+      const s = B[k], g = s.lead && s.lead.hp > 0 && !s.lead.dead ? s.lead : s.lead && s.units.some(e => e.u === s.lead) ? s.lead : null;
+      S[k] = { f: s.owner, g: g ? { u: g, nm: g.nm, tipo: g.type } : null, us: s.units.map(e => ({ e, u: e.u, t: e.u.type, tr: esTropa(e.u.type) })) };
+      S[k].n = S[k].us.filter(q => q.tr).length;
+    }
+    // hasta aquí es barato: casi todas las batallas del turno se descartan ya
+    const n = S.a.n + S.d.n, conMando = S.a.g && S.a.n >= 4 && S.d.n >= 2 || S.d.g && S.d.n >= 4 && S.a.n >= 2;
+    if (n < 5 && !conMando) return null;
+    S.mando = conMando; S.nombre = bautiza(B); S.def = __bandoB(B.d); S.ata = __bandoB(B.a); return S;
+  }
+  function despues(B, S) {
+    let caidas = 0;
+    for (const k of ['a', 'd']) { const s = S[k]; s.m = s.h = s.p = s.c = s.v = 0;
+      for (const q of s.us) { const e = q.e, u = q.u;
+        q.fin = e.gone === 'cap' ? 'p' : e.gone === 'conv' ? 'c' : u.dead || u.hp <= 0 ? 'm' : e.gone ? 'h' : 'v'; if (q.tr) s[q.fin]++; }
+      if (s.g) { const q = s.us.find(z => z.u === s.g.u); s.g.fin = q ? q.fin : 'v'; }
+      caidas += s.m + s.h + s.p + s.c; }
+    if (!(S.a.n + S.d.n >= 5 && caidas >= 2) && !S.mando) return false;
+    const tk = B.__tac && B.__tac.momento;
+    S.r = B.__noche || tk && tk.k === 'noche' ? 'noche' : B.aWin ? 'a' : S.a.v && S.d.v ? (B.retreated ? 'ret' : 'nadie') : 'd';
+    return true;
+  }
+
+  // ---------- el momento que la decidió ----------
+  const FRENTE = L(['en el flanco izquierdo', 'en el centro', 'en el flanco derecho'], ['on the left flank', 'in the centre', 'on the right flank']);
+  function momento(B, S, hs) {
+    const gana = S.r === 'a' ? 'a' : S.r === 'd' || S.r === 'ret' ? 'd' : null, pierde = gana === 'a' ? 'd' : 'a';
+    const muerte = k => { const g = S[k].g; g.dicho = 1; const m = mando(g), mio = k === hs;
+      return mio ? L(`la muerte de tu ${cargo(g)}${m ? ', ' + m + ',' : ''}`, `the death of your ${cargo(g)}${m ? ', ' + m + ',' : ''}`) : L(`la muerte ${m ? de(m) + ', el ' + cargo(g) + ' enemigo,' : 'del ' + cargo(g) + ' enemigo'}`, `the death of ${m ? m + ', the enemy ' + cargo(g) + ',' : 'the enemy ' + cargo(g)}`); };
+    const M = B.__tac && B.__tac.momento;
+    if (M && M.k && M.k !== 'noche') {
+      const v0 = M.side === 'd' ? 'a' : 'd', A = tropa(M.unit, M.side === hs), V = tropa(M.foe, M.side !== hs), bosque = B.__tac.terreno && B.__tac.terreno[M.lane] === 'bosque';
+      const a = L('a ', '') + V.t, v = (sg, pl) => A.s ? sg : pl;
+      if (M.k === 'general') { const k = S[v0].g && S[v0].g.fin === 'm' ? v0 : S[M.side] && S[M.side].g && S[M.side].g.fin === 'm' ? M.side : null; if (!k) return deducido(B, S, hs, gana, pierde, muerte);
+        const t = muerte(k); return k === gana ? L(`Ni siquiera ${t} cambió el resultado.`, `Not even ${t} changed the outcome.`).replace(',,', ',') : L(`${cap(t)} decidió la jornada.`, `${cap(t)} decided the day.`); }
+      const C = {
+        desbandada: L(`${A.t} ${v('puso', 'pusieron')} en fuga ${a}`, `${A.t} put ${V.t} to flight`),
+        jaque: L(`${A.t} ${v('llegó', 'llegaron')} hasta el general enemigo y su ejército se deshizo`, `${A.t} reached the enemy general and his army broke up`),
+        emboscada: L(`${A.t}, ${A.f ? v('emboscada', 'emboscadas') : v('emboscado', 'emboscados')}${bosque ? ' en el bosque' : ''}, ${v('cayó', 'cayeron')} por sorpresa sobre ${V.t}`, `${A.t}, lying in ambush${bosque ? ' in the woods' : ''}, fell upon ${V.t} by surprise`),
+        falsa: L(`${A.t} ${v('fingió', 'fingieron')} huir y ${v('se volvió', 'se volvieron')} contra ${V.t} cuando ${V.s ? 'salió' : 'salieron'} en su persecución`, `${A.t} pretended to flee, then turned on ${V.t} when they gave chase`),
+        reserva: L(`${A.t}, que ${v('esperaba en reserva, escondida', 'esperaban en reserva, ' + (A.f ? 'escondidas' : 'escondidos'))}, ${v('entró', 'entraron')} de refresco contra ${V.t}`, `${A.t}, held hidden in reserve, came in fresh against ${V.t}`),
+        flanco: L(`${A.t} ${v('entró', 'entraron')} por el costado de ${V.t}`, `${A.t} struck ${V.t} from the side`)
+      }[M.k];
+      if (C) { const f = FRENTE[M.lane];
+        if (gana && M.side === gana) return f ? L(`Se decidió ${f}, donde ${C}.`, `It was decided ${f}, where ${C}.`) : L(`Se decidió cuando ${C}.`, `It was decided when ${C}.`);
+        return gana ? L(f ? `De poco sirvió lo ocurrido ${f}, donde ${C}.` : `Aun así, ${C}.`, f ? `It was of little use that ${f} ${C}.` : `Even so, ${C}.`) : L(`Lo más recordado es que ${f ? f + ' ' : ''}${C}.`, `What is best remembered is that ${f ? f + ' ' : ''}${C}.`); }
+    }
+    return deducido(B, S, hs, gana, pierde, muerte);
+  }
+  function deducido(B, S, hs, gana, pierde, muerte) {   // sin táctica anotada: solo lo que se puede leer en el resultado y en las rondas
+    if (!gana) return '';
+    const W = S[gana], P = S[pierde], mio = gana === hs;
+    if (P.g && P.g.fin === 'm' && P.v + P.h + P.p > 0) { const t = muerte(pierde); return L(`${cap(t)} decidió la jornada.`, `${cap(t)} decided the day.`); }
+    if (W.n >= 3 && W.v === 1) { const q = W.us.find(z => z.tr && z.fin === 'v'), u = U[q.t] ? tropa(q.t, mio) : null;
+      if (u) return L(`Se ganó por muy poco: al final solo ${u.s ? 'quedaba' : 'quedaban'} en pie ${u.t}.`, `It was won by a hair: at the end only ${u.t} ${u.s ? 'was' : 'were'} left standing.`); }
+    // rondas de vanguardias (batalla por pilas): una foto por golpe; la batalla por frentes no las guarda así
+    const N = B.snaps || [], R = (B.seq || []).length;
+    if (R >= 3 && (N.length === R + 1 || N.length === R + 2) && N[0] && N[0].a) {
+      const vivos = (s, k) => s[k].reduce((n, h, i) => n + (h > 0 && S[k].us[i] && S[k].us[i].tr ? 1 : 0), 0);
+      let peor = null; for (const s of N) { const w = vivos(s, gana), p = vivos(s, pierde); if (w && p >= w + 2 && p >= 2 * w && (!peor || p / w > peor.p / peor.w)) peor = { w, p }; }
+      if (peor && peor.w < W.n) return mio ? L(`Estuvo casi perdida: llegaron a ${peor.w === 1 ? 'quedarte una' : 'quedarte ' + num(peor.w)} contra ${num(peor.p)}.`, `It was all but lost: at one point you were down to ${num(peor.w)} against ${num(peor.p)}.`)
+        : L(`La tuviste casi ganada: llegó a quedarle${peor.w === 1 ? ' una' : 'n ' + num(peor.w)} contra ${num(peor.p)} de las tuyas.`, `You had it all but won: at one point the enemy was down to ${num(peor.w)} against ${num(peor.p)} of yours.`);
+      const K = {}; for (let i = 1; i <= R; i++) { const p = N[i - 1], q = N[i], f = gana === 'a' ? p.fa : p.fd, g = gana === 'a' ? p.fd : p.fa; if (f >= 0 && g >= 0 && p[pierde][g] > 0 && q[pierde][g] === 0 && S[pierde].us[g] && S[pierde].us[g].tr) K[f] = (K[f] || 0) + 1; }
+      const h = Object.keys(K).sort((x, y) => K[y] - K[x])[0], q = h != null && W.us[h];
+      if (q && q.tr && K[h] >= 3 && K[h] * 2 >= P.n && U[q.t]) { const u = tropa(q.t, mio); return L(`${cap(u.t)} ${u.s ? 'derribó ella sola' : 'derribaron ' + (u.f ? 'ellas solas' : 'ellos solos')} a ${num(K[h])} tropas.`, `${cap(u.t)} alone brought down ${num(K[h])} troops.`); }
+    }
+    if (B.routed === pierde) return mio ? L('El enemigo perdió el ánimo y abandonó la lucha.', 'The enemy lost heart and broke off the fight.') : L('Los tuyos perdieron el ánimo y abandonaron la lucha.', 'Your men lost heart and broke off the fight.');
+    if (W.n * 3 <= P.n * 2) return mio && W.n === 1 ? L('Estaba sola y aun así venció.', 'It stood alone and still won.') : mio ? L('Eran menos y aun así vencieron.', 'They were outnumbered and still won.') : L('Eran más y aun así perdieron.', 'They had the numbers and still lost.');
+    return '';
+  }
+
+  // ---------- la prosa ----------
+  function relato(B, S, hs) {
+    const fs = hs === 'a' ? 'd' : 'a', Y = S[hs], F = S[fs], c = S.nombre.c && S.nombre.c.name, mar = UNITS[(Y.us.find(q => q.tr) || Y.us[0]).t].kind === 'sea', marF = UNITS[(F.us.find(q => q.tr) || F.us[0]).t].kind === 'sea';
+    const nom = (n, m) => EN ? (m ? (n === 1 ? 'ship' : 'ships') : n === 1 ? 'troop' : 'troops') : (m ? (n === 1 ? 'nave' : 'naves') : n === 1 ? 'tropa' : 'tropas');
+    const neu = isNeutral(F.f), bn = fs === 'a' ? S.ata : S.def, who = bn && bn.who, pu = who ? (/^(los|las|el|la|the) /.test(who) ? who : L('los ', 'the ') + who) : pueblo((bn || FACTIONS[F.f]).name);
+    const mio = Y.n === 1 ? L('tu única ', 'your only ') + nom(1, mar) : L('tus ', 'your ') + num(Y.n) + ' ' + nom(Y.n, mar), v = (s, p) => Y.n === 1 ? s : p;
+    const cola = neu && !who ? '' : L(' ' + de(pu), ' of ' + pu), adj = neu && !who ? (F.n === 1 ? ' neutral' : ' neutrales') : '';
+    const suyas = EN ? `${num(F.n)} ${neu && !who ? 'neutral ' : ''}${nom(F.n, marF)}${cola}` : `${num(F.n)} ${nom(F.n, marF)}${adj}${cola}`;
+    const las = EN ? 'the ' + suyas : F.n === 1 ? `la única ${nom(1, marF)}${adj}${cola}` : cola && mar === marF ? `las ${num(F.n)}${cola}` : `las ${suyas}`;
+    const gY = Y.g, gF = F.g, mY = gY && mando(gY), mF = gF && mando(gF);
+    const ini = gY ? (mY ? L(`Al mando ${de(mY)}, `, `Led by ${mY}, `) : L(`Al mando de tu ${cargo(gY)}, `, `Led by your ${cargo(gY)}, `)) : '';
+    const q = gF ? (mF ? L(`, que mandaba ${mF}`, `, led by ${mF}`) : L(`, con su ${cargo(gF)} al frente`, `, led by their ${cargo(gF)}`)) : '', qc = q ? q + ',' : '';
+    const sep = S.r === 'noche' ? L('hasta que la noche separó a los dos ejércitos', 'until nightfall parted the two armies') : L('sin que nadie venciera', 'with no victor');
+    const r = S.r, ata = hs === 'a', gano = r === hs || r === 'ret' && !ata; let t;
+    if (c) {
+      if (ata) t = r === 'a' ? L(`${mio} ${v('asaltó', 'asaltaron')} ${c} y ${v('venció', 'vencieron')} a su guarnición, ${suyas}${q}`, `${mio} stormed ${c} and beat its garrison, ${suyas}${q}`)
+        : r === 'd' ? L(`${mio} ${v('asaltó', 'asaltaron')} ${c}, pero su guarnición, ${suyas}${qc || ','} ${v('la', 'las')} rechazó`, `${mio} assaulted ${c}, but its garrison, ${suyas}${qc || ','} threw them back`)
+          : r === 'ret' ? L(`${mio} ${v('asaltó', 'asaltaron')} ${c}, que defendían ${suyas}${qc || ','} y ${v('acabó', 'acabaron')} retirándose`, `${mio} assaulted ${c}, defended by ${suyas}${qc || ','} and in the end withdrew`)
+            : L(`${mio} ${v('asaltó', 'asaltaron')} ${c}, que defendían ${suyas}${qc || ','} ${sep}`, `${mio} assaulted ${c}, defended by ${suyas}${qc || ','} ${sep}`);
+      else t = r === 'a' ? L(`${mio} no ${v('pudo', 'pudieron')} detener en ${c} el asalto de ${suyas}${q}`, `${mio} could not halt the assault on ${c} by ${suyas}${q}`)
+        : r === 'd' || r === 'ret' ? L(`${mio} ${v('resistió', 'resistieron')} en ${c} el asalto de ${suyas}${q}`, `${mio} held ${c} against the assault of ${suyas}${q}`)
+          : L(`${mio} ${v('defendió', 'defendieron')} ${c} de ${suyas}${qc || ','} ${sep}`, `${mio} defended ${c} against ${suyas}${qc || ','} ${sep}`);
+    } else if (ata) t = r === 'a' ? L(`${mio} ${v('atacó y venció', 'atacaron y vencieron')} a ${las}${q}`, `${mio} attacked and beat ${las}${q}`)
+      : r === 'd' ? L(`${mio} ${v('atacó', 'atacaron')} a ${las}${qc} y ${v('fue rechazada', 'fueron rechazadas')}`, `${mio} attacked ${las}${qc} and ${v('was', 'were')} driven back`)
+        : r === 'ret' ? L(`${mio} ${v('atacó', 'atacaron')} a ${las}${qc} y ${v('acabó', 'acabaron')} retirándose`, `${mio} attacked ${las}${qc} and in the end withdrew`)
+          : L(`${mio} ${v('luchó', 'lucharon')} contra ${las}${qc} ${sep}`, `${mio} fought ${las}${qc} ${sep}`);
+    else t = r === 'a' ? L(`${mio} ${v('fue derrotada', 'fueron derrotadas')} por ${las}${q}`, `${mio} ${v('was', 'were')} defeated by ${las}${q}`)
+      : r === 'd' || r === 'ret' ? L(`${mio} ${v('rechazó', 'rechazaron')} el ataque de ${las}${q}`, `${mio} drove back the attack of ${las}${q}`)
+        : L(`${mio} ${v('luchó', 'lucharon')} contra ${las}${qc} ${sep}`, `${mio} fought ${las}${qc} ${sep}`);
+    const m = momento(B, S, hs);
+    return [cap(ini + t) + '.', m, bajas(B, S, hs, fs, gano)].filter(Boolean).join(' ');
+  }
+  function bajas(B, S, hs, fs, gano) {
+    const parte = (s, yo) => {
+      const todas = s.m === s.n && s.n > 1, P = [];
+      if (s.m) P.push(yo ? L(`perdiste ${todas ? 'las ' : ''}${num(s.m)}`, todas ? `you lost ${s.m === 2 ? 'both' : 'all ' + num(s.m)}` : `you lost ${num(s.m)}`) : L(`el enemigo perdió ${todas ? 'las ' : ''}${num(s.m)}`, todas ? `the enemy lost ${s.m === 2 ? 'both' : 'all ' + num(s.m)}` : `the enemy lost ${num(s.m)}`));
+      else P.push(yo ? L('no perdiste ninguna', 'you lost none') : L('el enemigo no perdió ninguna', 'the enemy lost none'));
+      const x = [];
+      if (s.h) x.push(L(`${num(s.h)} ${s.h === 1 ? 'huyó' : 'huyeron'}`, `${num(s.h)} fled`));
+      if (s.p) x.push(L(`${num(s.p)} ${s.p === 1 ? 'cayó presa' : 'cayeron presas'}`, `${num(s.p)} ${s.p === 1 ? 'was' : 'were'} taken prisoner`));
+      if (s.c) x.push(L(`${num(s.c)} ${s.c === 1 ? 'se pasó' : 'se pasaron'} al otro bando`, `${num(s.c)} changed sides`));
+      return x.length ? P[0] + (s.m ? (x.length > 1 ? ', ' : L(' y ', ' and ')) : L(', pero ', ', but ')) + lista(x) : P[0];
+    };
+    let t = cap(parte(S[hs], true)) + '; ' + parte(S[fs], false);
+    if (gano && B.__tac && B.__tac.fin === 'perseguir') t += L('. Después mandaste perseguir a los que huían', '. Afterwards you sent your troops after those who fled');
+    t += '.';
+    for (const k of [hs, fs]) { const g = S[k].g; if (!g || g.dicho || g.fin !== 'm' && g.fin !== 'p') continue; const n = mando(g), p = g.fin === 'p';
+      t += k === hs ? L(` ${p ? 'Cayó preso' : 'Allí murió'} tu ${cargo(g)}${n ? ', ' + n : ''}.`, ` Your ${cargo(g)}${n ? ', ' + n + ',' : ''} ${p ? 'was taken prisoner' : 'died there'}.`)
+        : L(` ${p ? 'Cayó preso' : 'Allí murió'} ${n ? n + ', el ' + cargo(g) + ' enemigo' : 'el ' + cargo(g) + ' enemigo'}.`, ` ${n ? n + ', the enemy ' + cargo(g) + ',' : 'The enemy ' + cargo(g)} ${p ? 'was taken prisoner' : 'died there'}.`); }
+    return t;
+  }
+
+  // ---------- se escribe ----------
+  const NOTA = /^(Victoria|Ataque rechazado|Rechazas a |Victory|Attack repelled|You repel )| (vence|wins)( en | in |:)/;
+  function escribe(B, S, log0) {
+    const y = turnYear(G.turn), N = S.nombre, h = G.human, hs = S.a.f === h ? 'a' : S.d.f === h ? 'd' : null;
+    G.bats = G.bats || {}; const key = [G.turn, B.x, B.y, S.a.f, N.o].join('_');
+    G.bats[key] = { n: N.n, b: N.b, o: N.o, l: N.l, y, t: G.turn, x: B.x, y0: B.y, a: S.a.f, d: S.d.f, r: S.r };
+    const ks = Object.keys(G.bats); if (ks.length > 160) ks.sort((p, q) => G.bats[p].t - G.bats[q].t).slice(0, ks.length - 160).forEach(k => delete G.bats[k]);
+    for (const k of ['a', 'd']) for (const q of S[k].us) { const u = q.u; if (u.dead || !(u.hp > 0) || q.fin === 'p' || q.fin === 'c' || !(q.e.fought || S[k].g)) continue;
+      const H = Array.isArray(u.hist) ? u.hist : []; H.push({ n: N.n, l: N.l, y, w: S.r === k || S.r === 'ret' && k === 'd' ? 1 : 0 }); u.hist = H.slice(-4); }
+    if (!hs) return;
+    const txt = relato(B, S, hs); B.__bat = { n: N.n, y, txt };
+    if (window.CRONICA && CRONICA.addPage) CRONICA.addPage({ id: 'bat:' + key, kind: 'bat', title: N.n, text: txt });
+    // el aviso que ya escribe stkApply dice también cómo se llama; no se añade otro
+    for (let i = G.log.length - 1; i >= Math.max(0, G.log.length - 14); i--) { const q = G.log[i]; if (log0.has(q)) break; if (q.x === B.x && q.y === B.y && NOTA.test(q.text) && !/ · /.test(q.text)) { q.text = N.n + '. ' + (N.c ? q.text.replace(L(' en ', ' in ') + N.c.name, '') : q.text); break; } }
+  }
+  const _ap = stkApply;
+  stkApply = function (B) {
+    let S = null, log0 = null; const t0 = performance.now();
+    try { if (G && G.human >= 0 && B && B.a && B.d && (human(B.a.owner) || human(B.d.owner))) { S = antes(B); if (S) log0 = new Set(G.log.slice(-14)); } } catch (e) { S = null; console.error('[cronica_batallas] antes', e); }
+    const t1 = performance.now(), r = _ap.apply(this, arguments), t2 = performance.now();
+    try { if (S && despues(B, S)) escribe(B, S, log0); } catch (e) { console.error('[cronica_batallas]', e); }
+    window.__BAT.ms += t1 - t0 + performance.now() - t2; window.__BAT.k++;
+    return r;
+  };
+
+  // ---------- la ficha de la unidad ----------
+  if (typeof renderUnitPanel === 'function') {
+    const _rp = renderUnitPanel;
+    renderUnitPanel = function (p, u) {
+      const r = _rp.apply(this, arguments);
+      try { const H = u && u.hist; if (Array.isArray(H) && H.length && H[0].n) {
+        const d = document.createElement('div'); d.className = 'bat-hist'; d.style.cssText = 'margin:6px 0 2px;font:italic 12.5px/1.35 Georgia,serif;color:#b9a77c';
+        d.textContent = L('Luchó en: ', 'Fought at: ') + H.map(q => `${q.l || L('campo abierto', 'open country')} (${anio(q.y)})`).join(', ');
+        const card = p.querySelector('.card.unit') || p, ac = card.querySelector('.acts'); ac && ac.parentNode === card ? card.insertBefore(d, ac) : card.appendChild(d); } } catch (e) { console.error('[cronica_batallas] ficha', e); }
+      return r;
+    };
+  }
+  /* dos jugadores: la batalla del compañero está escrita para él («tus tropas»), así que en tu Libro se lee como cita de su crónica */
+  function lee(p) {
+    const b = p.kind === 'bat' && G.coop && (G.bats || {})[String(p.id).slice(4)]; if (!b || b.a === G.human || b.d === G.human) return p.text;
+    const f = [b.a, b.d].find(q => G.coop.indexOf(q) >= 0); if (f == null) return p.text; const q = pueblo(FACTIONS[f].name);
+    return L(`De la crónica ${de(q)}: «${p.text}»`, `From the chronicle of ${q}: “${p.text}”`);
+  }
+  window.__BAT = { ms: 0, k: 0, lee, nombra: B => { try { const n = bautiza(B); return { n: n.n, y: turnYear(G.turn) }; } catch (e) { return null; } }, sitio, pueblo, relato, U };
+})();
+/* [/cronica_batallas] */
+/* [fluidez] el mapa descansa mientras la batalla lo tapa */
+(function () {
+  const css = document.createElement('style'); css.textContent = 'body.bt-tapa main,body.bt-tapa #vc-fundido{visibility:hidden}.frx .bar>div,.frx .hp>div,.frx .atb>div{transition:width .22s linear}.frx .frx-end{animation:flu-fin .28s ease-out}@keyframes flu-fin{from{opacity:0;scale:.92}}'; document.head.appendChild(css);
+  const quita = () => { if (!window.__btTapa) return; window.__btTapa = false; document.body.classList.remove('bt-tapa'); UI.dirty = true; };
+  const cubre = ov => ov.offsetWidth > innerWidth * .9 && ov.offsetHeight > (innerHeight - 56) * .85;
+  const mira = () => { const ov = document.getElementById('bt-ov'); if (!ov || !cubre(ov)) return quita(); window.__btTapa = true; document.body.classList.add('bt-tapa'); };
+  new MutationObserver(L => { for (const m of L) { for (const n of m.removedNodes) if (n.id === 'bt-ov') mira(); for (const n of m.addedNodes) if (n.id === 'bt-ov') { if (cubre(n)) window.__btTapa = true; setTimeout(mira, 480); } } }).observe(document.body, { childList: true });
+  window.addEventListener('resize', () => { if (window.__btTapa) mira(); });
+})();
+/* [/fluidez] */
+/* [metas] Hugo, 25-dic: que la crónica diga claro qué hay que cumplir para ganar y cómo, y que cumplirlo tenga más premio.
+   - Una sola regla en las ocho épocas: se gana la campaña al completar el capítulo III. Se puede seguir jugando después.
+   - Libro: arriba del capítulo en curso, la escalera I-II-III, cada requisito con su cuenta, cómo se logra y un botón que
+     lleva al sitio, y los premios. Mapa: panel «Para ganar». Inicio de campaña: los tres capítulos con lo que piden.
+   - Metas alcanzables: «Ciudades en total» parte de las que tenías al empezar la época y nunca pide más que antes.
+   - Premios: cada página paga al escribirse, cada capítulo da un legado permanente y la victoria, una edad de oro.
+   Estado en G.meta (serializable). Va al final del archivo; necesita [caminos] y [cronica]. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en', L = (es, en) => (EN ? en : es);
+  const ROM = (n) => ['', 'I', 'II', 'III', 'IV', 'V'][n] || String(n);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const err = (d, e) => console.error('[metas] ' + d, e);
+  const yNum = (y) => { if (typeof y === 'number') return y; const s = String(y), m = s.match(/\d+/); if (!m) return null; return /a\.\s*C|BC|B\.C/i.test(s) ? -m[0] : +m[0]; };
+  const clean = (t) => String(t || '').split(' — ')[0].replace(/ \(\+[^)]*\)$/, '');
+  const enRand = () => !!(G && G.rand);
+  const vivo = () => typeof G !== 'undefined' && !!G && G.human >= 0 && !!G.fac && !!G.fac[G.human];
+  const S = () => { const m = G.meta || (G.meta = {}); m.cb = m.cb || {}; m.pg = m.pg || {}; m.leg = m.leg || {}; return m; };
+  const defDe = (key, e) => (e === 3 ? CAMP[key] : (ERA_CAMP[key] || [])[e]) || null;
+  const miDef = (e) => defDe(FACTIONS[G.human].key, e);
+  const num = (n) => Number(n).toLocaleString(EN ? 'en-US' : 'es-ES');
+
+  // ---------- metas alcanzables ----------
+  // ciudades de más que pide cada capítulo sobre las que tenías al empezar la época (3000 a. C. y 1492 conservan su cifra)
+  const MAS = { 1: [5, 8, 11], 2: [5, 9, 13], 4: [3, 6, 9], 5: [3, 6, 9], 6: [3, 6, 9], 7: [3, 6, 9] };
+  let montando = false;   // mientras se prepara una partida aún no hay punto de partida
+  const esfera = (f) => (window.CAMINOS ? CAMINOS.socios(f) + 2 * CAMINOS.aliados(f) + CAMINOS.conversos(f) : 0);
+  function base(e) {
+    const m = S(); if (m.cb[e] == null && !montando) m.cb[e] = { n: nTotal(G.human), s: esfera(G.human) };
+    return m.cb[e];
+  }
+  // ciudades que se van sin que nadie las conquiste (independencias, secesiones): la meta baja con ellas
+  function sinPerdidas(fn) {
+    const q = [G.human].concat(otro(G.human)).filter((f) => f >= 0 && G.fac[f]), antes = q.map((f) => G.cities.filter((c) => c.owner === f));
+    const r = fn();
+    try {
+      if (vivo() && !enRand()) q.forEach((f, i) => {
+        const m = metaDe(f), e = campEra(f), b = m && m.cb && m.cb[e], n = antes[i].filter((c) => !c.dead && c.owner !== f && G.cities.includes(c)).length; if (!b || !n || !MAS[e]) return;
+        const pide1 = () => { const d = defDe(FACTIONS[f].key, e), k = Math.min(((f === G.human ? G.camp : (G.coopCam[f] || {}).camp || {}).sg || {})[e] || 0, 2), it = d && d.stages[k].items.find((x) => x.have === nTotal || x._sph); return it ? it.need : null; };
+        const v = f === G.human ? pide1() : null; b.n = Math.max(0, b.n - n); const w = f === G.human ? pide1() : null;
+        if (f === G.human) ajusta();
+        if (v !== w) note(f, L(`Has perdido ${n} ciudad${n > 1 ? 'es' : ''} sin guerra: la meta de ciudades de tu capítulo baja de ${v} a ${w}.`, `You have lost ${n} ${n > 1 ? 'cities' : 'city'} without a war: your chapter's city goal drops from ${v} to ${w}.`));
+      });
+    } catch (e) { err('pérdidas', e); }
+    return r;
+  }
+  const _em = emergenceTurn;
+  emergenceTurn = function () { return sinPerdidas(() => _em.apply(this, arguments)); };
+  const ganada = (f, need, s0) => (__cH(f) ? Math.min(Math.ceil(need * 0.35), Math.max(0, esfera(f) - s0)) : 0);
+  const conVia = (f) => ownCities(f).filter((c) => G.rail[gi(c.x, c.y)]).length;
+  const conMina = (f) => ownCities(f).filter((c) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = nrmX(c.x + dx), y = c.y + dy; if (inB(x, y) && G.imp[gi(x, y)] === 1 && G.tileOwner[gi(x, y)] === f) return true; } return false; }).length;
+  function prepara(key, e, d) {
+    d.era = true;   // completar la última etapa es ganar la época en todas; el fin de partida lo decide victoria()
+    d.stages.forEach((st, k) => {
+      const prem = st.reward || {}, oro = prem.gold || 0;
+      st.reward = Object.assign({}, prem); Object.defineProperty(st.reward, 'gold', { enumerable: true, get: () => premioCap(k, oro) });
+      const mia = () => vivo() && FACTIONS[G.human].key === key && !enRand();
+      const orig = st.items.map((it) => () => it.need), iT = st.items.findIndex((it) => it.have === nTotal || it._sph);
+      // la meta de ciudades de este capítulo en esta partida, o null si vale la de siempre
+      const meta = () => { if (iT < 0 || !MAS[e] || !mia()) return null; const b = base(e); return b ? Math.min(orig[iT](), b.n + MAS[e][k]) : null; };
+      st.items = st.items.map((it, i) => {
+        const t = clean(it.t), n = { t: it.t, have: it.have, _sph: it._sph, need: 0 };
+        let get = orig[i];
+        if (i === iT && MAS[e]) {
+          get = () => { const m = meta(); return m == null ? orig[i]() : m; };
+          n.have = (f) => nTotal(f) + ganada(f, get(), mia() ? (base(e) || { s: 0 }).s : 0);
+        } else if (MAS[e] && /^(Ciudades con|Cities with)/i.test(t)) {
+          get = () => { const m = meta(), o = orig[i](); return m != null && o > 0.75 * m ? Math.max(2, Math.round(0.6 * m)) : o; };
+        }
+        // dos requisitos contaban edificios que no existen: vías y minas se construyen en el mapa
+        if (/(ferrocarril|railway)$/i.test(t)) n.have = conVia; else if (/(mina|mine)$/i.test(t)) n.have = conMina;
+        Object.defineProperty(n, 'need', { enumerable: true, configurable: true, get, set: (v) => { it.need = v; } });   // [pulido2] sube alguna meta de 1492
+        return n;
+      });
+    });
+  }
+  for (const key in CAMP) if (CAMP[key].stages) prepara(key, 3, CAMP[key]);
+  for (const key in ERA_CAMP) (ERA_CAMP[key] || []).forEach((d, e) => { if (d && d.stages && e !== 3) prepara(key, e, d); });
+
+  // ---------- dos jugadores ----------
+  // Cada jugador tiene su propia campaña: capítulos, páginas, premios y Libro. La del anfitrión vive donde siempre (G.camp, G.cro
+  // y G.meta) y la del compañero en G.coopCam[civ]; al mandarle la partida se pone en su sitio y al volver se guarda aparte.
+  // El anfitrión resuelve las dos. Quien completa la suya da la edad de oro a los dos.
+  const PROPIO = ['sg', 'eraWon', 'hito', 'almost', 'streak', 'peace', 'viaIntro', 'base', 'trx', 'won'];
+  const coop = () => !!(window.COOP && COOP.role);
+  const pareja = () => (G && G.coop && G.coop.length === 2 && (__COOPR === 1 || (coop() && COOP.mate >= 0 && COOP.conn && COOP.conn.open)) ? G.coop : null);
+  const otro = (f) => { const c = pareja(); return c && c.includes(f) ? c.find((x) => x !== f) : -1; };
+  const nombres = (c) => c.map((f) => FACTIONS[f].name).join(L(' y ', ' and '));
+  let fuera = null;   // mientras se resuelve la campaña del compañero: la del anfitrión, que espera fuera
+  function metaDe(f) {
+    if (f === G.human) return G.meta; if (fuera && f === fuera.f) return fuera.meta;
+    return pareja() && G.coop.includes(f) && G.coopCam && G.coopCam[f] ? G.coopCam[f].meta : null;
+  }
+  function saca(camp) { const o = {}; for (const k of PROPIO) if (camp && k in camp) o[k] = camp[k]; return o; }
+  function pon(camp, own) { for (const k of PROPIO) { if (own && k in own) camp[k] = own[k]; else delete camp[k]; } }
+  // ejecuta fn como si el jugador de esta partida fuera f, con su campaña; sus avisos y notas van a su buzón
+  function como2(f, fn) {
+    campInit(); const all = G.coopCam = G.coopCam || {}, own = all[f] = all[f] || { camp: { sg: {}, eraWon: {} }, meta: {} };
+    const sv = { human: G.human, advice: G.advice, cro: G.cro, meta: G.meta, camp: saca(G.camp) }, ep = evPush, nt = note, cr = __COOPR;
+    fuera = { f: sv.human, meta: sv.meta }; netoT = -1;
+    G.human = f; G.advice = []; G.cro = own.cro; G.meta = own.meta; pon(G.camp, own.camp); __COOPR = 0;
+    evPush = (ev) => { G.advice.push({ event: ev, turn: G.turn }); };
+    note = (g, text, x, y) => { if (g !== f) return; const L1 = G.coopLog = G.coopLog || {}, l = L1[f] = L1[f] || []; l.push({ turn: G.turn, text, x, y }); if (l.length > 120) l.shift(); };
+    try { return fn(); } finally {
+      const ev = G.advice.map((a) => a.event).filter(Boolean); own.cro = G.cro; own.meta = G.meta; own.camp = saca(G.camp);
+      evPush = ep; note = nt; __COOPR = cr; fuera = null; netoT = -1;
+      G.human = sv.human; G.advice = sv.advice; G.cro = sv.cro; G.meta = sv.meta; pon(G.camp, sv.camp);
+      for (const x of ev) if (!x.__dec) x.__dec = 'coop';   // el aviso llega este turno, sin la espera de las decisiones
+      if (ev.length) { const q = G.coopEv = G.coopEv || {}; q[f] = (q[f] || []).concat(ev); }
+    }
+  }
+  // antes de mandar la partida: si el compañero acaba de entrar, se abre su primer capítulo
+  function abre2(f) { try { if (enRand() || (G.coopCam && G.coopCam[f])) return; como2(f, () => { S().ini = 1; base(campEra(f)); campProgress(f); ajusta(); }); } catch (e) { err('campaña del compañero', e); } }
+  function viaja(s, f) {
+    const own = (s.coopCam || {})[f]; if (!own) return; const h = (s.coop || []).find((x) => x !== f);
+    s.coopCam = { [h]: { meta: s.meta } }; pon(s.camp, own.camp); s.cro = own.cro; s.meta = own.meta;
+  }
+  // lo que vuelve del compañero: su campaña se guarda aparte y no se funde con la del anfitrión
+  function vuelve(o, h, g, f) {
+    if (!h.coopCam || !h.coopCam[f]) return;
+    h.coopCam = Object.assign({}, h.coopCam, { [f]: { camp: saca(g.camp), cro: g.cro, meta: g.meta } });
+    pon(g.camp, saca(o.camp)); for (const k of ['cro', 'meta', 'coopCam']) { if (k in o) g[k] = o[k]; else delete g[k]; }
+  }
+
+  // ---------- premios ----------
+  let netoT = -1, neto = 0;
+  function ingreso() { if (netoT !== G.turn) { netoT = G.turn; try { neto = Math.max(0, factionIncome(G.human).net || 0); } catch (e) { neto = 0; } } return neto; }
+  const diez = (n) => Math.round(n / 10) * 10;
+  const eraYo = () => Math.min(7, campEra(G.human));
+  const premioPag = () => diez(Math.max(30 + 15 * eraYo(), Math.min(1500, 1.5 * ingreso())));
+  const premioCap = (k, oro) => (vivo() ? diez(Math.max(oro, Math.min(5000, (3 + k) * ingreso()))) : oro);
+  const ORO_T = 20, ORO_X = 1.2, LEG_X = 0.05;
+  const LEG = [
+    { k: 'gold', n: L('Casa de la Moneda', 'Royal Mint'), d: L('+5 % de oro en todas tus ciudades, para siempre', '+5% gold in all your cities, forever') },
+    { k: 'sci', n: L('Escuela de sabios', 'School of Scholars'), d: L('+5 % de ciencia en todas tus ciudades, para siempre', '+5% science in all your cities, forever') },
+    { k: 'prod', n: L('Maestranza', 'Master Workshops'), d: L('+5 % de producción en todas tus ciudades, para siempre', '+5% production in all your cities, forever') }];
+  const _cs = civSpecial;
+  civSpecial = function (f) {
+    const sp = _cs.apply(this, arguments), m = G && metaDe(f); if (!m) return sp;
+    const l = m.leg || {}, o = m.oro > G.turn ? ORO_X : 1; if (o === 1 && !l.gold && !l.sci && !l.prod) return sp;
+    const r = Object.assign({}, sp), x = (k) => (1 + LEG_X * (l[k] || 0)) * o;
+    r.gold = (r.gold || 1) * x('gold'); r.prod = (r.prod || 1) * x('prod'); r.sci = (r.sci || 1) * Math.sqrt(x('sci'));   // la ciencia aplica el rasgo dos veces
+    return r;
+  };
+  function legado(i) { const m = S(), p = m.pend; if (!p) return; m.leg[LEG[i].k] = (m.leg[LEG[i].k] || 0) + 1; if (--p.n <= 0) { m.pend = null; G.advice = G.advice.filter((a) => !(a.event && a.event.mtLeg && a.event.title === ELIGE)); }
+    note(G.human, L('Legado de tu crónica: ', 'Legacy of your chronicle: ') + `${LEG[i].n}. ${LEG[i].d}.`); }
+  const ELIGE = L('Elige tu legado', 'Choose your legacy');
+  const conFns = (ev) => !!ev.fns && typeof ev.fns[0] === 'function';   // al guardar o viajar, las funciones se quedan en null
+  function opcionesLegado(ev) { ev.mtLeg = 1; ev.opts = LEG.map((x) => ({ n: x.n, d: x.d })); ev.fns = LEG.map((x, i) => () => legado(i)); return ev; }
+  function ofrece(p) {
+    p.t = G.turn;
+    evPush(opcionesLegado({ kind: 'ev_olimpiadas', img: 'ev2_logro', e32: 'p0', urgent: true, kicker: '📖 ' + L('Premio del capítulo', 'Chapter prize'), title: ELIGE, text: L(`Completaste el capítulo ${ROM(p.k + 1)}. ¿Qué dejará a tu pueblo? Es permanente.`, `You completed chapter ${ROM(p.k + 1)}. What will it leave to your people? It is permanent.`) }));
+  }
+  // si se guardó sin elegir, la elección vuelve a salir (las funciones de un aviso no se guardan)
+  function legadoPendiente() { const p = S().pend; if (p && G.turn >= p.t + 2 && !G.advice.some((a) => a.event && a.event.mtLeg && conFns(a.event))) ofrece(p); }
+  const B = (s) => `<span style="display:block;margin-top:8px;color:#e9c36a">${s}</span>`;
+  // aviso de cierre de capítulo ([cronica] closeChapter)
+  function cierre(ev, e, k, how, last) {
+    if (how !== 'done' || enRand()) return;
+    if (last) { if (fuera) ev.mtGana = e; const t = B(L(`La campaña es tuya. Empieza una edad de oro de ${ORO_T} turnos con +20 % de oro, ciencia y producción${pareja() ? ', para ti y para tu aliado' : ''}.`, `The campaign is yours. A golden age of ${ORO_T} turns begins, with +20% gold, science and production${pareja() ? ', for you and your ally' : ''}.`)); if (coop()) ev.text = t + ev.text; else ev.text += t; return; }
+    const p = S().pend = { k, t: G.turn, n: ((S().pend || {}).n || 0) + 1 }; ev.text = ev.text.replace(/(<span[^>]*><button)/, B(L('Premio del capítulo: un legado permanente, que eliges a continuación.', 'Chapter prize: a permanent legacy, which you choose next.')) + '$1'); ofrece(p);
+  }
+  function pagaPaginas() {
+    if (!G.cro || !G.cro.pages) return; const m = S(), C = G.cro, h = G.human;
+    for (const p of C.pages) {
+      if (p.kind !== 'q' || m.pg[p.id]) continue; m.pg[p.id] = 1; if (p.miss || !m.ini || enRand()) continue;
+      const [, e, k, i] = p.id.split(':').map(Number), rec = C.ch[e + '_' + k]; if (rec && rec.pre && rec.pre.includes(i)) continue;   // ya era así al empezar
+      const g = premioPag(); G.fac[h].gold += g;
+      const quedan = rec && rec.t1 == null ? rec.items.filter((x, j) => !C.pages.some((q) => q.id === `q:${e}:${k}:${j}`)).length : 0;
+      note(h, L('Objetivo cumplido: ', 'Goal met: ') + `${clean(p.item)}. +${g} ${L('de oro', 'gold')}.` + (quedan ? ' ' + L(`Te falta${quedan > 1 ? 'n' : ''} ${quedan} para cerrar el capítulo ${ROM(k + 1)}.`, `${quedan} more to close chapter ${ROM(k + 1)}.`) : ''));
+    }
+    m.ini = 1;
+  }
+
+  // ---------- victoria ----------
+  let ganan = [];   // [civ, época] de las campañas completadas este turno con dos jugadores
+  function victoria(e) {
+    const m = S(), d = miDef(e), h = G.human; m.oro = G.turn + ORO_T; m.gan = m.gan || {}; m.gan[e] = G.turn;
+    if (fuera) { ganan.push([h, e]); return; }   // el compañero cobra su estrella en su navegador, al leer el aviso
+    if (coop() || window.METAS_SIGUE) { try { premia(e); } catch (er) { err('premio', er); } if (pareja()) ganan.push([h, e]); return; }   // con dos jugadores la partida no se detiene
+    if (!G.over) G.over = { winner: h, camp: true, sigue: true, era: e, reason: L(`¡Objetivo cumplido: «${d.goalName}»! `, `Goal accomplished: “${d.goalName}”! `) + dateLabel(G.turn) + '.' };
+  }
+  // la victoria de uno es de los dos: aviso y edad de oro también para el otro
+  function reparte() {
+    const L0 = ganan; ganan = [];
+    for (const [f, e] of L0) {
+      const q = otro(f); if (q < 0 || !G.fac[q].alive || L0.some((x) => x[0] === q)) continue; const d = defDe(FACTIONS[f].key, e), quien = FACTIONS[f].name;
+      const da = () => { S().oro = G.turn + ORO_T; evPush({ kind: 'ev_olimpiadas', img: 'ev2_logro', e32: 'p0', urgent: true, kicker: '📖 ' + L('Victoria de tu aliado', 'Your ally\'s victory') + ' · ' + dateLabel(G.turn), title: L(`${quien} completa su campaña`, `${quien} completes its campaign`),
+        text: L(`Tu aliado ha cumplido «${d.goalName}». La victoria es de los dos: empieza una edad de oro de ${ORO_T} turnos con +20 % de oro, ciencia y producción, también para ti.\n\nLa partida sigue, y tu propia campaña también se puede completar.`, `Your ally has accomplished “${d.goalName}”. The victory belongs to you both: a golden age of ${ORO_T} turns begins, with +20% gold, science and production, for you too.\n\nThe game goes on, and your own campaign can still be completed.`) }); };
+      if (q === G.human) da(); else como2(q, da);
+    }
+  }
+  // estrella y campañas nuevas: valen para la época que se ha ganado, que puede no ser la de comienzo
+  function premia(e) { const s = G.startEra; G.startEra = e; try { return progOnWin(); } finally { G.startEra = s; } }
+  // conquista: con dos jugadores cuentan los dos juntos; el final es de la pareja y se cuenta igual a ambos
+  const _cv = checkVictory;
+  checkVictory = function () {
+    const c = pareja(); if (!c || G.over) return _cv.apply(this, arguments);
+    const yo = G.fac[G.human].alive, vivos = G.fac.filter((x) => x.alive);
+    if (yo && vivos.length === 2 && vivos.every((x) => c.includes(x.id))) { G.over = { winner: G.human, par: c.slice(), reason: L('Conquista total: solo quedan vuestras dos civilizaciones.', 'Total conquest: only your two civilizations remain.') }; return; }
+    const r = _cv.apply(this, arguments); if (!G.over) return r;
+    G.over.par = c.slice(); if (!yo) G.over.reason = L(`${FACTIONS[G.human].name}: la civilización ha sido eliminada.`, `${FACTIONS[G.human].name}: the civilization has been eliminated.`);
+    return r;
+  };
+  // en la fecha final cada jugador cuenta con las etapas de su propia campaña
+  const _sd = campStagesDone;
+  campStagesDone = function (f) { return !fuera && f !== (G && G.human) && pareja() && G.coop.includes(f) && G.coopCam && G.coopCam[f] ? como2(f, () => _sd(f)) : _sd.apply(this, arguments); };
+  const _go = showGameOver;
+  showGameOver = function () {
+    const o = G && G.over;
+    if (o && o.par) {   // los dos aliados ganan o pierden juntos
+      const cr = __COOPR; __COOPR = 1; try { _go.apply(this, arguments); } finally { __COOPR = cr; }
+      if (o.par.includes(o.winner)) for (const b of document.querySelectorAll('#modal-box p b')) if (b.textContent === FACTIONS[o.winner].name) { b.textContent = nombres(o.par); if (b.previousSibling) b.previousSibling.textContent = b.previousSibling.textContent.replace(/Vencedor: $/, 'Vencedores: ').replace(/Winner: $/, 'Winners: '); break; }
+      return;
+    }
+    if (!o || !o.sigue) return _go.apply(this, arguments);
+    if (!o.progDone) { o.progDone = true; const a = starsTotal(); try { o.unlocked = premia(o.era); } catch (e) { err('premio', e); } o.star = starsTotal() > a; }
+    const d = miDef(o.era), C = G.cro || { ch: {} }; let pct = null; try { pct = CRONICA.score(o.era); } catch (e) { }
+    const caps = d.stages.map((st, k) => { const r = C.ch[o.era + '_' + k], ok = r && r.how === 'done'; return `<li class="${ok ? 'ok' : ''}"><b>${ok ? '✓' : '⌛'} ${ROM(k + 1)}</b> ${esc(st.name)}${r && r.t1 != null ? ` <i>${esc(yearStr(turnYear(r.t1)))}</i>` : ''}</li>`; }).join('');
+    showModal(`<div class="mt-vic"><figure id="mt-lam"></figure><div><small>${L('Campaña ganada', 'Campaign won')} · ${esc(FACTIONS[G.human].name)}</small><h2>${esc(d.goalName)}</h2><p>${esc(dateLabel(G.turn))}</p>
+      <ul class="mt-caps">${caps}</ul>
+      ${pct && pct.n ? `<p>${L(`Tu crónica se parece a la historia en un ${pct.pct} %.`, `Your chronicle is ${pct.pct}% like history.`)}</p>` : ''}
+      <p class="mt-gana">${o.star ? L('★ Ganas la estrella de esta campaña. ', '★ You earn the star for this campaign. ') : ''}${L(`Edad de oro: +20 % de oro, ciencia y producción durante ${ORO_T} turnos si sigues.`, `Golden age: +20% gold, science and production for ${ORO_T} turns if you play on.`)}</p>
+      ${o.unlocked && o.unlocked.length ? `<p class="prog-un"><b>${L('Nuevas campañas:', 'New campaigns:')}</b> ${o.unlocked.map((x) => esc(x.replace(' · ', ' (') + ')')).join(' · ')}</p>` : ''}
+      </div></div><div class="mrow"><button class="btn primary" id="mt-sigue">${L('Seguir la crónica', 'Continue the chronicle')}</button><button class="btn" id="m-new">${L('Nueva partida', 'New game')}</button></div>`, () => {
+      // las obras (prj_) son recortes sin fondo y no llenan el cuadro
+      try { const k = (window.campArtList ? campArtList(G.human, o.era) : []).find((x) => !/^prj_/.test(x)); $('mt-lam').appendChild(histCanvas(k || 'ev2_logro', 480, 320)); } catch (e) { $('mt-lam').remove(); }
+      $('m-new').onclick = () => { closeModal(); showStart(); };
+      $('mt-sigue').onclick = () => { G.over = null; closeModal(); try { doSave('A'); } catch (e) { } refreshPanel(); updateTopbar(); UI.dirty = true; handleProposals(); };
+    }, true);
+    try { if (typeof Music !== 'undefined') Music.stinger('peace'); } catch (e) { }
+  };
+
+  // ---------- turno ----------
+  // capítulo III fuera de fecha: no se cierra, aún se puede ganar
+  function tarde(e, k) {
+    const m = S(), id = 't' + e; if (m[id] || enRand()) return; m[id] = G.turn; const d = miDef(e);
+    evPush({ kind: 'ev_olimpiadas', img: 'ev2_logro', kicker: '📖 ' + L('Libro de la Crónica', 'Book of the Chronicle'), title: L('Aún puedes ganar', 'You can still win'),
+      text: L(`Ha pasado ${d.stages[k].year}, la fecha del capítulo ${ROM(k + 1)}, pero tu último capítulo sigue abierto. Complétalo y ganarás la campaña igualmente; solo pierdes el premio por llegar a tiempo.`, `${d.stages[k].year}, the date of chapter ${ROM(k + 1)}, has passed, but your last chapter stays open. Complete it and you will still win the campaign; you only lose the prize for being on time.`) + `\n<button class="btn sm" data-crlib="1">📖 ${L('Ver lo que falta', 'See what is missing')}</button>` });
+  }
+  const _ct = campTurn;
+  // un turno de campaña del jugador de G.human; la del compañero pasa solo por los capítulos (window.__camInv), no por el mundo
+  function turno(resto) {
+    let e = -1, antes = false;
+    try { if (vivo() && !enRand()) { campInit(); e = campEra(G.human); base(e); antes = !!(G.camp.eraWon || {})[e]; ajusta(); } } catch (er) { err('antes del turno', er); e = -1; }
+    const r = resto();
+    try {
+      if (e >= 0) {
+        pagaPaginas(); legadoPendiente();
+        if (!antes && (G.camp.eraWon || {})[e]) victoria(e);
+        if (S().oro === G.turn) note(G.human, L('Termina tu edad de oro.', 'Your golden age ends.'));
+      }
+    } catch (er) { err('turno', er); }
+    return r;
+  }
+  campTurn = function () {
+    ganan = []; const r = turno(() => sinPerdidas(() => _ct.apply(this, arguments)));
+    if (__COOPR === 1 && pareja()) try {
+      const f = otro(G.human); abre2(f); if (!enRand() && f >= 0 && G.fac[f].alive) { window.__camInv = 1; try { como2(f, () => turno(CRONICA.turno)); } finally { window.__camInv = 0; } }
+      reparte();
+    } catch (er) { err('turno del compañero', er); }
+    return r;
+  };
+  // en el navegador del compañero: las opciones del legado (las funciones no viajan) y la estrella de su victoria
+  const _ep = evPush;
+  evPush = function (ev) {
+    try { if (ev && ev.mtLeg && !conFns(ev)) opcionesLegado(ev); if (ev && ev.mtGana != null && coop() && COOP.role === 'guest') { const e = ev.mtGana; ev.mtGana = null; premia(e); } } catch (e) { err('aviso', e); }
+    return _ep.apply(this, arguments);
+  };
+  // las páginas guardan lo que pedían al abrirse el capítulo; aquí se ponen al día con la meta de esta partida
+  function ajusta() {
+    if (!G.cro || !G.cro.ch) return; const e = campEra(G.human), d = miDef(e); if (!d) return;
+    d.stages.forEach((st, k) => {
+      const r = G.cro.ch[e + '_' + k]; if (!r) return;
+      if (k === d.stages.length - 1 && r.how === 'date' && !(G.camp.eraWon || {})[e]) { r.t1 = null; r.how = null; r.sum = null; const v = (G.cro.vol || {})[e]; if (v) v.t1 = null; G.cro.pages = G.cro.pages.filter((p) => !(p.kind === 'q' && p.miss && p.era === e && p.ch === k)); }
+      if (r.t1 == null) for (const x of r.items || []) { const it = st.items.find((y) => clean(y.t) === clean(x.t)); if (it) x.need = it.need; }
+    });
+  }
+  const _sg = startGame;
+  startGame = function () { montando = true; let r; try { r = _sg.apply(this, arguments); } finally { montando = false; } try { if (vivo() && !enRand()) { S().ini = 1; base(campEra(G.human)); ajusta(); } } catch (e) { err('inicio', e); } return r; };
+  const _ia = initAfterLoad;
+  initAfterLoad = function (fresh) {
+    const r = _ia.apply(this, arguments);
+    try {
+      netoT = -1;
+      if (!fresh && !montando && vivo() && !enRand()) {
+        campInit(); const m = S(), e = campEra(G.human);
+        if (m.cb[e] == null) m.cb[e] = { n: nTotal(G.human) + Math.min(esfera(G.human), Math.ceil(nTotal(G.human) * 0.35)), s: 0 };   // partida anterior a este parche: nunca más difícil
+        if (!m.ini) { for (const p of (G.cro && G.cro.pages) || []) m.pg[p.id] = 1; m.ini = 1; }
+        for (const x of (G.advice || []).map((a) => a.event).concat((G.ev32 && G.ev32.qs) || [])) if (x && x.mtLeg && !conFns(x)) opcionesLegado(x);
+        ajusta();
+      }
+    } catch (e) { err('carga', e); }
+    return r;
+  };
+
+  // ---------- lo que pide cada requisito, en palabras ----------
+  const LUGAR = /^(.+?) (?:en tu poder|bajo tu protección|bajo la Media Luna|in your hands|under your protection|under the Crescent)$/;
+  const EXPED = /^(Expediciones y travesías|Expeditions and voyages)/;
+  const TEMPLO = /templo|iglesia|santuario|catedral|capilla|pagoda|pirámide|temple|church|shrine|cathedral|chapel|pyramid/i;
+  function clase(t) {
+    if (/en total$|in total$/i.test(t)) return 'total'; if (/^(Oro|Gold) /.test(t)) return 'oro'; if (/^(Lujos|Different luxuries)/i.test(t)) return 'lujo';
+    if (/conquistadas$|conquered$/i.test(t)) return 'conq'; if (EXPED.test(t)) return 'exped'; if (LUGAR.test(t)) return 'lugar'; if (/^(Ciudades con|Cities with) /i.test(t)) return 'edif'; if (/^(Ciudades en|Cities in) /i.test(t)) return 'region'; return 'tec';
+  }
+  function pide(t0, need) {
+    const t = clean(t0), c = clase(t);
+    if (c === 'tec') return L('Descubrir ', 'Discover ') + t; if (c === 'lugar') return t;
+    if (c === 'exped') return need === 1 ? L('1 expedición o travesía completada', '1 expedition or voyage completed') : `${need} ` + t.charAt(0).toLowerCase() + t.slice(1);
+    if (c === 'oro') return L(`Ingresar ${num(need)} de oro`, `Take in ${num(need)} gold`);
+    return `${need} ` + (need === 1 ? t.replace(/^Ciudades/, 'ciudad').replace(/^Cities/, 'city') : t.charAt(0).toLowerCase() + t.slice(1));
+  }
+  const tecDe = (t) => { const n = t.replace(/ \(.*$/, '').toLowerCase(); return Object.keys(TECHS).find((id) => TECHS[id].n.toLowerCase() === n); };
+  const edifDe = (t) => { const n = t.replace(/^(Ciudades con|Cities with) (an? )?/i, '').toLowerCase(); if (/^(ferrocarril|railway)$/.test(n)) return 'via'; if (/^(mina|mine)$/.test(n)) return 'mina'; return Object.keys(BUILDINGS).find((b) => BUILDINGS[b].n.toLowerCase() === n || b === n) || (TEMPLO.test(n) ? 'templo' : /^(central eléctrica|power plant)$/.test(n) ? 'central' : null); };
+  const boton = (go, txt) => `<button class="mt-b" data-mtgo="${go}">${esc(txt)}</button>`;
+  const lista = (a, n) => a.slice(0, n).join(', ') + (a.length > n ? L(` y ${a.length - n} más`, ` and ${a.length - n} more`) : '');
+  function faltanTec(id) { const f = G.human, v = new Set(), o = []; (function r(x) { if (v.has(x) || hasTech(f, x)) return; v.add(x); for (const q of TECHS[x].req || []) r(q); o.push(x); })(id); return o; }
+  function comoTec(id) {
+    const f = G.human, fs = G.fac[f], o = faltanTec(id), ciencia = boton('tec', L('Ir a Ciencia', 'Go to Science')); if (!o.length) return '';
+    if (fs.research === id) return L('Ya lo estás estudiando.', 'You are already studying it.') + ' ' + ciencia;
+    const antes = o.slice(0, -1).map((x) => TECHS[x].n);
+    return (antes.length ? L(`Antes hay que estudiar ${lista(antes, 3)}.`, `First study ${lista(antes, 3)}.`) : L('Ya puedes estudiarlo.', 'You can study it now.')) + ' ' + ciencia;
+  }
+  // cómo se logra: una frase con la situación de ahora y un botón que lleva al sitio
+  function como(t0, it) {
+    const t = clean(t0), c = clase(t), f = G.human, falta = Math.max(1, it.need - it.have);
+    if (c === 'tec') { const id = tecDe(t); return id ? comoTec(id) : ''; }
+    if (c === 'total') { const s = Math.max(0, it.have - nTotal(f)); return L(`Te falta${falta > 1 ? 'n' : ''} ${falta}. Funda con colonos o conquista. Los socios comerciales y los aliados que ganes también suman${s ? ` (hoy, ${s})` : ''}.`, `${falta} to go. Found cities with settlers or conquer them. Trade partners and allies you win also count${s ? ` (${s} today)` : ''}.`) + ' ' + boton('dip', L('Diplomacia', 'Diplomacy')); }
+    if (c === 'exped') return L('Prepárala en Exploración: elige destino, reúne lo que pide y envíala.', 'Prepare it in Exploration: choose a destination, gather what it asks for and send it.') + ' ' + boton('exp', L('Ver expediciones', 'See expeditions'));
+    if (c === 'conq') return L(`Toma ${falta} más a reinos con los que estés en guerra.`, `Take ${falta} more from realms you are at war with.`);
+    if (c === 'region') return L(`Te falta${falta > 1 ? 'n' : ''} ${falta}. Embarca colonos y funda allí, o conquista.`, `${falta} to go. Ship settlers and found cities there, or conquer.`);
+    if (c === 'lujo') return L(`Te falta${falta > 1 ? 'n' : ''} ${falta}. Consíguelos con un puesto unido por camino o cambiándolos con otros reinos.`, `${falta} to go. Get them with a connected outpost or by trading with other realms.`) + ' ' + boton('rec', L('Ver recursos', 'See resources'));
+    if (c === 'oro') { const i = Math.max(0, G.fac[f].income || ingreso()); return i > 0 ? L(`Cuenta todo lo que ingresas. A ${num(i)} por turno, unos ${num(Math.ceil(falta / i))} turnos.`, `Everything you take in counts. At ${num(i)} per turn, about ${num(Math.ceil(falta / i))} turns.`) : L('Cuenta todo lo que ingresas, pero ahora pierdes oro cada turno.', 'Everything you take in counts, but you are losing gold every turn now.'); }
+    if (c === 'lugar') {
+      return t.match(LUGAR)[1].replace(/ \(.*?\)/g, '').split(/ (?:y|and) /).map((n) => {
+        const q = cityNamed(n); if (!q) return L(`${esc(n)}: aún no existe con ese nombre.`, `${esc(n)}: no city bears that name yet.`); if (q.owner === f) return '';
+        const visto = G.explored[gi(q.x, q.y)], de = FACTIONS[q.owner], quien = isNeutral(q.owner) ? L('es independiente', 'is independent') : L('es de ', 'belongs to ') + de.name;
+        return visto ? `${esc(q.name)} ${esc(quien)}. ${boton(`xy:${q.x}:${q.y}`, L('Ver en el mapa', 'Show on map'))}` : L(`${esc(n)}: aún no la has encontrado. Explora.`, `${esc(n)}: you have not found it yet. Explore.`);
+      }).filter(Boolean).join(' ');
+    }
+    const b = edifDe(t); if (!b) return '';
+    if (b === 'via') return hasTech(f, 'ferrocarril') ? L('Un obrero tiende la vía hasta la ciudad.', 'A worker lays the track to the city.') : comoTec('ferrocarril');
+    if (b === 'mina') return L('Un obrero abre una mina en las colinas o montañas junto a la ciudad.', 'A worker opens a mine in the hills or mountains by the city.');
+    const tec = BUILDINGS[b].tech; if (tec && TECHS[tec] && !hasTech(f, tec)) return L(`Hace falta ${TECHS[tec].n}.`, `Requires ${TECHS[tec].n}.`) + ' ' + comoTec(tec);
+    const sin = ownCities(f).filter((x) => !x.bld[b]).sort((x, y) => y.size - x.size); if (!sin.length) return L('Todas tus ciudades lo tienen: necesitas más ciudades.', 'All your cities have it: you need more cities.');
+    return L('Constrúyelo en ', 'Build it in ') + sin.slice(0, 3).map((x) => boton('ciu:' + x.id, x.name)).join(' ');
+  }
+  function mundo() {
+    const all = G.cities.filter((c) => c.owner !== NEUTRAL).length, c2 = pareja(), mias = G.cities.filter((c) => __cH(c.owner) || (c2 && c2.includes(c.owner))).length;
+    return { have: mias, need: Math.max(10, Math.ceil(all * 0.5)) };
+  }
+  const quedan = (st) => { const y = yNum(st.year); return y == null ? null : y - turnYear(G.turn); };
+
+  // ---------- el Libro ----------
+  function fila(ok, titulo, have, need, txt) {
+    if (ok && txt) return `<li class="mt-r ok via"><i class="mt-c">≈</i><div><div class="mt-t"><b>${esc(titulo)}</b>${need > 1 ? `<span>${num(have)} / ${num(need)}</span>` : ''}</div><p>${txt}</p></div></li>`;
+    const pct = Math.round(100 * Math.min(1, have / Math.max(1, need)));
+    return `<li class="mt-r ${ok ? 'ok' : ''}"><i class="mt-c">${ok ? '✓' : ''}</i><div><div class="mt-t"><b>${esc(titulo)}</b>${need > 1 ? `<span>${num(Math.min(have, need))} / ${num(need)}</span>` : ''}</div>${ok ? '' : `${need > 1 ? `<span class="lb-bar"><i style="width:${pct}%"></i></span>` : ''}<p>${txt}</p>`}</div></li>`;
+  }
+  function panel(e, k, premio) {
+    if (enRand()) { const w = mundo(); return `<section class="mt"><h3>${L('Cómo se gana', 'How to win')}</h3><ol class="mt-l">${fila(w.have >= w.need, L('La mitad de las ciudades del mundo', 'Half of the world\'s cities'), w.have, w.need, L('Funda y conquista, o sé el último pueblo en pie.', 'Found and conquer, or be the last people standing.'))}</ol></section>`; }
+    const d = miDef(e), p = campProgress(G.human), last = k === d.stages.length - 1, st = d.stages[k], n = quedan(st);
+    const hechos = p.items.filter((x) => x.ok).length, tot = p.items.length;
+    let tur = 0; if (n > 0) { const y = yNum(st.year); while (tur < 2000 && turnYear(G.turn + tur) < y) tur++; }
+    const plazo = n == null ? '' : n > 0 ? L(`Tienes hasta ${st.year}: quedan ${n} años (${tur} turnos).`, `You have until ${st.year}: ${n} years left (${tur} turns).`) : L(`${st.year} ya pasó, pero aún puedes ganar.`, `${st.year} has passed, but you can still win.`);
+    const deVia = (x) => L(`Lo cubre tu camino ${{ com: 'del comercio', dip: 'de la diplomacia', fe: 'de la fe' }[x.via] || 'elegido'}: cuenta en este capítulo aunque todavía no lo tengas.`, `Covered by your path of ${{ com: 'trade', dip: 'diplomacy', fe: 'faith' }[x.via] || 'choice'}: it counts in this chapter although you do not have it yet.`);
+    const filas = p.items.slice().sort((a, b) => a.ok - b.ok).map((x) => fila(x.ok, pide(x.t, x.need), x.have, x.need, x.ok ? (x.have < x.need ? deVia(x) : '') : como(x.t, x))).join('');
+    return `<section class="mt"><h3>${last ? L('Completa este capítulo y ganas', 'Complete this chapter and you win') : L('Para ganar, completa el capítulo III', 'To win, complete chapter III')}</h3>
+      <p class="mt-p"><b>${L(`Capítulo ${ROM(k + 1)}: ${hechos} de ${tot} objetivos.`, `Chapter ${ROM(k + 1)}: ${hechos} of ${tot} goals.`)}</b> ${esc(plazo)}${p.wait ? ' ' + L(`Todo cumplido: se cierra en ${p.wait} turnos.`, `All met: it closes in ${p.wait} turns.`) : ''}${!last && n != null ? ' ' + L('Si se pasa la fecha, sigues con el siguiente pero pierdes su premio.', 'If the date passes you move on to the next, but lose its prize.') : ''}</p>
+      <ol class="mt-l">${filas}</ol>
+      <div class="mt-pr"><b>${L('Premios', 'Prizes')}</b><span>${L('Cada objetivo', 'Each goal')}: +${premioPag()} ${L('de oro', 'gold')}</span><span>${last ? L('Victoria', 'Victory') + ': ' + L(`★, +40 de influencia, campañas nuevas y una edad de oro de ${ORO_T} turnos (+20 % de oro, ciencia y producción)`, `★, +40 influence, new campaigns and a golden age of ${ORO_T} turns (+20% gold, science and production)`) : L('Capítulo', 'Chapter') + ': ' + premio + L(' y un legado permanente a elegir (+5 % de oro, ciencia o producción)', ' and a permanent legacy of your choice (+5% gold, science or production)')}</span></div></section>`;
+  }
+  // los capítulos II y III piden además expediciones: las añade el juego al abrirlos (misma cuenta que campProgress)
+  function conExped(items, e, k) {
+    if (k < 1 || items.some((x) => EXPED.test(x.t))) return items;
+    const n = PRJ.filter((p) => (p.kind === 'S' || p.kind === 'L') && p.wp && (p.era || 0) <= e + 1).length;
+    return items.concat([{ t: L('Expediciones y travesías completadas', 'Expeditions and voyages completed'), need: Math.min(k, Math.max(1, Math.floor(n / 3))) }]);
+  }
+  const futuro = (items, e, k) => conExped(items, e, k).map((it) => `<li class="lb-b fut"><div class="lb-bq mt-f">${esc(pide(it.t, it.need))}</div></li>`).join('');
+  document.addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest && ev.target.closest('[data-mtgo]'); if (!b) return; const [q, a, c] = b.dataset.mtgo.split(':');
+    try {
+      sfx('click'); closeModal();
+      if (q === 'tec') showTech(); else if (q === 'rec') showResources(); else if (q === 'dip') showDiplomacy(); else if (q === 'exp') showExpeditions();
+      else if (q === 'ciu') { const x = G.cities.find((z) => String(z.id) === a); if (x) { centerOn(x.x, x.y); openCityView(x); } } else if (q === 'xy') { centerOn(+a, +c); UI.dirty = true; }
+    } catch (e) { err('botón', e); }
+  });
+
+  // ---------- el mapa ----------
+  function hud() {
+    try {
+      if (!vivo() || G.over) return ''; const lin = (t, n) => `<div class="gch-th czm-l mt-h" data-czgo="meta"><i>○</i><div><em>${esc(t)}</em></div>${n ? `<b>${n}</b>` : ''}</div>`, cab = (t, s) => `<b>${esc(t)}</b>${s ? `<small class="mt-hs">${esc(s)}</small>` : ''}`;
+      if (enRand()) { const w = mundo(); return cab(L('Para ganar', 'To win')) + lin(L('La mitad de las ciudades del mundo', 'Half of the world\'s cities'), `${w.have}/${w.need}`); }
+      const e = campEra(G.human), m = S(); if ((G.camp.eraWon || {})[e]) return m.oro > G.turn ? cab(L('★ Campaña ganada', '★ Campaign won'), L(`Edad de oro: ${m.oro - G.turn} turnos`, `Golden age: ${m.oro - G.turn} turns`)) : '';
+      const d = miDef(e); if (!d || !d.stages) return ''; const p = campProgress(G.human), n = quedan(p.st), pend = p.items.filter((x) => !x.ok);
+      const s = L(`Capítulo ${ROM(p.stage + 1)} de ${ROM(d.stages.length)}`, `Chapter ${ROM(p.stage + 1)} of ${ROM(d.stages.length)}`) + (n > 0 ? L(` · quedan ${n} años`, ` · ${n} years left`) : '');
+      return cab(L('Para ganar', 'To win'), s) + (pend.length ? pend.slice(0, 4).map((x) => { const t = clean(x.t), c = clase(t); return lin(c === 'tec' ? L('Descubrir ', 'Discover ') + t : t, x.need > 1 ? `${num(x.have)}/${num(x.need)}` : ''); }).join('') : lin(L(`Todo cumplido: se cierra en ${p.wait || 1} turnos`, `All met: it closes in ${p.wait || 1} turns`)));
+    } catch (e) { err('mapa', e); return ''; }
+  }
+
+  // un camino cubre siempre el mismo requisito mientras no se logre de verdad: el que ya tiene su página escrita así
+  const fijo = (era, k, i) => { const p = ((G.cro || {}).pages || []).find((x) => x.id === `q:${era}:${k}:${i}`); return p && p.via ? 1 : 0; };
+
+  // ---------- textos: presentación, inicio de campaña y ayuda ----------
+  const REGLA = L('Ganas la campaña al completar el capítulo III de tu época. Los capítulos I y II dan oro, influencia y un legado permanente; si se pasa su fecha pierdes el premio y sigues con el siguiente. El III no caduca mientras dure la época.',
+    'You win the campaign by completing chapter III of your era. Chapters I and II give gold, influence and a permanent legacy; if their date passes you lose the prize and move on to the next. Chapter III does not expire while the era lasts.');
+  function intro(c) {
+    if (enRand()) return L('En un mundo aleatorio ganas al controlar la mitad de las ciudades (mínimo 10) o al ser el último pueblo en pie. El Libro irá contando lo que hagas.', 'In a random world you win by holding half of the cities (at least 10) or by being the last people standing. The Book will tell what you do.');
+    const its = c.st.items.map((x) => '• ' + esc(pide(x.t, x.need))).join('\n');
+    return `${REGLA}\n\n<b>${L('Capítulo', 'Chapter')} ${ROM(c.k + 1)} · ${esc(c.st.name)}</b> (${L('antes de', 'before')} ${esc(c.st.year)})\n${its}\n\n${L('El Libro te dice cómo lograr cada objetivo, y el panel «Para ganar» del mapa, lo que te falta.', 'The Book tells you how to achieve each goal, and the “To win” panel on the map shows what is missing.')}`;
+  }
+  function inicio(i, e) {
+    try {
+      const d = defDe(FACTIONS[i].key, e); if (!d || !d.stages) return '';
+      // antes de empezar no se sabe con cuántas ciudades se parte: se dice cuántas más harán falta
+      const txt = (it, k) => { const t = clean(it.t), c = clase(t); if (MAS[e] && c === 'total') return L(`${MAS[e][k]} ciudades más que al empezar`, `${MAS[e][k]} more cities than at the start`); if (MAS[e] && c === 'edif') return L('varias ', 'several ') + t.charAt(0).toLowerCase() + t.slice(1); return pide(it.t, it.need); };
+      return `<ol class="mt-ini">${d.stages.map((s, k) => `<li><b>${k === d.stages.length - 1 ? '★' : ROM(k + 1)}</b><span><strong>${esc(s.name)}</strong> <em>${L('antes de', 'before')} ${esc(s.year)}</em><br>${conExped(s.items, e, k).map((x) => esc(txt(x, k))).join(' · ')}</span></li>`).join('')}</ol><p class="dim">${L('Completa el capítulo III (★) y ganas: estrella, campañas nuevas y una edad de oro si sigues jugando.', 'Complete chapter III (★) and you win: a star, new campaigns and a golden age if you play on.')}</p>`;
+    } catch (er) { err('inicio de campaña', er); return ''; }
+  }
+  { const r = STORY.find((s) => s.id === 'st_reglas'); if (r) r.text = REGLA + '\n\n' + L('Si nadie lo logra antes del final, gana quien haya completado más capítulos. Funda ciudades, abre caminos, investiga y vigila a tus vecinos: tus asesores te sugerirán qué producir y qué estudiar.', 'If nobody manages it before the end, whoever has completed the most chapters wins. Found cities, open roads, research and watch your neighbours: your advisors will suggest what to produce and what to study.'); }
+
+  window.METAS = { cierre, tarde, panel, futuro, hud, intro, inicio, regla: REGLA, pide, abre2, viaja, vuelve, fijo };
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .mt{margin:0 0 16px;padding:14px 18px 12px;border:1px solid #c4a66a;border-radius:4px;background:#fffaf0b0}
+  #modal-box .cz-book .mt h3{margin:0 0 10px;font:600 20px/1.25 Georgia,serif!important;color:#2c1d0e!important;letter-spacing:0;text-align:center}
+  .mt ol{list-style:none;margin:0;padding:0}
+  .mt-p{margin:10px 0 6px;font-size:15.5px;line-height:1.45}.mt-r.via .mt-c{background:#f3e3b5;border-color:#c79a3a}
+  .mt-r{display:flex;gap:10px;padding:8px 0;border-bottom:1px dotted #cdb27a}.mt-r:last-child{border-bottom:0}
+  .mt-c{flex:0 0 20px;height:20px;margin-top:2px;border:1.5px solid #8a6a34;border-radius:3px;display:grid;place-items:center;font:700 14px/1 Georgia,serif;color:#2f5a14}
+  .mt-r.ok .mt-c{background:#e2edc8;border-color:#8fb062}.mt-r.ok .mt-t b{color:#2f5a14;font-weight:400}
+  .mt-r > div{flex:1;min-width:0}.mt-t{display:flex;gap:12px;justify-content:space-between;font-size:17px;line-height:1.35;color:#2c1d0e}.mt-t span{white-space:nowrap;font-weight:600}
+  .mt-r .lb-bar{margin:5px 0 4px}.mt-r p{margin:2px 0 0;font-size:14.5px;line-height:1.6;color:#4a3720}
+  .mt-b{all:unset;cursor:pointer;color:#7a2417;border-bottom:1px solid #b06a52;font-weight:600;margin-right:4px}.mt-b:hover{color:#2c1d0e}.mt-b:focus-visible{outline:2px solid #8e2a1c}
+  .mt-pr{margin-top:8px;padding-top:8px;border-top:1px solid #d9c190;font-size:14.5px;line-height:1.5}.mt-pr b{color:var(--rub)}.mt-pr span{display:block}
+  .cz-book .lb-bq.mt-f{font-style:normal;margin:0}
+  #dec-mis .mt-hs{display:block;font-size:12px;color:#cdb98a}#dec-mis .mt-h{align-items:baseline;margin-top:3px}#dec-mis .mt-h > b{color:#f0cf7c;white-space:nowrap}#dec-mis .mt-z{margin-top:7px;display:block}#dec-mis .czm-hud:last-child{border:0;margin:0}
+  .mt-ini{list-style:none;margin:4px 0;padding:0;text-align:left}.mt-ini li{display:flex;gap:10px;padding:3px 0;line-height:1.35;font-size:15px}.mt-ini li > b{flex:0 0 26px;height:26px;border:1px solid #b8862f;border-radius:50%;display:grid;place-items:center;color:#f0cf7c;font-size:13px}.mt-ini em{color:#cdb98a;font-size:.92em}
+  .mt-vic{display:grid;grid-template-columns:minmax(0,46%) 1fr;gap:22px;align-items:start}.mt-vic figure{margin:0}.mt-vic figure canvas{width:100%!important;height:auto!important;display:block}.mt-vic small{color:#cdb98a;font-size:14px}.mt-vic h2{margin:4px 0 6px}
+  .mt-caps{list-style:none;margin:10px 0;padding:0}.mt-caps li{padding:3px 0}.mt-caps li.ok b{color:#9ccc65}.mt-caps i{color:#cdb98a}.mt-gana{color:#f0cf7c}
+  /* en el móvil los avisos salen arriba a la izquierda y tapaban el panel: baja a la esquina libre y se queda en lo que falta para ganar */
+  body.movil #dec-mis{top:auto;bottom:34px;background:rgba(24,17,8,.94)}
+  body.movil #dec-mis .mt-z,body.movil #dec-mis .czm-l:not(.mt-h){display:none}body.movil #dec-mis .czm-hud:last-child{margin:0;padding:0;border:0}
+  body.movil .mt-b{display:inline-block;min-height:54px;line-height:54px;padding:0 6px;border:0;text-decoration:underline;text-underline-offset:4px}
+  @media (min-width:1000px){.st-act:has(#s-go){gap:10px}}
+  @media (max-width:820px){.mt{padding:12px}.mt-vic{grid-template-columns:1fr;gap:10px}}`;
+  document.head.appendChild(css);
+})();
+/* [/metas] */
+/* [hojas] Hugo, 26-dic: al ganar puedes leer tu crónica como un libro que pasa página a página, de derecha a izquierda, con los
+   hechos de tu partida, y guardarlo como GIF animado. Se abre desde la victoria, el final de la partida y el Libro (también a medias).
+   Todo se pinta en un lienzo: lo que se ve y lo que se exporta es lo mismo. No guarda nada en la partida. Necesita [cronica] y [metas]. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en', L = (es, en) => (EN ? en : es);
+  const PW = 600, PH = 800, MX = 60, TOP = 74, BOT = 726;   // hoja, en puntos
+  const TINTA = '#2f1f10', SUAVE = '#6a5034', ROJO = '#8e2a1c', ORO = '#b8862f';
+  const SERIF = 'Georgia, "Times New Roman", serif';
+  const ROM = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][n] || String(n);
+  const anio = (t) => String(yearStr(turnYear(t)));
+  const limpio = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+  const lista = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + L(' y ', ' and ') + a[a.length - 1]);
+  const corta = (s, n) => { if (s.length <= n) return s; const t = s.slice(0, n), i = Math.max(t.lastIndexOf('. '), t.lastIndexOf('; ')); return i > n * 0.4 ? t.slice(0, i) + '.' : t.slice(0, t.lastIndexOf(' ')) + '…'; };
+  const defDe = (e) => { const k = FACTIONS[G.human].key; return (e === 3 ? CAMP[k] : (ERA_CAMP[k] || [])[e]) || null; };
+  const ganada = () => { const w = (G.camp && G.camp.eraWon) || {}; return Object.keys(w).filter((e) => w[e]).map(Number).sort((a, b) => a - b); };
+
+  // ---------- los hechos, en orden ----------
+  function lamina(k) { if (!k) return null; if (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && !HIST_IMG[k]) k = HIST_ALIAS[k]; return HIST_IMG[k] ? k : null; }
+  let obras = null;
+  function laminaDeObra(txt) {
+    if (!obras) { obras = []; try { for (const p of PRJ) if (lamina('prj_' + p.id)) obras.push([p.n, 'prj_' + p.id]); } catch (e) { } obras.sort((a, b) => b[0].length - a[0].length); }
+    const o = obras.find((x) => txt.includes(x[0])); return o ? o[1] : null;
+  }
+  // varias acciones iguales del mismo año se cuentan en una frase
+  const JUNTA = EN ? [[/^You founded (.+)\.$/, (a) => `You founded ${a}.`], [/^You conquered (.+)\.$/, (a) => `You conquered ${a}.`]] : [[/^Fundaste (.+)\.$/, (a) => `Fundaste ${a}.`], [/^Conquistaste (.+)\.$/, (a) => `Conquistaste ${a}.`]];
+  function deHechos(acts) {
+    const out = [], g = new Map();
+    for (const a of acts) {
+      const y = anio(a.t); let i = -1, m = null; for (let j = 0; j < JUNTA.length; j++) if ((m = a.txt.match(JUNTA[j][0]))) { i = j; break; }
+      if (i >= 0) { const id = y + '|' + i; let x = g.get(id); if (x) { x.n.push(m[1]); x.txt = JUNTA[i][1](lista(x.n)); continue; } x = { t: a.t, o: 2, txt: a.txt, n: [m[1]] }; g.set(id, x); out.push(x); }
+      else out.push({ t: a.t, o: 2, txt: a.txt, img: a.k === 'work' ? laminaDeObra(a.txt) : null });
+    }
+    return out;
+  }
+  // fuera los efectos en números: «(−17 oro por turno · fe +15)» es del tablero, no de la crónica
+  const cuenta = (t) => t.replace(/\s*\((?:[^()]|\([^()]*\))*[+−-]\s?\d(?:[^()]|\([^()]*\))*\)/g, '');
+  function dePagina(p) {
+    if (p.kind === 'q') {
+      const it = limpio(p.item), n = +((String(p.text).match(/\d+\/(\d+)/) || [])[1] || 1), via = p.via ? L(' Lo cubrió otro camino.', ' Another path covered it.') : '', q = METAS.pide(it, n).replace(/^(Descubrir|Discover) /, '');
+      if (/^(Ya era así|It was already so)/.test(p.text)) return { t: p.turn, o: 0, ya: [q] };
+      return { t: p.turn, o: 0, meta: 1, txt: L('Objetivo cumplido: ', 'Goal met: ') + q + '.' + via };
+    }
+    let img = null; if (p.kind === 'cz' && window.CZ) { const F = CZ.FICHAS.find((f) => 'cz:' + f.id === p.id); img = F && lamina(F.img); }
+    return { t: p.turn, o: 1, tit: limpio(p.title), txt: cuenta(limpio(p.text)), hist: p.histText ? L('En la historia: ', 'In history: ') + corta(limpio(p.histText), 230) : '', img };
+  }
+  function relato() {
+    const C = G.cro || {}, t0 = G.t0 || 0, pages = (C.pages || []).filter((p) => p.kind === 'q' || !/^(No llegó a ocurrir|It never)/.test(p.text || '')), acts = (C.acts || []).filter((a) => a.t >= t0), usados = new Set(), B = [];
+    const caps = Object.values(C.ch || {}).filter((r) => { const v = (C.vol || {})[r.e]; return defDe(r.e) && v && (v.t0 >= t0 || pages.some((p) => p.era === r.e && p.kind === 'q' && !p.miss)); }).sort((a, b) => a.t0 - b.t0 || a.e - b.e || a.k - b.k);
+    const porEra = {}; const arte = (e) => porEra[e] || (porEra[e] = { i: 0, l: (window.campArtList ? campArtList(G.human, e) : []).filter(lamina).sort((a, b) => /^prj_/.test(a) - /^prj_/.test(b)) });
+    for (const r of caps) {
+      const d = defDe(r.e), st = d.stages[r.k]; if (!st) continue; const A = arte(r.e), fin = r.t1 == null ? 1e9 : r.t1;
+      B.push({ cap: 1, e: r.e, k: r.k, nom: st.name, y: r.t1 == null ? anio(r.t0) : anio(r.t0) === anio(r.t1) ? anio(r.t0) : anio(r.t0) + ' – ' + anio(r.t1), txt: limpio(st.text), img: A.l.length ? A.l[A.i++ % A.l.length] : null });
+      const mios = acts.filter((a) => !usados.has(a) && a.t >= r.t0 && a.t <= fin); mios.forEach((a) => usados.add(a));
+      const H = pages.filter((p) => p.era === r.e && p.ch === r.k && !p.miss).map(dePagina).concat(deHechos(mios)).sort((a, b) => a.t - b.t || a.o - b.o);
+      const ya = H.filter((h) => h.ya); if (ya.length) { for (const h of ya) H.splice(H.indexOf(h), 1); H.unshift({ t: r.t0, o: 0, txt: L('Al empezar ya contabas con ', 'From the start you had ') + lista(ya.flatMap((h) => h.ya)) + '.' }); }
+      let y0 = null; for (const h of H) { h.y = anio(h.t); h.verY = h.y !== y0; y0 = h.y; B.push(h); }
+      const nq = (r.items || []).length, ok = nq - (r.items || []).filter((x, i) => { const p = pages.find((q) => q.id === `q:${r.e}:${r.k}:${i}`); return !p || p.miss; }).length;
+      if (r.t1 != null) B.push({ cierre: 1, txt: r.how === 'done' ? L(`En ${anio(r.t1)} quedó cumplido todo lo que pedía este capítulo.`, `By ${anio(r.t1)} everything this chapter asked for was done.`) : r.how === 'date' ? L(`Llegó ${anio(r.t1)} y el capítulo se cerró con ${ok} de ${nq} objetivos cumplidos.`, `${anio(r.t1)} came and the chapter closed with ${ok} of ${nq} goals met.`) : L('La época terminó antes que el capítulo.', 'The era ended before the chapter did.') });
+    }
+    const ult = caps.length ? Math.max(...caps.map((r) => (r.t1 == null ? G.turn : r.t1))) : -1, resto = acts.filter((a) => !usados.has(a) && a.t > ult);
+    if (resto.length) {   // lo que siguió a la victoria, o un mundo al azar sin capítulos
+      const ini = caps.length ? resto[0].t : t0, e = campEra(G.human), A = arte(e);
+      B.push({ cap: 1, suelto: 1, nom: caps.length ? L('Lo que vino después', 'What came next') : L('Un mundo nuevo', 'A new world'), y: anio(ini) + ' – ' + anio(G.turn), txt: '', img: A.l.length ? A.l[A.i++ % A.l.length] : null });
+      let y0 = null; for (const h of deHechos(resto)) { h.y = anio(h.t); h.verY = h.y !== y0; y0 = h.y; B.push(h); }
+    }
+    return B;
+  }
+
+  // ---------- componer las hojas ----------
+  const med = document.createElement('canvas').getContext('2d');
+  function lineas(txt, font, ancho, sangria) {
+    med.font = font; const out = []; let l = '', w = ancho - (sangria || 0);
+    for (const p of txt.split(' ')) { const q = l ? l + ' ' + p : p; if (l && med.measureText(q).width > w) { out.push(l); l = p; w = ancho; } else l = q; }
+    if (l) out.push(l); return out;
+  }
+  const F = { txt: `19px ${SERIF}`, tit: `bold 19px ${SERIF}`, hist: `italic 16px ${SERIF}`, y: `bold 21px ${SERIF}`, cap: `italic 19px ${SERIF}` };
+  function compon() {
+    const H = [], W = PW - 2 * MX, cab = FACTIONS[G.human].name, B = relato(), won = ganada(), d = won.length ? defDe(won[won.length - 1]) : null, d0 = defDe(campEra(G.human));
+    let h = null, y = 0; const nueva = () => { h = { it: [], n: 0 }; H.push(h); y = TOP; };
+    const pon = (l, font, col, lh, x, al) => { for (const s of l) { if (y + lh > BOT) nueva(); h.it.push({ s, font, col, x: x == null ? MX : x, y: y + lh * 0.76, al }); y += lh; } };
+    H.push({ tapa: 1, civ: cab, tit: G.rand ? L('Un mundo nuevo', 'A new world') : (d || d0 || {}).title || '', y: anio(G.t0 || 1) + ' – ' + anio(G.turn) });
+    H.push({ guarda: 1, txt: L(`Esta es la crónica de ${cab}, de ${anio(G.t0 || 1)} a ${anio(G.turn)}, tal como la escribieron tus decisiones.`, `This is the chronicle of ${cab}, from ${anio(G.t0 || 1)} to ${anio(G.turn)}, as your decisions wrote it.`) });
+    const imgs = new Set(); let hayFoto = -1;
+    for (const b of B) {
+      if (b.cap) {
+        nueva(); h.capit = 1; h.sinCab = 1;
+        if (b.img) { h.foto = { k: b.img, x: MX, y: 62, w: W, h: 320 }; imgs.add(b.img); y = 418; } else y = 200;
+        if (!b.suelto) pon([L('Capítulo ', 'Chapter ') + ROM(b.k + 1)], `bold 17px ${SERIF}`, ROJO, 30, PW / 2, 'center');
+        pon(lineas(b.nom, `bold 34px ${SERIF}`, W), `bold 34px ${SERIF}`, TINTA, 42, PW / 2, 'center'); pon([b.y], `italic 20px ${SERIF}`, SUAVE, 34, PW / 2, 'center'); h.orn = y + 14; y += 40;
+        if (b.txt) pon(lineas(corta(b.txt, 330), F.cap, W - 40), F.cap, SUAVE, 27, PW / 2, 'center');
+        nueva(); continue;
+      }
+      if (b.cierre) { const l = lineas(b.txt, F.cap, W - 40); if (y + 40 + l.length * 27 > BOT) nueva(); y += 14; h.fil = (h.fil || []).concat(y); y += 18; pon(l, F.cap, ROJO, 27, PW / 2, 'center'); continue; }
+      const lt = b.tit ? lineas(b.tit, F.tit, W) : [], lx = lineas(b.txt, F.txt, W), lh = b.hist ? lineas(b.hist, F.hist, W - 16) : [];
+      const foto = b.img && !imgs.has(b.img) && hayFoto !== H.length ? 232 : 0, alto = (b.verY ? 32 : 0) + foto + (lt.length + Math.min(2, lx.length)) * 27;
+      if (y + alto > BOT) nueva();
+      if (b.verY) { if (y > TOP) y += 8; pon([b.y], F.y, ROJO, 30); }
+      if (foto) { imgs.add(b.img); (h.fotos = h.fotos || []).push({ k: b.img, x: MX + 78, y: y + 4, w: W - 156, h: 216 }); hayFoto = H.length; y += foto; }
+      if (b.meta) { if (y + 27 > BOT) nueva(); h.it.push({ s: '★', font: F.txt, col: ORO, x: MX - 24, y: y + 20 }); }
+      pon(lt, F.tit, TINTA, 27); pon(lx, F.txt, TINTA, 27); if (lh.length) { y += 2; pon(lh, F.hist, SUAVE, 23, MX + 16); } y += 9;
+    }
+    // última hoja: cómo acaba
+    let pct = null; try { const s = Object.keys((G.cro && G.cro.vol) || {}).map((e) => CRONICA.score(+e)).reduce((a, s) => ({ same: a.same + s.same, n: a.n + s.n }), { same: 0, n: 0 }); if (s.n) pct = Math.round(100 * s.same / s.n); } catch (e) { }
+    const nc = G.cities.filter((c) => c.owner === G.human).length, no = Object.values(G.proj || {}).filter((s) => s.st === 'done' && s.owner === G.human).length;
+    const fin = G.over && !G.over.sigue ? limpio(G.over.reason) : '';
+    H.push({ fin: 1, tit: d ? L('Victoria', 'Victory') : fin ? L('Fin', 'The end') : L('Continuará', 'To be continued'), l: [
+      d ? `«${d.goalName}»` : fin, `${cab}, ${anio(G.turn)}`, '',
+      L(`${nc} ciudad${nc === 1 ? '' : 'es'}`, `${nc} ${nc === 1 ? 'city' : 'cities'}`) + (no ? ' · ' + L(`${no} gran${no === 1 ? '' : 'des'} obra${no === 1 ? '' : 's'}`, `${no} great work${no === 1 ? '' : 's'}`) : ''),
+      pct == null ? '' : L(`Tu mundo se parece al que fue en un ${pct} %.`, `Your world is ${pct}% like the one that was.`)] });
+    if (H.length % 2) H.splice(H.length - 1, 0, { guarda: 1 });   // la contratapa cierra a la izquierda
+    H.forEach((x, i) => { x.n = i; }); H.cab = cab; H.imgs = [...imgs].concat('ev2_logro'); return H;
+  }
+
+  // ---------- pintar una hoja ----------
+  const IMG = {};
+  const carga = (k) => IMG[k] || (IMG[k] = new Promise((ok) => { const u = lamina(k) && HIST_IMG[lamina(k)]; if (!u) return ok(null); const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = u; }));
+  function papel(g, lado) {
+    g.fillStyle = '#f1e4c4'; g.fillRect(0, 0, PW, PH);
+    let r = g.createRadialGradient(PW * 0.45, PH * 0.35, 40, PW * 0.5, PH * 0.5, PH * 0.75); r.addColorStop(0, '#fbf3dc'); r.addColorStop(0.6, 'rgba(245,234,205,.6)'); r.addColorStop(1, 'rgba(214,190,140,.75)'); g.fillStyle = r; g.fillRect(0, 0, PW, PH);
+    const x0 = lado ? 0 : PW, x1 = lado ? 70 : PW - 70; r = g.createLinearGradient(x0, 0, x1, 0); r.addColorStop(0, 'rgba(70,40,10,.42)'); r.addColorStop(0.35, 'rgba(90,60,20,.14)'); r.addColorStop(1, 'rgba(90,60,20,0)'); g.fillStyle = r; g.fillRect(0, 0, PW, PH);
+  }
+  const orn = (g, y) => { g.strokeStyle = ORO; g.lineWidth = 1; g.beginPath(); g.moveTo(PW / 2 - 110, y); g.lineTo(PW / 2 - 18, y); g.moveTo(PW / 2 + 18, y); g.lineTo(PW / 2 + 110, y); g.stroke(); g.fillStyle = ORO; g.save(); g.translate(PW / 2, y); g.rotate(Math.PI / 4); g.fillRect(-5, -5, 10, 10); g.restore(); };
+  function cuadro(g, im, f) {
+    if (/^prj_/.test(f.k || '') && im) { const r = Math.min(f.w / im.width, f.h / im.height), w = im.width * r, h = im.height * r; g.imageSmoothingQuality = 'high'; g.drawImage(im, f.x + (f.w - w) / 2, f.y + (f.h - h) / 2, w, h); return; }   // las obras son recortes sin fondo
+    g.fillStyle = '#3a2814'; g.fillRect(f.x - 3, f.y - 3, f.w + 6, f.h + 6); if (!im) return;
+    const r = Math.max(f.w / im.width, f.h / im.height), w = f.w / r, h = f.h / r; g.imageSmoothingQuality = 'high'; g.drawImage(im, (im.width - w) / 2, (im.height - h) * 0.28, w, h, f.x, f.y, f.w, f.h);
+    g.strokeStyle = ORO; g.lineWidth = 1.5; g.strokeRect(f.x - 6, f.y - 6, f.w + 12, f.h + 12);
+  }
+  function cuero(g) {
+    g.fillStyle = '#4a1f14'; g.fillRect(0, 0, PW, PH); const r = g.createRadialGradient(PW * 0.4, PH * 0.3, 60, PW / 2, PH / 2, PH * 0.75); r.addColorStop(0, 'rgba(150,70,40,.55)'); r.addColorStop(1, 'rgba(20,6,2,.65)'); g.fillStyle = r; g.fillRect(0, 0, PW, PH);
+    g.strokeStyle = '#d2a650'; g.lineWidth = 3; g.strokeRect(26, 26, PW - 52, PH - 52); g.lineWidth = 1; g.strokeRect(36, 36, PW - 72, PH - 72);
+    for (const [x, y] of [[36, 36], [PW - 36, 36], [36, PH - 36], [PW - 36, PH - 36]]) { g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillStyle = '#d2a650'; g.fillRect(-9, -9, 18, 18); g.restore(); }
+  }
+  async function hoja(x, k, H) {
+    const c = document.createElement('canvas'); c.width = Math.round(PW * k); c.height = Math.round(PH * k); const g = c.getContext('2d'); g.scale(k, k); g.textBaseline = 'alphabetic';
+    const centro = (s, font, col, y, lh, w) => { g.font = font; g.fillStyle = col; g.textAlign = 'center'; for (const l of lineas(s, font, w || PW - 150)) { g.fillText(l, PW / 2, y); y += lh; } return y; };
+    if (x.tapa) {
+      cuero(g); const O = '#ecc977'; let y = centro('CAUSA MUNDI', `17px ${SERIF}`, '#d2a650', 128, 24); y = centro(L('Crónica de', 'Chronicle of'), `italic 26px ${SERIF}`, O, y + 110, 44); y = centro(x.civ, `bold 46px ${SERIF}`, '#f8e3a6', y + 14, 54); orn(g, y + 4); y = centro(x.tit, `italic 25px ${SERIF}`, O, y + 60, 34); centro(x.y, `22px ${SERIF}`, O, PH - 120, 30); return c;
+    }
+    papel(g, x.n % 2 === 0 ? 1 : 0);   // las pares quedan a la derecha
+    if (x.guarda) { orn(g, PH / 2 - 70); if (x.txt) centro(x.txt, `italic 24px ${SERIF}`, SUAVE, PH / 2 - 14, 36, PW - 190); return c; }
+    if (x.fin) { const im = await carga('ev2_logro'); if (x.tit === L('Victoria', 'Victory')) cuadro(g, im, { x: MX, y: 74, w: PW - 2 * MX, h: 320 }); let y = centro(x.tit, `bold 44px ${SERIF}`, ROJO, x.tit === L('Victoria', 'Victory') ? 474 : 340, 50); orn(g, y - 14); y += 28; for (const l of x.l) y = l ? centro(l, l === x.l[0] ? `italic 24px ${SERIF}` : `20px ${SERIF}`, TINTA, y, 32) : y + 14; return c; }
+    if (x.foto) cuadro(g, await carga(x.foto.k), x.foto); for (const f of x.fotos || []) cuadro(g, await carga(f.k), f);
+    for (const t of x.it) { g.font = t.font; g.fillStyle = t.col; g.textAlign = t.al || 'left'; g.fillText(t.s, t.x, t.y); }
+    if (x.orn) orn(g, x.orn); g.strokeStyle = '#cdb27a'; for (const y of x.fil || []) { g.beginPath(); g.moveTo(PW / 2 - 60, y); g.lineTo(PW / 2 + 60, y); g.stroke(); }
+    g.textAlign = 'center'; g.fillStyle = SUAVE; if (!x.sinCab) { g.font = `italic 15px ${SERIF}`; g.fillText(H.cab, PW / 2, 46); } g.font = `15px ${SERIF}`; g.fillText(String(x.n), PW / 2, PH - 34);
+    return c;
+  }
+
+  // ---------- el libro abierto y la hoja que pasa ----------
+  // una = una sola hoja a la vista (móvil en vertical). i = posición: 0 la tapa; con dos hojas, i es la pareja [2i−1, 2i]
+  const MAX = (H, una) => (una ? H.length - 1 : Math.floor(H.length / 2));
+  const RAYA = 40;
+  function pinta(g, W, Hh, hs, una, p) {
+    // hs = {l, r, dorso, cara}: hojas quietas a izquierda y derecha, y la que se mueve (cara = lo que se veía a la derecha; dorso = lo que quedará a la izquierda)
+    const m = Hh * 0.04, h = Hh - 2 * m, w = h * PW / PH, cx = una ? (W - w) / 2 : W / 2, y0 = m;
+    g.fillStyle = '#17100a'; g.fillRect(0, 0, W, Hh); const b = g.createRadialGradient(W / 2, Hh / 2, Hh * 0.2, W / 2, Hh / 2, W * 0.65); b.addColorStop(0, '#4a2f1a'); b.addColorStop(1, '#17100a'); g.fillStyle = b; g.fillRect(0, 0, W, Hh);
+    const quieta = (c, x) => { if (!c) return; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + 4, y0 + 5, w, h); g.drawImage(c, x, y0, w, h); };
+    if (!una) quieta(hs.l, cx - w); quieta(hs.r, cx);
+    if (p == null) return;
+    // la hoja se levanta por el borde derecho, se curva y cae a la izquierda
+    const th = Math.PI * p, comba = 0.95 * Math.sin(th); let x = cx, z = 0; const ds = w / RAYA;
+    const so = Math.sin(th) * 0.32, der = p < 0.5, bx = cx + Math.cos(th) * w * 0.92, lx = der ? Math.min(cx + w, bx + w * 0.3) : Math.max(cx - w, bx - w * 0.3);
+    if (so > 0.01 && (der ? hs.r : !una && hs.l)) { const gr = g.createLinearGradient(cx, 0, lx, 0); gr.addColorStop(0, `rgba(30,14,0,${so.toFixed(3)})`); gr.addColorStop(0.6, `rgba(30,14,0,${(so * 0.6).toFixed(3)})`); gr.addColorStop(1, 'rgba(30,14,0,0)'); g.fillStyle = gr; g.fillRect(Math.min(cx, lx), y0, Math.abs(lx - cx), h); }
+    for (let i = 0; i < RAYA; i++) {
+      const s = (i + 0.5) / RAYA, fi = Math.min(Math.PI, Math.max(0, th + comba * (0.5 - s))), dx = Math.cos(fi) * ds, x2 = x + dx; z += Math.sin(fi) * ds; const e = 1 + 0.07 * z / w;
+      const rev = dx < 0, c = rev ? hs.dorso : hs.cara, a = Math.min(Math.round(x), Math.round(x2)), an = Math.abs(Math.round(x2) - Math.round(x));
+      if (c && an) { const sw = c.width / RAYA, sx = rev ? c.width - (i + 1) * sw : i * sw; g.drawImage(c, sx, 0, sw, c.height, a, y0 + h / 2 - h * e / 2, an, h * e); const q = rev ? 0.26 * Math.sin(fi) : 0.34 * Math.sin(fi); g.fillStyle = `rgba(40,20,0,${q.toFixed(3)})`; g.fillRect(a, y0 + h / 2 - h * e / 2, an, h * e); }
+      x = x2;
+    }
+  }
+  // hojas que intervienen en el paso i → i+1
+  const quietas = (i, una) => (una ? { r: i } : { l: 2 * i - 1, r: 2 * i });
+  const paso = (i, una) => (una ? { r: i + 1, cara: i, dorso: -2 } : { l: 2 * i - 1, r: 2 * i + 2, cara: 2 * i, dorso: 2 * i + 1 });
+
+  let abierto = null;
+  function abre() {
+    if (abierto || !G || G.human < 0) return; const H = compon(), reducido = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const d = document.createElement('div'); d.id = 'hojas'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', L('Tu crónica', 'Your chronicle')); d.tabIndex = -1;
+    d.innerHTML = `<canvas></canvas><nav><button data-h="a" aria-label="${L('Página anterior', 'Previous page')}">‹</button><span></span><button data-h="s" aria-label="${L('Página siguiente', 'Next page')}">›</button><button data-h="g">${L('Guardar como GIF', 'Save as GIF')}</button><button data-h="x">${L('Cerrar', 'Close')}</button></nav>`;
+    document.body.appendChild(d); const cv = d.querySelector('canvas'), g = cv.getContext('2d'), num = d.querySelector('span');
+    let i = 0, una = false, k = 1, cache = new Map(), corre = false, turno = 0, vivo = true, gif = null;
+    const da = (n) => { if (n === -2) return Promise.resolve(blanca()); if (n < 0 || n >= H.length) return Promise.resolve(null); if (!cache.has(n)) { cache.set(n, hoja(H[n], k, H)); if (cache.size > 14) for (const q of cache.keys()) { if (Math.abs(q - n) > 6) { cache.delete(q); break; } } } return cache.get(n); };
+    let bl = null; const blanca = () => { if (!bl) { bl = document.createElement('canvas'); bl.width = PW; bl.height = PH; papel(bl.getContext('2d'), 0); } return bl; };
+    const junta = async (o) => { const r = {}; await Promise.all(Object.keys(o).map(async (q) => { r[q] = await da(o[q]); })); return r; };
+    const rotulo = () => { num.textContent = una ? `${i + 1} / ${H.length}` : `${i + 1} / ${MAX(H, una) + 1}`; d.querySelector('[data-h=a]').disabled = i === 0; d.querySelector('[data-h=s]').disabled = i >= MAX(H, una); };
+    function mide() {
+      const n = d.querySelector('nav').offsetHeight, W = innerWidth, Hh = Math.max(200, innerHeight - n), r = Math.min(2, devicePixelRatio || 1), u = una; una = W < Hh * 1.05; if (u !== una) i = una ? Math.max(0, 2 * i - 1) : Math.ceil(i / 2);
+      cv.style.width = W + 'px'; cv.style.height = Hh + 'px'; cv.width = Math.round(W * r); cv.height = Math.round(Hh * r);
+      const hh = Math.min(cv.height, cv.width / ((una ? 1 : 2) * PW / PH) * 1.04); cv.__h = hh; k = Math.max(0.5, Math.min(2, hh * 0.92 / PH)); cache.clear(); quieto();
+    }
+    // el libro cabe a lo ancho y a lo alto: se pinta en una franja centrada
+    const franja = (hs, p) => { const hh = cv.__h, y = (cv.height - hh) / 2; g.fillStyle = '#17100a'; g.fillRect(0, 0, cv.width, cv.height); g.save(); g.translate(0, y); g.beginPath(); g.rect(0, 0, cv.width, hh); g.clip(); pinta(g, cv.width, hh, hs, una, p); g.restore(); };
+    async function quieto() { const v = ++turno, hs = await junta(quietas(i, una)); if (v !== turno || !vivo) return; franja(hs, null); rotulo(); da(una ? i + 1 : 2 * i + 1); da(una ? i + 2 : 2 * i + 2); }
+    async function pasa(dir) {
+      if (corre || gif || (dir > 0 ? i >= MAX(H, una) : i <= 0)) return; corre = true; const a = dir > 0 ? i : i - 1, hs = await junta(paso(a, una)); turno++;
+      try { sfx('click'); } catch (e) { }
+      if (!reducido) await new Promise((ok) => { const t0 = window.performance.now(), D = 720; (function f() { if (!vivo) return ok(); let p = Math.min(1, (window.performance.now() - t0) / D); const q = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p); franja(hs, dir > 0 ? q : 1 - q); p < 1 ? requestAnimationFrame(f) : ok(); })(); });
+      i += dir; corre = false; if (vivo) await quieto();
+    }
+    const cierra = () => { vivo = false; if (gif) gif.para = true; removeEventListener('keydown', tecla, true); removeEventListener('keyup', calla, true); removeEventListener('resize', mide); d.remove(); abierto = null; };
+    const calla = (e) => { e.stopImmediatePropagation(); };
+    const tecla = (e) => { e.stopImmediatePropagation(); if (e.key === 'ArrowRight' || e.key === 'PageDown') pasa(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') pasa(-1); else if (e.key === 'Escape') cierra(); else return; e.preventDefault(); };
+    addEventListener('keydown', tecla, true); addEventListener('keyup', calla, true); addEventListener('resize', mide);
+    let x0 = null; cv.onpointerdown = (e) => { x0 = e.clientX; }; cv.onpointerup = (e) => { if (x0 == null) return; const q = e.clientX - x0; x0 = null; if (Math.abs(q) > 40) pasa(q < 0 ? 1 : -1); else pasa(e.clientX > innerWidth / 2 ? 1 : -1); };
+    d.onclick = async (e) => {
+      const b = e.target.closest('[data-h]'); if (!b) return; const q = b.dataset.h; if (q === 'x') return cierra(); if (q === 'a') return pasa(-1); if (q === 's') return pasa(1);
+      if (gif) { gif.para = true; return; } gif = { para: false }; const txt = L('Guardar como GIF', 'Save as GIF');
+      try { const r = await exporta(H, (p) => { b.textContent = L(`Preparando ${p} % · Cancelar`, `Preparing ${p}% · Cancel`); }, gif); if (r && vivo) { b.textContent = L(`Guardado (${r} MB)`, `Saved (${r} MB)`); setTimeout(() => { b.textContent = txt; }, 4000); } else b.textContent = txt; } catch (er) { console.error('[hojas] gif', er); b.textContent = L('No se pudo guardar', 'Could not be saved'); setTimeout(() => { b.textContent = txt; }, 4000); }
+      gif = null;
+    };
+    abierto = { d, pasa, H, cierra, get i() { return i; } }; mide(); d.focus();
+  }
+
+  // ---------- GIF ----------
+  const respira = () => new Promise((ok) => setTimeout(ok, 0));
+  function paleta(mu) {   // corte por la mediana sobre un histograma de 15 bits
+    const n = new Uint32Array(32768); for (const d of mu) for (let i = 0; i < d.length; i += 4) n[tope(d[i]) << 10 | tope(d[i + 1]) << 5 | tope(d[i + 2])]++;
+    const cs = []; for (let i = 0; i < 32768; i++) if (n[i]) cs.push([i >> 10, i >> 5 & 31, i & 31, Math.sqrt(n[i])]); let cj = [cs];
+    const rango = (c) => { let b = 0, q = 0; for (let k = 0; k < 3; k++) { let a = 99, z = -1; for (const x of c) { if (x[k] < a) a = x[k]; if (x[k] > z) z = x[k]; } if (z - a > b) { b = z - a; q = k; } } return [b, q]; };
+    const inf = (c) => { const [b, q] = rango(c); return { c, q, v: c.length > 1 ? b * Math.sqrt(c.reduce((s, x) => s + x[3], 0)) : 0 }; }; cj = cj.map(inf);
+    while (cj.length < 255) { let j = 0; for (let i = 1; i < cj.length; i++) if (cj[i].v > cj[j].v) j = i; const o = cj[j]; if (!o.v) break; o.c.sort((a, b) => a[o.q] - b[o.q]); let s = o.c.reduce((a, x) => a + x[3], 0) / 2, i = 0; while (i < o.c.length - 1 && s > 0) s -= o.c[i++][3]; i = Math.max(1, i); cj.splice(j, 1, inf(o.c.slice(0, i)), inf(o.c.slice(i))); }
+    const pal = new Uint8Array(768), lut = new Uint8Array(32768).fill(255), P = cj.map(({ c }, i) => { let s = 0, r = [0, 0, 0]; for (const x of c) { s += x[3]; for (let k = 0; k < 3; k++) r[k] += x[k] * x[3]; } r = r.map((v) => v / s); for (let k = 0; k < 3; k++) pal[i * 3 + k] = Math.min(255, Math.round(r[k] * 255 / 31)); return r; });
+    const cerca = (q) => { const r = q >> 10, v = q >> 5 & 31, a = q & 31; let b = 0, m = 1e9; for (let i = 0; i < P.length; i++) { const x = P[i], e = 2 * (x[0] - r) ** 2 + 4 * (x[1] - v) ** 2 + (x[2] - a) ** 2; if (e < m) { m = e; b = i; } } return (lut[q] = b); };
+    return { pal, ind: (q) => (lut[q] === 255 ? cerca(q) : lut[q]) };   // 255 = transparente (igual que antes)
+  }
+  function lzw(px, out) {
+    out.push(8); let bl = new Uint8Array(255), nb = 0, ac = 0, bits = 0, sz = 9, sig = 258; const trozos = []; const T = new Int32Array(1 << 20).fill(-1), usados = [];
+    const echa = (c) => { ac |= c << bits; bits += sz; while (bits >= 8) { bl[nb++] = ac & 255; ac >>= 8; bits -= 8; if (nb === 255) { trozos.push(new Uint8Array([255]), bl); bl = new Uint8Array(255); nb = 0; } } };
+    echa(256); let p = px[0];
+    for (let i = 1; i < px.length; i++) { const c = px[i], k = p << 8 | c; if (T[k] >= 0) { p = T[k]; continue; } echa(p); if (sig < 4096) { T[k] = sig; usados.push(k); if (sig++ === 1 << sz && sz < 12) sz++; } else { echa(256); for (const u of usados) T[u] = -1; usados.length = 0; sig = 258; sz = 9; } p = c; }
+    echa(p); echa(257); if (bits > 0) bl[nb++] = ac & 255; if (nb) trozos.push(new Uint8Array([nb]), bl.slice(0, nb)); trozos.push(new Uint8Array([0])); return trozos;
+  }
+  const TRAMA = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 2 - 3.75), tope = (v) => (v <= 0 ? 0 : v >= 251 ? 31 : (v + 4) >> 3);   // trama fija: suaviza los degradados sin parpadeo
+  async function exporta(H, di, st) {
+    const W = 960, Hh = 670, k = 0.8, N = MAX(H, false), c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d', { willReadFrequently: true }), gd = new Map();
+    const da = async (n) => { if (n < 0 || n >= H.length) return null; if (!gd.has(n)) gd.set(n, await hoja(H[n], k, H)); return gd.get(n); };
+    const cuadroDe = async (o, p) => { const r = {}; for (const q in o) r[q] = await da(o[q]); pinta(g, W, Hh, r, false, p); return g.getImageData(0, 0, W, Hh).data; };
+    // paleta común: muestra de parejas repartidas por el libro
+    di(0); const mu = []; for (let j = 0; j < 8; j++) { mu.push(await cuadroDe(quietas(Math.round(j * N / 7), false), null)); await respira(); if (st.para) return 0; } const { pal, ind } = paleta(mu); gd.clear();
+    const B = [], u16 = (v) => [v & 255, v >> 8]; B.push(new Uint8Array([71, 73, 70, 56, 57, 97, ...u16(W), ...u16(Hh), 0xF7, 0, 0]), pal, new Uint8Array([0x21, 0xFF, 11, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48, 3, 1, 0, 0, 0]));
+    let ant = null; const act = new Uint8Array(W * Hh);
+    const mete = (d, cs) => {   // solo el rectángulo que cambia
+      let x0 = W, y0 = Hh, x1 = -1, y1 = -1; for (let i = 0, j = 0; i < act.length; i++, j += 4) { const m = TRAMA[((i / W) & 3) << 2 | (i % W) & 3], v = ind(tope(d[j] + m) << 10 | tope(d[j + 1] + m) << 5 | tope(d[j + 2] + m)); act[i] = v; if (!ant || ant[i] !== v) { const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+      if (x1 < 0) { x0 = y0 = x1 = y1 = 0; } const w = x1 - x0 + 1, h = y1 - y0 + 1, px = new Uint8Array(w * h); for (let y = 0, q = 0; y < h; y++) for (let x = 0; x < w; x++, q++) { const i = (y + y0) * W + x + x0; px[q] = ant && ant[i] === act[i] ? 255 : act[i]; }
+      B.push(new Uint8Array([0x21, 0xF9, 4, ant ? 5 : 4, ...u16(cs), ant ? 255 : 0, 0, 0x2C, ...u16(x0), ...u16(y0), ...u16(w), ...u16(h), 0])); const o = []; const t = lzw(px, o); B.push(new Uint8Array(o), ...t); ant = act.slice();
+    };
+    const letras = (n) => (H[n] && H[n].it ? H[n].it.reduce((s, t) => s + t.s.length, 0) : 60);
+    for (let i = 0; i <= N; i++) {
+      mete(await cuadroDe(quietas(i, false), null), i === 0 ? 180 : i === N ? 500 : Math.round(Math.min(900, 220 + (letras(2 * i - 1) + letras(2 * i)) * 0.62)));
+      if (i < N) for (const p of [0.12, 0.3, 0.5, 0.7, 0.88]) mete(await cuadroDe(paso(i, false), p), 8);
+      for (const q of gd.keys()) if (q < 2 * i - 1) gd.delete(q); di(Math.round(100 * (i + 1) / (N + 1))); await respira(); if (st.para) return 0;
+    }
+    B.push(new Uint8Array([0x3B])); const f = new Blob(B, { type: 'image/gif' }), a = document.createElement('a'); a.href = URL.createObjectURL(f);
+    a.download = (L('cronica_', 'chronicle_') + FACTIONS[G.human].name + '_' + anio(G.turn)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/_+$/, '').toLowerCase() + '.gif'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+    return (f.size / 1048576).toFixed(1).replace('.', EN ? '.' : ',');
+  }
+
+  // ---------- dónde se abre ----------
+  document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-hojas]'); if (!b) return; e.preventDefault(); e.stopPropagation(); try { abre(); } catch (er) { console.error('[hojas]', er); } }, true);
+  const _go = showGameOver;
+  showGameOver = function () {
+    const r = _go.apply(this, arguments);
+    try { const m = document.querySelector('#modal-box .mrow'); if (G.over && G.cro && m && !m.querySelector('[data-hojas]')) { m.insertAdjacentHTML('afterbegin', `<button class="btn" data-hojas="1">📖 ${L('Leer tu crónica', 'Read your chronicle')}</button>`); if (typeof fitModal === 'function') fitModal(); } } catch (e) { console.error('[hojas] final', e); }
+    return r;
+  };
+  window.HOJAS = { abre, compon, relato, get abierto() { return abierto; } };
+  const css = document.createElement('style');
+  css.textContent = `#hojas{position:fixed;inset:0;z-index:9700;background:#17100a;display:flex;flex-direction:column;outline:0;user-select:none;-webkit-user-select:none}#hojas canvas{display:block;cursor:pointer;touch-action:none}
+  #hojas nav{order:2;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:6px 8px max(8px,env(safe-area-inset-bottom));color:#e8d4a6;font:16px Georgia,serif}#hojas nav span{min-width:74px;text-align:center}
+  #hojas nav button{min-width:44px;min-height:44px;padding:0 14px;border:1px solid #8a6a34;border-radius:6px;background:#3a2415;color:#f2d68c;font:16px Georgia,serif;cursor:pointer}#hojas nav button:hover:not(:disabled),#hojas nav button:focus-visible{background:#5a3a20}#hojas nav button:disabled{opacity:.35;cursor:default}#hojas nav button[data-h=a],#hojas nav button[data-h=s]{font-size:26px}`;
+  document.head.appendChild(css);
+})();
+/* [/hojas] */
+/* [paso] 26-dic: paso suave de mapa a campo (Hugo: «hay un cambio muy brusco de mapa a campo»).
+   Regla: con __tiltU = 0 el campo se ve igual que el mapa; lo que se levanta crece con __tiltU. */
+(function () {
+  if (typeof window.__bbQ !== 'function') return;
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const U = () => window.__tiltU == null ? 1 : window.__tiltU;
+  // mezcla de dos colores css
+  const PC = {}; const rgba = (c) => { if (PC[c]) return PC[c]; let v; const m = /rgba?\(([^)]+)\)/.exec(c); if (m) { v = m[1].split(',').map(Number); if (v.length < 4) v.push(1); } else { const h = c.replace('#', ''); v = [0, 2, 4].map(z => parseInt(h.substr(z, 2), 16)); v.push(1); } return (PC[c] = v); };
+  window.__pasoMix = (a, b, t) => { const A = rgba(a), B = rgba(b), al = A[3] + (B[3] - A[3]) * t, k = al > 0 ? B[3] * t / al : t, m = Math.max(0, Math.min(1, k)); return 'rgba(' + [0, 1, 2].map(z => Math.round(A[z] + (B[z] - A[z]) * m)).join(',') + ',' + al.toFixed(3) + ')'; };
+  // relieve pintado de la casilla de montaña: se queda en el mapa y al empezar a inclinar; luego lo sustituye la montaña de pie
+  window.__pasoM = (ts) => ts >= 54 && U() > .75;
+  // cuánta montaña hay alrededor (0 borde o pico suelto, 1 corazón de la cordillera) y cuánta nieve le toca por altura y clima
+  const MZ = { t: null, m: new Map(), n: new Map() }, mz = () => { if (MZ.t !== G.terrain) { MZ.t = G.terrain; MZ.m.clear(); MZ.n.clear(); } return MZ; };
+  const macizo = window.__pasoMacizo = (x, y) => { const Q = mz().m, k = y * MAP_W + nrmX(x); let v = Q.get(k); if (v !== undefined) return v; let a = 0, b = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const yy = y + j; if (yy < 0 || yy >= MAP_H) continue; const w = 1 / (1 + Math.hypot(i, j)); b += w; if (G.terrain[yy * MAP_W + nrmX(x + i)] === T.MOUNTAIN) a += w; } v = sm(.42, .95, a / b); Q.set(k, v); return v; };
+  window.__pasoNieve = (x, y) => { const Q = mz().n, k = y * MAP_W + nrmX(x); let v = Q.get(k); if (v !== undefined) return v; if (G.terrain[k] !== T.MOUNTAIN) v = 0; else { const lat = Math.abs(yToLat(y)), n = VC().mtnName ? VC().mtnName(nrmX(x), y) : 'mt_alpina', c = macizo(x, y); v = n === 'mt_nieve' ? .75 + .25 * c : c * (lat >= 40 ? 1 : lat >= 27 ? .8 : .5) * (n === 'mt_arida' ? .55 : 1); } Q.set(k, v); return v; };
+  const VC = () => window.__VC || {};
+  // talla de cada pico en casillas: crece hacia el interior; delante de una ciudad baja hasta no taparla, y si no cabe no se pone
+  window.__pasoTallaM = (xx, y, px, py, w, h) => {
+    const c = macizo(xx, y), kw = 1 + .18 * c, kh = 1.08 + .47 * c; w *= kw; h *= kh; let max = 9;
+    for (let j = -4; j <= 0; j++) for (let i = -4; i <= 4; i++) { const cy = y + j; if (cy < 0 || !G.cmap.has(cy * MAP_W + nrmX(xx + i))) continue;
+      const base = cy + 1.3, dx = Math.abs(px - (xx + i + .5)); if (py < cy + .55 || dx > 1.5 + w * .46) continue; max = Math.min(max, Math.max(0, (py - base) * .72 + .08)); }
+    if (h > max) { const k = max / h; if (max < .42) return null; h = max; w *= Math.max(.7, Math.sqrt(k)); }
+    return [w, h];
+  };
+  // nieve también en el suelo pintado, en las crestas claras de las mismas cordilleras: mapa y campo coinciden
+  (window.__terrPost = window.__terrPost || []).push(function* (D, N, cx, cy, R) {
+    const C = N / R, W = C + 2, S = new Float32Array(W * W); let hay = 0;
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const y = cy * C + j - 1; const v = y < 0 || y >= MAP_H ? 0 : window.__pasoNieve(cx * C + i - 1, y); S[j * W + i] = v; if (v > .05) hay = 1; }
+    if (!hay) return;
+    for (let j = 0; j < N; j++) { if (!(j & 15)) yield; const v = (j + .5) / R + .5, b = Math.floor(v), fy = v - b;
+      for (let i = 0; i < N; i++) { const u = (i + .5) / R + .5, a = Math.floor(u), q = b * W + a; if (S[q] + S[q + 1] + S[q + W] + S[q + W + 1] < .08) { i = Math.max(i, Math.ceil((a + .5) * R - .5) - 1); continue; } const fx = u - a, s = (S[q] * (1 - fx) + S[q + 1] * fx) * (1 - fy) + (S[q + W] * (1 - fx) + S[q + W + 1] * fx) * fy; if (s < .08) continue;
+        const o = (j * N + i) * 4, L = D[o] * .3 + D[o + 1] * .59 + D[o + 2] * .11; if (D[o + 2] > D[o] + 8) continue;   // ni en ríos ni en lagos
+        let k = (L - (168 - 62 * s)) / 46; if (k <= 0) continue; if (k > 1) k = 1; k = k * k * (3 - 2 * k) * Math.min(1, s * 1.3) * .85; const c = 214 + (L - 130) * .35;
+        D[o] += (c - D[o]) * k; D[o + 1] += (c + 4 - D[o + 1]) * k; D[o + 2] += (c + 10 - D[o + 2]) * k; } }
+  });
+  // montañas y árboles nacen del suelo: bajos y tenues al inclinarse el mapa, enteros con el campo ya tumbado
+  const _q = window.__bbQ;
+  window.__bbQ = function (ctx, ax, ay, f, hit) {
+    const V = window.__VC, t = V && (V.cur || V.tag), u = U();
+    if (u < 1 && t && window.__BB && __BB.on && (t.kind === 'tree' || t.mtn)) {
+      const al = sm(.05, .6, u), k = .6 + .4 * u, f0 = f; if (al <= .01) return true;
+      f = (g) => { g.save(); g.globalAlpha *= al; g.translate(ax, ay); g.scale(1, k); g.translate(-ax, -ay); try { return f0(g); } finally { g.restore(); } };
+    }
+    return _q.call(this, ctx, ax, ay, f, hit);
+  };
+  window.__bbQ.__vc = _q.__vc;
+
+  // ---------- recursos: figura pintada, de pie, la misma en el mapa y en el campo ----------
+  const PINT = ['algodon', 'arroz', 'cacao', 'cafe', 'incienso', 'maiz', 'te', 'trigo', 'vino'];   // recursos con lámina nueva: lo rellena aplicar_paso.js con lo que haya en arte/
+  const IM = {}, GAN = { reses: 'mj2_reses', cerdos: 'mj2_cerdos', ovejas: 'mj2_ovejas', caballos: 'mj2_caballos' }; let nIm = 0;
+  const lam = (k) => { let o = IM[k]; if (!o) { o = IM[k] = { im: new Image(), ok: 0 }; o.im.onload = () => { o.ok = 1; nIm++; UI.dirty = true; }; o.im.onerror = () => { o.ok = -1; }; if (GAN[k] || PINT.includes(k)) o.im.src = 'arte/' + (GAN[k] || 'rs_' + k) + '.webp'; else o.ok = -1; } return o; };
+  if (typeof RES_KEYS !== 'undefined') for (const k of RES_KEYS) lam(k);
+  const hs = (i, k) => { let h = (i * 374761393 + k * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const AGUA = { atun: 1, pesca: 1, ballenas: 1 }, TALLA = window.__pasoTalla = { ballenas: 1.05, atun: .8, pesca: .85, petroleo: .8, madera: .8, piedra: .78, reses: .8, caballos: .8 };
+  function dePie(ctx, X, Y, f, dz) { const V = window.__VC, t0 = V && V.tag, c0 = V && V.cur; if (V) { V.tag = null; V.cur = null; } try { if (!window.__bbQ(ctx, X, Y, f, null)) f(ctx); else if (dz) { const Q = window.__BB.Q, it = Q[Q.length - 1]; if (it) it.dz = -dz; } } finally { if (V) { V.tag = t0; V.cur = c0; } } }
+  window.__pasoRes = function (ctx, k, i, px, py, ts) {
+    if (G.cmap.has(i)) return true;   // bajo una ciudad no se ve
+    const o = lam(k); if (!o.ok) return true;
+    const al = sm(17, 25, ts) * (G.visible[i] ? 1 : .78); if (al <= .01) return true;
+    // de lejos, algo mayor respecto a la casilla para que se lea; ya con su tamaño antes de inclinarse
+    const crece = 1.18 - .18 * sm(24, 46, ts);
+    // junto a una ciudad: un poco hacia fuera y siempre detrás de sus murallas
+    let dz = 0; { const x = i % MAP_W, y = (i / MAP_W) | 0; for (const d of [-1, 1]) if (G.cmap.has(y * MAP_W + nrmX(x + d))) { px -= d * ts * .22; dz = ts * .6; } if (y + 1 < MAP_H) for (const d of [-1, 0, 1]) if (G.cmap.has((y + 1) * MAP_W + nrmX(x + d))) dz = ts * .2; }
+    if (o.ok < 0) {   // aún sin lámina nueva: la figura de siempre, pero de pie y a la misma talla en las dos vistas
+      const c = resGlyphCv(k, 72); if (!c) return true; const w = ts * .92 * crece, X = px + ts * .5, Y = py + ts * (AGUA[k] ? .66 : .8);
+      dePie(ctx, X, Y, (g) => { g.save(); g.globalAlpha *= al; g.imageSmoothingQuality = 'high'; g.drawImage(c, X - w / 2, Y - w * .8, w, w); g.restore(); }, dz); return true;
+    }
+    const im = o.im, w = ts * (TALLA[k] || .72) * crece, h = w * im.naturalHeight / im.naturalWidth, agua = AGUA[k], fl = hs(i, 3) < .5 ? -1 : 1;
+    const X = px + ts * (.5 + (hs(i, 5) - .5) * .12), Y = py + ts * (agua ? .68 : .8);
+    // sombra en el suelo, hacia el sureste como la de árboles y ciudades
+    if (!agua) { ctx.save(); ctx.translate(X + w * .07, Y - h * .05); ctx.scale(1, .3); const r = w * .5, g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(38,28,12,' + (.42 * al).toFixed(2) + ')'); g.addColorStop(.55, 'rgba(38,28,12,' + (.2 * al).toFixed(2) + ')'); g.addColorStop(1, 'rgba(38,28,12,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.restore(); }
+    const f = (g) => { g.save(); g.globalAlpha *= al; g.translate(X, Y); g.scale(fl, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -h * .97, w, h); g.restore(); };
+    dePie(ctx, X, Y, f, dz);
+    return true;
+  };
+
+  // ---------- rueda continua ----------
+  const css = document.createElement('style'); css.textContent = '#map.pz,#map.tilt.pz{transition:none !important}'; document.head.appendChild(css);
+  let Z = null, off = 0;
+  function paso() {
+    if (!Z) return; const c = UI.cam, n = performance.now();
+    if (!G || UI.modal || UI.polar || Math.abs(c.ts - Z.ts) > 1e-6 || c.x !== Z.x || c.y !== Z.y) { Z = null; return; }   // otra cosa ha movido la cámara: manda ella
+    const dt = Math.min(120, n - Z.t); Z.t = n; let ts = c.ts * Math.pow(Z.meta / c.ts, 1 - Math.exp(-dt / 55));
+    if (Math.abs(ts / Z.meta - 1) < .004) ts = Z.meta;
+    const bx = c.x + Z.px / c.ts, by = c.y + Z.py / c.ts; c.ts = ts; c.x = bx - Z.px / ts; c.y = by - Z.py / ts; clampCam(); UI.dirty = true;
+    if (ts === Z.meta) { Z = null; const m = document.getElementById('map'); clearTimeout(off); off = setTimeout(() => { if (!Z && m) m.classList.remove('pz'); }, 160); return; }
+    Z.ts = c.ts; Z.x = c.x; Z.y = c.y; requestAnimationFrame(paso);
+  }
+  window.__pasoZoom = function (px, py, f) {
+    const c = UI.cam, m = document.getElementById('map'); if (UI.polar || !m) return false;
+    const meta = Math.max(1.6, Math.min(192, (Z ? Z.meta : c.ts) * f)); m.classList.add('pz');
+    if (Z) { Z.meta = meta; Z.px = px; Z.py = py; return true; }
+    Z = { meta, px, py, t: performance.now() - 16, ts: c.ts, x: c.x, y: c.y }; paso(); return true;
+  };
+})();
+/* [/paso] */
+/* [ia_inteligente] */
+/* IA más inteligente de verdad (Sofía, 25-dic: «no reglas, no más producción, sino más inteligente de verdad»).
+   Ninguna ventaja: la IA usa lo que ve en el mapa y lo que tiene, y decide mejor.
+   1) Defensa anticipada: si un ejército ajeno se concentra junto a una de sus ciudades (en guerra, o un vecino hostil),
+      lleva allí tropas de las ciudades tranquilas, encarga y, si puede pagarlo, compra el defensor adecuado.
+   2) Heridos fuera: una tropa de un ejército en marcha con poca vida vuelve a curarse a la ciudad propia más cercana
+      en vez de morir en el siguiente choque; vuelve al servicio curada.
+   3) Mejor objetivo: prefiere la ciudad de un rival ocupado en otra guerra y evita la que tiene socorro cerca.
+   4) Contrarresta: si el enemigo lleva sobre todo jinetes, encarga piqueros o lanceros en vez de la tropa genérica.
+   5) Aprovecha: una tropa suelta que ve a dos pasos una ciudad enemiga vacía, un colono u obrero enemigo sin escolta
+      o una tropa enemiga malherida que puede vencer, va a por ella.
+   7) El ejército acude contra el invasor: si un ejército enemigo de 3 tropas o más amenaza una ciudad, el ejército de la IA
+      se reúne en esa ciudad en vez de seguir hacia su objetivo lejano, y desde allí contraataca cuando tiene ventaja.
+   8) Nada de tropas sueltas al matadero: una tropa suelta fuera de sus ciudades, junto a enemigos claramente más fuertes,
+      se refugia en la ciudad propia más cercana.
+   9) Cerco: antes de asaltar, el ejército rodea la plaza con parte de sus tropas para ganar el +8 % por lado que ya da el juego
+      (la misma regla del jugador, «Cerco» en las notas de la batalla).
+   6) Paz con cabeza entre civilizaciones de la IA: pide la paz quien va perdiendo (ha perdido ciudades o es mucho más débil)
+      o quien lucha en dos frentes; quien va ganando no la firma al azar.
+   Se apoya en ia_desafio (G.ia2, window.IA2X) e ia_fe_comercio (window.__IA3). Para pruebas A/B: window.__IQAB = 'par' | 'impar'
+   hace que solo la mitad de las civilizaciones use este bloque. */
+(function (EN) {
+  try {
+    if (typeof makeCtx !== 'function' || typeof aiMilitary !== 'function' || typeof aiChooseBuild !== 'function') return;
+    const T = (es, en) => (EN ? en : es);
+    const isAI = f => !__cH(f);
+    const ON = f => { if (!isAI(f) || isNeutral(f)) return false; const ab = window.__IQAB; return !ab || (ab === 'par' ? f % 2 === 0 : f % 2 === 1); };
+    const S = () => { G.ia4 = G.ia4 || { st: { thr: 0, mv: 0, buy: 0, heal: 0, back: 0, ctr: 0 } }; return G.ia4; };
+    const isMil = u => { const U = UNITS[u.type]; return !!U && U.kind === 'land' && U.a > 0 && !U.settler && !U.worker && !U.leader && !U.missile && u.type !== 'monje' && u.type !== 'medico' && u.type !== 'general'; };
+    const onLand = (x, y) => !isWaterT(G.terrain[gi(x, y)]);
+    const atk = u => (UNITS[u.type].a || 0) * (u.hp / HP_MAX), dfn = u => (UNITS[u.type].d || 0) * (u.hp / HP_MAX);
+    function step(u, x, y) {   // pasos voraces (barato): sin buscar caminos largos
+      let k = 0;
+      while (u.mp > 0 && !u.dead && k++ < 6 && (u.x !== x || u.y !== y)) {
+        let nb = null, nd = cheb(u.x, u.y, x, y);
+        for (const [dx, dy] of DIRS8) { const xx = nrmX(u.x + dx), yy = u.y + dy; if (!inB(xx, yy) || !onLand(xx, yy)) continue; const d = cheb(xx, yy, x, y); if (d >= nd) continue; const ch = canEnter(u, xx, yy); if (ch.ok && !ch.attack && !ch.capture) { nd = d; nb = [xx, yy]; } }
+        if (!nb || moveUnit(u, nb[0], nb[1]) !== 'moved') break;
+      }
+      return u.x === x && u.y === y;
+    }
+    // quién amenaza a f: en guerra con él, o vecino que le tiene inquina (actitud baja) y trae tropas a su frontera
+    function hostile(f, o) { if (o === f || isNeutral(o) || !G.fac[o] || !G.fac[o].alive) return false; if (atWar(f, o)) return true; if (allied(f, o)) return false; return (G.attitude[f][o] || 0) < -15 || (G.ia2 && G.ia2.plan && G.ia2.plan[o] && G.ia2.plan[o].o === f && G.contact[f][o]); }
+    // ---------- 1) defensa anticipada ----------
+    function threats(f, ctx) {
+      const R = KS(4), out = [];
+      const foes = G.units.filter(u => !u.dead && u.owner !== f && isMil(u) && hostile(f, u.owner));
+      if (!foes.length) return out;
+      for (const c of ctx.cities) {
+        let A = 0, mnt = 0, n = 0;
+        for (const u of foes) if (cheb(u.x, u.y, c.x, c.y) <= R) { A += atk(u); n++; if (UNITS[u.type].mounted) mnt++; }
+        if (!n) continue;
+        let D = 0; for (const v of unitsAt(gi(c.x, c.y))) if (v.owner === f && !v.dead && isMil(v)) D += dfn(v);
+        D *= 1.25;   // la ciudad defiende algo mejor que el campo
+        if (A > D * .9) out.push({ c, A, D, n, mnt: mnt / n, need: A * 1.1 - D });
+      }
+      return out.sort((a, b) => b.need - a.need);
+    }
+    function bestDef(c, antiMnt) {
+      let b = null, bv = -1;
+      for (const k in UNITS) {
+        const U = UNITS[k]; if (!U || U.kind !== 'land' || !(U.a > 0) || !(U.d > 0) || U.settler || U.worker || U.leader || U.missile || ['general', 'monje', 'medico', 'diplomatico', 'esclavo', 'partisano', 'maquinaria'].includes(k)) continue;
+        if (!canBuild(c, 'unit', k)) continue;
+        const v = (U.d * (antiMnt && U.antiMounted ? 1.6 : 1)) / Math.pow(Math.max(1, cityItemCost(c, 'unit', k)), .7);
+        if (v > bv) { bv = v; b = k; }
+      }
+      return b;
+    }
+    function anticipate(f, ctx) {
+      const s = S(), th = threats(f, ctx); rally(f, th); if (!th.length) return;
+      const A = G.ia2 && G.ia2.arm[f], inArm = new Set(A ? A.ids : []);
+      const hot = new Set(th.map(t => t.c.id));
+      let moved = 0;
+      for (const t of th.slice(0, 3)) {
+        s.st.thr++;
+        let need = t.need;
+        // tropas de sobra en ciudades tranquilas cercanas (dejan al menos una)
+        const donors = [];
+        for (const c of ctx.cities) {
+          if (hot.has(c.id) || cheb(c.x, c.y, t.c.x, t.c.y) > KS(10)) continue;
+          const here = unitsAt(gi(c.x, c.y)).filter(v => v.owner === f && !v.dead && isMil(v) && !inArm.has(v.id) && !v.gen && v.mp > 0);
+          if (here.length < 2) continue;
+          here.sort((a, b) => dfn(a) - dfn(b));
+          for (const v of here.slice(1)) donors.push(v);
+        }
+        donors.sort((a, b) => cheb(a.x, a.y, t.c.x, t.c.y) - cheb(b.x, b.y, t.c.x, t.c.y));
+        for (const v of donors) { if (need <= 0 || moved >= 6) break; v.__gt = t.c.id; v.__gtT = G.turn; v.fort = false; step(v, t.c.x, t.c.y); need -= dfn(v); moved++; s.st.mv++; }
+        // y lo que falte, se encarga (y se compra si el tesoro lo permite: lo que el jugador haría)
+        if (need > 0) {
+          const k = bestDef(t.c, t.mnt > .4);
+          const cur = t.c.build && t.c.build.kind === 'building' && BUILDINGS[t.c.build.key] && BUILDINGS[t.c.build.key].wonder;
+          if (k && !cur && !(t.c.build && t.c.build.key === k)) setBuild(t.c, 'unit', k);
+          if (k && t.c.build && t.c.build.key === k && typeof buyCost === 'function') { const bc = buyCost(t.c); if (bc > 0 && G.fac[f].gold >= bc + 15 && buyBuild(t.c)) s.st.buy++; }
+        }
+      }
+    }
+    // ---------- 2) heridos fuera del ejército ----------
+    function wounded(f, ctx) {
+      const s = S(), A = G.ia2 && G.ia2.arm[f]; if (!A || A.ph !== 'm') return;
+      const tgt = G.cities.find(c => c.id === A.tgt);
+      A.ids = A.ids.filter(id => {
+        const u = G.units.find(v => v.id === id && !v.dead); if (!u || !isMil(u) || u.hp > HP_MAX * .4) return true;
+        if (tgt && cheb(u.x, u.y, tgt.x, tgt.y) <= 1) return true;   // a las puertas de la plaza, no se abandona el asalto
+        let best = null, bd = 1e9; for (const c of ctx.cities) { const d = cheb(c.x, c.y, u.x, u.y); if (d < bd) { bd = d; best = c; } }
+        if (!best || bd > KS(14)) return true;
+        u.__heal = best.id; u.gen = null; s.st.heal++; return false;
+      });
+    }
+    const _am = aiMilitary;
+    aiMilitary = function (u, ctx) {
+      try {
+        if (u.__fl === G.turn && ON(u.owner)) { u.fort = true; tryAttackAdjacent(u, .8); return; }   // flanco del cerco: aguanta su casilla
+        if (u.__heal != null && ON(u.owner)) {
+          const c = G.cities.find(q => q.id === u.__heal && q.owner === u.owner);
+          if (!c || u.hp >= HP_MAX * .8) { u.__heal = null; if (c) S().st.back++; }
+          else { if (u.x !== c.x || u.y !== c.y) step(u, c.x, c.y); u.fort = true; return; }
+        }
+        if (ON(u.owner) && isMil(u) && u.mp > 0 && u.hp > HP_MAX * .5 && !(G.ia2 && G.ia2.arm[u.owner] && G.ia2.arm[u.owner].ids.includes(u.id))) {
+          const c = G.cmap.get(gi(u.x, u.y));
+          if (!(c && c.owner === u.owner) && ctx.warOn && ctx.warOn.length && (danger(u) ? shelter(u, ctx) : hunt(u))) return;
+        }
+      } catch (e) { console.warn('[ia4] heal', e); }
+      return _am.apply(this, arguments);
+    };
+    // ---------- 3) mejor objetivo ----------
+    if (window.IA2X) {
+      const _val = IA2X.val;
+      IA2X.val = function (f, ec) {
+        let v = 0; try { v = _val ? _val(f, ec) : 0; } catch (e) { }
+        try {
+          if (!ON(f)) return v;
+          const o = ec.owner;
+          const busy = G.fac.some(x => x.alive && x.id !== f && x.id !== o && !isNeutral(x.id) && atWar(o, x.id));   // el rival lucha en otro frente
+          let relief = 0; for (const u of G.units) if (!u.dead && u.owner === o && isMil(u) && !G.cmap.has(gi(u.x, u.y)) && cheb(u.x, u.y, ec.x, ec.y) <= KS(5)) relief += atk(u);
+          v += (busy ? 2 : 0) - Math.min(4, relief / 4);
+        } catch (e) { }
+        return v;
+      };
+    }
+    // ---------- 4) contrarrestar ----------
+    const MNT = {};
+    function foeMounted(f) {
+      const k = f + ':' + G.turn; if (MNT.k === k) return MNT.v; MNT.k = k;
+      let n = 0, m = 0; for (const u of G.units) if (!u.dead && u.owner !== f && isMil(u) && atWar(f, u.owner)) { n++; if (UNITS[u.type].mounted) m++; }
+      return (MNT.v = n >= 4 ? m / n : 0);
+    }
+    const _cb = aiChooseBuild;
+    aiChooseBuild = function (c, ctx) {
+      const r = _cb.apply(this, arguments);
+      try {
+        const f = c.owner;
+        if (ON(f) && c.build && c.build.kind === 'unit' && UNITS[c.build.key] && isMil({ type: c.build.key }) && !UNITS[c.build.key].antiMounted && !UNITS[c.build.key].siege && foeMounted(f) > .4) {
+          const k = bestDef(c, true); if (k && UNITS[k].antiMounted && k !== c.build.key && setBuild(c, 'unit', k)) S().st.ctr++;
+        }
+      } catch (e) { console.warn('[ia4] ctr', e); }
+      return r;
+    };
+    // ---------- 7) el ejército acude contra el invasor ----------
+    function rally(f, th) {
+      const A = G.ia2 && G.ia2.arm && G.ia2.arm[f]; if (!A) return;
+      const t = th.find(q => q.n >= 3); if (!t) { if (A.__def) { A.__def = 0; } return; }
+      const tg = G.cities.find(c => c.id === A.tgt);
+      const mem = A.ids.map(id => G.units.find(u => u.id === id && !u.dead)).filter(Boolean);
+      if (A.ph === 'm' && tg && mem.some(u => cheb(u.x, u.y, tg.x, tg.y) <= 2)) return;   // a las puertas de su objetivo: sigue
+      if (!mem.some(u => cheb(u.x, u.y, t.c.x, t.c.y) <= KS(14))) return;                 // demasiado lejos para llegar a tiempo
+      if (A.stage !== t.c.id || A.ph !== 'g') S().st.rally = (S().st.rally || 0) + 1;
+      A.stage = t.c.id; A.ph = 'g'; A.t = G.turn; A.tt = G.turn; A.__def = 1;
+    }
+    // ---------- 9) cerco antes del asalto ----------
+    function surround(f) {
+      const A = G.ia2 && G.ia2.arm && G.ia2.arm[f]; if (!A) return;
+      if (A.fl && A.fl.length) { for (const id of A.fl) if (!A.ids.includes(id) && G.units.some(u => u.id === id && !u.dead)) A.ids.push(id); A.fl = []; }
+      if (A.ph !== 'm') return;
+      const tg = G.cities.find(c => c.id === A.tgt); if (!tg) return;
+      const mem = A.ids.map(id => G.units.find(u => u.id === id && !u.dead)).filter(u => u && isMil(u) && !UNITS[u.type].siege);
+      if (mem.length < 4) return;
+      const cnt = new Map(); for (const u of mem) { const k = gi(u.x, u.y); cnt.set(k, (cnt.get(k) || 0) + 1); }
+      let core = -1, cc = 0; for (const [k, n] of cnt) if (n > cc) { cc = n; core = k; }
+      const cx = core % MAP_W, cy = (core / MAP_W) | 0; if (cheb(cx, cy, tg.x, tg.y) !== 1) return;
+      const flank = mem.filter(u => gi(u.x, u.y) === core && u.mp > 0 && u.hp > HP_MAX * .6).sort((a, b) => UNITS[b.type].d - UNITS[a.type].d).slice(0, Math.min(3, mem.length - Math.max(3, Math.ceil((A.need || 4) * .5))));
+      const fl = [];
+      for (const [dx, dy] of DIRS8) {
+        if (!flank.length) break;
+        const x = nrmX(tg.x + dx), y = tg.y + dy; if (!inB(x, y) || !onLand(x, y) || gi(x, y) === core || cheb(x, y, cx, cy) !== 1) continue;
+        const u = flank[0], ch = canEnter(u, x, y); if (!ch.ok || ch.attack || ch.capture) continue;
+        if (moveUnit(u, x, y) === 'moved') { flank.shift(); u.fort = true; u.__fl = G.turn; fl.push(u.id); }
+      }
+      if (fl.length) { A.ids = A.ids.filter(id => !fl.includes(id)); A.fl = fl; S().st.cerco = (S().st.cerco || 0) + 1; }
+    }
+    // ---------- 8) tropas sueltas que no se dejan cazar ----------
+    function danger(u) {
+      const f = u.owner; let E = 0, n = 0;
+      for (const v of G.units) if (!v.dead && v.owner !== f && isMil(v) && cheb(v.x, v.y, u.x, u.y) <= 2 && atWar(f, v.owner)) { E += atk(v); n++; }
+      if (n < 2) return false;
+      let M = 0; for (const v of unitsAt(gi(u.x, u.y))) if (v.owner === f && !v.dead && isMil(v)) M += dfn(v);
+      return E > M * 1.6;
+    }
+    function shelter(u, ctx) {
+      let best = null, bd = 1e9; for (const c of ctx.cities) { const d = cheb(c.x, c.y, u.x, u.y); if (d < bd) { bd = d; best = c; } }
+      if (!best || bd > KS(8)) return false;
+      step(u, best.x, best.y); if (u.x === best.x && u.y === best.y) u.fort = true; S().st.refugio = (S().st.refugio || 0) + 1; return true;
+    }
+
+    // ---------- 5) aprovechar ocasiones ----------
+    function prey(u) {
+      const f = u.owner, R = 2; let best = null, bv = 0;
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        if (!dx && !dy) continue; const x = nrmX(u.x + dx), y = u.y + dy; if (!inB(x, y) || !onLand(x, y)) continue;
+        const i = gi(x, y), ec = G.cmap.get(i), here = unitsAt(i).filter(v => !v.dead && v.owner !== f);
+        const own = ec ? ec.owner : here.length ? here[0].owner : -1; if (own < 0 || !atWar(f, own)) continue;
+        const arm = here.filter(v => UNITS[v.type].a > 0 || UNITS[v.type].d > 1);
+        let v = 0;
+        if (ec && !arm.length) v = 10 + ec.size;                                         // ciudad sin defensa
+        else if (!ec && here.length && !arm.length) v = 4;                               // colono u obrero solo
+        else if (!ec && arm.length === 1 && arm[0].hp <= HP_MAX * .4 && typeof winChance === 'function' && winChance(u, arm[0], x, y) >= .75) v = 3;
+        v /= Math.max(1, cheb(u.x, u.y, x, y));
+        if (v > bv) { bv = v; best = [x, y]; }
+      }
+      return best;
+    }
+    function hunt(u) {
+      const t = prey(u); if (!t) return false;
+      if (cheb(u.x, u.y, t[0], t[1]) > 1) step(u, t[0], t[1]);   // se acerca (step no entra en casilla enemiga)
+      if (u.dead || u.mp <= 0 || cheb(u.x, u.y, t[0], t[1]) > 1) return true;
+      const ch = canEnter(u, t[0], t[1]); if (ch.capture || ch.attack || ch.ok) { moveUnit(u, t[0], t[1]); S().st.hunt = (S().st.hunt || 0) + 1; }
+      return true;
+    }
+    // ---------- 6) paz con cabeza entre civilizaciones de la IA ----------
+    const pk = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+    if (typeof captureCity === 'function') {
+      const _cc = captureCity;
+      captureCity = function (u, c) {
+        const o = c && c.owner, a = u && u.owner;
+        const r = _cc.apply(this, arguments);
+        try { if (c && a != null && o != null && c.owner === a && a !== o) { const s = S(); s.cap = s.cap || {}; (s.cap[pk(a, o)] = s.cap[pk(a, o)] || []).push([G.turn, a]); if (s.cap[pk(a, o)].length > 12) s.cap[pk(a, o)].shift(); } } catch (e) { }
+        return r;
+      };
+    }
+    function warScore(f, o) {   // >0: f va ganando a o
+      const s = S(), L = (s.cap && s.cap[pk(f, o)]) || [], since = G.warSince[f][o] || 0;
+      let sc = 0; for (const [t, w] of L) if (t >= since) sc += w === f ? 1 : -1;
+      const a = strengthOf(f), b = strengthOf(o);
+      return { sc, ratio: a / Math.max(1, b), recent: L.some(([t, w]) => w === f && G.turn - t <= 10) };
+    }
+    let DIP = -1;
+    const _mp = makePeace;
+    makePeace = function (a, b) {
+      try { if (DIP >= 0 && (a === DIP || b === DIP)) { const o = a === DIP ? b : a, win = w => (w.recent || w.sc >= 1) && w.ratio > 1.2; if (!__cH(o) && (win(warScore(DIP, o)) || win(warScore(o, DIP)))) { S().st.noPeace = (S().st.noPeace || 0) + 1; return false; } } } catch (e) { }
+      return _mp.apply(this, arguments);
+    };
+    function peace(f) {
+      const wars = G.fac.filter(x => x.alive && x.id !== f && !isNeutral(x.id) && atWar(f, x.id) && !__cH(x.id)).map(x => x.id);
+      for (const o of wars) {
+        if (G.turn - (G.warSince[f][o] || 0) < 6) continue;
+        const w = warScore(f, o), wo = warScore(o, f);
+        const losing = (w.sc <= -1 && !w.recent) || w.ratio < .55, twoFront = wars.length + (G.fac.some(x => x.alive && __cH(x.id) && atWar(f, x.id)) ? 1 : 0) >= 2 && w.sc === 0 && w.ratio < 1;
+        if (!losing && !twoFront) continue;
+        if (wo.recent && wo.ratio > 1.3) continue;   // el que gana no la acepta
+        const saveD = DIP; DIP = -1;
+        try { if (_mp(f, o)) S().st.peace = (S().st.peace || 0) + 1; } finally { DIP = saveD; }
+        break;
+      }
+    }
+    if (typeof aiDiplomacy === 'function') {
+      const _ad = aiDiplomacy;
+      aiDiplomacy = function (f) {
+        if (!G || !ON(f)) return _ad.apply(this, arguments);
+        try { peace(f); } catch (e) { console.warn('[ia4] paz', e); }
+        DIP = f; try { return _ad.apply(this, arguments); } finally { DIP = -1; }
+      };
+    }
+    // cada turno de cada civilización de la IA
+    const _mc = makeCtx;
+    makeCtx = function (f) {
+      const ctx = _mc.apply(this, arguments);
+      try { if (G && ON(f)) { wounded(f, ctx); anticipate(f, ctx); surround(f); } } catch (e) { console.warn('[ia4] turno', e); }
+      return ctx;
+    };
+    window.__IA4 = { S, threats, ON };
+  } catch (e) { console.error('[ia_inteligente]', e); }
+})(false);
+/* [/ia_inteligente] */
+
+/* [partidas_idb] copia de las partidas en IndexedDB; en localStorage quedan enteras las que caben */ /*partidas_idb*/
+try { (function () {
+  if (typeof window === 'undefined' || !window.localStorage || !window.indexedDB || !window.Storage) return;
+  const LS = window.localStorage, P = Storage.prototype, oGet = P.getItem, oSet = P.setItem, oRem = P.removeItem;
+  const MARK = '@idb', PRE = 'imperios1492.save.v1', MEM = new Map(), OK = new Set(), BUDGET = 4200000, ORD = 'causa-mundi.partidas.orden';
+  const ours = (st, k) => st === LS && typeof k === 'string' && k.indexOf(PRE) === 0 && !/[.]meta$/.test(k);
+  let db = null, off = false, ready = false, lastKey = null, pending = null, inFlight = 0; const waiting = [], busy = new Map();
+  const ordGet = () => { try { return JSON.parse(oGet.call(LS, ORD) || '{}') || {}; } catch (e) { return {}; } };
+  const ordSet = (k, t) => { try { const o = ordGet(); if (t) o[k] = t; else delete o[k]; oSet.call(LS, ORD, JSON.stringify(o)); } catch (e) { } };
+  try { window.addEventListener('beforeunload', e => { if (inFlight > 0) { e.preventDefault(); e.returnValue = ''; return ''; } }); } catch (e) { }
+  let bc = null; try { bc = new BroadcastChannel('causa-mundi-partidas'); bc.onmessage = ev => { const d = ev.data || {}; if (typeof d.k !== 'string' || d.k.indexOf(PRE) !== 0) return; if (d.del) { MEM.delete(d.k); OK.delete(d.k); } else if (typeof d.v === 'string') { MEM.set(d.k, d.v); OK.add(d.k); } }; } catch (e) { bc = null; }
+  const tell = m => { try { if (bc) bc.postMessage(m); } catch (e) { } };
+  const whenDb = () => new Promise((res, rej) => { if (db) return res(db); if (off) return rej(new Error('sin IndexedDB')); waiting.push([res, rej]); });
+  const tx = (mode, fn) => whenDb().then(d => new Promise((res, rej) => { const t = d.transaction('p', mode), r = fn(t.objectStore('p')); t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error || new Error('idb')); }));
+  function warnFull() {
+    try { if (window.__svWarned) return; window.__svWarned = 1; const T = typeof __slT === 'function' ? __slT() : null; if (!T || typeof showModal !== 'function') return;
+      const show = () => { if (typeof UI !== 'undefined' && UI.modal) return setTimeout(show, 1500); showModal('<h2>' + T.fullT + '</h2><p>' + T.fullP + '</p><div class="mrow"><button class="btn primary" id="fs-exp">' + T.exp + '</button><button class="btn" id="fs-no">' + T.later + '</button></div>', () => { $('fs-exp').onclick = () => { try { __slExport(); } catch (e) { } closeModal(); }; $('fs-no').onclick = closeModal; }); };
+      setTimeout(show, 600); } catch (e) { }
+  }
+  // escribe k entera en localStorage si cabe en el tope, pasando a marca las copias enteras menos recientes ya a salvo
+  function fitLS(k, v) {
+    const full = []; let tot = 0;
+    try { for (let i = 0; i < LS.length; i++) { const kk = LS.key(i); if (kk === k || !ours(LS, kk)) continue; const x = oGet.call(LS, kk); if (x && x !== MARK) { full.push([kk, x.length]); tot += x.length; } } } catch (e) { }
+    const o = ordGet(); full.sort((a, b) => (o[a[0]] || 0) - (o[b[0]] || 0));
+    for (const [kk, n] of full) { if (tot + v.length <= BUDGET) break; if (!OK.has(kk) || busy.has(kk)) continue; try { oSet.call(LS, kk, MARK); tot -= n; } catch (e) { } }
+    if (tot + v.length <= BUDGET) { try { oSet.call(LS, k, v); return true; } catch (e) { } }
+    try { oSet.call(LS, k, MARK); } catch (e) { }
+    return false;
+  }
+  function putIdb(k, v) {
+    inFlight++; busy.set(k, (busy.get(k) || 0) + 1);
+    return tx('readwrite', st => st.put(v, k)).then(() => { if (MEM.get(k) === v) { OK.add(k); tell({ k, v }); } })
+      .catch(e => { console.error('[partidas_idb]', e); if (oGet.call(LS, k) === MARK) { try { oSet.call(LS, k, v); } catch (e2) { warnFull(); } } })
+      .then(() => { inFlight--; const n = (busy.get(k) || 1) - 1; if (n) busy.set(k, n); else busy.delete(k); });
+  }
+  P.getItem = function (k) {
+    const v = oGet.call(this, k);
+    if (v === MARK && ours(this, k)) { const m = MEM.get(k); if (m != null) return m; lastKey = k; return v; }
+    return v;
+  };
+  P.setItem = function (k, v) {
+    if (!ours(this, k) || off) return oSet.call(this, k, v);
+    v = String(v); MEM.set(k, v); OK.delete(k); ordSet(k, Date.now());
+    fitLS(k, v); putIdb(k, v);
+  };
+  P.removeItem = function (k) {
+    if (ours(this, k)) { MEM.delete(k); OK.delete(k); ordSet(k, 0); if (!off) tx('readwrite', st => st.delete(k)).then(() => tell({ k, del: 1 })).catch(() => { }); }
+    return oRem.call(this, k);
+  };
+  // carga pedida antes de terminar la precarga (los primeros ~2 s): se completa sola en cuanto llega
+  try { const _dz = deserializeGame; deserializeGame = function (str) {
+    if (str === MARK) { const k = lastKey; if (ready && k && MEM.has(k)) return _dz.call(this, MEM.get(k)); if (!ready && k) pending = k;
+      throw new Error(window.IMP_LANG === 'en' ? 'Loading saved games…' : 'Cargando las partidas…'); }
+    return _dz.apply(this, arguments); }; } catch (e) { }
+  const doPending = () => { const k = pending; pending = null; if (!k || !MEM.has(k)) return; setTimeout(() => { try { if (typeof closeModal === 'function') closeModal(); deserializeGame(MEM.get(k)); initAfterLoad(); } catch (e) { console.error('[partidas_idb] carga', e); } }, 50); };
+  // la lista de partidas espera a la precarga (máx. 8 s) para no enseñar ranuras a medio llegar
+  try { const _ss = showSlots; showSlots = function () { const a = arguments, me = this; if (ready || off) return _ss.apply(me, a);
+    const EN = window.IMP_LANG === 'en'; try { showModal('<h2>' + (EN ? 'Saved games' : 'Partidas guardadas') + '</h2><p>' + (EN ? 'Loading saved games…' : 'Cargando las partidas…') + '</p>'); } catch (e) { }
+    const t0 = Date.now(), tick = () => { if (ready || off || Date.now() - t0 > 8000) { try { closeModal(); } catch (e) { } return _ss.apply(me, a); } setTimeout(tick, 150); }; setTimeout(tick, 150); }; } catch (e) { }
+  let rq; try { rq = indexedDB.open('causa-mundi-partidas', 1); } catch (e) { off = true; return; }
+  rq.onupgradeneeded = () => { try { rq.result.createObjectStore('p'); } catch (e) { } };
+  rq.onerror = rq.onblocked = () => { off = true; for (const w of waiting.splice(0)) w[1](new Error('sin IndexedDB')); };
+  rq.onsuccess = () => {
+    db = rq.result; for (const w of waiting.splice(0)) w[0](db);
+    const t = db.transaction('p', 'readonly'), st = t.objectStore('p'), cur = st.openCursor(), IDB = new Map();
+    cur.onsuccess = () => { const c = cur.result; if (c) { IDB.set(c.key, c.value); c.continue(); } };
+    t.oncomplete = () => {
+      for (const [k, v] of IDB) { if (!MEM.has(k)) MEM.set(k, v); if (MEM.get(k) === v) OK.add(k); }
+      ready = true; window.__svReady = true;
+      const copiar = [], huerf = [];
+      try { for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (!ours(LS, k)) continue; const v = oGet.call(LS, k);
+        if (v === MARK) { if (!MEM.has(k)) huerf.push(k); } else if (v != null && !busy.has(k)) { MEM.set(k, v); if (IDB.get(k) === v) OK.add(k); else { OK.delete(k); copiar.push([k, v]); } } } } catch (e) { }
+      // marca sin partida (la escritura se cortó antes de llegar): la ranura vuelve a verse vacía, no rota
+      for (const k of huerf) { console.warn('[partidas_idb] falta', k); try { oRem.call(LS, k); } catch (e) { } }
+      // partidas enteras de localStorage (de antes o de un cierre a medias): se copian a IndexedDB y se quedan también donde estaban
+      for (const [k, v] of copiar) putIdb(k, v);
+      if (pending) doPending();
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+    };
+  };
+})(); } catch (e) { console.error(e); }
+
+/* [presas] Barcos apresados (Hugo, 26-dic: los húsares y la flota holandesa de Den Helder). Misma regla para el jugador y la IA.
+   1. Hielo: una tropa de tierra junto a un barco enemigo atrapado en el hielo lo aborda. Sin tropas a bordo se entrega sin combate; con tropas, lucha con una probabilidad.
+      Los barcos de casco moderno (petróleo, uranio) no se toman así. A 3 casillas o menos del barco, la tropa cruza también la nieve.
+   2. Batalla naval: cada barco vencido puede quedar a flote (madera 1 de 2; a vela y con tus órdenes, 85 % si lo rematas al abordaje y 35 % a cañonazos; vapor 3 de 10; moderno 15 de 100); si queda, es del vencedor.
+   3. Puerto: una ciudad en la que solo hay barcos no tiene guarnición: se toma sin batalla y los barcos cambian de bandera.
+   Los piratas no se apresan (los lleva la parte [piratas]); las naves diplomáticas, tampoco.
+   El primero que lo hace en el mapa, sea quien sea, se lleva la página de la Crónica (G.presa.p). window.__PRESA para pruebas y otras partes. */
+(function () {
+  if (typeof stkApply !== 'function' || window.__PRESA) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es, H = (f) => __cH(f);
+  const U = (u) => UNITS[u.type], sea = (u) => U(u).kind === 'sea', nv = (t) => { t = __nv(t); return t === 'nave_expedicion' ? 'carabela' : t; };
+  const moderno = (t) => (UNITS[__nv(t)].res || []).some((r) => r === 'petroleo' || r === 'uranio');
+  const FLOTA = (t) => __nv(t) === 'sub_nuc' ? 0 : moderno(t) ? .15 : (UNITS[__nv(t)].res || []).includes('carbon') ? .3 : .5;
+  const presable = (u) => sea(u) && !u.pir && !u.envoy && !U(u).envoy && !/^pir_/.test(u.type);
+  const helado = (i) => !!G.hz && G.hz[i] === 3 && !G.cmap.has(i) && isWaterT(G.terrain[i]);
+  const nom = (t) => UNITS[nv(t)].n, pueblo = (f) => { const n = FACTIONS[f].name; try { return isNeutral(f) ? L('una ciudad libre', 'a free city') : __BAT.pueblo(n); } catch (e) { return n; } };
+  const de = (s) => EN ? 'of ' + s : /^el /.test(s) ? 'del ' + s.slice(3) : 'de ' + s, cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const fem = (t) => /^(carabela|coca|fragata|galera|corbeta|goleta|nave|nao|lancha|barca)\b/i.test(nom(t)), ao = (t) => fem(t) ? 'a' : 'o';   // concuerda con el nombre del barco; trirreme es masculino
+  const NUM = L(['', 'un barco', 'dos barcos', 'tres barcos', 'cuatro barcos', 'cinco barcos', 'seis barcos'], ['', 'one ship', 'two ships', 'three ships', 'four ships', 'five ships', 'six ships']), num = (n) => NUM[n] || n + L(' barcos', ' ships');
+  const lista = (T) => { const c = {}; for (const t of T) c[nom(t)] = (c[nom(t)] || 0) + 1; return Object.keys(c).map((k) => c[k] > 1 ? k + ' ×' + c[k] : k).join(', '); };
+  const sitio = (x, y) => { try { const s = __BAT.sitio(x, y, true); return s.c ? L('en ', 'at ') + s.l : /^(de|of) /.test(s.tx) ? L('junto a ', 'near ') + s.l : s.tx; } catch (e) { return L('junto a la costa', 'near the coast'); } };
+
+  // el barco vencido deja de existir para su dueño (expediciones, puentes y armadas se enteran) y nace otro igual, malherido, con la bandera nueva
+  function cambia(v, f, x, y) {
+    const o = v.owner, hp = Math.max(2, Math.min(HP_MAX, v.hp | 0)), t = nv(v.type); if (!v.dead) killUnit(v);
+    const n = addUnit(f, t, x, y); n.hp = hp; n.mp = 0; n.moved = true; n.presa = { o, y: turnYear() }; return n;
+  }
+
+  // ---------- crónica: la página es del primero ----------
+  const P = {
+    hielo: { t: L('La flota atrapada en el hielo', 'The Fleet Caught in the Ice'), h: L('En la noche del 23 de enero de 1795, húsares franceses llegaron a Den Helder, donde el hielo tenía inmóvil a la flota holandesa. La leyenda cuenta una carga a caballo contra los barcos. Los papeles holandeses dicen otra cosa: unos pocos jinetes cruzaron el hielo para parlamentar, y la flota tenía orden de no resistirse.', 'On the night of 23 January 1795, French hussars reached Den Helder, where ice held the Dutch fleet fast. Legend tells of a cavalry charge against the ships. Dutch records say otherwise: a few riders crossed the ice to parley, and the fleet had orders not to resist.') },
+    mar: { t: L('La primera presa', 'The First Prize'), h: L('El 6 de mayo de 1801, frente a Barcelona, el Speedy de lord Cochrane, con 14 cañones y 54 hombres, abordó y apresó a la fragata española El Gamo, que llevaba 32 cañones y más de 300.', 'On 6 May 1801, off Barcelona, Lord Cochrane\'s Speedy, with 14 guns and 54 men, boarded and took the Spanish frigate El Gamo, which carried 32 guns and more than 300.') },
+    puerto: { t: L('Una flota sin guardia', 'An Unguarded Fleet'), h: L('El 7 de septiembre de 1807, tras el bombardeo británico, Copenhague capituló y entregó la flota danesa que guardaba su puerto, con 18 navíos de línea.', 'On 7 September 1807, after the British bombardment, Copenhagen capitulated and handed over the Danish fleet in its harbour, including 18 ships of the line.') }
+  };
+  function cuenta(k, f, o, T, x, y, lucha) {   // devuelve true si es la primera vez que pasa en el mundo
+    const S = G.presa = G.presa || { n: {}, p: {} }; S.n[f] = (S.n[f] || 0) + T.length; if (S.p[k]) return false;
+    const n = T.length, s = sitio(x, y), a = turnYear(); S.p[k] = { f, o, t: G.turn, y: a, n };
+    if (G.human < 0 || !window.CRONICA) return true;
+    const ve = (q) => H(q) || G.contact[G.human] && G.contact[G.human][q], quien = ve(f) ? pueblo(f) : L('un pueblo lejano', 'a distant people'), era = ve(o) ? pueblo(o) : L('otro pueblo lejano', 'another distant people'), yy = typeof yearStr === 'function' ? yearStr(a) : a;
+    const c = n === 1 ? 'cayó' : 'cayeron', w = n === 1 ? 'was' : 'were', b = cap(num(n)), pr = n === 1 ? 'preso' : 'presos';
+    const txt = k === 'hielo' ? L(`${b} ${de(era)}, ${pr} del hielo ${s}, ${c} en manos ${de(quien)} en ${yy}${lucha ? ' tras un combate sobre el hielo' : ' sin combate'}. ${n === 1 ? 'Lo' : 'Los'} tomaron tropas de tierra.`, `${b} ${de(era)}, held fast by the ice ${s}, ${w} taken by ${quien} in ${yy}${lucha ? ' after a fight on the ice' : ' without a fight'}. Land troops did it.`)
+      : k === 'mar' ? L(`${b} ${de(era)} ${n === 1 ? 'quedó' : 'quedaron'} a flote tras la batalla ${s}, en ${yy}, y ${c} en manos ${de(quien)}.`, `${b} ${de(era)} stayed afloat after the battle ${s}, in ${yy}, and ${w} taken by ${quien}.`)
+        : L(`${b} ${de(era)} ${c} en manos ${de(quien)} ${s}, en ${yy}: la ciudad no tenía guarnición.`, `${b} ${de(era)} ${w} taken by ${quien} ${s}, in ${yy}: the city had no garrison.`);
+    CRONICA.addPage({ id: 'presa:' + k, kind: 'dec', title: P[k].t, text: txt, hist: null, histText: P[k].h }); return true;
+  }
+
+  // ---------- ventana corta: quedárselo o venderlo ----------
+  const ANCLA = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#f1d98a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="6" r="3"/><path d="M16 9 V28 M10 14 H22 M5 19 C6 25 11 28 16 28 C21 28 26 25 27 19 M3 21 L5 18 L8 20 M29 21 L27 18 L24 20"/></svg>');
+  if (typeof CMD_GLYPH !== 'undefined') CMD_GLYPH.presa = ANCLA;
+  const ic = `<span class="pr-ic" style="-webkit-mask-image:url(&quot;${ANCLA}&quot;);mask-image:url(&quot;${ANCLA}&quot;)"></span>`;
+  { const s = document.createElement('style'); s.textContent = '.pr-ic{display:inline-block;width:20px;height:20px;background:currentColor;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat;vertical-align:-4px}.pr-hielo{color:#a9d4ea}'; document.head.appendChild(s); }
+  // el juego calla un título repetido en el mismo turno (G.xeT); cada presa es una decisión distinta y sale siempre
+  const avisa = (ev) => { if (G.xeT) delete G.xeT[String(ev.title)]; evPush(ev); };
+  function ventana(N, o, k, primera) {
+    const ids = N.map((u) => u.id), oro = Math.round(N.reduce((s, u) => s + UNITS[u.type].cost, 0) * .6), pv = Math.min(...N.map((u) => u.hp));
+    const quedan = () => ids.map((id) => G.units.find((u) => u.id === id && !u.dead && u.owner === G.human)).filter(Boolean);
+    avisa({ x: N[0].x, y: N[0].y, kind: 'ev_colon', img: 'u_' + N[0].type, kicker: L('Presa de guerra', 'Prize of war'), title: N.length === 1 ? L(`${nom(N[0].type)} apresad${ao(N[0].type)}`, `${nom(N[0].type)} taken`) : L(`${cap(num(N.length))} apresados`, `${cap(num(N.length))} taken`),
+      text: `${lista(N.map((u) => u.type))} · ${FACTIONS[o].name}, ${sitio(N[0].x, N[0].y)}` + (primera ? L('\nNadie lo había hecho antes: queda en la Crónica.', '\nNo one had done it before: it goes into the Chronicle.') : ''),
+      opts: [{ n: ic + L(' Quedárte' + (N.length > 1 ? 'los' : 'l' + ao(N[0].type)), ' Keep'), d: pv < HP_MAX ? L(`${pv} de vida: a reparar en puerto`, `${pv} life: repair in port`) : L('Con tu bandera', 'Under your flag') }, { n: '<i class="ic ic-oro"></i> ' + L('Vender', 'Sell'), d: `+${oro}` }],
+      fns: [() => { }, () => { const Q = quedan(); if (!Q.length) return; G.fac[G.human].gold += Math.round(Q.reduce((s, u) => s + UNITS[u.type].cost, 0) * .6); for (const u of Q) { if (UI.sel === u) UI.sel = null; removeUnit(u); } UI.dirty = true; }] });
+  }
+
+  // ---------- 1. hielo ----------
+  function botin(u, x, y) {   // lo que esa tropa puede tomar en esa casilla helada, o null
+    const i = gi(nrmX(x), y); if (!helado(i)) return null; const a = U(u);
+    if (u.dead || a.kind !== 'land' || !(a.a > 0) || a.siege || a.leader || a.monk || a.healer || a.missile || isNeutral(u.owner) || cheb(u.x, u.y, x, y) !== 1 || isWaterT(G.terrain[gi(u.x, u.y)]) && !G.cmap.has(gi(u.x, u.y))) return null;
+    const T = unitsAt(i).filter((v) => !v.dead); if (!T.length || T.some((v) => v.owner === u.owner || !atWar(u.owner, v.owner) || v.pir || sea(v) && moderno(v.type))) return null;
+    const N = T.filter(presable); if (!N.length) return null;
+    return { N, x: nrmX(x), y, T, D: T.filter((v) => !sea(v) && U(v).kind === 'land' && U(v).d > 0 && !U(v).worker && !U(v).settler) };
+  }
+  function prob(u, B) { if (!B.D.length) return 1; const s = (v) => 1 + .15 * (v.lvl || 0), A = attackStrength(u, B.D[0], B.x, B.y) * s(u), D = B.D.reduce((q, v) => q + defenseStrength(v, u, B.x, B.y) * s(v), 0); return Math.max(.05, Math.min(.95, A / (A + D))); }
+  function aborda(u, B) {
+    const f = u.owner, o = B.N[0].owner, p = prob(u, B), gana = p === 1 || G.rng() < p, T = B.N.map((v) => v.type), l = lista(T), tn = U(u).n;
+    contactBetween(f, o); G.stats.attacks++; u.mp = 0; u.moved = true; u.fort = false; u.order = null;
+    if (!gana) {
+      u.hp -= 4; for (const v of B.D) v.hp = Math.max(1, v.hp - 2);
+      note(f, L(`Tu ${tn} no logra tomar los barcos del hielo: las tropas de a bordo resisten.`, `Your ${tn} fails to take the ships in the ice: the troops aboard hold out.`), B.x, B.y); note(o, L(`Tus tropas rechazan sobre el hielo a ${tn} de ${FACTIONS[f].name}.`, `Your troops beat back ${tn} of ${FACTIONS[f].name} on the ice.`), B.x, B.y);
+      if (u.hp <= 0) { u.hp = 0; killUnit(u); }
+    } else {
+      for (const v of B.T) if (!sea(v)) { removeUnit(v); if (U(v).envoy) continue; const s = addUnit(f, 'esclavo', u.x, u.y); s.orig = o; s.hp = 6; s.mp = 0; }
+      for (const v of B.T) if (sea(v) && !B.N.includes(v)) removeUnit(v);
+      const N = B.N.map((v) => cambia(v, f, B.x, B.y)), pri = cuenta('hielo', f, o, T, B.x, B.y, !!B.D.length);
+      note(f, L(`Tu ${tn} cruza el hielo y apresa: ${l}.`, `Your ${tn} crosses the ice and takes: ${l}.`), B.x, B.y); note(o, L(`${FACTIONS[f].name} cruza el hielo y apresa: ${l}.`, `${FACTIONS[f].name} crosses the ice and takes: ${l}.`), B.x, B.y);
+      u.xp = (u.xp || 0) + 2; if (!u.lvl && u.xp >= 2) u.lvl = 1;
+      if (f === G.human) { sfx('found'); ventana(N, o, 'hielo', pri); }
+      else if (o === G.human) avisa({ x: B.x, y: B.y, kind: 'ev_colon', img: 'u_' + nv(T[0]), kicker: L(T.length > 1 ? 'Presos del hielo' : 'Preso del hielo', 'Held by the ice'), title: L(`Pierdes ${num(T.length)}`, `You lose ${num(T.length)}`), text: `${l} → ${FACTIONS[f].name}, ${sitio(B.x, B.y)}` });
+    }
+    if (G.human >= 0) updateVisibility(); UI.dirty = true;
+  }
+  // una plaza enemiga en la que solo quedan barcos (o barcos y civiles) está sin guarnición
+  const soloBarcos = (i) => { const T = unitsAt(i); let n = 0; for (const v of T) { if (v.pir) return false; if (sea(v)) n++; else if (U(v).kind !== 'civil') return false; } return n > 0; };
+  let HK = '', HL = [];
+  const _ce = canEnter; canEnter = function (u, x, y) {
+    const r = _ce.apply(this, arguments);
+    if (r.ok || U(u).kind !== 'land' || y < 0 || y >= MAP_H) return r; const i = gi(nrmX(x), y);
+    if (r.attack) { if (G.cmap.has(i) && U(u).a > 0 && !isWaterT(G.terrain[gi(u.x, u.y)]) && G.cmap.get(i).owner !== u.owner && soloBarcos(i)) return { ok: true, capture: true }; }
+    if (G.hz && G.hz[i] === 3 && botin(u, x, y)) return { ok: false, attack: true, presa: true };
+    // a menos de 4 casillas de un barco enemigo preso del hielo, la tropa también cruza la nieve (si no, en invierno nadie llegaría)
+    if (!r.attack && G.hz && G.hz[i] === 1 && !isWaterT(G.terrain[i]) && U(u).a > 0 && !U(u).siege && !unitsAt(i).some((v) => v.owner !== u.owner) && r.why === HZ_NAMES[1] && presos().some((v) => !v.dead && atWar(u.owner, v.owner) && cheb(nrmX(x), y, v.x, v.y) <= 3 && helado(gi(v.x, v.y)))) {
+      const o = G.tileOwner[i]; if (o < 0 || o === u.owner || atWar(u.owner, o) || passOK(u.owner, o)) return { ok: true }; }
+    return r;
+  };
+  const _da = doAttack; doAttack = function (a, x, y) { const B = a && !a.dead && G.hz && !G.__force && botin(a, x, y); if (B) { if (a.mp <= 0) return 'nomp'; aborda(a, B); return 'attacked'; } return _da.apply(this, arguments); };
+  const _wc = winChance; winChance = function (a, d, x, y) { const B = G.hz && d && sea(d) && U(a).kind === 'land' && botin(a, x, y); return B ? prob(a, B) : _wc.apply(this, arguments); };
+  const _pv = attackPreview; attackPreview = function (x, y) { try { const a = UI.sel, B = a && H(a.owner) && isVisible(gi(x, y)) && botin(a, x, y); if (B) return ` · ${L('Apresar', 'Take')}: ${lista(B.N.map((v) => v.type))} (${Math.round(prob(a, B) * 100)} %)`; } catch (e) { } return _pv.apply(this, arguments); };
+
+  // la IA manda la tropa libre más cercana contra un barco helado
+  const presos = () => { const k = G.turn + ':' + G.nextId + ':' + G.units.length; if (k !== HK) { HK = k; HL = G.hz ? G.units.filter((v) => !v.dead && helado(gi(v.x, v.y)) && presable(v) && !moderno(v.type)) : []; } return HL; };
+  const _am = aiMilitary; aiMilitary = function (u, ctx) {
+    try {
+      if (!H(u.owner) && !isNeutral(u.owner) && u.mp > 0 && u.hp > 4 && U(u).kind === 'land' && U(u).a > 0 && !U(u).siege) {
+        const c = G.cmap.get(gi(u.x, u.y)), libre = !c || unitsAt(gi(u.x, u.y)).filter((v) => U(v).kind === 'land' && U(v).a > 0).length > 1;   // la única defensa de una plaza no se mueve
+        if (libre) for (const v of presos()) { if (v.dead || v.owner === u.owner || !atWar(u.owner, v.owner)) continue; const d = cheb(u.x, u.y, v.x, v.y); if (d > KS(4)) continue;
+          if (d > 1) { let b = null, bd = 99; for (const [dx, dy] of DIRS8) { const x = nrmX(v.x + dx), y = v.y + dy; if (!inB(x, y) || isWaterT(G.terrain[gi(x, y)]) || G.cmap.has(gi(x, y))) continue; const q = cheb(u.x, u.y, x, y); if (q < bd) { bd = q; b = [x, y]; } }
+            if (!b) continue; if (bd) stepToward(u, costMapTo(ctx, gi(b[0], b[1]))); if (u.dead || u.mp <= 0) return; }
+          const B = botin(u, v.x, v.y); if (B && prob(u, B) >= .5) { moveUnit(u, v.x, v.y); return; } }
+      }
+    } catch (e) { console.error('[presas] IA', e); }
+    return _am.apply(this, arguments);
+  };
+
+  // ---------- 2. batalla naval ----------
+  // si mandas tú a vela, la orden cuenta: rematar al abordaje salva el casco (85 %), a cañonazos lo hunde más (35 %)
+  const vela = (t) => { const q = UNITS[__nv(t)]; return q.tech !== 'remo' && !(q.res || []).some((r) => r === 'carbon' || r === 'petroleo' || r === 'uranio'); };
+  const flota = (v, w, ord) => { const p = FLOTA(v.type); return ord && p === .5 && vela(w.type) ? ord === 'abordaje' ? .85 : .35 : p; };
+  const _rd = stkRound; stkRound = function (B) {
+    const r = _rd.apply(this, arguments);
+    try { for (const k of ['a', 'd']) { const g = B[k === 'a' ? 'd' : 'a']; for (const e of B[k].units) if (e.flota === undefined && !e.gone && e.u.hp <= 0) e.flota = presable(e.u) && !isNeutral(g.owner) && g.units.every((q) => sea(q.u)) && G.rng() < flota(e.u, g.units[0].u, g.owner === G.human ? B.__ord : null); } B.__ord = null; } catch (e) { console.error('[presas] ronda', e); }
+    return r;
+  };
+  const _ap = stkApply; stkApply = function (B) {
+    const r = _ap.apply(this, arguments);
+    try {
+      const vivos = (s) => s.units.filter((e) => !e.gone && !e.u.dead && e.u.hp > 0), w = !vivos(B.d).length && vivos(B.a).length ? 'a' : vivos(B.d).length && (B.retreated || !vivos(B.a).length) ? 'd' : null; if (!w) return r;
+      const G1 = B[w], V = vivos(G1)[0].u, o = B[w === 'a' ? 'd' : 'a'].owner, E = B[w === 'a' ? 'd' : 'a'].units.filter((e) => e.flota === true && e.u.dead); if (!E.length || !sea(V)) return r;
+      const f = G1.owner, T = E.map((e) => e.u.type), N = E.map((e) => { e.flota = false; return cambia(e.u, f, V.x, V.y); }), n = N.length, l = lista(T), pri = cuenta('mar', f, o, T, B.x, B.y);
+      note(f, L(`Apresas a flote: ${l}.`, `Taken afloat: ${l}.`), V.x, V.y); note(o, L(`${FACTIONS[f].name} apresa: ${l}.`, `${FACTIONS[f].name} takes: ${l}.`), B.x, B.y);
+      if (B.__bat && window.CRONICA) { const p = CRONICA.pages().find((q) => q.kind === 'bat' && q.turn === G.turn && q.title === B.__bat.n); if (p) p.text += f === G.human ? L(` ${cap(num(n))} ${n === 1 ? 'quedó' : 'quedaron'} a flote y ahora ${n === 1 ? 'lleva' : 'llevan'} tu bandera.`, ` ${cap(num(n))} stayed afloat and now ${n === 1 ? 'flies' : 'fly'} your flag.`) : L(` ${cap(num(n))} ${n === 1 ? 'quedó' : 'quedaron'} a flote y el enemigo se ${n === 1 ? 'lo' : 'los'} llevó.`, ` ${cap(num(n))} stayed afloat and the enemy took ${n === 1 ? 'it' : 'them'} away.`); }
+      if (f === G.human) { const G0 = G; let k = 0;   // espera a que se cierre la hoja de la batalla (estrellas y gloria), que va por encima
+        const abre = () => { if (G !== G0) return; if (k++ < 40 && (k < 4 || document.querySelector('.bta-sum') || typeof BT !== 'undefined' && BT.el)) { setTimeout(abre, 200); return; } if (N.some((u) => !u.dead)) ventana(N.filter((u) => !u.dead), o, 'mar', pri); }; setTimeout(abre, 200); }
+      if (G.human >= 0) updateVisibility(); UI.dirty = true;
+    } catch (e) { console.error('[presas] batalla', e); }
+    return r;
+  };
+
+  // ---------- 3. ciudad sin guarnición ----------
+  const _cc = captureCity; captureCity = function (u, c) {
+    const o = c.owner, f = u.owner, E = isNeutral(f) ? [] : unitsAt(gi(c.x, c.y)).filter((v) => v.owner === o && !v.dead && presable(v)), A = new Set(G.advice || []), r = _cc.apply(this, arguments);
+    try {
+      if (!E.length || c.owner !== f || c.dead) return r;
+      const T = E.map((v) => v.type), l = lista(T); E.forEach((v) => { if (!v.dead) removeUnit(v); cambia(v, f, c.x, c.y); });
+      const pri = cuenta('puerto', f, o, T, c.x, c.y);
+      note(f, L(`En el puerto de ${c.name} apresas: ${l}.`, `In the port of ${c.name} you take: ${l}.`), c.x, c.y); note(o, L(`${FACTIONS[f].name} apresa en ${c.name}: ${l}.`, `${FACTIONS[f].name} takes at ${c.name}: ${l}.`), c.x, c.y);
+      if (f === G.human) for (const a of G.advice) if (!A.has(a) && a.event && a.event.city === c.id) { a.event.text += L(`\nApresas en el puerto: ${l}.`, `\nTaken in the port: ${l}.`) + (pri ? L(' Queda en la Crónica.', ' It goes into the Chronicle.') : ''); break; }
+      if (G.human >= 0) updateVisibility(); UI.dirty = true;
+    } catch (e) { console.error('[presas] puerto', e); }
+    return r;
+  };
+  // si la ciudad se arrasa, los barcos salen al agua de al lado
+  const _rz = razeCity; razeCity = function (c) {
+    const S = unitsAt(gi(c.x, c.y)).filter((v) => sea(v)), r = _rz.apply(this, arguments);
+    if (S.length && !isWaterT(G.terrain[gi(c.x, c.y)])) { let b = null; for (const [dx, dy] of DIRS8) { const x = nrmX(c.x + dx), y = c.y + dy; if (inB(x, y) && isWaterT(G.terrain[gi(x, y)]) && !unitsAt(gi(x, y)).some((v) => v.owner !== S[0].owner)) { b = [x, y]; if (!helado(gi(x, y))) break; } } for (const v of S) b ? relocate(v, b[0], b[1]) : removeUnit(v); }
+    return r;
+  };
+
+  // ---------- fichas y aviso del hielo ----------
+  const encerrado = (u) => !DIRS8.some(([dx, dy]) => { const x = nrmX(u.x + dx), y = u.y + dy; return inB(x, y) && isWaterT(G.terrain[gi(x, y)]) && !iceBlocks(gi(x, y)); });
+  const _rp = renderUnitPanel; renderUnitPanel = function (p, u) {
+    const r = _rp.apply(this, arguments);
+    try {
+      if (!u || u.dead) return r; const card = p.querySelector('.card.unit') || p, row = card.querySelector('.ibrow'), pon = (h, t) => { const d = document.createElement('div'); d.className = 'dim pr-li'; d.innerHTML = h; d.title = t; const s = card.querySelector('.stats'); s ? s.after(d) : card.appendChild(d); };
+      if (sea(u) && u.presa) pon(`${ic} ${FACTIONS[u.presa.o].name} · ${typeof yearStr === 'function' ? yearStr(u.presa.y) : u.presa.y}`, L('Presa de guerra: a quién se la quitasteis y cuándo', 'Prize of war: who it was taken from and when'));
+      if (sea(u) && helado(gi(u.x, u.y)) && !u.pir) { const q = encerrado(u); pon(`<span class="pr-hielo">❄ ${q ? L(`Pres${ao(u.type)} del hielo`, 'Held by the ice') : L('Entre hielos', 'In the ice')}</span>`, (q ? L('No puede moverse hasta el deshielo.', 'It cannot move until the thaw.') : L('Aún puede salir a aguas libres.', 'It can still reach open water.')) + (moderno(u.type) || !presable(u) ? '' : L(' Una tropa enemiga a su lado puede apresarl' + ao(u.type) + '.', ' An enemy troop beside it can take it.'))); }
+      if (H(u.owner) && row && U(u).kind === 'land') for (const [dx, dy] of DIRS8) { const B = inB(nrmX(u.x + dx), u.y + dy) && botin(u, u.x + dx, u.y + dy); if (B) { const q = Math.round(prob(u, B) * 100); row.insertBefore(ibtn('presa', L('Apresar', 'Take') + ': ' + lista(B.N.map((v) => v.type)), () => { UI.sel = u; moveSelected(dx, dy); }, u.mp > 0 ? 'primary' : 'disabled', q + '%', B.D.length ? L('Hay tropas a bordo', 'There are troops aboard') : L('Sin tropas a bordo: se rinde', 'No troops aboard: it surrenders')), row.firstChild); break; } }
+    } catch (e) { console.error('[presas] ficha', e); }
+    return r;
+  };
+  function avisaHielo() {
+    if (!G || G.human < 0 || !G.hz) return; const N = [];
+    for (const u of G.units) if (u.owner === G.human && !u.dead && sea(u)) { const q = helado(gi(u.x, u.y)) && encerrado(u); if (q && !u.hzp) N.push(u); if (q) u.hzp = 1; else if (u.hzp) delete u.hzp; }
+    if (N.length) note(G.human, L(`❄ El hielo atrapa: ${lista(N.map((u) => u.type))}, ${sitio(N[0].x, N[0].y)}.`, `❄ Ice traps: ${lista(N.map((u) => u.type))}, ${sitio(N[0].x, N[0].y)}.`), N[0].x, N[0].y);
+  }
+  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { avisaHielo(); } catch (e) { console.error('[presas] hielo', e); } return r; };
+  window.__PRESA = { botin, prob, helado, encerrado, FLOTA, flota, avisaHielo, soloBarcos };
+})();
+/* [/presas] */
+/* [laminas_edificios] cada edificio con su lámina: los que tomaban prestada la de otro (cuartel ← murallas, hospital ← universidad…) */
+(function () {
+  if (typeof HIST_IMG === 'undefined') return;
+  const OBRAS = {"b_cuartel":["Cuerpo de guardia con la liberación de san Pedro (detalle)","Guardroom with the Deliverance of Saint Peter (detail)","David Teniers el Joven","David Teniers the Younger","hacia 1645-1647","c. 1645–1647"],"b_hospital":["Sala del hospital de Arlés","Ward in the Hospital in Arles","Vincent van Gogh","Vincent van Gogh","1889","1889"],"b_astillero":["El astillero de la Compañía Holandesa de las Indias Orientales en Ámsterdam (detalle)","The Shipyard of the Dutch East India Company at Amsterdam (detail)","Ludolf Bakhuizen","Ludolf Bakhuizen","1696","1696"],"b_banco":["El gran salón del Banco de Inglaterra","The Great Hall, Bank of England","Thomas Rowlandson y Augustus Charles Pugin","Thomas Rowlandson and Augustus Charles Pugin","1808","1808"],"b_observatorio":["El observatorio de Taqi al-Din en Estambul","The Observatory of Taqi al-Din in Istanbul","miniatura otomana","Ottoman miniature","siglo XVI","16th century"],"b_central":["La central eléctrica de Jajce de noche","The Electric Power Plant at Jajce by Night","Tivadar Csontváry Kosztka","Tivadar Csontváry Kosztka","1903","1903"]};
+  for (const k in OBRAS) { HIST_IMG[k] = 'arte/' + k + '.webp'; if (window.__OBRAS) window.__OBRAS[k] = OBRAS[k]; }
+  // maravillas antiguas de ciudad (solo en partidas viejas): la lámina de su propia maravilla, no la del templo o las murallas
+  const M = {"piramides":"piramides","gran_biblioteca":"biblioteca_alej","faro":"faro","coliseo":"coliseo","muralla_china":"muralla","catedral_gotica":"catedral"};
+  for (const k in M) if (HIST_IMG['prj_' + M[k]] && !HIST_IMG['b_' + k]) HIST_IMG['b_' + k] = HIST_IMG['prj_' + M[k]];
+})();
+/* [/laminas_edificios] */
+/* [paisaje] 26-dic: en la vista de ciudad, las montañas del campo y un solo bosque (Hugo: «idem en vista ciudad… salen feo
+   mezclado las dos representaciones de bosque o selva plano y 3d»). Aquí solo la puesta en escena; el resto son ganchos [paisaje]. */
+(function () {
+  if (typeof cvIsoTexture !== 'function') return;
+  const movil = () => document.body.classList.contains('movil'), F = window.__cvFalta = { n: 0 };   // n: montañas o árboles aún sin pintar
+  const _tx = cvIsoTexture;
+  // puntos en pantalla de los caminos que cruzan montaña o pasan por detrás de ella
+  const vias = (c, r) => { const L = [], g = __VC.roadGeo; L.tramos = []; if (!g || !G.road) return L;
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const x = nrmX(c.x + a), y = c.y + b; if (y < 1 || y >= MAP_H - 1 || !G.road[y * MAP_W + x]) continue; let m = 0; for (let q = 0; q < 3; q++) for (let k = 0; k < 3; k++) if (G.terrain[Math.min(MAP_H - 1, y + q) * MAP_W + nrmX(x + k)] === T.MOUNTAIN) m = 1; if (!m) continue;
+      const R = g(x, y, false).map(P => { const u = a + CVR + P[0], v = b + CVR + P[1]; return [CVOX + (u - v) * CVTW / 2, CVOY + (u + v) * CVTH / 2, u, v]; }); R.d2 = Math.hypot(a, b); R.forEach((q, n) => { if (n % 3 === 0) L.push(q); }); L.tramos.push(R); }
+    return L; };
+  // se abra la ciudad desde el mapa o desde el campo, el paisaje se pinta con las reglas del campo ya tumbado
+  cvIsoTexture = function () {
+    if (movil() || !window.__cvE || !window.__BB) return _tx.apply(this, arguments);
+    const B = window.__BB, on = B.on, u = window.__tiltU; F.n = 0; B.on = true; window.__tiltU = 1; window.__cvPais = 1;
+    let t; try { t = _tx.apply(this, arguments); } finally { B.on = on; window.__tiltU = u; window.__cvPais = 0; }
+    try { if (t) t.__vias = vias(arguments[0], window.__cvE + CVR); } catch (e) { } return t;
+  };
+  // la luz y la nieve de las montañas se piden al empezar, para que la primera vista de ciudad ya las tenga
+  const pre = setInterval(() => { try { if (!G || !G.terrain || !window.__VC || !__VC.art) return; clearInterval(pre); if (!movil()) setTimeout(() => { for (const b of ['alpina', 'arida', 'nieve']) for (let v = 1; v <= 4; v++) { __VC.art('mr_' + b + v); __VC.art('ms_' + b + v); } }, 1500); } catch (e) { } }, 1000);
+  // sitio de los árboles en una casilla con camino u obra: las esquinas de atrás y de los lados, nunca delante ni sobre el camino
+  const ESQ = [[.14, .14, -1, -1], [.88, .16, 1, -1], [.16, .88, -1, 1]];
+  window.__cvClaro = (i, k, rr) => {
+    const e = ESQ[k]; if (!e) return null; const x = i % MAP_W, y = (i / MAP_W) | 0, r = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.road && G.road[yy * MAP_W + nrmX(x + dx)]; };
+    if (G.road && G.road[i] && r(e[2], e[3])) return null;
+    return [e[0] + (rr() - .5) * .08, e[1] + (rr() - .5) * .08];
+  };
+  // cada figura, con su sombra tumbada y su penumbra, sin filtros: una silueta por lámina sirve para las dos cosas (con filtros, 600 figuras paraban la escena casi 2 s)
+  const SIL = new WeakMap(), sil = (im) => { let o = SIL.get(im); if (o) return o; const W = 192, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth)), M = 6;
+    const hace = (col, b) => { const c = __lz(); c.width = W + 2 * M; c.height = H + 2 * M; const g = c.getContext('2d'); if (b) g.filter = 'blur(' + b + 'px)'; g.drawImage(im, M, M, W, H); g.filter = 'none'; g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; };
+    o = { neg: hace('#06080c', 0), som: hace('#1c150d', 2.5), mx: M / W, my: M / H }; SIL.set(im, o); return o; };
+  window.__cvFigu = (g, o, dim) => {   // g ya trasladado: dibuja en el sitio de la casilla (o.ax, o.ay)
+    const q = sil(o.luz || o.im), w = o.w, h = o.h, x = -w / 2, y = -h * o.pie, X = x - w * q.mx, Y = y - h * q.my, W2 = w * (1 + 2 * q.mx), H2 = h * (1 + 2 * q.my), k = o.mtn ? .36 : .5, a0 = g.globalAlpha;
+    g.translate(o.ax, o.ay); g.save(); g.transform(1, 0, -.75 * k, .3 * k, 0, 0); if (o.fl) g.scale(-1, 1); g.globalAlpha = a0 * (o.mtn ? .3 : .4); g.drawImage(q.som, X, Y, W2, H2); g.restore();
+    if (o.fl) g.scale(-1, 1); g.globalAlpha = a0; g.drawImage(o.im, x, y, w, h); const v = o.mtn ? (dim ? .2 : .07) : dim ? .26 : 0; if (v) { g.globalAlpha = a0 * v; g.drawImage(q.neg, X, Y, W2, H2); }
+  };
+  // montañas alrededor de la ciudad y de los edificios. Su planta es un rombo: lo que nace por detrás de sus bordes va detrás (p.tras);
+  // lo que nace delante baja hasta no taparla, y si no cabe no se pone. Devuelve la escala (1: entera; 0: fuera). hw y hh: medio ancho y alto
+  window.__cvBaja = (p, bs, hw, hh, vias) => {
+    let max = hh, tras = 1e9;
+    const Y0 = CVOY + 4 + (2 * CVR + 1) * CVTH / 2;   // altura de orden de la ciudad
+    const ver = (x, w, pie, y) => { const d = Math.abs(p.X - x); if (d > w + hw * .8) return; const borde = pie - Math.min(d, w) * .5;
+      if (p.Y <= borde + CVTH * .15) { if (p.Y > y - CVTH) tras = Math.min(tras, y - CVTH * .25); return; } max = Math.min(max, p.Y - borde + CVTH * .12); };
+    if (CV.urbe) ver(CVOX, CV.urbe.w * .5, CV.urbe.y + CV.urbe.h, Y0); else ver(CVOX, CVTW * .6, Y0 + CVTH * .5, Y0);
+    for (const it of bs) if (it.sl) ver(it.sl.x, CVTW * .42, it.sl.y + CVTH * .62, it.sl.y);
+    // un camino abre valle: el pico que tiene delante no sube más allá de él
+    if (vias) for (const q of vias) { const d = Math.abs(p.X - q[0]) / hw; if (d < .95 && p.Y > q[1] - 2) max = Math.min(max, p.Y - q[1] - CVTH * .06); }
+    const k = Math.min(1, max / hh); p.tras = tras; return k < .3 ? 0 : k;
+  };
+  // el camino asoma por encima de las faldas que lo rozan: una franja estrecha del propio suelo, casilla a casilla (nunca sobre la ciudad ni un edificio)
+  window.__cvVias = (tex, bs) => { const V = tex && tex.__vias; if (!V || !V.tramos || !V.tramos.length || !window.__cvTope) return []; let pat = null; const TS = tex.__ts, e = tex.__e || 0;
+    return V.tramos.map(R => { const u = CV.urbe, fuera = q => (!u || Math.abs(q[0] - CVOX) > u.w * .5 || q[1] < u.y + u.h * .3 || q[1] > u.y + u.h) && !bs.some(it => Math.abs(q[0] - it.sl.x) < CVTW * .44 && q[1] > it.sl.y - CVTH * .6 && q[1] < it.sl.y + CVTH * .66); let y = 0; for (const q of R) y = Math.max(y, q[1]);
+      return { stand: true, sl: { x: 0, y: y + CVTH * .3 }, draw: (g) => { g.save(); g.transform(CVTW / (2 * TS), CVTH / (2 * TS), -CVTW / (2 * TS), CVTH / (2 * TS), CVOX, CVOY - e * CVTH); g.lineCap = g.lineJoin = 'round'; g.beginPath();
+        for (let k = 1; k < R.length; k++) { const A = R[k - 1], B = R[k]; if (Math.hypot(A[2] - B[2], A[3] - B[3]) > .25 || !fuera(A) || !fuera(B)) continue; g.moveTo((A[2] + e) * TS, (A[3] + e) * TS); g.lineTo((B[2] + e) * TS, (B[3] + e) * TS); }
+        g.lineWidth = TS * .13; g.strokeStyle = pat || (pat = g.createPattern(tex, 'no-repeat')); g.stroke(); if (R.d2 > 2.3) { g.strokeStyle = 'rgba(8,12,20,.3)'; g.stroke(); } g.restore(); } }; }); };
+  // las casillas trabajadas se siguen viendo cuando los árboles o la montaña tapan su borde
+  window.__cvMarcas = (tiles) => ({ stand: true, sl: { x: 0, y: 1e6 - 1 }, draw: (g) => { if (!window.__cvTope) return; g.save(); g.lineWidth = 1; g.strokeStyle = 'rgba(255,226,150,.42)';
+    for (const t of tiles) if (t.worked && (t.y === T.FOREST || t.y === T.JUNGLE || t.y === T.MOUNTAIN || t.y === T.HILLS)) { cvDia(g, t.cx, t.cy, .93); g.stroke(); } g.restore(); } });
+})();
+/* [/paisaje] */
+/* [paso_barcos] Tropas a pie por los barcos propios (Hugo, 26-dic).
+   El puente de barcas (dos o más barcos en fila de orilla a orilla) ya lo cruzaban a pie. Aquí:
+   - estrecho de una casilla (Calais, Mesina, Dardanelos…): basta un barco propio amarrado que toque las dos orillas. «Ir a» pasa por él y la pila cruza entera.
+     No es G.lk: el barco sigue embarcando tropas como siempre y no corre riesgo de temporal.
+   - se explica al tender el puente, en la ficha del barco y cuando no hay camino por tierra porque hay mar. */
+(function () {
+  if (typeof unitPassable !== 'function' || typeof G === 'undefined') return;
+  const L = (a, b) => window.IMP_LANG === 'en' ? b : a;
+  const mar = (i) => isWaterT(G.terrain[i]), pie = (u) => { const U = UNITS[u.type]; return !!U && U.kind !== 'sea' && U.kind !== 'air' && !u.envoy; };
+  // ¿esta casilla de mar toca dos tierras distintas?
+  function estrecho(i) {
+    if (!G.landId) return false; const x = i % MAP_W, y = (i / MAP_W) | 0; let l = -1;
+    for (const [a, b] of DIRS8) { const X = nrmX(x + a), Y = y + b; if (!inB(X, Y)) continue; const j = gi(X, Y); if (mar(j)) continue; const m = G.landId[j]; if (l < 0) l = m; else if (m !== l) return true; }
+    return false;
+  }
+  // barco propio que hace de paso en la casilla i, con sitio para una unidad más
+  function paso(f, i) {
+    const us = G.umap.get(i); if (!us || !us.length || us[0].owner !== f || !mar(i) || (G.lk && G.lk[i])) return false;
+    let cap = 0, n = 0; for (const v of us) { if (v.dead) continue; if (UNITS[v.type].kind === 'sea') cap += UNITS[v.type].cargo || 0; else n++; }
+    return cap > n && !iceBlocks(i) && estrecho(i);
+  }
+  const _up = unitPassable;
+  unitPassable = function (u) {
+    const b = _up.apply(this, arguments); if (!u || !pie(u)) return b;
+    const f = u.owner; return function (ni, from) { const c = b(ni, from); return c < 0 && G.umap.has(ni) && !mar(from) && paso(f, ni) ? 1 : c; };
+  };
+  // la pila cruza de una en una por el barco: sube y baja en el mismo movimiento. true si han pasado todas
+  window.__pasoPila = function (orden, path) {
+    const a = path && path[0], b = path && path[1]; if (a == null || b == null || !mar(a) || mar(b) || !orden.length || !paso(orden[0].owner, a)) return false;
+    const x0 = orden[0].x, y0 = orden[0].y, ax = a % MAP_W, ay = (a / MAP_W) | 0, bx = b % MAP_W, by = (b / MAP_W) | 0;
+    for (const v of orden) {
+      if (v.dead || v.x !== x0 || v.y !== y0) continue;
+      const c = canEnter(v, bx, by); if (!c.ok || c.attack || c.capture) return false;
+      if (moveUnit(v, ax, ay) !== 'moved' || moveUnit(v, bx, by) !== 'moved') return false;
+    }
+    return orden.every((v) => v.dead || (v.x === bx && v.y === by));
+  };
+  // sin camino por tierra porque el destino está en otra orilla: se dice cómo cruzar
+  window.__pasoTxt = function (u, x, y) {
+    try { const i = gi(nrmX(x), y); if (!pie(u) || !G.landId || mar(i) || mar(gi(u.x, u.y)) || G.landId[i] === G.landId[gi(u.x, u.y)]) return '';
+      return L(' Para cruzar a pie, amarra barcos tuyos en fila de orilla a orilla; en un estrecho basta uno.', ' To cross on foot, moor your ships in a row from shore to shore; in a strait, one is enough.'); } catch (e) { return ''; }
+  };
+  if (typeof orderText === 'function') { const _ot = orderText; orderText = function (u) {
+    const t = _ot.apply(this, arguments);
+    try { if (u && !u.dead && !u.order && __cH(u.owner) && UNITS[u.type].kind === 'sea') { const i = gi(u.x, u.y); if (mar(i) && (G.lk && G.lk[i] === 2 || paso(u.owner, i))) return t + ' · ' + L('hace de puente: tus tropas cruzan a pie', 'serves as a bridge: your troops cross on foot'); } } catch (e) { }
+    return t; }; }
+})();
+/* [/paso_barcos] */
+(function () { const c = document.createElement('style'); c.textContent = '.frx-card .lim{height:3px;background:rgba(0,0,0,.6);margin-top:2px}.frx-card .lim>div{height:100%;background:linear-gradient(90deg,#c2452f,#ffb347);transition:width .22s linear}.frx .frx-card.lleno{box-shadow:0 0 12px 2px rgba(255,140,50,.85);border-color:#ffb347}.frx .br-turno .o button.jg{border-color:#ffb347;box-shadow:0 0 12px rgba(255,140,50,.6)}'; document.head.appendChild(c); })();
+/* [trabajadores] Hugo, 26-dic: «en vista ciudad dale más peso a poner trabajadores en edificios» y «en vista campo no se pueda elegir
+   producción de ciudad, solo ver y accionar su guarnición».
+   - Un puesto atendido rinde vez y media lo de antes (menos en comida); a cambio, la biblioteca vacía da menos. Vale igual para la IA.
+   - El reparto automático (jugador e IA) llena primero el puesto que más aporta según el foco del reino.
+   - Vista de ciudad: al pie de cada edificio se ve lo que da su puesto; sin trabajador, el edificio queda apagado.
+   - Vista de campo (ordenador): pulsar una ciudad enseña su nombre y su guarnición; la producción se elige en la vista de ciudad.
+   Los puntos de enganche en el código anterior los pone aplicar_trabajadores.js. */
+(function () {
+  const lienzo = () => typeof __lz === 'function' ? __lz() : document.createElement('canvas');   // sobrevive si se reinicia el proceso gráfico
+  const movil = () => document.body.classList.contains('movil');
+  for (const k in STAFF) for (const q of ['p', 'g', 's']) if (STAFF[k][q]) STAFF[k][q] = Math.round(STAFF[k][q] * 1.5);   // la comida no: más comida pronto traía ciudades grandes sin templos, y disturbios
+  STAFF.universidad.s = 8;   // con 9, la ciencia de la época industrial subía un 15 %
+
+  // ---------- reparto automático
+  const aporta = (k, w, ws) => { const S = STAFF[k]; return (S.f || 0) * w[0] + (S.p || 0) * w[1] + (S.g || 0) * w[2] + (S.s || 0) * ws + (S.fth || 0) * 3; };
+  staffedOf = function (c) {
+    const have = STAFF_ORDER.filter(k => c.bld[k]), cap = Math.max(0, Math.min(c.size - 1, have.length));
+    if (c.staffM) return c.staffM.filter(k => c.bld[k] && STAFF[k]).slice(0, cap);
+    const n = Math.min(cap, Math.floor(c.size / 3)); if (n >= have.length || !n) return have.slice(0, n);
+    const fs = G.fac[c.owner], w = focusWeights(c.owner), ws = fs && fs.focus === 'ciencia' ? 3.4 : 1.9;
+    return have.sort((a, b) => aporta(b, w, ws) - aporta(a, w, ws)).slice(0, n);
+  };
+
+  // ---------- el puesto, al pie del edificio (la fe del templo se cuenta en la nota)
+  const ICO = { f: ['ic-comida', '#b9e07c'], p: ['ic-prod', '#ffbd73'], g: ['ic-oro', '#ffe06a'], s: ['ic-ciencia', '#9fd4ff'] }, IM = {};
+  function icono(q) {   // el mismo icono del juego, teñido, para poder pintarlo en el lienzo
+    if (IM[q] !== undefined) return IM[q]; IM[q] = null;
+    const e = document.createElement('i'); e.className = 'ic ' + ICO[q][0]; document.body.appendChild(e); const m = getComputedStyle(e).getPropertyValue('--m').trim().replace(/^url\(["']?|["']?\)$/g, ''); e.remove(); if (!m) return null;
+    const im = new Image(); im.onload = () => { const c = lienzo(); c.width = c.height = 48; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 48, 48); g.globalCompositeOperation = 'source-in'; g.fillStyle = ICO[q][1]; g.fillRect(0, 0, 48, 48); IM[q] = c; if (window.__cvRepinta) __cvRepinta(); }; im.src = m; return null;
+  }
+  const LET = '700 13px Inter,"Segoe UI",sans-serif', partes = k => ['f', 'p', 'g', 's'].filter(q => STAFF[k][q]).map(q => [q, '+' + STAFF[k][q]]);
+  const ancho = k => 27 + partes(k).reduce((n, q) => n + q[1].length * 8.6 + 18, 0);
+  window.__cvPuestoXY = R => [R.x + R.w * .5, R.y + R.h + 4];
+  window.__cvPuestoEn = (R, k, mx, my) => { const [x, y] = __cvPuestoXY(R); return Math.abs(mx - x) < ancho(k) / 2 + 2 && Math.abs(my - y) < 13; };
+  window.__cvPuestoIconos = () => Object.keys(ICO).filter(q => icono(q)).length;
+  window.__cvPuesto = (g, x, y, on, hov, col, k) => {   // lleno, con su trabajador y lo que da; vacío, un + y lo que daría
+    const w = ancho(k), X = x - w / 2;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 5; g.fillStyle = on ? 'rgba(18,20,25,.94)' : 'rgba(18,20,25,.74)'; g.beginPath(); g.roundRect(X, y - 11, w, 22, 11); g.fill(); g.shadowBlur = 0;
+    g.lineWidth = hov ? 2 : 1.2; g.strokeStyle = hov ? '#ffe08a' : on ? '#d9b765' : 'rgba(217,169,63,.5)'; g.stroke();
+    const cx = X + 11; if (on) { g.fillStyle = col; g.beginPath(); g.arc(cx, y, 9.4, 0, 7); g.fill(); g.lineWidth = 1.3; g.strokeStyle = '#fff3d0'; g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, y - 2.7, 2.8, 0, 7); g.fill(); g.beginPath(); g.arc(cx, y + 5.8, 5.1, Math.PI, 0); g.fill(); }
+    else { g.strokeStyle = '#f2cf7a'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 4.5, y); g.lineTo(cx + 4.5, y); g.moveTo(cx, y - 4.5); g.lineTo(cx, y + 4.5); g.stroke(); }
+    g.font = LET; g.textBaseline = 'middle'; g.textAlign = 'left'; g.globalAlpha = on || hov ? 1 : .62; let xx = X + 24;
+    for (const [q, t] of partes(k)) { g.fillStyle = ICO[q][1]; g.fillText(t, xx, y + .5); xx += t.length * 8.6; const im = icono(q); if (im) g.drawImage(im, xx, y - 7, 14, 14); xx += 18; }
+    g.restore();
+  };
+  const AP = new Map();   // la figura apagada se prepara una vez por lámina: filtrar en cada clic era lento
+  window.__cvApagado = (c, it, mine, im) => {
+    if (it.fr < 1 || movil() || !mine || !STAFF[it.key] || (c.stf || []).includes(it.key) || !im.complete || !im.naturalWidth) return im;
+    let a = AP.get(im); if (!a) { const k = Math.min(1, 320 / im.naturalWidth); a = lienzo(); a.width = Math.round(im.naturalWidth * k); a.height = Math.round(im.naturalHeight * k); const g = a.getContext('2d'); g.filter = 'saturate(.45) brightness(.78)'; g.drawImage(im, 0, 0, a.width, a.height); AP.set(im, a); }
+    return a;
+  };
+
+  // tres edificios sin figura propia salían como un cuadro rectangular en mitad de la ciudad: hasta que se pinten, usan la de un edificio parecido
+  const SUPLE = { bolsa: 'banco', juzgado: 'universidad', central_nuclear: 'central' };
+  if (typeof bld3Img === 'function') { const _b3 = bld3Img; bld3Img = function (c, k) { return SUPLE[k] ? _b3.call(this, c, SUPLE[k]) || bldImg(SUPLE[k]) : _b3.apply(this, arguments); }; }
+
+  // ---------- vista de campo: la ciudad se ve y se manda su guarnición, nada más
+  const enCampo = () => !movil() && !!UI.cam && UI.cam.ts >= 54, propia = t => { const c = t && inB(t.x, t.y) && G.cmap.get(gi(t.x, t.y)); return c && __cH(c.owner) ? c : null; };
+  window.__campoCiudad = enCampo;
+  let era = null;
+  const _rp = refreshPanel; refreshPanel = function () { try { if (G && enCampo() && UI.cityOpen) UI.cityOpen = null; } catch (e) { } return _rp.apply(this, arguments); };
+  const _tc = onTileClick; onTileClick = function (x, y) {   // el segundo clic en la ciudad pasa a sus tropas, como en el mapa
+    try { if (enCampo() && !UI.mode && !UI.sel && UI.selTile && UI.selTile.x === x && UI.selTile.y === y) { const c = propia({ x, y }); if (c) UI.cityOpen = c; } } catch (e) { }
+    return _tc.apply(this, arguments);
+  };
+  const _dr = draw; draw = function () {   // al pasar del mapa al campo, o al volver, la ficha de la ciudad elegida es la que toca
+    const e = enCampo(); if (e !== era) { const antes = era; era = e; if (antes !== null && G && !UI.modal && !UI.sel) { const c = propia(UI.selTile); if (c) { UI.cityOpen = e ? null : c; setTimeout(refreshPanel, 0); } } }
+    return _dr.apply(this, arguments);
+  };
+})();
+/* [/trabajadores] */
+
+/* [inicio] Hugo, 26-dic: «mejora el menú de inicio, más inmersivo desde el primer momento, más intuitivo; deben ver y entender de qué va el juego tras el primer tap; puedes usar el mapa para que elijan civ». ES/EN, solo ordenador.
+   Al pulsar la portada se cae dentro del globo: el mapa del juego recorre sus ocho épocas con las fronteras reales de cada partida y se para en 1492.
+   Se elige pueblo pulsándolo en el mapa y época en el hilo rojo de abajo. En el móvil y con invitación de sala sigue la pantalla de antes.
+   __MUNDO sale de datos.js (dueño de cada casilla y ciudades al empezar); el arte, de arte.py (el propio mapa del juego). */
+(function () {
+  'use strict';
+  const D = {"k":["cat","isl","bud","pro","mes","afr","ind","fra","ing","jap","sea","ita","gre","per","egy","mso","vie","mal","usa","bra","rus","kor","por","ned","pol","car","inc","may","mon","zul","neu"],"e":[{"o":"59645.2e777.3e775.4e775.4e776.2e195086.","c":[14,433,83,1,0,352,65,1,1,463,121,1,2,609,71,1,3,391,36,1,4,152,109,1,5,449,123,1,6,513,89,1,9,670,57,1,10,589,115,1,11,392,54,1,12,419,69,1,13,469,78,1,15,465,80,1,16,594,105,1,17,355,125,1,25,387,65,1,26,197,196,1,27,170,118,1,28,582,38,1,29,387,148,1]},{"o":"23772.4D774.6D772.7D772.8D192.3c576.8D189.7c576.6D189.7c578.4D189.8c579.D190.8c770.8c564.2D7.D196.8c563.5D4.5D188.4c2.7c563.7D2.7D186.6c2.6c563.7D2.7D185.7c3.5c4.5c554.2D2.2D4.5D186.7c4.3c5.5c555.D2.D5.5D186.8c11.5c565.3D187.8c11.5c756.7c11.5c557.7L197.c574.7L27.5M740.7L27.5M741.7L26.5M742.7L25.5M712.3A28.7L24.5M711.5A27.8L15.3M720.7A28.7L13.6M718.10A26.8L11.7M718.10A27.8L9.8M6.2M83.e626.10A28.9L6.8M5.M3.M80.3e613.e3.5A6.6A31.8L5.7M8.3M79.5e612.2e2.5A6.5A34.2L3.L5.4M2.M6.5M79.5e611.4e.5A6.4A36.L10.4M6.7M79.5e611.4e.5A6.2Z3A47.6M3.6M81.4e612.3e.5A5.6Z47.5M3.7M82.e615.e3.4A4.6Z28.5Z14.8M3.6M191.3C507.4A5.4Z29.6Z14.7M2.6M29.2P160.5C505.6A4.2Z23.3Z7.3Z15.4M3.M2.4M29.4P158.8C505.5A4.Z16.5Z2.5Z24.2M4.M3.2M29.6P157.7C532.5Z3.3Z66.6P148.C7.8C532.5Z3.3Z67.5P9.N131.2C3.5C6.6C508.e24.5Z4.3Z66.4P9.3N128.13C6.4C508.2e34.2Z67.2P9.5N126.15C517.2e114.6N124.16C516.4e105.3P5.6N47.3G74.15C36.2J478.3e105.6P5.4N47.5G73.14C36.3J585.8P6.N47.6G74.5C4.3C34.6J569.e15.9P53.7G73.4C41.7J569.3e13.10P4N48.6G75.C46.4J569.3e13.9P6N47.5G123.3J569.4e13.8P7N48.3G687.5O5.2eB14.7P7N736.7O4.5B18.P2.5N733.12O2.7B20.4N734.13O8B21.2N735.13O.7B758.13O2.5B759.13O3.3B765.7O773.5O46.5N724.4O46.5N725.4O29.5B11.5N62.G662.6O27.8B8.5N61.5G658.8O26.8B8.5N59.8G658.7O26.10B69.9G658.7O26.11B68.10G657.7O29.8B68.10G658.5O31.7B68.9G660.3O33.5B52.2G16.8G661.O36.B53.6G14.6G752.8G14.5G751.9G14.5G752.7G15.5G752.7G15.5G42.2Q708.7G58.7Q708.5G58.9Q709.G60.8Q352.4b415.8Q334.E16.4b417.7Q332.4E15.3b418.6Q332.5E16.b420.4Q333.6E277.4F493.4E14.4b259.6F493.E15.7b256.8F508.8b173.2R79.9F499.2E.3E3.8b172.4R78.10F498.6E3.8b171.6R78.10F498.5E3.8b170.8R78.10F498.3E5.7b169.10R78.10F505.6b169.10R80.9F19.2B485.2b172.10R80.9F18.5B657.9R81.8F18.7B657.8R81.8F18.7B657.8R82.7F6.5F6.9B478.3b174.8R86.3F6.7F6.7B115.2K361.5b174.7R95.7F6.7B113.5K361.5b174.5R96.6F8.5B113.7K361.3b176.2R99.5F10.B115.7K642.3F9.4e114.7K654.4e114.4K.2K654.3e116.3K.K655.e43356.a777.3a777.3a776.3a777.2a777.a11692.a776.4a7.3a765.5a5.5a765.3a6.6a765.a8.2a778.a13461.d776.5d773.7d771.8d771.8d771.9d770.9d771.9d771.9d771.7d773.5d774.5d774.5d767.5d2.5d767.5d3.4d767.6d2.4d767.11d768.11d771.7d773.5d774.4d776.3d776.2d778.d62667.","c":[12,417,63,3,12,414,57,2,12,424,63,2,0,365,59,3,0,353,66,2,0,359,54,2,1,442,82,3,1,463,121,2,1,473,93,2,2,601,72,3,2,609,71,2,2,621,66,2,3,395,43,3,3,403,33,2,3,386,42,2,4,162,114,3,4,152,109,2,5,450,124,3,5,434,112,2,5,438,118,2,6,549,93,3,6,522,74,2,6,529,100,2,9,647,74,3,10,582,125,2,11,392,54,3,11,397,56,2,11,402,58,2,13,470,71,2,13,469,78,2,14,432,79,3,14,433,84,2,14,436,93,2,15,461,76,3,15,458,67,2,16,594,105,3,17,348,120,3,17,350,115,2,25,388,66,3,25,393,64,2,25,363,64,2,26,194,188,3,26,203,207,2,26,213,208,2,27,171,114,3,27,168,124,2,27,171,105,2,28,587,43,3,28,595,40,2,28,599,34,2,29,431,232,3,29,436,238,2,29,432,247,2,30,346,61,2,30,441,77,3,30,352,71,2,30,463,128,2,30,510,59,2]},{"o":"25305.8D770.9D770.9D221.5c545.8D45.3e173.5c540.2H3.7D45.5e172.5c537.5H3.7D6.3D36.5e172.8c534.6H.8D5.5D35.5e172.11c528.9H.9D3.7D35.3e150.2c16.c6.10c525.11H2.7D4.7D187.5c12.6c3.10c516.5H3.11H3.6D4.9D185.7c10.8c2.10c517.4H3.10H5.4D6.7D186.7c9.9c2.11c519.H3.9H17.5D187.7c8.10c3.10c523.9H4A205.6c9.10c3.9c525.7H5A206.4c11.9c3.9c526.5H.5A16.2L204.8c4.7c528.3H2.5A14.4L204.7c8.c532.H3.5A13.5L205.5c564.4L21.5M749.5L20.5M722.2A25.6L19.5M719.5A25.7L17.6M718.6A6.2A17.7L16.7M717.7A4.5A18.5L15.8M716.8A3.5A20.4L15.9M714.7A5.4A23.L16.10M8.3M78.e623.7A49.9M8.4M77.3e614.15A50.6M8.6M76.5e612.e17A48.3M2.M8.5M77.5e611.3e17A48.3M11.3M78.5e611.3e6A3Z9A47.6M90.4e612.2e5A5Z8A47.5M75.N16.e129.e485.e5A6Z6A47.8M71.4N144.4e483.6A6Z.4A49.7M70.6N25.5G112.5e486.A2.5Z2.2A25.Z25.4M3.M23.5B2.5B33.8N24.5G113.4e492.Z3.2A24.4Z24.2M4.M23.5B2.5B20.N11.9N24.5G82.2C30.2e522.4Z55.5B2.5B4N14.4N10.9N24.5G81.4C552.5Z55.5B2.5B4N13.7N9.8N24.5G76.2C2.6C520.e30.6Z53.6B2.5B4N12.9N8.8N103.14C39.6J472.3e29.6Z53.6B6.6N12.7N10.6N103.16C37.6J473.e31.6Z53.6B6.8N10.7N11.4N103.17C36.7J506.3Z55.6B9.7N9.6N40.4G74.16C35.9J563.7B10.7N10.3N40.6G73.15C10.2C23.9J564.7B9.8N53.7G73.5C2.6C8.C2.3C19.12J563.7B9.9N53.7G73.4C5.2C9.2C3.3C17.8J568.2e4B11.9N51.7G65.C9.C17.10C19.4J569.3e2B12.9N52.5G65.3C25.11C19.3J569.4e15.7N14.4N36.3G65.5C25.10C582.4O5.4e18.3N14.6N36.G65.7C24.7C582.8O5.2e20.N14.8N101.7C25.6C583.8O41.7N102.7C26.4C585.8O41.6N103.5C615.10O41.4N105.3C611.15O764.14O765.14O765.14O765.5O2.7O773.7O110.G661.7O109.5G658.8O106.8G657.8O10.4B91.9G657.8O9.6B90.10G657.7O8.8B89.10G657.7O7.9B72.2G15.9G659.5O8.9B70.6G14.8G660.2O11.8B69.8G14.6G674.7B70.9G14.5G675.5B71.9G14.5G675.4B72.9G14.5G57.3e616.3B72.8G15.5G56.6e614.4B72.7G76.5e615.4B73.6G77.3e340.2b274.5B73.4G61.4Q353.7b272.6B73.G62.6Q331.4E17.7b273.4B137.7Q329.6E16.7b255.5F13.4B136.6Q330.7E16.6b256.5F14.2B137.5Q330.8E17.5b256.5F154.3Q328.10E20.2b257.5F155.2Q328.10E16.2b261.5F23.B132.Q328.6E2.E16.5b261.4F19.6B459.5E19.7b261.5F16.8B458.5E18.9b182.4R73.7F15.9B469.3E8.9b181.6R71.9F14.9B468.5E8.8b180.8R70.9F14.9B468.5E8.7b180.9R70.10F14.8B468.5E9.6b181.8R70.10F14.7B470.3E11.4b182.8R70.9F7.F9.4B486.4b180.8R71.7F8.2F.F8.B488.6b177.7R74.5F8.5F497.7b175.7R87.7F126.5K364.8b174.8R86.8F125.7K363.7b175.8R85.8F84.3G39.7K362.8b174.9R86.6F84.4G38.9K363.6b174.9R87.5F9.4e70.5G38.9K365.3b168.R6.9R88.3F10.4e69.6G39.4K.2K536.6R2.8R102.3e70.6G40.3K.K536.8R2.5R104.e72.6G580.9R184.5G580.10R185.4G580.11R185.3G581.9R770.9R770.8R772.6R776.R48157.2a776.4a774.6a773.6a773.6a774.4a3904.2a777.3a776.4a775.4a773.6a774.5a775.3a5661.2d775.7d771.9d770.9d770.9d769.11d768.11d769.9d770.9d769.9d770.6d773.5d774.5d774.5d4.3d775.5d774.5d773.6d772.7d771.8d772.7d772.7d771.8d770.8d771.7d772.6d774.4d776.3d64224.","c":[2,601,72,4,2,609,71,3,2,622,77,3,2,590,80,3,0,357,58,4,0,350,61,3,0,363,64,3,0,370,56,3,1,450,105,4,1,451,96,3,1,444,73,3,1,461,115,3,3,380,39,4,3,391,40,3,3,380,34,3,4,151,109,4,4,157,117,3,5,449,125,4,5,452,120,3,5,438,117,3,6,549,93,4,6,529,100,3,6,538,128,3,6,522,74,3,7,367,43,4,7,370,38,3,9,647,74,3,9,654,71,3,10,582,125,3,11,392,49,4,11,392,54,3,12,428,57,4,12,415,57,3,12,417,63,3,13,462,75,4,13,481,81,3,13,476,69,3,13,492,67,3,14,433,84,4,14,431,79,3,14,436,93,3,16,595,107,4,17,345,132,4,17,359,117,3,17,355,125,3,25,355,63,4,25,387,68,3,26,205,202,4,26,217,212,3,27,171,116,4,27,173,124,3,27,174,106,3,28,584,42,4,28,601,44,3,28,613,42,3,29,429,227,4,29,432,245,3,29,434,240,3,30,345,61,2,30,431,37,2,30,441,78,3,30,353,69,2,30,463,128,2,30,510,59,2,30,612,102,3,30,640,64,2]},{"o":"14472.5U773.7U753.U6.U2.U7.U.7U719.5Y3.e19.7U5.8U2.3U.7U54.2e662.5Y2.4e18.7U.27U50.5e660.3Y.Y3.2e15.4U.36U48.5e654.2e5.4Y20.3U.39U46.5e620.3e31.4e2.5Y20.43U46.5e619.5e23.5D3.4e27.42U6.e41.e620.6e23.5D4.2e16.3Y2.Y2.2e2.42U5.3e661.6eI22.5D.3D.e2D14.5Y.6e42U5.3e654.4I3.6e2I21.9D2.2D14.6Y6e2.41U4.3e653.6I2.6e3I20.8D2.D7.4Y2.9Y7e2.3U7.29U5.2e653.8I4.2e6I18.12D2.19Y7e13.28U142.5c513.7I3.I2.7I11.21D20Y5e15.18U2.7U142.5c513.7I3.13I7.22D21Y2e19.U4.5U9.5U143.5c513.6I4.14I5.23D22Y39.5U143.5c514.2I5.15I5.24D22Y9.4e26.5U143.5c523.12I4.27D21Y9.5e25.5U143.5c522.12I2.2H29D19Y10.5e25.5U142.6c521.2I.I11.3H32D15Y10.5e25.5U139.11c527.H3.7H32D14Y11.3e170.11c527.12H31D2.2Y5.2Y15.e156.c14.11c523.17H30D2e178.7c10.13c375.e146.21H25D5e31.5B24.e114.9c9.14c373.3e146.21H5D2.6DL.2D2.5D6e27.8B22.4e113.10c8.14c372.4e148.20H4D2L4D5L5.3D6e26.10B21.5e111.11c8.14c372.4e149.19H.6L3.6L6.B6e26.8B23.5e112.10c9.13c526.18H3L.13L4.3B3e2B26.6B25.4e113.10c9.13c526.17H.13L.3L3.9B26.6B2.2B23.e114.10c9.15c524.17H2.12L.3L3.10B11.5B11.9B138.8c12.14c523.17H2.11L8.11B4.3B2.6B11.2B148.5c15.13c359.e161.18H.2L3.7L7.27B162.c18.12c359.e146.2W3.2A2.A4.20H6.7L6.27B181.13c355.3e145.6W.8A12H4.3H8.8L5.25B181.3C12c357.2e144.6W14A4H3A12.2L2.8L7.22B175.c3.6C12c18.3V335.e145.7W20A11.3L4.7L8.B.18B172.6c.7C10c2C14.7V480.7W19A13.L6.9L7.2L.14B.B8.4B17.B140.9c7C6c5C13.9V480.6W18A23.8L6.4L12B.2B2.3B.7B14.3B53.e85.10c8C2c9C12.10V479.6W15A15.A.2A9.9L2.5L8B.2B.B3.12B6.11B52.3e84.10c19C11.10V479.6W.14A17.3A11.7L3.4L6B8.15B6.10B51.5e83.10c19C10.10V480.6W14A18.3A13.2L3.L2.4L3B2.B4.19B6.10B6.5N40.5e83.10c19C10.8V481.6W14A19.3A13.3L6.3L4B6.19B6.10B4.8N39.5e82.11c18C11.7V482.5W16A18.A16.2L7.2L7B6.16B9.3B7.9N40.4e82.11c15C.C13.7V482.4W16A35.L8.2L6B10.B2.10B18.11N40.e85.10c15C15.8V482.2W16A28.5A14.8B12.9B11.N5.12N127.9c17C12.10V271.e172.2W35.2W15A29.6A12.9B12.9B2.6O.19N129.8c.17C13.8V271.2e207.2W14A23.3Z7.4A13.5B3.B11.8B3.6O20N3.3N125.3c5.17C14.7V15.2J2.4J246.3e213.10A10.5Z6.7Z7.2A14.3B2.4B11.7B2.8O11N2.6N2.5N126.2C4.17C14.7V15.10J245.2e230.7Z8.5Z26.B19.4B4.7O11N4.3N2.7N124.5C.17C15.7V14.10J474.2Z2.6Z10.4Z54.7O12N7.8N123.23C16.7V14.10J462.Z9.5Z2.3Z12.5Z27.3L19.L3.7O12N8.7N121.25C16.7V8.6J.9J461.15Z18.5Z29.4L13.4L3.7O13N7.8N22.e97.25C15.7V9.13J.J462.14Z20.4Z46.2L5.8O14N5.15N14.4e94.27C14.6V6.J4.10J.J463.14Z22.Z55.7O4.11N7.16N10.5e93.29C14.3V7.2J4.7J467.9Z2.3Z78.8O5.11N7.16N8.6e94.30C21.4J3.2J.3J465.11Z84.8O5.12N6.17N9.3e23.2G70.11C.13C.4C18.7J4.J2.J466.10Z34.Z2.Z46.8O6.12N6.17N31.8G68.10C3.11C3.4C16.8J473.9Z36.7Z43.8O6.13N5.17N28.13G59.C6.9C3.19C16.J2.4J473.6Z40.7Z43.7O7.13N6.16N26.14G58.5C5.7C3.21C18.4J473.5Z42.6Z42.8O8.12N6.17N24.16G55.8C6.C7.22C16.5J472.6Z43.2Z28.2O6.7O2.7O11.9N9.17N21.18G54.9C12.18C2.3C18.2J473.Z2.Z74.25O16.2N12.16N21.21G51.9C12.23C572.24O30.17N20.23G.G23.e23.9C12.6C.14C2.C17.2J552.22O33.16N20.24G23.3e22.9C12.6C2.2C.13C571.20O35.15N22.23G22.5e21.9C12.10C.13C572.18O38.N5.7N23.22G23.3e22.8C14.8C7.7C573.17O46.6N23.10G2.10G49.6C9.5C3.5C9.4C481.2A92.16O49.3N24.10G2.11G50.3C10.5C3.4C9.5C479.3A.A91.16O76.9G3.11G63.5C13.8C483.A91.15O49.e28.6G5.12G3.5G54.5C12.9C581.7O51.2e38.21G53.5C11.9C584.3O16.O37.e39.21G35.C2.C29.8C603.4O75.22G32.7C27.9C601.8O73.22G4.e27.9C25.8C601.9O72.24G2.4e25.9C26.7C601.9O73.23G.5e25.9C16.C2.2C5.7C600.11O72.24G6e24.9C14.8C5.5C601.11O73.23G6e23.11C12.9C5.4C603.10O65.2e8.5G2.12G2.6e24.10C12.10C5.2C605.9O63.5e16.9G4.4e26.8C12.11C613.8O62.7e16.7G36.6C13.11C613.8O62.7e17.4G39.4C14.11C614.7O62.6e70.2Q7.12C613.7O63.5e64.9Q6.10C317.3E295.8O63.3e66.9Q5.9C317.4E19.2b.b272.8O132.9Q6.5C319.5E16.6b273.8O132.9Q6.C322.7E14.8b273.6O132.10Q328.8E14.8b273.6O132.8Q210.e119.9E13.7b275.4O133.7Q211.2e119.8E13.7b276.3O133.6Q212.3e118.9E11.8b401.3e9.5Q334.E3e4E10.9b355.4e41.5eK7.5Q335.3e.5E8.8b173.3R7.R171.5e41.5e3K4.6Q340.3E9.8b171.6R4.6R167.6e40.6e5K3.6Q339.3E9.8b169.23R162.7e36.8e6K3.6Q339.3E8.9b169.26R159.7e35.6e9K3.7Q337.5E8.8b168.27R159.6e36.5e11K4.5Q337.5E8.7b170.27R157.6e37.4e.11K5.5Q336.5E8.7b170.27R156.7e38.2e2.11K5.6Q336.3E8.7b172.27R74.3F75.10e43.10K6.6Q336.E8.10b170.26R72.7F74.10e43.10K6.7Q342.11b175.22R71.9F73.10e44.10K5.8Q24.3e315.9b177.21R71.10F73.9e44.10K6.7Q25.2e316.8b176.21R71.11F73.9e43.12K6.6Q25.3e316.7b176.21R71.10F77.5e44.12K6.6Q25.2e318.6b175.21R72.9F80.e46.12K6.6Q25.2e321.3b175.13R3.R76.9F10.4e114.10K8.6Q349.b175.12R84.4F12.4e114.4K.5K8.6Q525.12R92.F7.3e115.4K.3K10.6Q520.3e3.10R92.4F5.e119.K2.2K12.5Q518.7e.9R23.4e64.8F70.2e61.3e6.3Q518.7e3.6R24.5e63.8F71.2e59.5e6.2Q518.7e6.R26.5e62.9F71.3e57.6e526.7e33.4e64.8F72.2e58.5e527.5e102.8F72.e59.4e529.4e101.6F3e666.e103.5F5e121.K647.5F6e119.2K647.5F6e119.3K646.5F5e119.4K646.5F5e119.4K648.3F4e120.5K649.2F123.5K734.e41.3K734.2e41.3K556.2W13.3e159.3e40.3K555.6W10.4e159.e41.K556.7W9.5e757.9W9.4e757.8W11.2e757.7W775.2W623.2e379.K396.4e375.6K395.3e375.6K396.2e375.6K774.5K650.5e120.4K650.5e121.4K648.4e124.3K649.2e121.2K3.3K648.e123.K3.K778.2K381.3a393.K381.6a773.7a772.7a772.6a773.6a773.5a774.4a774.6a773.6a774.6a773.5a774.5a194.e59.e519.3a194.5e55.3e717.4e55.3e718.4e54.2e719.5e53.2e720.7e773.6e49.2e722.7e48.3e720.8e48.4e519.3a198.7e49.2e521.4a197.5e573.4a198.3e575.4a775.4a776.3a252.e523.4a250.2e523.7a247.3e523.6a247.3e523.7a246.3e523.6a249.e524.4a775.4a776.3a776.4a776.4a5.4a766.4a2.8a766.3a2.10a764.2a3.10a765.a3.10a765.a3.10a770.10a769.12a768.11a770.10a770.4a2.2a772.3a776.4a777.a787.4a773.9a592.e176.11a768.11a768.11a768.12a767.13a767.11a199.4e565.11a199.5e564.10a200.6e564.9a200.5e566.7a202.4e566.4a206.e7007.5d774.5d774.6d773.7d772.8d771.8d770.9d771.8d771.8d770.9d770.8d771.7d772.6d772.6d773.6d774.4d775.4d775.3d777.d61111.","c":[0,356,59,4,0,352,64,5,0,364,60,5,0,370,56,4,0,357,53,3,0,363,55,3,0,394,63,4,0,385,60,2,0,332,87,2,1,428,57,6,1,422,55,4,1,415,58,4,1,436,59,3,1,436,64,3,1,451,57,3,1,417,63,2,1,416,53,2,1,405,50,2,1,442,48,3,2,617,59,7,2,620,77,6,2,625,80,5,2,610,100,5,2,601,72,4,2,613,71,4,2,590,81,4,2,612,81,3,2,624,92,3,2,618,66,3,2,610,58,3,2,587,95,3,3,401,41,4,3,380,36,4,3,396,38,4,3,389,41,3,3,389,31,3,3,374,36,3,3,382,41,3,3,394,33,2,4,152,109,7,4,157,110,3,4,157,117,2,5,448,124,3,5,452,132,2,5,451,137,2,6,532,86,4,6,534,91,2,6,526,78,4,6,520,82,3,6,545,94,3,7,369,40,6,7,376,46,4,7,368,51,4,7,363,49,3,7,377,51,3,7,362,44,3,8,365,35,5,8,363,30,3,8,360,37,3,8,352,32,2,9,659,70,5,9,647,74,3,9,667,69,2,9,648,79,2,10,583,124,5,10,582,117,2,10,581,141,2,10,587,158,4,11,393,54,4,11,393,47,6,11,385,47,6,11,398,57,6,11,388,52,5,11,419,69,3,11,408,59,2,11,439,70,2,13,465,63,5,13,477,76,4,13,480,81,4,13,461,74,4,13,483,76,3,13,489,82,2,13,473,68,2,13,452,66,3,13,458,67,2,14,433,82,7,14,428,80,4,14,444,73,5,14,446,67,5,14,442,78,3,14,451,104,3,14,451,96,2,16,594,106,5,16,594,112,2,16,598,118,2,16,601,125,2,17,365,119,5,17,359,117,4,17,355,125,3,17,350,116,2,20,447,28,5,20,433,24,4,20,427,25,3,20,442,26,3,20,453,28,2,20,460,27,2,20,452,23,2,21,640,64,5,21,640,69,3,21,645,68,2,21,641,59,2,22,345,61,5,22,347,56,3,22,310,64,2,22,362,150,2,24,408,37,4,24,406,31,4,24,401,34,3,24,414,37,2,24,411,32,2,0,357,64,5,25,354,72,6,25,362,70,4,25,387,66,5,25,347,77,3,25,372,66,2,25,394,75,2,26,209,204,6,26,195,166,4,26,194,173,4,26,194,188,4,26,199,193,2,26,199,200,3,26,213,209,3,26,224,219,2,27,172,107,3,27,175,112,2,27,171,117,2,27,168,123,4,28,588,44,2,28,608,43,2,28,601,59,2,28,615,53,2,29,433,243,2,29,431,248,2,30,405,23,2,30,431,37,2,30,471,28,2,30,469,45,2,30,488,89,2,30,463,128,2,30,510,59,2,30,513,23,2,30,529,132,2,30,525,121,2,30,538,145,2,30,627,123,2,30,562,83,2,30,384,131,2,30,377,147,2,30,463,159,2,30,451,177,2,30,450,183,2,30,432,222,2,30,391,178,2,30,206,153,2,30,200,52,2,30,211,44,2,30,137,66,2,30,29,109,2,30,42,215,2,30,358,28,3,30,392,26,3,30,406,43,4,30,420,30,3,30,500,72,4,30,456,138,3,30,345,132,3,30,396,183,3,30,451,191,2,30,531,121,6,30,522,100,4,30,556,95,3,30,533,114,3,30,592,132,3,30,574,116,3,30,579,112,3,30,152,111,3]},{"o":"9798.5U774.5U190.3U581.U.5U185.8U581.6U183.9U578.9U183.10U577.9U182.11U577.9U53.U128.12U503.e73.7U53.6U124.12U24.U478.2e22.3Y26.2U6.4U9.7U52.8U124.10U23.6U475.2e20.6Y.e19.7U5.13U.7U50.10U124.9U22.7U496.7Y4e18.7U.30U43.11U124.8U23.7U458.I36.4Y.2Y2.2e9.5e.4U.38U42.12U124.5U25.2U.U456.5I36.2Y.5Y13.6e3U.40U4.3U35.11U126.2U485.7I.I35.5Y16.3eY44U2.7U33.11U612.10I22.5D3.3e8Y9.5Y.3e2Y53U31.12U612.9I22.6D4.2e7Y9.7Y2e4Y52U33.10U613.9I21.6D.3e.eD2Y.Y11.14Y52U33.9U608.4I2.9I21.6D3e2.2D14.15Y50U34.7U609.6I2.9I20.7De2.D7.4Y2.19Y49U36.2U610.9I4.8I18.12D2.D27Y3.25U3.18U82.5c561.9I3.I2.7I11.2X20D27Y4.23U5.7U2.7U83.5c562.8I3.13I7.3X20D27Y4.21U7.4U95.5c562.7I4.14I5.3X21D27Y5.12U2.4U108.5c563.3I5.15I5.4X21D27Y3.4e9U115.5c573.12I4.H5X22D26Y3.5e6U155.5c534.12I2.4H5A23D25Y3.5e4U156.9c530.2I.I11.4H5A4D3H18D24Y2.5e159.12c385.H35.2I113.H3.7H6AD6H19D21Y4.3e36.3U121.12c383.5H32.4I112.11H6A7H18D5B2Y2.13Y5.e33.9U119.12c381.9H30.5I106.16H6A7H18D6B8.7Ye39.10U117.14c379.10H29.6I106.17H4A9H17D8B13.3e36.11U117.14c377.12H29.7I107.26H2.5D2.9D10B11.4e35.12U117.14c376.13H29.2I.4I109.25HA13.2D11B11.4e35.12U117.13c376.14H34.I111.19H.6A4.3L7.12B10.4e35.11U118.13c376.13H148.17H2.2A.4A.6L6.11B11.3e37.8U120.12c376.14H148.16H3.7A5L.L6.11B52.5U122.12c377.5H.3H152.16H3.7A5L.L7.10B52.3U124.12c376.e5H.2H153.17H2.7A4L10.11B2.2B174.9c28.5C346.2e5H155.18H3A3.2A5L10.2e14B176.3c18.C9.8C345.3e.2H3.I.2I134.W6A2.A4.20H6.A6L8.3e15B195.3C8.10C341.2e.e6.4I133.3W16A8H4.3H8.8L6.4e15B4.B187.10C3.12C341.e4.X3.4I133.3W17A.4H2A16.8L7.2e15B3.2B185.13C.13C344.5X5I133.4W23A18.5L2A10.14B.3B184.28C5V338.7X6I131.4W22A20.3L6A7.2L.14B.B29.B153.27C6V338.7X2I136.3W21A23.L7A6.4L12B.2B2.3B.B20.4B4.e47.e99.26C8V336.8X138.3W18A15.A.2A9.9A2.5L8B4.B3.6B17.8B2.4e38.9e98.18C.6C9V26.J310.4X140.5W16A17.3A11.8A2.4L6B8.8B17.8B2.2e2.N36.11e96.17C4.4C10V26.3J308.4X140.6W14A18.3A13.2A3.A2.4L3B2.B4.11B18.9B3.6N33.11e95.17C4.4C10V27.3J309.2X140.7W13A19.3A13.3A6.3L4B6.11B19.7B2.8N34.10e19.e76.15C4.4C3.7V27.4J304.4I143.6W15A18.A16.2A7.2L7B3.10B21.6B.10N22.5N6.10e17.5e74.12C.C6.C6.7V25.5J303.6I143.4W16A35.A8.2L6B3.9B25.B4.10N22.7N6.e4.e19.6e73.12C15.8V23.5J303.7I144.2W16A28.5A14.8B3.6B30.12N20.9N31.4e74.14C12.10V22.4J246.A2.A53.8I107.2W35.2W15A29.6A12.9B2.7B15.4B7.15N19.11N31.3e74.16C13.8V21.5J245.5A53.7I144.2W14A23.3B7.4A13.5B3.B2.6B14.8B4.6N.7N20.11N105.20C14.7V15.2J.7J244.7A52.7I150.10A10.5B6.7B7.2A14.3B2.4B2.5B13.10B3.5N3.6N5.3N12.11N102.23C14.7V15.10J244.7A52.7I165.2A8B7.5B26.B9.B17.9B3.5N5.3N5.7N8.13N100.23C15.7V14.10J245.7A52.7I163.4A7B9.4B54.9B3.5N10.11N7.16N12.G83.23C16.7V14.10J245.7A53.6I151.W9.6A.4B11.5B27.3L23.9B8.2B6.14N6.16N10.5G79.25C16.7V7.7J.9J245.6A56.3I151.6W4.6A17.5B29.4L20.9B5.6B5.14N7.15N10.7G77.26C14.7V7.15J.J247.4A211.5W7.2A20.4B53.8B4.10B3.15N7.14N9.8G76.28C13.6V6.15J.J250.2A211.6W30.B55.7B5.10B3.18N4.14N8.9G76.29C13.3V7.13J467.3e3W86.8B5.11B3.18N25.9G76.30C21.9J.3J466.5e89.8B5.12B2.20N24.7G77.25C.4C12.2V4.12J2.J466.6e38.B2.B46.8B6.12B2.20N24.6G4.6G61.3C4.24C3.4C16.10J471.7e38.7B43.8B6.12B23N26.G3.10G57.7C3.31C16.J2.4J473.4e42.7B43.7B7.11B26N28.10G57.8C4.6C2.22C18.4J315.4A154.3e44.5B43.7B9.10B27N26.12G55.9C5.C6.23C16.5J314.4A204.B28.2B6.7B2.6B12.7B29N25.17G50.9C12.18C2.3C18.2J315.4A233.23B17.B30N26.17G48.10C12.23C334.5A233.22B19.10N2.19N26.18G23.e23.9C12.6C.14C2.C17.2J314.5A233.22B20.9N2.18N27.18G22.3e22.8C14.5C2.2C.13C333.5A234.17B24.6N5.7N2.9N27.18G21.5e21.8C14.9C3.11C334.5A233.16B25.5N6.6N4.7N32.14G22.3e23.5C18.5C6.9C336.4A237.12B26.4N6.6N5.5N34.13G72.C10.7C337.5A138.2A97.11B28.3N5.4N47.13G8.5e68.8C338.3A137.3A.A97.10B87.13G8.5e67.8C483.A97.9B88.14G4.4G3e2G64.10C582.4B92.28G63.9C602.3B32.2e41.27G33.C28.9C601.7B29.3e41.28G27.7C27.9C293.4A303.10B30.e40.29G26.9C25.8C292.7A301.11B65.G5.30G.6G18.9C25.8C292.7A301.11B62.6G2.39G17.9C6.5C5.C8.8C292.7A301.12B59.49G4.5K8.9C6.5C3.8C3.7C4.X288.7A301.12B58.51G3.5K8.9C6.6C.9C4.5C4.2X288.8A301.11B58.51G3.5K8.9C6.17C3.4C4.4X287.9A301.9B58.21G3.29G2.5K9.7C7.17C5.C5.3X289.8A302.8B32.4e22.20G5.27G3.5K10.6C8.4Q12C9.5X290.8A39.5A257.7B34.4e21.20G6.26G2.6K13.C10.5Q11C10.4X290.8A36.9A257.6B35.4e21.19G6.5G2.19G8K20.9Q11C11.2X292.7A36.2A2.4A258.7B60.18G14.17G10K14.14Q10C12.2X292.6A37.A.A2.3A258.7B60.18G15.13G.G11K14.11Q3.9C14.X292.6A4.4A19.2A10.2A262.8B59.18G15.10G6.10K7.5Q2.10Q5.5C309.6A4.5A16.5A22.3A249.8B60.4G.11G17.3G12.11K6.5Q2.10Q319.6A3.7A14.7A21.5A248.7B61.2G2.8G21.2G12.11K6.5Q2.9Q319.7A3.7A14.7A21.6A247.6B66.7G23.G12.11K6.5Q2.7Q210.e109.4A2.2A2.9A13.7A21.8A226.5F15.5B66.6G6.2G30.9K7.5Q.7Q211.2e109.7A3.8A13.6A22.A3.A10.A215.10F14.4B66.7G4.6G28.6K15.6Q212.3e108.5A6.8A11.7A36.3A214.12F13.B68.18G30.2K16.6Q334.8A11.5A37.6A131.3R77.13F82.18G48.6Q336.8A10.3b37.8A129.7R5.2R66.15F81.19G45.e.6Q339.6A8.5b36.8A2.4A121.10R2.6R2.R62.15F80.19G44.3e7Q329.A2.A5.6A7.7b35.2A8.3A121.24R61.15F4.2F74.19G42.5e6Q329.6A3.5A7.9b168.27R11.2e45.21F74.19G43.3e.7Q329.13A8.8b168.27R10.4e44.21F74.3W15G37.5K2.2e2.7Q331.11A8.7b169.28R8.5e45.21F73.4W14G37.6K6.7Q28.2A303.8A8.7b169.28R9.4e46.20F10.2e61.4W13G38.7K6.7Q27.4A303.6A8.6b171.27R9.3e48.19F8.5e61.3W13G38.9K4.8Q25.5A305.3A9.2A4b7A164.26R62.18F.F6.5e61.3W12G39.10K3.9Q24.4A315.17A165.24R62.20F5.7e60.3W11G39.13K2.9Q24.3A315.17A167.21R63.21F5.5e62.2W11G39.15K.8Q25.2A316.16A167.21R65.19F5.5e62.2W11G38.18K.5Q26.3A316.15A167.21R68.F2.13F6.2e65.W12G37.19K.3Q27.3A.A315.14A163.18R28.2e48.13F73.13G38.18K31.5A318.11A159.21R28.5e46.12F8.4e63.12G38.18K31.2A.2A320.9A157.23R28.5e46.12F8.4e66.9G39.4K.13K30.3A325.6A156.23R28.6e45.14F7.3e69.7G39.4K.6K.6K2Q29.A327.6A155.23R28.6e44.15F7.e71.7G39.3K2.7K.5K6Q354.A.2A28.A5.X120.23R22.4e4.4e45.7F.7F74.2e3.6G42.K5.9K7Q354.2A.A27.3A2.X122.23R22.5e5.e46.7F.8F.F72.2e8G48.9K7Q30.4A321.A28.3A4.2X119.24R22.5e52.21F69.3e7G49.8K6Q28.3A2.3A320.2A24.6A.2A2.XA119.23R22.4e54.20F70.2e7G50.7K5Q29.3A.4A344.11A2.2A119.24R81.3F3.13F69.e8G50.6K5Q30.7A344.12A2.7A115.22R89.13F68.9G51.4K5Q32.4A.2A343.5A.2A.3A2.10A113.20R90.14F67.8G54.2K3Q34.7A343.4A3.A2.A3.10A113.19R90.15F68.6G55.K4Q33.6A330.2A4.4A4.4A11.10A114.15R94.14F68.6G56.3Q35.2A333.11A3.3A9.13A115.7R4.R96.14F68.5G96.A333.7A.3A15.11A121.2R102.13F70.3G432.10A15.10A227.12F70.3G3.2W428.3A4.2A15.6A232.10F77.4W426.4A20.5A234.8F78.5W688.7F79.5W598.X13.3e75.F83.5W596.6X10.4e159.4W595.7X9.5e159.3W595.9X9.4e160.W487.2H107.8X11.2e193.e409.6A39.4H106.6X208.3e40.e366.7A38.5H107.2X210.2e40.3e364.9A38.5H333.X24.5e365.7A39.6H329.6X24.2e366.7A39.7H328.6X394.5A40.5H329.6X395.3A376.5X650.5e120.4X650.5e121.4X648.4e124.3X649.2e121.2X3.3X648.e123.X3.X778.2X381.3A393.X381.6A773.6A60.W712.7A58.4W710.6A58.5W.3W705.7A58.11W703.5A60.13W701.4A60.14W701.3A62.14W700.3A63.16W319.2e377.2A63.18W172.W2.3W138.3e377.A66.2W3.10W173.6W137.5e45.X.6X396.9W117.e54.7W138.3e46.X.4X.X397.8W115.5e51.7W140.e47.X405.6W117.4e51.7W594.4W120.4e51.5W173.e545.5e50.5W173.2e545.7e47.6W172.2e546.6e47.3We174.2e442.X103.7e47.W3e614.4X102.8e48.4e143.2X467.5X103.7e49.2e142.5X374.3A89.6X102.W5e195.8X4e366.4A88.6X102.2W3eW197.6X5e366.3A87.7X103.7W197.4X5e366.4A86.7X103.7W203.3e367.2A88.5X105.5W574.2A88.5X104.6W574.2A89.4X104.6W665.3X105.6W665.3X105.6W774.5W660.W115.W579.A80.6W692.3A76.8W692.4A75.8W110.3W580.4A74.8W110.3W580.4A4.5A65.7W111.3W581.3A3.8A62.8W110.5W580.2A4.8A62.7W111.5W581.A4.8A62.6W111.6W586.8A63.5W111.6W54.W531.8A63.5W110.6W53.3W532.6A64.5W115.W50.6W533.5A5.A61.2W166.6W542.3A227.7W541.6A4.4A217.7W533.5A4.6A.9A215.5W533.6A4.16A215.5W533.6A2.A.17A214.4W536.4A2.19A216.W538.3A3.19A586.e168.2A4.18A34.5W194.e528.17A34.5W193.4e526.16A35.5W192.5e526.16A35.5W3.3W186.5e526.16A35.5W2.4W187.3e527.15A42.5W188.e529.12A43.6W718.11A44.5W720.10A43.6W720.9A42.7W722.8A41.7W723.7A41.8W725.2A37.4W2.9W763.15W764.14W744.3A17.12W745.7A14.10W747.10A13.6W.W734.3A10.11A13.5W736.7A7.11A14.3W163.5d568.9A5.13A179.6d567.9A5.13A179.10d562.10A5.13A179.10d561.11A6.12A179.10d561.12A5.11A181.9d561.12A5.10A182.9d562.10A8.5A185.9d562.10A11.A186.9d562.9A198.10d564.7A198.9d566.7A197.8d567.8A195.8d567.10A193.8d567.11A192.9d566.12A191.9d568.12A192.7d568.12A193.5d559.A9.12A193.4d560.2A8.11A5.2A188.2d561.3A8.10A4.6A748.3A9.A2.6A2.11A744.4A13.3A4.11A744.4A20.11A744.3A21.12A743.A22.7A2.3A767.9A746.A24.8A745.2A24.8A745.2A25.8A743.3A25.8A742.4A29.2A744.3A777.2A776.2e778.2e777.e47311.","c":[7,370,39,6,7,377,51,5,7,364,48,5,7,375,45,5,7,211,44,2,7,252,151,2,0,352,65,6,0,357,58,5,0,364,60,5,0,357,53,5,0,363,55,4,0,370,56,4,0,358,64,4,0,352,54,4,0,157,111,3,0,187,100,3,0,215,113,3,0,223,113,2,0,202,135,3,0,199,200,5,0,239,259,2,0,211,255,2,1,428,57,6,1,433,82,5,1,461,74,5,1,444,73,5,1,451,105,4,1,451,96,4,1,446,67,4,1,441,78,4,2,617,59,6,2,622,77,5,2,590,80,5,2,601,72,5,2,609,71,4,2,625,82,4,2,610,100,4,2,612,80,4,3,394,34,6,3,401,41,5,3,380,36,5,3,387,32,5,3,389,39,4,5,449,125,6,5,450,130,5,5,445,130,5,5,456,138,5,5,438,117,4,5,434,112,4,5,450,120,4,5,451,137,4,6,532,86,6,6,549,93,5,6,531,121,5,6,534,91,5,6,526,78,4,6,544,95,4,6,523,111,4,6,539,127,4,6,556,101,4,6,529,100,4,6,534,136,4,6,535,115,4,8,365,35,6,8,358,28,5,8,352,32,5,8,360,36,5,8,199,65,2,8,212,54,2,8,251,43,2,9,659,70,6,9,667,68,5,9,647,74,5,9,670,62,5,9,661,65,4,9,652,71,4,10,583,124,6,10,590,127,5,10,592,132,5,10,570,105,4,11,392,54,6,11,392,48,5,13,477,76,6,13,465,63,5,13,479,83,5,13,494,67,4,13,483,77,4,13,489,81,4,13,471,72,4,13,470,80,4,16,595,107,6,16,598,118,5,16,598,135,5,16,594,112,5,17,345,132,6,17,359,117,5,17,355,125,5,17,365,118,5,17,353,132,4,20,447,28,6,20,433,24,5,20,435,30,5,20,442,25,5,20,452,25,4,20,427,25,4,20,460,27,4,20,676,23,2,21,639,65,6,21,637,60,5,21,645,68,5,22,345,61,6,22,346,55,5,22,394,190,5,22,525,121,4,22,310,64,2,22,282,202,4,22,453,208,2,23,375,34,6,23,596,183,3,23,205,57,2,24,409,37,6,24,411,32,5,24,402,34,5,24,414,37,5,27,171,117,5,28,597,42,6,29,434,244,6,29,429,249,5,30,406,22,2,30,431,37,2,30,404,52,2,30,486,91,2,30,463,128,2,30,510,59,2,30,529,132,2,30,562,83,2,30,384,131,2,30,377,147,2,30,463,159,2,30,450,183,2,30,391,178,2,30,201,51,2,30,29,109,2,30,42,215,2,24,401,26,4,1,428,80,3,23,587,158,5,23,362,150,2,0,205,152,3,0,397,57,5,0,385,48,5,22,353,70,2,0,394,63,4,22,538,145,3,0,385,60,4,22,451,177,2,0,403,57,4,0,627,123,3,0,152,109,5,23,290,188,3,11,419,69,2,3,396,39,4,20,453,16,2,6,516,71,3,2,632,55,3,9,648,79,2,30,351,75,4,22,272,229,3,7,206,47,1,11,408,59,2,24,420,30,4,20,471,28,3,1,372,66,4,6,522,100,4,2,623,92,3,30,346,77,3,0,223,220,5,22,264,231,1,7,361,43,3,24,419,38,3,20,469,45,2,1,387,66,4,6,561,98,4,2,587,95,3,30,392,28,3,0,209,204,4,22,260,169,2,7,369,51,3,20,513,24,1,1,394,75,2,2,618,66,3,30,376,21,2,0,195,166,4,22,269,172,2,23,643,175,1,7,382,41,3,20,646,19,1,1,409,48,3,30,418,25,3,22,278,222,1,23,625,100,1,1,406,43,3,30,425,44,2,23,216,130,1,1,416,53,2,30,505,59,3,1,415,58,3,30,532,62,2,1,417,63,2,30,462,57,2,1,424,62,3,30,492,99,2,22,394,201,1,1,455,59,2,30,461,121,3,0,375,39,4,30,550,88,2,30,572,149,3,30,624,180,3,30,604,187,3,0,201,108,2,30,592,174,2,30,614,151,2,0,142,107,3,30,587,114,2,0,143,101,3,30,396,183,3,0,140,96,2,30,392,128,3,0,157,117,3,30,382,117,2,0,171,106,3,30,468,218,1,0,149,117,2,30,207,269,2,0,138,68,1,0,189,82,1,0,168,123,3,0,177,129,2,0,176,123,2,0,193,139,3,0,220,135,2,0,210,134,2,0,191,171,2,0,194,188,2,0,210,212,3,0,218,212,3,0,228,215,1,0,207,264,2,0,226,251,2,0,224,239,1,0,241,236,2,0,633,135,2,0,365,68,2,0,330,86,2,13,476,69,5,17,350,116,4,21,639,70,4]},{"o":"9797.6U191.2U580.6U187.9U577.2U.6U183.10U558.3U19.7U181.12U524.Y.3Y27.5U14.11U181.12U524.5Y28.4U14.11U181.12U24.U499.6Y28.4U13.11U180.13U23.3U477.e20.7Y11.2U3.U10.U.3U12.11U181.13U20.7U475.2e19.7Y9.4U2.U9.2U15.3U.8U38.U29.U114.11U20.9U474.2e19.8Ye7.10U.8U12.6U.6U35.7U23.5U18.4U92.11U20.9U494.8Y4e4.8U6.7U.3U4.15U35.11U19.7U13.11U89.10U21.9U457.I36.4Y.2Y2.2e7.U.10U.12U.16U14.3U18.12U16.13U6.14U90.9U21.3U.U453.I2.5I36.2Y.5Y10.12U.30U13.6U16.13U14.14U6.14U93.4U480.2I.7I.I30.e2.Y.5Y11.2U3.7U.30U9.U2.8U15.13U13.16U4.16U575.I.11I22.5D3.3e8Y9.Y4U.4U5Y30U8.11U14.15U11.17U4.17U577.9I22.6D4.3e6Y9.3Y7U6Y30U8.12U14.14U10.18U4.17U578.9I21.6D.3e.2e2Y.Y11.4Y4U9Y28U9.13U13.14U10.19U2.18U35.2U536.4I2.9I21.5D4e3.Y14.17Y28U8.13U15.12U11.19U2.19U31.6U534.6I2.9I20.6D2e2.D7.4Y2.20Y27U10.12U15.12U12.16U4.18U32.9U528.10I4.8I18.12D2.D29Y26U11.12U16.10U14.17U3.17U3.5c23.12U526.9I3.I2.7I11.2X20D28Y26U12.11U18.9U15.15U4.17U3.5c22.13U527.8I3.13I7.3X20D28Y26U5.5U.9U23.6U16.15U5.16U3.5c22.13U526.8I4.14I5.3X21D27Y25U5.12U3.U25.2U18.15U6.15U4.5c23.10U527.6I5.15I5.4X21D20Y5D2Y23U7.12U50.14U7.13U5.5c25.4U5.4c535.12I4.H5X22D18Y7D18U3.2U7.13U49.U.13U7.10U39.7U8c531.12I2.5H3X24D16Y8D17U12.15U52.7U13.6U42.5U11c385.2I141.2I.I11.9H4D3H18D14Y9D14U14.20U49.2U38.3c7.4c16.13c381.8I31.2I113.H3.20H19D12Y9D13U14.22U85.7c5.7c7.c5.15c378.10I30.4I112.24H23D8Y9D13U14.23U84.8c3.9c3.24c377.11I28.7I105.30H26D5Y9D13U13.25U82.48c375.14I8.I18.7I105.31H27DY4.4D2.13U14.25U80.8c.42c374.14I6.3I17.9I107.26H2.26DB12.12U15.24U78.52c374.15I6.3I8.I9.3I.4I109.25H11D2.12D3B15.7U17.25U77.52c373.16I5.9I2.2I15.I111.20H6L4D5L3.9D6B9.3B3.2U22.20U82.50c374.16I3.11I2.4I126.18H3L.12L3.7D7B7.8B25.18U84.49c374.16I4.15I128.18H13L.2L3.6D8B6.9B25.16U87.48c374.7I.8I4.3I2.8I130.18H13L.3L3.2D12B.B2.11B27.11U89.12c2.8c2.23c24.6C8.5V25.2J287.2I17.e5I.2I6S7.6I134.18H12L9.27B35.3U93.7c7.2c7.20c13.2C9.8C7.5V25.4J283.4I17.2e5I8S6.4I137.18H3L3.7L9.B2e22B38.U94.2c21.7c2.8c13.7C5.11C4.6V25.7J280.4I.2I2.I11.3e4I3S.2S9.2I123.W6A2.A4.20H6.7L8.3e22B158.2c8.2c13.27C2.8V23.8J279.8I.3I4.S3.2e.e2S2I6S133.4W15A8H4.3H8.8L6.4e20B185.28C10V20.11J278.10I6.2S3.e12S133.4W17A4H2A12.2L2.8L7.2e5B2M13B184.28C12V18.9J282.6I7.20S133.4W23A11.3L4.7L8.B.6M12B183.29C11V19.3J3.2J283.5I5.25S131.4W22A13.L6.9L7.14M3B.B29.B152.28C10V301.3A8.8I23S136.3W21A23.8L6.15MB.2B2.3B.B20.5B3.e47.e18.4C76.27C11V23.2J274.7A7.7I21S138.4W17A15.L.2L9.9L2.13M.2M.B3.7B15.9B2.3e.N37.9e14.8C74.20C.6C11V24.2J273.9A6.6I19S140.5W16A17.3L11.8L2.10M8.9B15.10B.2e2.4N33.11e13.9C73.19C3.4C11V25.3J271.10A8.3I20S140.6W14A5.2A11.3L13.2L3.L2.7M2.M4.12B16.11B9N23.2N7.11e12.12C70.18C4.4C10V27.3J204.4A63.11A9.20S140.7W13A6.2A11.3L13.3L6.7M6.12B17.9B11N20.7N5.10e12.12C71.16C4.4C3.7V27.4J204.5A61.12A9.19S141.6W15A18.L16.2L7.9M3.11B19.7B12N19.10N3.10e12.12C71.13C.C5.2C6.7V25.5J205.5A60.13A9.18S142.4W16A34.2L8.8M3.11B14.B7.4B.13N17.12N4.e4.e13.13C70.14C15.8V23.5J207.5A33.A24.13A11.16S144.2W16A28.5L2.L9.M.8M3.8B12.5B10.14N16.13N24.11C70.17C12.10V20.J.4J208.5A32.7A20.12A15.12S107.2W35.2W15A29.6L12.9M2.8BM11.8B5.18N15.14N23.11C66.22C13.8V21.5J209.4A31.8A20.11A17.10S144.2W14A23.3B7.4L13.5M3.M2.2B6M11.10B3.20N13.13N99.26C13.7V15.2J.7J210.3A31.8A21.10A18.9S150.10A10.6B4.8B7.2L14.3M2.4M2.7M10.12B2.22N11.13N99.26C13.7V15.10J210.3A31.8A21.8A19.10S165.2A8B6.6B26.M9.2M2.3M11.10B2.5N3.17N8.13N98.26C14.7V14.10J212.2A30.10A23.3A20.11S163.4A7B8.5B54.11B.4N3B3.16N6.14N96.28C14.7V14.10J245.8A46.12S151.e9.7A5B9.6B27.3M23.21B2.16N5.13N97.27C15.7V7.7J.9J233.A11.8A45.13S150.3e6.8A2.B12.6B29.4M20.22B.17N3.14N15.3e78.28C14.7V7.15J.J233.3A10.6A46.11S153.3e8.4A18.5B53.23B34N15.4e77.29C13.6V6.15J.J221.5A7.7A9.4A46.11S153.3e32.2B55.23B34N14.4e78.30C13.3V7.13J226.6A5.10A9.A46.11S153.3e34.B54.9B3.13B33N14.4e73.36C21.9J.3J229.4A4.11A56.9S153.5e36.B52.9B3.13B28N25.8G61.33C.4C12.2V4.12J2.J231.4A3.11A39.2A15.8S153.6e36.3B2.B46.10B3.13B27N12.3e11.11G55.35C3.4C16.10J237.4A3.12A21.2A12.6A4.2I7.8S153.7e36.9B43.9B4.13B27N11.5e9.12G54.43C16.J2.4J241.3A3.12A18.7A9.9A6I5.6S154.4e40.10B42.9B4.12B29N9.7e7.12G.G52.45C18.4J241.3A3.12A15.13A5.10A7I4.4I2S154.3e42.9B41.9B6.11B29N9.7e6.18G49.46C16.5J248.11A15.13A5.10A8I3.5I200.9B24.2B6.7B2.8B7.10B31N8.7e7.18G48.17C2.C2.19C2.3C18.2J250.9A16.13A4.11A8I3.5I201.6B25.25B10.7B32N9.5e8.21G45.14C9.23C270.9A15.14A4.11A9I2.5I203.3B27.24B11.B4.33N11.2e10.21G22.e21.13C10.6C.14C2.C17.2J251.7A16.14A4.11A6.3I.6I233.23B18.32N23.21G21.3e21.11C11.6C2.2C.13C272.3A6.7A4.16A3.2A.8A7.I3.5I233.22B19.7N4.20N25.21G19.5e20.10C11.11C.13C280.9A3.16A8.5A13.5I233.19B20.7N5.20N25.24G17.3e22.9C10.12C.12C282.9A2.16A12.A14.4I235.16B21.7N6.19N26.24G6.e34.8C9.5C2.7C.11C283.9A3.13A29.5I138.2A95.15B22.7N5.7N2.10N29.24G6e33.6C10.26C283.9A3.12A29.6I136.3A.A95.14B24.5N6.3N6.9N30.23G5e2G33.3C11.27C284.9A3.10A31.5I140.A95.12B11.2B16.2N15.9N31.22G5e3G32.2C13.25C286.8A3.9A33.3I238.10B10.6B33.7N31.23G3e4G27.7C13.24C287.9A3.8A274.8B11.9B28.2e2.6N32.30G26.8C13.22C290.9A4.6A275.4B11.12B26.3e5.2N33.31G24.11C11.22C291.8A5.2A293.12B29.e34.G3.32G24.11C12.20C292.8A299.14B61.38G24.11C11.21C291.9A299.14B5.4e50.39GI16.K6.12C10.22C291.9A300.14B4.4e48.39G6I10.6K4.13C9.21C4.2C286.9A300.14B4.5e47.38G9I7.9K2.13C9.20C4.3C287.9A300.12B5.4e47.38G10I7.11K13C8.20C4.4C287.10A300.11B7.e47.37G13I5.13K11C9.19C5.3C288.10A301.9B31.4e21.23G2.11G14I2.15K2.9C10.15C7.5C289.10A38.5A257.9B32.4e20.23G3.9G15I.16K3.8C2.3Q5.15C8.4C290.14A30.10A256.8B33.4e21.21G3.8G15I.18K3.5C11Q.15C9.2C291.14A29.3A2.6A256.9B58.20G3.6G2.15I.18K7.12Q.12C12.2C292.14A27.3A.A2.4A257.9B58.20G4.2G5.15I.17K8.12Q.11C14.C292.14A19.2A.A8.2A9.2A251.9B58.20G11.12I4.17K8.11Q3.7C309.15A16.7A19.4A249.10B57.5G.13G13.5I11.15K9.11Q4.2C311.18A14.8A19.6A229.3F16.9B58.3G2.3I10G14.4I11.14K10.10Q318.18A14.8A20.6A163.4R57.10F13.8B64.6I8G14.3I12.12K11.8Q210.e109.4A2.2A2.9A13.7A21.8A159.7R56.12F12.7B64.7I10G12.I13.11K11.8Q211.2e108.8A2.9A13.7A21.A3.A4.6HA136.R12.10R54.15F11.5B65.7I11G27.9K11.7Q212.3e107.7A4.9A11.8A31.5H2A133.4R11.10R54.17F10.4B65.7I12G26.7K13.7Q324.3A6.9A10.9A31.4H5A129.8R4.16R52.19F10.3B65.7I12G29.3K13.8Q334.10A9.6A33.4H6A126.11R2.18R51.20F77.7I13G44.e7Q334.11A11.A23.4I6.5H7A2.4A120.31R52.22F74.6I15G42.3e7Q329.6A3.7A35.4I9.2A8.3A108.4H8.32R52.23F74.5I15G41.4e7Q329.6A2.7A170.5H7.32R7.2e43.23F74.3I2W15G42.3e8Q30.3A296.14A170.6H5.33R6.4e42.23F74.5W14G43.2e.8Q29.5A297.12A169.7H6.32R5.5e43.23F73.5W14G38.5K3.9Q28.5A300.9A9.A159.8H5.31R7.4e43.23F10.2e61.5W13G37.9K2.9Q27.5A302.7A7.6A58.2H96.8H5.31R7.3e46.21F8.5e61.4W13G36.11K.10Q25.5A305.3A5.18A148.8H7.28R58.20F.F6.5e61.4W11G37.14K10Q24.4A314.18A147.8H9.27R59.21F5.7e60.3W10G2I37.15K10Q24.3A315.17A147.8H9.27R59.22F5.5e62.2W9G2I38.17K8Q25.2A316.16A51.H94.8H10.26R60.23F4.5e62.2W8G3I38.18K7Q25.3A316.15A147.4H11.27R62.22F5.2e65.W8G4I37.19K6Q25.3A.A315.14A147.3H9.29R21.2e42.19F73.8G5I38.18K6Q25.7A316.12A147.H9.29R21.5e42.17F7.4e62.7G6I38.18K7Q24.2A.4A318.10A155.26R26.5e43.17F6.4e63.5G7I39.4K.12K7Q24.3A325.8A153.26R26.6e43.17F6.3e67.G8I39.4K.6K.5K7Q25.A327.7A152.27R26.6e43.18F5.e70.I4H3I38.4K2.7K.3K8Q354.A.3A27.2A4.X119.26R20.4e4.4e43.9F.11F70.2e3.6H39.4K5.8K8Q30.4A320.2A.2A26.3A2.X121.26R20.5e5.e44.9F.13F69.2e2.6H40.3K5.8K8Q26.A3.5A320.A28.3A3.3X118.27R20.5e51.22F69.3e.6H41.2K6.6K8Q28.3A2.3A320.2A24.6A.3A2XA118.26R20.4e53.21F70.2e7H50.5K7Q29.3A.4A320.2A22.15A118.27R76.22F69.e.7H50.4K7Q30.7A344.21A3.A110.25R77.6F2.17F68.7H51.3K6Q32.4A.2A343.8A.17A110.23R81.F5.16F69.5H54.5Q34.7A327.A15.8A2.16A110.22R88.17F69.3H55.5Q33.6A.2A326.3A4.4A4.5A3.A3.15A110.22R88.17F127.4Q35.2A332.12A2.5A8.15A112.18R90.17F127.2Q38.A332.8A.3A4.2A9.14A115.7R2.4R93.17F74.2X51.2Q371.13A14.12A120.3R101.15F74.4X426.3A4.3A14.11A137.3e85.14F75.5X425.4A3.3A14.10A137.5e85.12F76.5X426.2A168.5e12.e73.10F77.5X475.X120.5e11.3e72.9F78.5X475.2X117.2X5e2X9.4e72.5F82.4X474.4X116.3X3e3X8.5e159.3X475.11X108.11X8.4e160.X442.3A31.13X106.9X11.2e193.e409.7A29.13X105.7X208.3e40.e365.9A29.12X108.2X210.e10.6X25.3e364.10A28.11X332.7X22.5e364.9A30.10X332.7X24.2e366.8A31.8X334.6X393.7A34.4X335.6X394.6A374.5X395.3A252.5e120.4X650.5e121.4X648.4e119.2X3.3X649.2e120.3X3.3X648.e121.3X3.X772.3X3.2X.X378.5A392.3X379.6A57.4W712.7A56.4W712.7A56.6W709.8A56.6W.3W705.7A56.13W703.6A57.15W701.5A58.15W701.4A59.16W700.4A60.18W319.2e377.3A60.21W315.3e377.2A62.21W313.5e44.2X.6X323.A65.18W115.e59.e139.3e31.X13.2X.4X.2X393.13W113.5e55.3e140.e31.3X12.2X7.X394.11W115.4e55.3e172.3X417.9W117.4e54.2e173.3X419.6W118.3e55.2e143.X29.2X421.2W18.W103.2e199.2X29.2X440.3W105.W52.2e142.3X29.2X437.6W103.6W49.3e141.X33.X436.6W102.8W48.4e143.2X29.X344.3A89.6W103.8W48.2e142.5X7.2X365.4A86.8W102.8W193.17X361.5A85.8W102.8W195.15X362.4A85.8W103.8W196.13X362.4A85.8W103.9W201.6X364.3A85.7W105.7W204.4X364.3A85.7W104.7W573.3A86.6W104.7W574.A88.4W105.8W662.4W105.8W659.6W107.6W575.2A80.8W108.6W575.4A76.9W109.4W578.4A75.9W110.2W579.5A73.9W110.3W580.4A4.5A64.9W110.4W579.5A.8A63.8W111.4W580.15A60.9W110.6W579.3A2.10A30.W29.8W111.6W53.W526.2A2.10A26.7W27.7W111.7W52.2W526.2A2.11A23.10W26.7W111.6W48.7W531.9A24.10W7.2W17.7W110.7W47.8W531.8A3.2A19.12W4.7W15.6W111.5W48.8W532.7A2.4A8.A8.14W2.9W18.2W163.9W533.5A2.7A5.3A7.25W183.9W533.5A3.17A4.26W182.9W531.7A4.17A3.25W184.7W532.8A3.18A3.24W184.7W533.9A.18A3.24W184.6W536.26A4.13W2.8W185.4W538.26A3.12W5.4W188.W372.e168.4A.20A3.11W19.5W194.e522.2A3.19A7.4W22.5W193.4e526.17A33.6W192.5e526.17A32.7W191.6e526.17A32.8W191.4e527.16A32.11W190.2e528.14A34.11W721.12A35.12W212.H507.12A34.13W212.H507.12A34.12W722.10A34.13W723.9A32.15W723.7A33.16W725.2A35.16W743.3A17.15W742.8A13.13W743.11A12.10W733.4A9.12A11.7W.W733.7A6.13A11.6W735.9A4.14A12.4W170.d564.11A3.15A11.3W169.5d561.12A3.15A182.7d560.12A4.14A181.7d561.13A3.13A181.8d561.13A3.13A179.10d561.13A3.13A177.12d561.12A5.11A178.12d561.12A6.7A180.13d562.11A8.A14.W169.13d562.12A20.6W166.12d563.13A17.9W165.11d564.13A16.10W166.9d565.13A16.9W167.8d565.15A14.9W168.8d564.16A14.7W.W168.7d558.A5.17A14.8W148.4X20.4d558.2A4.18A5.2A6.6W.W148.7X19.d559.2A3.27A5.7W150.7X578.37A.4W152.7X578.39A3W152.8X577.39A154.9X576.41A154.8X576.13A3.25A154.9X575.3A2.7A5.23A155.8X576.2A4.6A5.A3.9A2.7A158.3X578.2A21.10A746.2A21.10A745.3A21.10A745.3A22.10A743.4A22.10A742.5A23.9A742.4A25.7A744.2A30.2A744.2e778.2e777.e47311.","c":[3,394,34,8,3,401,41,7,3,380,36,7,3,387,32,7,3,390,42,6,3,389,37,6,3,406,43,6,0,352,65,8,0,357,58,7,0,364,60,7,0,215,113,7,0,187,100,6,0,199,200,6,0,627,123,6,0,357,53,6,0,363,55,6,0,370,56,6,0,358,64,6,0,157,111,3,0,223,113,3,0,202,135,4,0,239,259,4,0,211,255,3,0,142,107,4,0,152,84,3,0,170,82,3,1,428,57,8,1,433,82,7,1,461,74,7,1,444,73,7,1,451,105,6,1,451,96,6,1,446,67,6,1,441,78,6,1,394,75,6,2,617,59,8,2,622,77,7,2,590,80,7,2,601,72,7,2,609,71,6,2,625,82,6,2,610,100,6,2,614,81,6,2,587,95,6,2,627,77,6,5,449,125,8,5,450,130,7,5,445,130,7,5,456,138,7,5,438,117,6,5,434,112,6,5,450,120,6,5,451,137,6,6,532,86,8,6,549,93,7,6,531,121,7,6,534,91,7,6,526,78,6,6,544,95,6,6,529,100,6,7,370,39,8,7,377,51,7,7,364,48,7,7,376,46,7,7,233,123,3,7,538,132,3,7,208,109,3,8,365,35,8,8,359,28,7,8,352,32,7,8,360,36,7,8,228,49,6,8,355,38,6,8,347,35,6,8,211,44,3,8,199,114,3,8,251,43,3,9,659,70,8,9,667,68,7,9,646,74,7,9,670,62,7,9,661,65,6,9,652,71,6,9,671,52,6,9,649,79,6,10,583,124,8,10,590,127,7,10,591,132,7,10,570,105,6,10,575,101,6,11,392,54,8,11,385,48,7,11,397,57,7,11,392,48,7,11,394,63,6,11,385,60,6,11,403,57,6,12,417,63,8,12,415,57,7,12,421,70,7,12,412,63,7,12,408,58,6,12,426,67,6,13,477,76,8,13,465,63,7,13,479,83,7,13,475,71,7,13,494,67,6,13,483,77,6,13,489,81,6,13,470,71,6,13,470,80,6,16,595,107,8,16,598,118,7,16,596,134,7,16,594,112,7,16,601,130,6,17,345,132,8,17,359,117,7,17,355,125,7,17,365,118,7,17,353,132,6,17,350,116,6,17,368,113,6,18,203,62,8,18,205,57,7,18,211,53,7,18,192,75,7,18,198,59,6,18,192,58,6,18,198,64,6,20,447,28,8,20,435,30,7,20,461,41,7,20,496,26,6,20,524,29,6,20,545,29,6,20,676,23,3,21,639,65,8,21,637,60,7,21,639,70,7,21,645,69,6,22,345,61,8,22,347,55,7,22,394,190,7,22,525,120,6,22,310,64,3,22,282,202,5,22,453,208,3,23,375,34,8,23,246,148,7,23,216,130,7,23,596,183,3,23,405,257,3,23,538,145,3,24,409,37,8,24,411,32,7,24,402,34,7,24,414,38,7,28,597,42,8,28,563,42,7,28,575,42,7,28,586,44,6,29,434,244,8,30,406,22,2,30,404,52,2,30,353,70,2,30,486,91,2,30,463,128,2,30,510,59,2,30,529,132,2,30,562,83,2,30,384,131,2,30,377,147,2,30,463,159,2,30,451,177,2,30,450,183,2,30,391,178,2,30,201,51,2,30,29,109,2,30,42,215,2,8,556,101,6,23,587,158,7,24,401,26,3,8,539,127,6,20,431,37,3,8,523,111,6,23,362,150,2,0,205,152,4,8,189,82,3,0,152,109,6,22,272,229,5,7,361,43,4,20,431,22,6,1,428,80,2,6,540,90,4,2,632,55,3,30,351,75,4,7,369,51,3,3,396,39,4,24,421,30,3,1,372,66,3,6,535,115,4,2,623,92,4,30,346,77,3,0,223,220,4,22,290,188,4,7,382,41,3,3,419,38,3,20,418,25,3,1,387,66,4,6,522,100,3,2,610,87,4,30,392,28,4,0,209,204,4,22,264,231,2,8,206,47,2,23,624,180,2,7,330,119,1,20,471,28,3,1,409,48,3,2,618,66,3,30,376,21,2,0,195,166,4,22,260,169,3,8,185,54,1,23,643,175,1,7,490,222,1,20,469,45,3,1,416,52,2,2,625,100,2,30,516,71,3,22,269,172,3,8,177,81,1,23,604,185,3,20,453,16,2,1,422,49,3,2,530,60,2,30,507,78,3,22,271,223,4,20,591,34,2,1,424,62,4,30,505,59,3,0,244,259,2,22,254,248,2,20,646,19,1,1,455,59,2,30,462,57,2,22,244,209,2,30,492,99,2,0,220,135,4,22,257,210,2,30,461,121,3,30,466,96,2,22,394,201,1,30,550,88,3,30,572,149,2,0,201,108,3,30,592,174,2,30,614,151,2,30,587,114,2,0,143,101,4,30,362,145,3,0,140,96,3,30,392,128,3,0,157,117,3,30,382,117,2,0,171,106,4,30,468,218,2,0,149,117,2,30,207,269,2,0,136,86,2,0,138,68,2,0,125,77,1,0,112,75,1,0,101,65,1,0,170,62,1,0,168,123,4,0,177,129,2,0,176,123,2,0,193,139,3,0,210,134,2,0,191,171,3,0,194,188,3,0,210,212,4,0,218,212,4,0,228,215,2,0,207,264,2,0,217,255,2,0,226,251,3,0,224,239,2,0,241,236,2,0,633,135,2,0,365,68,2,0,330,86,3,0,352,54,6,7,375,41,6,13,489,86,6,24,416,33,7,29,429,244,7,8,354,27,6,21,642,59,6,13,474,66,6]},{"o":"9016.2U760.2U14.9U753.4U13.9U752.4U15.4U.8U747.8U10.2U4.9U745.11U8.16U744.2U.8U8.15U215.4U527.U2.9U6.15U212.7U515.U7.2U5.U.7U5.17U32.U177.9U499.3e9.4U2.U4.U4.2U5.5U4.4U.11U31.7U23.5U17.7U121.10U498.4e7.9U.10U5.13U.10U30.11U19.8U13.10U119.11U498.5e6.8U6.7U.26U10.4U16.14U15.13U7.14U118.11U456.I41.2e11.U.10U.32U10.7U14.15U12.16U4.16U118.4U.U4.U448.I2.5I54.12U.32U6.12U13.16U11.17U3.17U118.U457.2I.7I.I30.2e2D.2D14.DU3.40U6.13U13.16U9.18U3.18U574.I.11I22.5D3.3e5D12.2D3U.40U6.14U12.16U9.19U.19U31.7U539.9I22.6D4.3e4D11.3D11U.32U6.17U9.16U9.40U29.10U538.9I21.6D.3e.2e2D.D11.3D10U3Y30U7.17U10.14U9.41U28.13U531.4I2.9I21.5D4e2.2D14.2DY9U4Y30U6.18U10.14U10.41U27.15U528.6I2.9I20.6D2e2.D7.4D2.18Y32U5.19U9.14U10.17U2.22U26.17U524.10I4.8I18.12D2.D2Y7D18Y34U3.19U10.13U11.40U.5c20.17U524.9I3.I2.7I11.2X20D4Y5D17Y58U10.11U12.18U2.19U2.5c19.17U15.c510.8I3.13I7.3X20D6Y2D18Y57U11.10U13.17U3.19U2.5c20.15U14.6c506.8I4.14I5.3X21D24YD58U13.6U15.17U3.18U3.5c21.12U2.U4c5.14c501.6I5.15I5.4X21D21Y4D59U13.3U18.16U4.16U4.5c21.8U5.U7c2.15c514.12I4.H5X21D17Y8D60U33.16U5.14U34.10U26c258.3S106.2I143.12I2.5H3X23D14Y10D59U35.13U8.9U15.2c10.c11.8U27c256.6S103.7I139.2I.I11.9H23D12Y11D59U36.9U12.6U16.4c6.7c9.5U30c251.11S52.2S5.3S38.11I30.2I113.H3.13H25D9Y11D59U40.4U16.U16.8c3.9c5.3c4.31c251.11S51.3S2.9S31.I2.13I25.I2.4I112.17H30D4Y.10D17U2.39U77.10c.50c.2c251.12S49.8S2.5S27.3I.14I27.8I104.24H34D2.8D.17U3.37U77.61c.4c251.12S47.5S.10S26.21I6.2I16.9I105.23H35D3.4D3.18U2.36U77.8c.58c251.12S47.6S.7S27.22I4.4I16.10I107.21H5D2.28D9.18U2.35U76.69c252.11S46.7S.5S29.23I2.5I8.I9.3I.4I109.20H12D2L20D9.18U3.35U73.71c26.U225.11S46.15S.2S2.S20.36I2.2I15.I111.19HD6L4D5L.17D9.18U5.27U80.69c7.2C15.8U221.10S46.23S15.40I2.4I126.18H3L.13L.8D3e4D10.8U3.7U7.23U83.68c5.7C10.12U222.7S46.24S5.2S8.25I2.16I128.18H13L.4L7D5e3D8.e2B6U5.6U11.17U86.66c3.11C9.13U273.24S5.4S8.14I.8I3.4I2.8I130.18H13L.5L6D5eD9.3e2B4U8.4U12.14U89.65c2.13C7.7U2.6U13.2J243.3S12.22S4.6S5.2I3.12I.4I4S7.6I134.18H12L4.2L.7D5e2B5.B5e2B2U9.2U17.10U90.11c2.51c3.15C4.9U.7U12.4J239.8S9.21S.S3.5S5.8I4.9I7S5.4I137.18H3L3.7L4.L8D5e8B6e2B36.5U90.8c7.3c5.22c4.9c23C2.18U12.8J216.6S11.11S9.22S3.5S.2S2.5I7.8I2S.2S9.2I123.7A2.A4.20H6.7L5.8D2eD10B5e2B38.2U42.4U46.3c20.17c9.5c27C.17U12.10J215.7S10.12S8.21S4.8S.S5I.3I.2I.4I7S133.17A10H4.3H8.8L5.10D15B81.9U70.2c7.4c10.31C2V15U12.11J215.10S8.13S8.21S3.10S6.3I2.I12S133.18A7H2A12.2L2.8L7.6D16B36.U42.11U92.31C4V7U3.U14.9J218.11S7.13S8.21S3.7S7.4I2.14S133.7W20A11.3L4.7L8.D.3M15B34.5U39.13U91.30C5V6U19.3J3.2J219.11S7.13S9.20S2.7S5.7I18S131.8W18A13.L6.9L7.4M13B.B8.7B16.9U36.15U90.29C7V3U247.13S6.14S10.33S5I15S136.7W17A23.8L6.4M12B.2B2.3B.9B15.10U36.16U89.28C8V3U23.2J204.4S14.13S6.14S13.31S2I15S138.7W14A15.L.2L9.9L2.5M8B.2B.B3.14B14.12U35.17U87.21C.6C10VU24.2J203.6S13.13S5.16S13.44S140.7W14A17.3L11.8L2.4M6B8.17B14.6U2.3U2N23.3N6.20U84.21C3.4C11V25.3J203.7S11.13S5.16S13.44S140.6W14A5.2A11.3L13.2L3.L2.5M2B2.B4.21B14.8U6N20.7N4.20U84.19C4.4C10V27.3J204.6S12.12S5.16S12.44S140.7W13A6.2A11.3L13.3L6.7M6.21B14.7U7N19.10N2.20U84.18C4.4C3.7V27.4J204.6S12.12S6.15S12.43S141.6W15A18.L16.2L7.9M3.22B14.2U12N16.13N.20U84.15C.C5.2C6.7V25.5J205.6S12.11S6.14S13.43S142.4W16A34.2L8.8M3.26B12.B12N16.14N19U81.C2.16C15.8V23.5J207.5S12.10S8.13S13.30S.11S144.2W16A28.5L2.L9.M.8M3.26B7.4B12N15.16N18U80.22C12.10V20.J.4J208.6S14.5S11.12S13.29S3.10S107.2W35.2W15A29.6L12.9M2.29B3.7B12N14.15N3.15U80.24C2.C10.8V21.5J209.5S15.S14.13S5.4S2.29S4.9S144.2W14A23.3e7.4L13.5M3.M2.10B2.2B2.22B14N12.15N4.12U82.27C12.7V15.2J.7J210.3S30.16S2.36S5.8S150.10A10.7H6.5e7.2L14.3M2.4M2.8B8.22B15N2.N7.15N7.4U86.29C11.7V15.10J210.3S30.53S5.9S165.11H8.3e26.M9.2B2.3B11.19B18N7.15N96.30C11.7V14.10J212.3S2.2S2.S22.54S.12S163.12H9.3e54.20B.17N6.14N95.30C13.7V14.10J213.10S21.39S2.26S151.e9.14H40.3B23.21B.18N4.14N95.29C14.7V7.7J.9J213.10S22.35S5.25S151.3e5.15H44.4B20.22B.32N4e13.3e77.29C14.7V7.15J.J215.9S22.9S.24S6.24S152.3e6.8H74.23B31N6e12.4e75.31C13.6V6.15J.J218.8S23.7S3.23S6.22S153.3e9.4H76.23B31N6e11.4e75.33C13.3V7.13J226.5S24.3S6.24S5.21S153.3e36.B52.25B30N7e10.4e3.6G63.37C21.9J.3J229.4S31.27S4.18S153.5e35.2B52.25B31N5e16.11G57.35C.4C12.2V4.12J2.J231.2S32.28S2.18S155.4e35.4B2.B46.26B30N3.2e16.13G55.35C3.4C16.10J237.2S32.47S156.4e35.10B43.10B2.14B29N22.14G52.44C16.J2.4J241.S32.45S197.11B42.9B4.12B30N21.13G.4G49.45C18.4J275.44S198.10B41.10B4.12B30N21.20G47.46C16.5J265.5E5.43S199.11B21.4B6.7B2.9B5.11B32N20.22G44.42C2.3C18.2J266.5E6.42S200.9B21.28B7.9B33N20.24G42.20C2.25C286.5E6.36S207.6B24.27B9.6B35N19.24G21.e21.14C7.8C.14C2.C17.2J265.6E7.25S8.S211.2B25.26B15.35N21.22G21.3e20.13C8.8C2.2C.13C280.10E7.16S.8S247.25B16.9N4.21N23.21G20.5e19.12C8.13C.13C280.11E5.2E11S7.5S249.23B17.8N5.21N23.22G6.2G2.2G8.3e20.12C8.13C.12C281.12E.6E9S12.S249.21B20.7N6.19N24.23G3.10G30.10C8.5C2.7C.11C282.20E6S172.2A91.19B21.8N5.18N27.35G31.7C8.27C283.20E4S171.3A.A92.17B8.3B10.8N6.15N32.32G31.5C9.28C283.21E2S176.A93.14B8.6B12.6N5.14N34.31G27.8C10.27C285.21E272.12B8.10B11.3N9.7N.3N34.31G26.9C10.26C286.21E273.11B7.12B23.6N2.2N34.32G25.10C8.26C288.21E273.9B8.13B23.5N2.2N34.33G24.11C7.26C291.18E275.4B10.14B28.N.2N33.35G22.13C6.25C294.16E289.15B27.N2.N32.38G20.13C6.25C295.14E290.15B4.4e17.3N33.42G17.14C6.25C295.14E291.14B4.4e17.3N33.43G16.15C6.23C287.5E5.13E291.15B3.5e17.2N33.44G15.15C6.22C289.5E5.12E292.13B4.4e53.44G15.15C6.21C291.5E5.11E293.12B6.e53.46G15.13C6.21C293.4E9.7E294.10B60.47G16.11C2.Q5.19C294.5E9.6E32.5A257.10B60.46G8.e8.11C.4Q3.17C297.4E9.5E30.10A256.9B60.46G6.4e9.6C11Q16C299.2E9.6E29.3A2.7A255.10B60.46G5.5e7.K2.3C12Q13C302.3E2.E5.7E27.3A.A2.5A3.A252.10B60.43G.G6.6e5.7K12Q12C303.18E19.2E.E8.2A5.A2.3A251.11B59.24G2.14G10.6e5.8K13Q8C307.17E16.7E18.5A231.3B15.11B59.2G.16G8.7G16.6e2.12K10Q3.3C310.19E14.7Eb18.7A164.3R61.6B14.9B63.17G7.7G19.2e2.13K9Q5.C311.19E14.5E3b20.6A161.7R55.13B11.9B63.18G8.5G21.16K6Q210.e108.5E2.13E13.4E3b21.8A157.10R53.17B9.8B63.20G7.3G21.17K5Q211.2e108.19E13.7b21.A3.A5.2e138.5R10.11R52.17B10.6B64.21G7.G21.I17K4Q212.3e107.8E2.10E11.8b31.3e3.e132.7R5.16R51.18B10.5B64.21G27.4I16K4Q324.4E5.9E10.9b31.9e113.5H10.10R2.18R50.19B11.4B64.22G24.6I15K5Q325.2E6.11E5.11b32.10e113.6H6.32R50.20B.2F7.2B66.22G24.6I15K5Q32.A301.11E.14b20.4I7.11e2.4A107.7H4.34R50.18B5F12.B61.22G25.6I14K6Q30.5A300.10E.13b21.4I9.2e8.3A108.7H3.35R50.17B7F8.7B59.21G25.7I12K7Q30.4A302.8E3.12b155.8H37R50.17B7F7.9B58.3GW17G25.8I11K8Q29.4A303.7E4.11b155.8H37R50.17B7F7.11B56.5W16G25.9I10K8Q29.5A301.9E4.9b155.8H37R52.15B9F5.B.10B56.5W15G26.9I10K9Q28.5A300.10E4.9b155.8H37R53.14B9F7.11B55.5W15G26.5I.3I10K10Q27.5A301.9E3.9b58.2H96.7H38R53.15B8F7.11B56.4W13G27.5I3.2I11K10Q25.5A305.3E4.17b150.6H38R57.13B7F.F5.12B55.4W12G29.3I4.2I12K10Q24.4A314.16b149.7H38R58.13B8F5.12B55.3W12G37.I14K10Q24.3A315.12b2e150.6H38R59.13B9F4.11B57.2W11G38.16K9Q25.2A316.10b3e54.H94.7H38R59.12B11F4.8B2I57.2W11G38.18K7Q25.3A316.8b.4e149.6H37R59.13B12F3.6B5I57.W12G37.19K6Q25.3A.A315.7b.3e150.6H36R59.14B11F4.11I57.13G38.18K6Q25.7A316.5b.2e151.4H37R59.14B11F5.9I58.13G38.18K7H24.2A.4A318.2b2.3e149.5H34R62.13B13F4.5I62.13G39.4K.11K8H24.3A326.4e148.6H30R65.12B14F2.I2.3I63.13G39.4K.6K.4K8H25.A5.A321.4e148.6H29R66.12B15F.2I.I66.12G38.4K2.7K.2K9H30.4A320.e.e35.X113.5H28R19.4e45.10B5F.11F2I68.11G39.4K5.4K12H29.6A319.e35.X115.5H28R19.5e45.9B5F.12FI69.10G39.4K5.K15H26.A3.5A350.2e3.3X114.H3.29R18.5e46.8B19F69.10G39.4K6.14H28.3A2.3A350.2e.6X117.29R18.4e48.6B20F70.9G40.K9.12H29.3A.4A323.2e19.2e4.4e5X117.28R74.2B22F3.F65.9G50.11H30.7A324.4e16.3e4.3e2.4X5e112.28R75.B26F65.9G51.9H32.4A.2A323.4e16.2e7.e6.6e112.27R78.3F2.20F64.8G54.5H34.7A322.4e17.e15.6e113.25R12.I72.19F65.6G2.G52.5H33.6A.2A323.2e8.3e22.5e115.23R10.6I71.18F65.6G2.2G40.K10.4H35.2A4.2A330.6e142.22R10.9I69.18F65.5G3.2I38.3K10.2H38.A3.3A330.4e.e143.19R11.11I68.18F66.3G4.2I37.4K10.2H43.A333.3e146.16R10.14I67.17F67.3G3.4I36.5K539.6R3.2R13.14I68.15F74.5I35.5K540.2R14.4I2.15I68.15F74.5I37.3K555.23I68.13F75.5I38.3K433.2X117.20I3e2I68.12F76.5I38.4K432.3X116.19I5eI69.10F78.4I38.5K430.5X115.14I4.I6e69.6F82.3I39.6K397.A31.12X107.12I8.5e159.I42.5K394.7A27.13XH105.10I11.4e202.6K392.8A28.11X3H104.8I13.4I202.3K3I392.9A27.11X4H107.2I15.3I203.7I391.10A27.9X6H124.2I203.7I391.10A28.8X7H328.7I391.10A30.5X9H328.6I392.9A31.4X9H328.6I393.8A33.2X.8H325.I3.5I394.6A38.6H206.5e115.2I3.4I396.2A43.2H207.5e115.2I4.4I648.4e116.5I3.3I649.2e118.5I3.3I648.e119.5I3.I445.T325.4I3.2I.I441.3T331.3I382.e58.5T332.I381.3e57.5T713.5e56.7T712.3e38.T17.8T.3T709.e38.4T14.15T703.2e14.a23.9T12.17T701.2e13.3a21.11T11.17T701.2e10.9a18.11T12.17T700.2e9.11a16.13T11.20T698.e9.11a16.13T11.23T2.T702.12a15.14T11.27T343.X355.13a15.13T12.28T109.e59.e171.5X351.15a14.12T16.26T106.5e55.3e172.3X352.14a16.11T17.26T106.4e55.3e172.3X352.14a16.11T23.21T106.4e54.2e173.3X353.12a18.10T24.21T105.3e55.2e141.3X29.2X355.11a21.6T26.23T103.2e.W195.4X29.2X355.10a23.5T29.2T4.15T103.5W50.2e141.4X29.2X343.8a6.6a25.5T35.15T102.9W47.3e141.X33.X342.9a8.2a26.5T37.13T102.9W47.4e143.2X29.X344.7a79.12T103.9W47.2e142.5X7.2X365.7a81.10T102.9W192.19X359.7a82.9T102.10W193.16X361.6a82.9T103.9W195.14X361.5a82.10T103.9W201.8X362.4a82.9T105.8W203.6X362.3a84.8T104.8W572.2a85.8T104.8W573.a84.8T105.9W654.11T105.9W651.13T107.8W573.3a75.12T108.7W574.5a73.11T109.7W575.5a5.3a63.12T691.6a2.8a60.11T693.16a59.11T693.17a58.10T695.17a27.2T27.11T169.W525.17a22.9T25.10T165.W3.2W526.16a21.11T24.9T164.8W526.17a20.12T23.9T164.8W525.2a3.13a20.12T23.9T163.9W526.a3.11a21.13T23.9T163.9W531.9a21.15T23.8T162.10W531.9a21.16T23.7T162.10W531.8a4.e17.16T24.6T162.10W530.9a3.4e3.2e10.16T192.9W532.8a3.10e9.16T193.8W533.8a2.11e9.15T193.7W536.5a2.12e9.15T193.6W538.4a3.12e9.13T196.2W372.H168.3a4.10e10.12T217.3e521.2a5.8e13.9T217.6e527.7e16.4T218.7e527.8e16.T220.7e527.8e238.6e527.8e239.4e522.e5.8e39.8T718.2e5.6e39.11T716.e7.5e36.15T723.3e36.17T760.18T760.19T159.W599.20T156.7W592.23T156.9W589.24T155.13W587.21T158.13W586.19T161.13W586.16T.T162.13W577.2e7.15T165.13W575.6e5.14T165.13W575.7e4.14T165.12W255.I.I303.4e12.7e5.12T166.10W255.5I303.6e11.6e5.11T167.9W254.6I303.7e11.5e7.10T167.2d7W253.7I303.7e11.5e7.10T166.5d5W252.8I303.7e24.9T165.7d4W252.9I303.6e25.8T163.13d252.9I304.3e27.8T162.14d252.9I333.9T161.15d253.8I330.11T162.14d178.5I71.8I329.11T163.13d179.7I69.8I329.11T162.13d180.8I71.5I328.11T163.12d181.9I380.5e17.11T147.4I13.12d181.10I64.4I311.5e18.8T.T146.8I9.12d183.9I62.7I309.7e17.9T148.9I8.11d183.10I60.11I306.7e17.7T.T148.9I9.9d184.10I40.I18.13I307.5e2.4e11.8T150.9I10.6d186.9I38.4I17.13I308.3e3.6e9.6T152.10I11.3d187.9I35.9I15.12I294.e16.e2.8e8.6T152.10I201.8I36.12I11.13I294.2e18.11e2.e3.4T152.11I201.7I37.13I9.13I294.3e18.16e3.2T153.11I200.6I37.4I.10I8.12I295.3e18.17e157.11I198.8I36.5I.10I8.11I296.2e22.14e157.9I200.6I38.3I2.10I9.11I321.5e2.7e158.3I206.3I39.2I3.I.9I.4I2.12I47.I273.7e420.2I.27I48.3I271.7e423.27I49.3I271.6e419.4I2.24I51.2I243.e29.3e427.23I51.4I240.2e459.17I2.4I52.4I238.2e460.17I3.3I52.4I239.e461.16I3.2I54.4I2.I698.16I58.8I701.4I.5I59.8I710.I60.3I.4I770.7I773.6I45991.","c":[18,203,62,9,18,205,57,8,18,212,54,8,18,198,61,8,18,170,82,7,18,182,61,7,18,170,62,7,18,175,54,7,18,185,54,7,18,183,73,7,18,159,83,7,18,138,59,7,18,100,64,7,18,109,72,7,18,100,43,7,18,163,48,7,18,156,75,7,0,352,65,9,0,357,58,8,0,364,60,8,0,187,100,7,0,223,113,3,0,627,123,3,0,634,135,3,0,626,115,3,1,428,57,9,1,433,82,8,1,461,74,8,1,444,73,8,1,451,105,7,1,451,96,7,1,446,67,7,1,441,78,7,1,394,75,7,1,436,59,7,1,423,55,7,2,617,59,9,2,622,77,8,2,590,80,8,2,601,72,8,2,609,71,7,2,625,82,7,2,610,100,7,2,614,81,7,2,587,95,7,2,627,77,7,2,623,92,7,2,632,55,7,3,394,34,9,3,401,41,8,3,380,36,8,3,387,32,8,3,390,42,7,3,389,37,7,3,406,43,7,3,382,41,7,4,152,109,9,5,449,125,9,5,450,130,8,5,445,130,8,5,456,138,8,5,450,120,7,5,451,137,7,6,532,86,9,6,549,93,8,6,531,121,8,6,534,91,8,6,526,78,7,6,544,95,7,6,523,111,7,6,539,127,7,6,556,101,7,6,529,100,7,6,534,136,7,6,535,115,7,7,370,39,9,7,377,51,8,7,364,48,8,7,376,46,8,7,372,66,7,7,328,123,7,7,361,43,7,7,369,51,7,7,233,123,3,7,252,151,3,7,330,118,3,8,365,35,9,8,359,28,8,8,352,32,8,8,360,36,8,8,405,257,7,8,692,257,7,8,228,49,7,8,355,37,7,8,347,35,7,8,211,44,3,8,199,114,3,8,591,160,3,8,373,146,3,8,251,43,3,8,201,47,3,8,678,267,3,9,659,70,9,9,667,68,8,9,647,74,8,9,670,62,8,9,661,65,7,9,652,71,7,9,671,52,7,9,649,79,7,10,583,124,9,10,586,109,7,11,392,54,9,11,385,48,8,11,397,57,8,11,393,48,8,11,394,63,7,11,385,60,7,11,403,57,7,12,417,63,9,12,412,63,8,12,408,58,7,13,477,76,9,13,465,63,8,13,479,83,8,13,475,71,8,13,494,67,7,13,483,77,7,13,489,81,7,13,470,71,7,13,470,80,7,13,486,90,7,16,595,107,9,16,598,118,8,16,594,112,8,17,345,132,9,17,359,117,8,17,355,125,8,17,365,118,8,17,340,124,7,17,353,132,7,17,350,116,7,17,368,113,7,19,272,229,9,19,264,231,8,19,282,202,8,19,290,188,8,19,260,169,7,19,254,248,3,19,282,176,3,19,269,172,3,20,447,28,9,20,435,30,8,20,651,52,8,20,461,41,7,20,496,26,7,20,524,29,7,20,545,29,7,20,591,34,7,20,451,36,7,20,430,21,7,20,453,16,7,20,469,45,7,20,676,23,3,21,639,65,9,21,639,70,8,21,645,69,8,21,636,60,7,22,345,61,9,22,347,56,8,22,436,237,8,22,394,190,8,22,525,120,7,22,310,64,3,22,453,208,3,23,375,34,9,23,246,148,8,23,216,130,8,23,596,183,3,24,409,37,9,24,411,32,8,24,402,35,8,24,416,33,8,26,209,204,9,26,195,186,8,26,199,200,7,27,171,117,8,27,168,111,8,28,597,42,9,28,563,42,8,28,575,42,8,28,613,42,8,28,586,44,7,29,434,244,9,29,429,247,8,30,403,22,2,30,353,70,2,30,562,83,2,30,384,131,2,30,378,147,2,30,463,159,2,30,451,177,2,30,450,183,2,30,391,178,2,0,205,152,4,30,29,109,2,7,596,133,8,20,431,37,4,1,415,57,8,6,529,132,3,8,586,157,8,7,591,133,8,3,405,30,4,7,42,215,2,8,538,145,4,3,404,52,2,8,463,128,2,8,362,150,2,30,195,166,8,20,510,59,3,1,421,70,8,30,218,212,7,1,426,67,7,30,215,113,8,1,434,112,7,30,223,220,7,30,223,214,8,30,500,72,7,30,468,218,3,0,370,56,6,4,157,111,3,27,168,123,4,26,210,212,4,8,206,47,5,23,604,185,4,3,396,39,5,2,618,66,4,18,192,75,3,19,235,174,2,10,579,112,3,30,239,259,6,4,142,107,4,23,624,180,2,20,432,45,5,1,424,62,5,2,610,87,4,18,123,57,2,19,244,209,2,10,583,144,2,30,211,256,5,0,359,52,5,4,171,106,3,26,207,176,1,8,574,116,3,3,417,38,4,20,416,26,4,1,428,80,5,18,138,68,1,10,589,127,2,0,201,108,3,4,148,93,3,7,365,68,3,20,515,58,4,30,220,135,4,0,330,86,3,4,157,117,3,20,462,57,4,1,458,67,3,30,244,259,4,4,136,86,2,20,471,28,4,1,461,121,3,4,135,100,2,8,193,51,4,8,743,264,3,1,438,126,2,30,193,139,3,8,696,241,3,30,191,171,3,8,665,260,3,30,241,236,3,8,616,252,2,30,202,135,3,30,210,134,3,30,234,255,3,30,226,251,3,30,224,239,3,30,207,264,3,30,214,222,2,30,179,129,2,30,183,136,2,30,177,124,2,30,209,112,3,30,392,28,5,30,409,48,3,30,422,49,4,30,351,75,4,30,387,66,4,30,516,71,3,30,573,103,4,30,466,96,2,7,356,42,7,27,174,112,7,19,259,236,7,7,375,41,7,20,435,24,8,8,354,27,7,3,411,27,7,13,474,66,7,20,474,33,7,0,348,51,3]},{"o":"12895.U3.4U770.8U9.U762.9U4.9U757.U.7U4.10U38.5U28.U19.2U661.2U5.5U4.4U.6U34.11U21.7U13.9U633.e18.8U5.13U.7U32.14U15.13U7.13U631.4e6.2Y.3Y6.7U.24U31.17U10.17U4.16U585.I36.D.D6.2e7.Y.6Y2.2U.32U29.18U10.18U3.17U576.I2.5I24.3D5.2D2.2D.2D3e10.10Y3.33U29.18U9.20U.18U575.2I.7I.I29.5D.2D3e11.2Y3.6Y36U29.18U7.41U32.5U536.I.11I22.5D3.7D4e9.5Y.6Y36U29.19U5.43U27.12U536.9I22.6D4.6D3e9.14Y35U29.18U6.43U27.13U536.9I21.6D.3D.4D.e11.15Y33U31.17U6.43U26.16U529.4I2.9I21.9D2.2D14.15Y33U31.17U6.44U25.17U527.6I2.9I20.8D2.D7.4Y2.18Y34U31.15U8.18U2.23U25.18U523.10I4.8I18.12D2.D28Y39U25.15U8.43U5c18.c19U13.2c508.9I3.I2.7I11.2X20D28Y42U23.14U8.42U.5c16.4c16U13.7c506.8I3.13I7.3X20D28Y43U23.12U10.41U.5c16.5c14U3.4c6.11c502.8I4.14I5.3X21D28Y43U23.11U11.40U2.5c16.6c11U2.U24c500.6I5.15I5.4X21D28Y3U3e38U23.9U12.40U2.6c14.8c6U5.U25c513.12I4.H5X21D28Y2U5e37U24.6U14.19U2.17U7.7c6.10c.2c10U27c511.12I2.5H3X23D27Y2U5e37U45.18U3.13U11.6c5.11c.3c8U28c510.2I.I11.9H25D24Y2U5e38U44.15U7.11U11.8c3.17c5U31c517.H3.18H21D22Y3U3e40U46.10U11.7U12.30c.2U33c516.23H21D21Y.45U49.6U16.U13.62c.4c378.3I128.30H23D19Y3.10U2.32U50.U32.62c.5c376.4I130.29H24D9Y7.Y7.5U5.30U81.11c.59c375.5I133.26H2.23D6Y18.2U7.30U80.72c24.3U347.6I8.I126.23H2L7D4L15D3Y29.28U80.73c5.6C10.10U290.2S.7S41.13I2.2I127.20H6L4D6L15D13.2B19.25U80.72c3.9C8.15U14.J272.11S34.S5.13I2.4I126.18H3L.14L14D11.7B17.23U82.71c.11C7.16U14.J271.11S5.2S25.6S3.17I128.18H13L.5L10D12.9B20.19U84.69c.13C6.17U256.5S24.10S5.4S19.3S.9S.5I2.8I130.18H13L.5L.8D2M9.10B23.15U87.68c.15C3.9U2.9U10.2J240.9S21.10S4.6S5.2S8.3e4S.9S2.I3.6I134.18H12L4.3L2.5D11M11B25.13U90.66c17C.11U.8U11.4J237.12S19.9S.S3.5S5.4S8.2e15S4.4I137.18H3L3.7L4.2L4.3e11M10B31.3U2.U93.59c24C19U12.8J232.14S17.12S3.5S.2S2.5S7.2e8S.2S9.2I123.7A2.A4.20H6.7L8.4e11M10B130.10c4.33c3.6c27C18U12.10J231.15S16.11S4.8S.6S5.2e.11S133.19A8H4.3H8.8L6.4e13M7B133.6c8.c2.c4.22c4.33C2V15U12.12J231.15S16.12S3.10S11.e12S133.21A4H2A12.2L2.8L7.2e13M7B135.3c18.19c6.32C4V7U3.U14.9J235.15S16.12S3.7S7.20S133.27A11.3L4.7L8.M.11M7B156.18c7.31C5V6U19.3J3.2J236.16S14.13S2.7S5.25S131.26A13.L6.9L7.11M6B.B8.7B141.17c6.31C7V3U265.17S12.49S136.24A23.8L6.12M4B.2B2.3B.10B19.5N43.e72.17c5.31C8V3U23.2J240.17S12.47S138.W20A15.L.2L9.9L2.13M.2B.B3.15B16.13N21.4N12.3e71.17c5.23C.6C10VU24.2J240.17S12.44S140.3W18A17.3L11.8L2.10M8.18B14.5N2.7N19.7N10.5e71.15c6.22C3.4C11V25.3J239.18S10.45S140.5W15A5.2A11.3L13.2L3.L2.7M2.M4.22B14.14N17.11N8.5e73.12c6.21C4.4C10V27.3J239.17S10.45S140.6W14A6.2A11.3L13.3L6.7M6.23B12.16N15.14N6.5e76.6c8.21C4.4C3.7V27.4J239.17S9.45S141.6W15A18.L16.2L7.9M3.M24B10.15N14.16N7.4e77.2c8.21C.C5.2C6.7V25.5J240.15S10.45S142.4W16A34.2L8.8M3.7M20B10.14N14.17N7.e87.23C15.8V23.5J231.6S4.15S10.44S144.2W16A28.5L2.L9.M.8M3.8M19B8.14N14.17N95.25C12.10V20.J.4J229.9S5.13S12.43S107.2W35.2W15A29.6L12.9M2.10M20B6.15N14.16N95.26C2.3C8.8V21.5J228.10S6.12S12.30S2.10S144.2W14A23.3B7.4L13.5M3.M2.10M20B4.B17N12.15N95.33C9.7V15.2J.7J225.13S7.11S12.29S4.9S150.10A10.8B.9B7.2L14.3M2.4M2.9M2.2B3.14B2.3B.17N2.2N6.15N93.35C9.7V15.10J223.15S8.2e6S14.30S4.8S165.12B3.7B26.M9.2M2.3M11.18B21N5.16N92.33C11.7V14.10J224.15S7.3e2.3S16.30S4.7S164.12B4.7B54.19B22N2.18N91.31C13.7V14.10J224.15S8.2e22.29S5.6S151.e12.11B5.8B27.3M23.19B43N89.31C14.7V7.7J.9J224.15S8.e23.29S7.4S150.3e12.9B6.8B29.4M20.19B45N84.33C14.7V7.15J.J225.15S31.12S2.16S9.S151.3e15.4B8.8B53.20B44N83.35C13.6V6.15J.J227.16S25.S3.32S159.3e28.6B55.20B45N79.39C13.3V7.13J232.16S23.38S190.6B.B52.21B45N11.9G57.42C21.9J.3J233.16S21.41S190.7B52.21B45N10.13G53.38C.4C12.2V4.12J2.J235.16S19.42S193.6B2.B46.23B45N8.15G51.38C3.4C16.10J241.16S18.42S195.11B43.23B44N9.17G29.2C17.46C16.J2.4J244.16S18.41S197.11B42.24B43N8.14G.7G21.8C15.47C18.4J244.15S18.42S197.11B41.25B42N8.27G17.9C14.48C16.5J244.2S2.11S18.41S199.12B30.7B2.10B3.12B42N8.27G15.12C13.43C2.3C18.2J246.S3.9S19.41S199.12B25.24B3.11B43N9.27G13.5C2.6C13.48C270.9S19.40S201.9B26.24B5.9B42N11.30G10.5C.7C13.31C.14C2.C17.2J251.7S19.26S7.3S.4S202.5B28.24B8.6B39N16.30G9.14C13.17C6.7C2.2C.13C270.5S21.17S.8S8.S3.4S204.B29.23B11.3B10N4.23N20.36G.15C13.16C8.10C.13C271.S24.13S7.5S13.5S233.22B15.9N5.22N21.37G14C15.14C10.9C.12C297.12S12.S14.4S233.21B17.8N6.20N22.38G5C2.5C16.13C13.7C.11C298.10S29.5S232.20B6.2B10.9N5.19N23.39G10C17.12C13.20C299.8S29.6S233.19B4.7B7.9N6.16N28.36G2.7C17.12C14.20C300.6S30.6S233.15B2.2B3.11B6.8N5.15N30.35G6.C18.12C17.17C301.5S32.5S234.13B4.B2.13B7.6N8.7N.4N30.35G25.11C18.16C302.5S32.3S2.S233.13B6.15B8.3N10.6N2.3N29.37G23.13C13.19C304.5S32.5S2.2S230.13B4.16B22.5N2.3N26.41G22.13C11.21C306.3S33.4S236.9B7.16B26.N.N4e21.46G19.15C8.22C308.S34.4S237.7B8.16B26.N2.4e20.49G17.15C6.24C344.2S241.B11.16B24.3N5.e19.52G15.15C6.24C344.2S254.16B23.3N24.53G15.15C6.23C344.S256.16B22.4N24.54G5.3K5.17C4.23C4.C598.15B25.2N23.54G3K.6K3.16C5.22C4.C600.13B51.54G10K3.16C2Q2.22C310.3E294.11B53.52G12K4.13C5Q.20C307.7E32.5A257.11B54.51G13K4.11C7Q19C308.6E30.10A256.10B56.48G14K4.8C11Q16C309.7E29.3A2.7A255.11B54.49G14K5.2K4C12Q13C312.8E27.3A.A2.6A255.11B54.48G.15K3.7K12Q12C312.9E19.2b.b8.2A5.2A255.12B54.44G4.25K12Q9C315.9E16.7b253.6F13.12B55.5G.31G11.25K10Q3.3C319.10E14.8b188.6R55.12F12.10B57.3G2.22G.8G11.25K9Q4.2C320.10E14.8b172.R12.10R53.18F7.10B62.21G3.7G12.25K6Q7.C202.e117.11E13.7b170.6R6.R2.12R52.19F7.8B63.21G4.5G13.25K5Q211.2e117.10E13.7b30.7A132.8R4.16R51.21F7.7B63.22G5.2G16.23K4Q212.3e116.11E11.8b31.7A128.32R49.22F8.6B63.22G23.22K5Q332.10E10.9b31.9A125.34R48.23F8.4B64.23G22.22K5Q332.12E5.11b32.10A123.35R48.24F7.4B64.23G22.22K5Q32.A300.12E.14b31.11A2.2A118.37R47.25F6.3B65.23G24.20K6Q30.5A299.11E14b34.2A8.3A108.4H2.40R48.25F74.22G24.19K7Q30.4A301.10E.13b155.4H42R48.25F74.22G24.19K8Q29.4A301.11E.12b155.4H41R49.25F74.G2W18G25.18K9Q29.5A299.12E.11b155.5H41R50.25F73.4W16G26.18K10Q28.5A300.11E12b155.5H41R50.25F73.4W16G26.5K.13K10Q27.5A301.10E11b58.2H96.5H41R51.24F74.3W14G27.5K3.13K10Q25.5A305.3E4.19b148.5H41R51.24F.F72.3W13G29.3K4.15K9Q24.4A314.18b147.6H41R53.24F72.3W12G37.16K9Q24.3A315.16b148.6H40R55.24F72.2W11G38.17K8Q25.2A316.15b52.H94.7H39R57.24F71.2W11G38.19K6Q25.3A316.12b150.6H38R58.25F71.W12G37.20K5Q25.3A.A315.10b151.6H38R58.25F71.W12G38.19K5Q25.8A315.7b152.4H39R59.24F5.4e62.W12G38.19K6Q24.2A.5A317.5b151.5H39R60.24F4.4e62.13G39.4K.12K7Q24.3A325.b152.6H37R62.25F2.3e63.13G39.4K.6K.5K7Q25.A479.6H31R2.2R64.26F.e66.12G38.4K2.7K.4K7Q27.A364.X113.5H30R17.4e49.11F.13F68.2e9G39.4K5.8K8Q25.2A363.X115.5H30R17.5e48.11F.13F69.2e8G39.4K5.8K8Q390.3X114.3H31R17.5e47.26F69.3e7G39.4K6.6K8Q389.6X113.H.32R17.4e49.25F70.2e7G40.2K8.5K7Q389.7X115.31R71.26F3.3F63.e8G39.3K8.5K6Q391.9X113.30R72.31F63.9G51.3K6Q393.6X116.29R72.31F63.8G54.K4Q398.X119.28R75.5F2.22F63.6G2.G52.5Q518.27R79.F4.21F63.6G2.2G51.4Q520.25R85.21F63.5G2.3G51.2Q522.24R87.19F65.3G4.2G51.2Q522.22R89.19F65.3G583.18R91.18F551.X103.9R2.2R93.18F72.e477.3X104.4R29.e71.16F73.2e476.3X136.4e69.15F74.3e474.5X134.5e70.13F76.e474.7X133.5e70.12F522.A29.14X113.e13.4e71.6F2.F123.5K394.7A26.15X110.3e13.2e72.F131.6K392.9A25.16X108.4e219.6K392.10A25.16X107.2e221.7K390.12A24.17X329.7K391.10A26.16X329.7K391.10A27.14X331.6K391.10A27.13X332.6K393.8A29.10X334.5K394.6A33.6X211.5e115.2K3.4K395.4A36.X214.5e115.2K4.4K648.4e116.5K3.3K383.a265.2e117.6K3.3K382.2a59.T204.e118.6K3.K382.6a55.4T323.5K3.2K.K378.8a54.4T324.4K3.3K379.9a52.6T323.4K5.K379.10a33.T16.7T325.2K2.2K2.K378.11a30.5T14.9T331.K377.11a28.11T11.9T.3T705.10a28.13T10.15T703.9a28.15T9.17T701.8a29.15T8.18T701.8a29.15T9.18T700.9a27.17T8.21T698.8a27.18T8.23T2.T692.7a28.18T8.28T690.7a28.17T10.28T109.e59.e518.7a29.17T10.29T106.5e55.3e517.7a30.16T13.28T106.4e55.3e517.2a2.a33.15T15.27T106.4e2W52.2e556.15T19.24T105.3e6W49.2e519.a37.13T22.25T103.e9W568.7a32.11T24.25T102.11W45.2e519.10a33.7T26.24T102.11W45.3e518.10a35.5T28.22T102.11W45.4e519.8a69.T3.17T103.11W45.2e521.8a74.16T102.11W568.9a75.14T102.12W568.8a77.12T103.11W568.9a77.11T103.11W569.9a76.10T105.10W569.10a74.11T104.11W569.10a72.13T104.10W571.10a69.14T105.10W571.10a68.15T105.10W571.9a68.15T107.9W572.8a68.14T108.9W572.6a3.6a61.13T109.9W573.6A.10a58.13T110.7W574.6A.11a56.13T110.4W2.2W575.5A13a27.2T26.13T693.5A13a19.12T24.12T695.4A14a18.14T22.12T695.4A15a5.2a10.14T22.11T697.3A16a2.7a7.15T21.10T698.3A26a6.16T19.11T697.3A.29a2.18T19.10T698.A3.28a20T19.10T702.28a21T19.9T702.28a22T18.9T703.8a2.17a22T18.9T703.8a3.16a22T21.6T703.9a2.17a20T25.3T704.9a.17a20T734.26a19T15.T722.22a18T14.6T548.e171.21a18T13.10T718.20a18T10.14T718.19a.16T10.15T718.19a3.13T11.15T718.19a5.9T13.16T718.19a6.5T15.17T717.18a26.18T717.18a25.19T718.16a23.22T718.16a23.21T158.2W559.16a23.20T156.6W559.14a23.21T146.4d4.12W555.14a18.26T144.8d14W555.14a18.25T144.9d14W557.10a19.25T144.10d14W558.6a22.22T146.12d13W559.2a25.19T148.13d13W585.17T.T149.13d13W584.17T151.14d13W584.16T152.14d12W585.15T152.15d10W587.14T153.15d8W590.12T154.16d6W592.11T153.17d6W593.10T153.17d6W593.10T153.17d6W593.10T154.17d5W592.11T154.19d3W590.13T155.21d589.14T155.20d590.12T158.18d590.13T158.17d256.I334.12T145.5I9.16d255.4I332.12T146.7I9.14d252.9I330.10T.T146.11I7.11d252.12I328.11T148.10I10.8d251.14I328.8T.T148.11I10.6d252.14I328.9T150.11I10.4d253.14I328.7T152.11I10.3d253.14I328.8T152.11I11.d254.14I328.7T152.12I266.13I330.6T153.12I264.13I332.4T154.12I264.12I335.T155.9I267.12I493.3I272.11I770.8I772.7I772.6I773.6I774.5I775.4I775.3I49945.","c":[20,447,28,11,20,433,24,10,20,435,30,10,20,651,52,10,20,461,41,9,20,496,26,9,20,524,29,9,20,545,29,9,20,591,34,9,20,451,36,9,0,352,65,11,0,357,58,10,0,364,60,10,0,215,113,10,0,187,100,9,0,199,200,9,0,627,123,9,0,357,53,9,0,363,55,9,0,370,56,9,0,358,64,9,0,352,54,9,0,347,52,9,1,428,57,11,1,433,82,10,1,460,74,10,1,443,73,10,1,451,105,9,1,451,96,9,1,446,67,9,1,441,78,9,1,394,75,9,1,387,66,9,1,372,66,9,1,436,59,9,1,423,55,9,2,617,59,11,2,622,77,10,2,590,80,10,2,601,72,10,2,609,71,9,2,625,82,9,2,610,100,9,2,614,81,9,2,587,95,9,2,627,77,9,2,623,92,9,2,632,55,9,2,562,83,9,2,618,66,9,3,394,34,11,3,401,41,10,3,380,36,10,3,387,32,10,3,390,42,9,3,389,37,9,4,152,109,11,4,157,117,10,4,157,110,10,5,449,125,11,5,450,130,10,5,445,130,10,5,456,138,10,5,438,117,9,5,434,112,9,5,450,120,9,5,451,137,9,6,532,86,11,6,549,93,10,6,531,121,10,6,534,91,10,6,526,78,9,6,544,95,9,6,523,111,9,6,539,127,9,6,556,101,9,6,529,100,9,6,534,136,9,6,535,115,9,6,522,100,9,6,541,89,9,7,370,39,11,7,377,51,10,7,364,48,10,7,376,46,10,7,328,123,9,7,361,43,9,7,369,51,9,7,375,41,9,7,355,41,9,7,233,123,3,8,365,35,11,8,359,28,10,8,352,32,10,8,360,36,10,8,405,257,9,8,692,257,9,8,228,49,9,8,347,35,9,9,659,70,11,9,667,68,10,9,647,74,10,9,670,62,10,9,661,65,9,9,652,71,9,9,671,52,9,9,649,79,9,10,583,124,11,10,590,127,10,10,587,158,10,10,570,105,9,10,586,109,9,10,573,117,9,11,392,54,11,11,385,48,10,11,397,57,10,11,393,48,10,11,394,63,9,11,385,60,9,11,403,57,9,12,417,63,11,12,415,57,10,12,421,70,10,12,412,63,10,12,408,58,9,12,426,67,9,13,477,76,11,13,465,63,10,13,479,83,10,13,475,71,10,13,494,67,9,13,483,77,9,13,489,81,9,13,470,71,9,13,470,80,9,13,486,90,9,13,500,72,9,16,595,107,11,16,598,118,10,16,596,134,10,16,594,112,10,16,602,129,9,17,345,132,11,17,359,117,10,17,355,125,10,17,365,118,10,17,340,124,9,17,353,132,9,17,350,116,9,17,368,113,9,18,203,62,11,18,205,57,10,18,212,54,10,18,192,93,10,18,123,74,9,18,198,61,9,18,170,82,9,18,182,61,9,18,170,62,9,18,175,53,9,18,185,54,9,18,183,73,9,18,159,83,9,18,138,59,9,19,272,229,11,19,264,231,10,19,282,202,10,19,290,188,9,19,260,169,9,19,254,248,9,19,282,176,9,19,270,221,9,19,235,174,9,19,259,236,9,19,269,172,9,19,244,209,9,21,639,65,11,21,639,70,10,21,645,69,10,21,636,60,9,22,345,61,11,22,436,237,10,22,394,190,10,22,525,121,10,22,310,64,3,23,375,34,11,23,246,148,10,23,216,130,10,24,409,37,11,24,411,32,10,24,402,34,10,24,414,38,10,26,209,204,11,26,195,166,10,26,195,186,10,26,223,214,10,26,223,220,9,26,218,212,9,26,194,173,9,26,199,193,9,26,213,209,9,27,171,106,11,27,171,117,10,27,168,123,10,27,168,111,10,28,597,42,11,28,563,42,10,28,575,42,10,28,613,42,9,28,591,51,9,28,582,39,9,28,584,44,9,29,432,247,11,29,426,238,10,30,401,26,2,30,406,22,2,30,431,37,2,30,404,52,2,30,353,70,2,30,491,93,2,30,463,128,2,30,510,59,2,30,529,132,2,30,538,145,2,30,384,131,2,30,377,147,2,30,362,150,2,30,463,159,2,30,451,177,2,30,450,183,2,30,391,178,2,0,205,152,2,30,201,51,2,30,138,68,2,30,29,109,2,30,42,215,2,10,591,132,10,27,174,112,9,7,380,41,9,24,416,33,10,8,354,27,9,13,465,73,9,13,474,66,9]}]};
+  const EN = window.IMP_LANG === 'en', L = (es, en) => (EN ? en : es);
+  const HT = 300, now = () => window.performance.now(), $q = (s) => R && R.querySelector(s);
+  const quieto = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  const vieja = () => document.body.classList.contains('movil') || new URLSearchParams(location.search).get('sala');
+  const lienzo = (w, h) => { const c = typeof __lz === 'function' ? __lz() : document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const esc = (s) => String(s == null ? '' : s).replace(/&(?!\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const FI = D.k.map((k) => FACTIONS.findIndex((F) => F.key === k));
+  const anio = (e) => String(ERAS[e].y).replace('~', '').replace(EN ? /a\.\s?C\./ : /$^/, 'BC');
+  const camp = (i, e) => { const k = FACTIONS[i].key; return (e === 3 ? CAMP[k] : (ERA_CAMP[k] || [])[e]) || null; };
+  const FRASE = [L('Funda tu primera ciudad', 'Found your first city'), L('Levanta un imperio', 'Raise an empire'), L('Extiende tu fe', 'Spread your faith'), L('Cruza el océano', 'Cross the ocean'),
+    L('Hazte rico con el comercio', 'Grow rich through trade'), L('Enciende las fábricas', 'Fire up the factories'), L('Pacta o combate', 'Make pacts or make war'), L('Y escribe tu propia historia', 'And write your own history')];
+
+  // ---------- datos y capas ----------
+  const own = [], capa = [];
+  function duenos(e) {
+    if (own[e]) return own[e];
+    const a = new Int8Array(MAP_W * MAP_H).fill(-1); let p = 0, n = 0;
+    for (const ch of D.e[e].o) { const c = ch.charCodeAt(0); if (c >= 48 && c <= 57) { n = n * 10 + c - 48; continue; } const m = n || 1; n = 0; if (c !== 46) a.fill(FI[c < 91 ? c - 65 : c - 71], p, p + m); p += m; }
+    return (own[e] = a);
+  }
+  const ciudades = (e) => { const c = D.e[e].c, r = []; for (let i = 0; i < c.length; i += 4) r.push({ f: FI[c[i]], x: c[i + 1], y: c[i + 2], s: c[i + 3] }); return r; };
+  const CI = D.e.map((_, e) => ciudades(e));
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  // pinta fronteras a tres puntos por casilla, con el borde ondulado para que no se vean los cuadros
+  function pinta(e, solo) {
+    const S = solo != null ? 6 : 3, q3 = 3 / S;
+    const o = duenos(e); let x0 = 0, y0 = 0, x1 = MAP_W, y1 = HT;
+    if (solo != null) { x0 = MAP_W; y0 = HT; x1 = y1 = 0; for (let y = 0; y < HT; y++) for (let x = 0; x < MAP_W; x++) if (o[y * MAP_W + x] === solo) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 < x0) return null; x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(MAP_W, x1 + 3); y1 = Math.min(HT, y1 + 3); }
+    const w = (x1 - x0) * S, h = (y1 - y0) * S, c = lienzo(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data, q = new Int8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const X = (x + x0 * S) * q3, Y = (y + y0 * S) * q3, tx = Math.floor((X + 1.5 * Math.sin(Y * .55 + X * .13) + 1.2 * Math.sin(Y * .21)) / 3), ty = Math.floor((Y + 1.5 * Math.sin(X * .5 + Y * .17) + 1.2 * Math.sin(X * .23)) / 3);
+      q[y * w + x] = tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H ? -1 : o[ty * MAP_W + tx];
+    }
+    const col = FACTIONS.map((F, i) => (F.neutral ? null : rgb(skinFor(i, e).color)));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, v = q[i]; if (v < 0 || !col[v] || (solo != null && v !== solo)) continue;
+      const b = x < 1 || y < 1 || x > w - 2 || y > h - 2 || q[i - 1] !== v || q[i + 1] !== v || q[i - w] !== v || q[i + w] !== v, C = col[v], k = i * 4, m = b ? (solo != null ? .75 : .38) : .1;
+      d[k] = C[0] + (255 - C[0]) * m; d[k + 1] = C[1] + (240 - C[1]) * m; d[k + 2] = C[2] + (200 - C[2]) * m; d[k + 3] = b ? 245 : solo != null ? 165 : 118;
+    }
+    g.putImageData(im, 0, 0); return { c, x0, y0, w: w / S, h: h / S };
+  }
+  const capaDe = (e) => capa[e] || (capa[e] = pinta(e));
+  let unos = {}; const unoDe = (e, f) => { const k = e + '|' + f; return k in unos ? unos[k] : (unos[k] = pinta(e, f)); };
+  const img = {}; let listas = null;
+  function carga() {
+    if (listas) return listas;
+    const una = (n) => new Promise((ok, no) => { const i = new Image(); i.onload = () => { img[n] = i; ok(); }; i.onerror = no; i.src = 'arte/ini_' + n + '.webp'; });
+    return (listas = Promise.all([una('tierra'), una('mar')]).catch((e) => { listas = null; throw e; }));
+  }
+
+  // ---------- estado ----------
+  let R = null, cv = null, g = null, W = 0, H = 0, dpr = 1, st = null, raf = 0, tm = [], pts = [];
+  const cam = { x: 0, y: 0, z: 1 }; let vuelo = null, mezcla = null, hiloT = 0;
+  const luego = (f, ms) => { const t = setTimeout(f, ms); tm.push(t); return t; };
+  const base = () => { const z = Math.max(W / MAP_W, Math.min((H - 252) / 220, W / 565)); return { z, x: lonToX(18), y: 27 - (124 - H / 2) / z }; };   // de Escocia a El Cabo, entre el título y el hilo
+  const encuadre = () => { const b = base(); return b; };
+  function sujeta(c) { const b = base(); c.z = Math.max(b.z, Math.min(14, c.z)); const mx = W / 2 / c.z, y0 = Math.min(b.y, H / 2 / c.z), y1 = Math.max(b.y, HT - H / 2 / c.z); c.x = Math.max(Math.min(mx, MAP_W / 2), Math.min(MAP_W - Math.min(mx, MAP_W / 2), c.x)); c.y = Math.max(y0, Math.min(y1, c.y)); return c; }
+  const px = (x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2];
+  const suave = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  function vuela(a, ms, fin) { vuelo = { de: { ...cam }, a, t0: now(), ms: quieto() ? 1 : ms, fin }; anda(); }
+  const anda = () => { if (!raf && R) raf = requestAnimationFrame(cuadro); };
+  function cuadro() {
+    raf = 0; if (!R) return; const t = now(); let sigue = false;
+    if (vuelo) { const v = vuelo, k = Math.min(1, (t - v.t0) / v.ms), s = suave(k); cam.z = Math.exp(Math.log(v.de.z) + (Math.log(v.a.z) - Math.log(v.de.z)) * s); const u = Math.abs(v.a.z - v.de.z) > .05 ? (1 / v.de.z - 1 / cam.z) / (1 / v.de.z - 1 / v.a.z) : s; cam.x = v.de.x + (v.a.x - v.de.x) * u; cam.y = v.de.y + (v.a.y - v.de.y) * u; if (k < 1) sigue = true; else { vuelo = null; rotula(); if (v.fin) v.fin(); } }
+    if (mezcla && t - mezcla.t0 < mezcla.ms) sigue = true;
+    if (hiloT && t - hiloT < 1000) sigue = true;
+    dibuja(t); if (sigue) anda();
+  }
+  function dibuja(t) {
+    if (!img.tierra || !R) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#00110c'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'medium';
+    const [ox, oy] = px(0, 0), z = cam.z, pone = (c, x, y, w, h) => g.drawImage(c, ox + x * z, oy + y * z, w * z, h * z);
+    pone(img.tierra, 0, 0, MAP_W, HT);
+    const foco = st.sel >= 0 ? st.sel : st.hov, k = mezcla ? Math.min(1, (t - mezcla.t0) / mezcla.ms) : 1, at = st.sel >= 0 ? .55 : 1;
+    if (mezcla && k < 1) { g.globalAlpha = (1 - k) * at; const a = capaDe(mezcla.de); pone(a.c, 0, 0, a.w, a.h); }
+    { g.globalAlpha = k * at; const a = capaDe(st.era); pone(a.c, 0, 0, a.w, a.h); }
+    g.globalAlpha = 1;
+    if (foco >= 0) { const a = unoDe(st.era, foco); if (a) pone(a.c, a.x0, a.y0, a.w, a.h); }
+    pone(img.mar, 0, 0, MAP_W, HT);
+    for (const [y, a] of [[oy, 1], [oy + HT * z, -1]]) if (y > -80 && y < H + 80) { const q = g.createLinearGradient(0, y - a, 0, y + a * 80); q.addColorStop(0, '#00110c'); q.addColorStop(1, '#00110c00'); g.fillStyle = q; g.fillRect(0, a > 0 ? y - 1 : y - 80, W, 81); }   // los bordes del mapa se pierden en el mar
+    g.globalAlpha = k;
+    for (const c of CI[st.era]) { const F = FACTIONS[c.f], [x, y] = px(c.x + .5, c.y + .5), r = Math.max(1.1, z * .16 * (st.era ? 1 + c.s * .09 : 2.2)); if (x < -9 || y < -9 || x > W + 9 || y > H + 9) continue; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = F.neutral ? 'rgba(225,215,190,.45)' : '#fff3d0'; g.fill(); }
+    g.globalAlpha = 1;
+    if (st.sel >= 0 && hiloT) hilo(Math.min(1, (t - hiloT) / 900));
+  }
+  // el hilo del logo: del nudo de la época a la capital elegida
+  function hilo(k) {
+    const n = $q(`.ini-e[data-e="${st.era}"] i`), p = pts.find((q) => q.f === st.sel); if (!n || !p) return;
+    const r = n.getBoundingClientRect(), x0 = r.left + r.width / 2, y0 = r.top + r.height / 2, [x1, y1] = px(p.x + .5, p.y + .5), la = Math.max(70, (y0 - y1) * .42) * (x0 > x1 ? 1 : -1), c1 = [x0 + la, y0 - (y0 - y1) * .3], c2 = [x1 - la * 1.15, y1 + (y0 - y1) * .42];
+    const B = (t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * x0 + b * c1[0] + c * c2[0] + d * x1, a * y0 + b * c1[1] + c * c2[1] + d * y1]; };
+    g.lineCap = 'round'; const e = suave(k);
+    for (const [w, c] of [[5, 'rgba(0,0,0,.45)'], [2.4, '#e0281f']]) { g.beginPath(); for (let i = 0; i <= 40; i++) { const q = B(e * i / 40); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); } g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+  }
+
+  // ---------- pueblos en el mapa ----------
+  function sitio(f, e) {
+    const c = CI[e].find((q) => q.f === f); if (c) return { x: c.x, y: c.y };
+    const F = FACTIONS[f], s = ((e < 3 && F.startE && F.startE[e]) || F.start)[0]; return { x: lonToX(s[1]), y: latToY(s[2]) };
+  }
+  function pueblos() {
+    const caja = $q('.ini-ps'); caja.innerHTML = ''; pts = [];
+    FACTIONS.forEach((F, f) => {
+      if (F.neutral || !civEras(F).includes(st.era)) return;
+      const s = sitio(f, st.era), ab = progOpen(f, st.era), b = document.createElement('button');
+      b.className = 'ini-p' + (ab ? ' ab' : '') + (f === st.sel ? ' on' : ''); b.dataset.f = f; b.style.setProperty('--c', skinFor(f, st.era).color);
+      const n = civStars(f); b.innerHTML = `<i></i><span>${esc(skinFor(f, st.era).name)}${n ? ` <em>★${n}</em>` : ''}</span>`;
+      b.setAttribute('aria-label', skinFor(f, st.era).name + (ab ? '' : L(' (cerrada)', ' (locked)')));
+      b.onclick = () => elige(f); b.onmouseenter = b.onfocus = () => sobre(f); b.onmouseleave = b.onblur = () => sobre(-1);
+      caja.appendChild(b); pts.push({ f, x: s.x, y: s.y, ab, el: b });
+    });
+    { const t = $q('.ini-top p'); if (t) t.textContent = pts.some((p) => p.ab) ? L('Funda ciudades, explora, comercia, pacta y combate sobre el mundo real.', 'Found cities, explore, trade, make pacts and fight across the real world.') : L('Esta época se gana jugando. Pulsa un pueblo para ver cómo se abre.', 'This era is earned by playing. Press a people to see how it opens.'); }
+    rotula();
+  }
+  function mueve() { for (const p of pts) { const [x, y] = px(p.x + .5, p.y + .5); p.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; } }
+  // rótulos sin pisarse: primero el elegido y los abiertos; el que no cabe enseña su nombre al pasar el ratón
+  function rotula() {
+    if (!R) return; mueve(); const ocup = [];
+    for (const s of [st.sel < 0 ? '.ini-top' : 'x', '.ini-linea', '.ini-ficha.ve']) { const e = $q(s); if (e) { const r = e.getBoundingClientRect(); if (r.width) ocup.push([r.left - 6, r.top - 4, r.right + 6, r.bottom + 4]); } }
+    const tapa = ocup.slice(), cae = (x, y) => tapa.some((b) => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+    for (const p of pts) { const [x, y] = px(p.x + .5, p.y + .5); p.q = [x, y]; p.el.style.visibility = p.f !== st.sel && cae(x, y) ? 'hidden' : ''; if (p.ab) ocup.push([x - 9, y - 9, x + 9, y + 9]); }
+    const cerca = cam.z > base().z * 1.7 || !pts.some((p) => p.ab);
+    for (const p of pts.slice().sort((a, b) => (b.f === st.sel) - (a.f === st.sel) || b.ab - a.ab)) {
+      const sp = p.el.querySelector('span'), w = sp.offsetWidth, h = sp.offsetHeight, [x, y] = p.q; let lado = '';
+      if (p.ab || cerca) for (const [l, a, pt] of [0, 1].flatMap((n) => [['d', [x + 12, y - h / 2, x + 12 + w, y + h / 2]], ['i', [x - 12 - w, y - h / 2, x - 12, y + h / 2]], ['a', [x - w / 2, y + 12, x + w / 2, y + 12 + h]], ['s', [x - w / 2, y - 12 - h, x + w / 2, y - 12]], ['d', [x + 8, y + 7, x + 8 + w, y + 7 + h]], ['d', [x + 8, y - 7 - h, x + 8 + w, y - 7]], ['i', [x - 8 - w, y + 7, x - 8, y + 7 + h]], ['i', [x - 8 - w, y - 7 - h, x - 8, y - 7]]].map((q) => [...q, n ? [] : pts.filter((r) => !r.ab && r !== p).map((r) => r.q)]))) {   // primero, sin tapar tampoco los puntos cerrados
+        const otro = ocup.filter((b) => !(b[0] === x - 9 && b[1] === y - 9)); if (pt.some((b) => b[0] > a[0] - 6 && b[0] < a[2] + 6 && b[1] > a[1] - 4 && b[1] < a[3] + 4)) continue; if (a[0] > 4 && a[2] < W - 4 && otro.every((b) => a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3])) { lado = l; ocup.push(a); sp.style.left = a[0] - x + 'px'; sp.style.top = a[1] - y + 'px'; break; } }
+      if (!lado) { lado = x > W - 260 ? 'i' : 'd'; sp.style.left = (lado === 'i' ? -13 - w : 13) + 'px'; sp.style.top = -h / 2 + 'px'; p.el.classList.add('mudo'); } else p.el.classList.remove('mudo'); p.el.dataset.l = lado;
+    }
+    
+  }
+  function sobre(f) { if (!st || st.hov === f) return; st.hov = f; for (const p of pts) p.el.classList.toggle('hv', p.f === f); anda(); }
+  const enMapa = (ev) => { const x = Math.floor((ev.clientX - W / 2) / cam.z + cam.x), y = Math.floor((ev.clientY - H / 2) / cam.z + cam.y); if (x < 0 || y < 0 || x >= MAP_W || y >= HT) return -1; const f = duenos(st.era)[y * MAP_W + x]; return f >= 0 && pts.some((p) => p.f === f) ? f : -1; };
+
+  // ---------- época ----------
+  function epoca(e, ms) {
+    if (e === st.era) return; mezcla = { de: st.era, t0: now(), ms: quieto() ? 1 : ms || 500 }; st.era = e; hiloT = st.sel >= 0 ? now() : 0; marca(); anda();
+  }
+  function marca() {
+    R.querySelectorAll('.ini-e').forEach((b) => {
+      const e = +b.dataset.e, F = st.sel >= 0 ? FACTIONS[st.sel] : null; b.classList.toggle('on', e === st.era); b.setAttribute('aria-pressed', e === st.era);
+      b.classList.toggle('no', !!F && !civEras(F).includes(e)); b.classList.toggle('ce', !!F && civEras(F).includes(e) && !progOpen(st.sel, e));
+    });
+    const on = $q('.ini-e.on i'), l = $q('.ini-linea'); if (on) l.style.setProperty('--p', ((st.era + .5) / 8 * 100) + '%');
+  }
+  function irEpoca(e) {
+    if (st.demo) finDemo(); if (e === st.era) return; sfx('click');
+    if (st.sel >= 0 && !civEras(FACTIONS[st.sel]).includes(e)) suelta();
+    epoca(e); pueblos(); if (st.sel >= 0) { ficha(); acerca(); }
+  }
+
+  // ---------- elegir ----------
+  function acerca() {
+    const u = unoDe(st.era, st.sel), s = pts.find((p) => p.f === st.sel), an = $q('.ini-ficha').offsetWidth + 40, ab = 120, lw = W - an, lh = H - ab;
+    let b = u ? { x0: u.x0, y0: u.y0, x1: u.x0 + u.w, y1: u.y0 + u.h } : null; if (!b || b.x1 - b.x0 > 230) b = { x0: s.x - 34, x1: s.x + 34, y0: s.y - 22, y1: s.y + 22 };
+    const z = Math.max(base().z * 1.25, Math.min(6.2, lw / (b.x1 - b.x0 + 26), lh / (b.y1 - b.y0 + 22))), a = { z, x: (b.x0 + b.x1) / 2 + an / 2 / z, y: (b.y0 + b.y1) / 2 + ab / 2 / z };
+    vuela(sujeta(a), 900);
+  }
+  function elige(f) {
+    if (st.demo) return finDemo(); if (st.sel === f) return; sfx('click'); st.sel = f; st.hov = -1; hiloT = now(); R.classList.add('con'); marca(); ficha(); for (const p of pts) p.el.classList.toggle('on', p.f === f); acerca();
+  }
+  function suelta() { if (st.sel < 0) return; st.sel = -1; hiloT = 0; R.classList.remove('con'); $q('.ini-ficha').classList.remove('ve'); for (const p of pts) p.el.classList.remove('on'); marca(); anda(); }
+  function vuelve() { suelta(); vuela(encuadre(), 800); }
+  const difs = () => { const n = starsTotal(); return DIFF_SHOW.filter((d) => !(d === 4 && n < 25) && !(d === 3 && n < 15)); };
+  function ficha() {
+    const f = st.sel, e = st.era, F = FACTIONS[f], sk = skinFor(f, e), c = camp(f, e), ab = progOpen(f, e), art = window.campArt && campArt(f, e), sp = SPECIAL[F.key] && SPECIAL[F.key][e], pk = peakEra(f), box = $q('.ini-ficha');
+    const frases = String((c && c.sit) || ERA_TXT[e].split('\n')[0]).match(/[^.!?]+[.!?]+(?=\s|$)/g) || [], sit = frases.slice(0, frases[0] && frases[0].length > 90 ? 1 : 2).join('').trim();
+    const o = art && window.__OBRAS && window.campArtKey && __OBRAS[campArtKey(f, e)], j = EN ? 1 : 0;
+    box.style.setProperty('--c', sk.color);
+    box.innerHTML = `<div class="ini-img"${art ? ` style="background-image:url('${art}')"` : ''}><button class="ini-x" aria-label="${L('Volver al mapa', 'Back to the map')}">✕</button>${o ? `<small>${esc([o[j], o[2 + j], o[4 + j]].filter(Boolean).join(', '))}</small>` : ''}</div>
+      <div class="ini-c"><div class="ini-k">${anio(e)} · ${ERA_NAMES[e]}</div><h2>${esc(sk.name)}</h2>
+      <p class="ini-s">${sit}</p>
+      <h3>${L('Tu reto', 'Your challenge')}: ${c ? c.goalName : ''}</h3><p>${c ? c.goal : ''}</p>${c && c.stages ? `<ol>${c.stages.map((s, k, a) => `<li><b>${k === a.length - 1 ? '★' : ['I', 'II'][k]}</b>${esc(s.name)}<em>${esc(s.year)}</em></li>`).join('')}</ol>` : ''}
+      <p class="ini-r"><b>${L('Ventaja', 'Advantage')}</b> ${(sp && sp.t) || F.bonus}</p></div>
+      <div class="ini-b">${ab ? `<div class="ini-d"><span>${L('Dificultad', 'Difficulty')}</span><button data-d="-1" aria-label="${L('Más fácil', 'Easier')}">‹</button><b></b><button data-d="1" aria-label="${L('Más difícil', 'Harder')}">›</button></div><button class="ini-go">${L('Comenzar', 'Begin')}</button>${starsTotal() >= 5 ? `<button class="ini-a" data-r>${L('Jugar en un mundo aleatorio', 'Play in a random world')}</button>` : ''}`
+        : `<p class="ini-ce">${goalUnlockText(f, e)}.</p>${progOpen(f, pk) ? `<button class="ini-go">${L('Jugar en', 'Play in')} ${anio(pk)} ★</button>` : ''}`}</div>`;
+    box.classList.add('ve'); box.querySelector('.ini-c').scrollTop = 0;
+    box.querySelector('.ini-x').onclick = () => { sfx('click'); vuelve(); };
+    const go = box.querySelector('.ini-go');
+    if (!ab) { if (go) go.onclick = () => irEpoca(pk); return; }
+    const pon = () => { const T = difs(); if (!T.includes(st.diff)) st.diff = T[T.length - 1]; const i = T.indexOf(st.diff); box.querySelector('.ini-d b').textContent = DIFF_NAMES[st.diff]; box.querySelector('.ini-d').title = DIFF_TXT[st.diff].replace(/<[^>]+>/g, ''); const q = box.querySelectorAll('[data-d]'); q[0].disabled = i <= 0; q[1].disabled = i >= T.length - 1; };
+    box.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { const T = difs(); st.diff = T[T.indexOf(st.diff) + +b.dataset.d]; sfx('click'); pon(); }; }); pon();
+    go.onclick = () => empieza(() => startGame({ human: f, difficulty: st.diff, era: e }));
+    const ra = box.querySelector('[data-r]'); if (ra) ra.onclick = () => empieza(() => startRandomWorld(f, st.diff));
+  }
+  function empieza(f) {
+    if (st.ya) return; st.ya = true; sfx('click'); const p = pts.find((q) => q.f === st.sel); hiloT = 0; R.classList.add('sale');
+    $q('.ini-velo').innerHTML = `<b>${esc(skinFor(st.sel, st.era).name)}</b><span>${L('Empieza tu crónica…', 'Your chronicle begins…')}</span><i></i>`;
+    vuela({ x: p.x, y: p.y, z: 14 }, 1100);
+    setTimeout(() => requestAnimationFrame(() => setTimeout(() => { try { closeModal(); f(); } catch (e) { console.error('[inicio] empezar', e); } cierra(700); }, 30)), quieto() ? 60 : 1150);
+  }
+
+  // ---------- el recorrido por las épocas ----------
+  function demo() {
+    st.demo = true; R.classList.add('demo'); st.era = 0; marca(); let e = 0;
+    const paso = () => {
+      if (!st || !st.demo) return; if (e) epoca(e, 420);
+      const t = $q('.ini-top'); t.innerHTML = `<div class="ini-y">${anio(e)}</div><div class="ini-f">${FRASE[e]}</div>`;
+      if (++e < 8) luego(paso, 1000); else luego(finDemo, 1700);
+    };
+    paso();
+  }
+  function finDemo() {
+    if (!st || !st.demo) return; st.demo = false; tm.forEach(clearTimeout); tm = []; R.classList.remove('demo'); try { localStorage.setItem('imp.ini', '1'); } catch (e) { }
+    if (st.era !== 3) epoca(3, 700); titular(); pueblos(); if (cam.z < base().z) vuela(encuadre(), 400);
+  }
+  function titular() {   // el subtítulo lo pone pueblos()
+    const m = anySaved() && slotMeta('A');
+    $q('.ini-top').innerHTML = `<h1>${L('Elige un pueblo. Su historia la escribes tú.', 'Choose a people. You write their history.')}</h1><p></p>${m ? `<button class="ini-go ini-seg">${L('Continuar', 'Continue')} <span>${esc(m.civ)} · ${esc(m.date)}</span></button>` : ''}`;
+    const b = $q('.ini-seg'); if (b) b.onclick = () => { sfx('click'); showSlots(true); const c = document.querySelector('#modal-box [data-ld="A"]'); if (c) c.click(); };
+  }
+
+  // ---------- abrir y cerrar ----------
+  function abre(o) {
+    o = o || {}; cierra(0); document.body.classList.remove('ingame'); try { closeModal(); } catch (e) { }
+    st = { era: 3, sel: -1, hov: -1, diff: 1, demo: false }; vuelo = mezcla = null; hiloT = 0;
+    const n = starsTotal(), nx = starNext();
+    R = document.createElement('div'); R.id = 'ini'; if (n >= 50 && !starsLoad().choice) R.dataset.c = 1;
+    R.innerHTML = `<canvas></canvas><div class="ini-som"></div><div class="ini-ps"></div><div class="ini-top"></div>
+      <div class="ini-linea"><div class="ini-hilo"></div>${ERA_NAMES.map((t, e) => `<button class="ini-e" data-e="${e}"><i></i><b>${anio(e)}</b><span>${t}</span></button>`).join('')}</div>
+      <div class="ini-pie"><span class="ini-st" title="${nx.need ? esc(L(`Faltan ${nx.need} para: ${nx.what}`, `${nx.need} more for: ${nx.what}`)) : ''}">★ ${n}</span>${anySaved() ? `<button data-a="c">${L('Partidas guardadas', 'Saved games')}</button>` : `<button data-a="c">${L('Cargar partida', 'Load game')}</button>`}<button data-a="h">${L('Cómo se juega', 'How to play')}</button>${R.dataset.c ? `<button data-a="e">${L('50 ★: elige tu civilización', '50 ★: choose your civilization')}</button>` : ''}</div>
+      <aside class="ini-ficha"></aside><div class="ini-velo"></div>`;
+    document.body.appendChild(R); cv = R.querySelector('canvas'); g = cv.getContext('2d'); mide(); Object.assign(cam, encuadre());
+    R.querySelectorAll('.ini-e').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); irEpoca(+b.dataset.e); }; });
+    const A = { c: () => showSlots(true), h: () => { showHelp(); const b = document.getElementById('m-close'); if (b) b.onclick = closeModal; }, e: () => { cierra(0); _ss(); } };
+    R.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { if (st.demo) finDemo(); sfx('click'); A[b.dataset.a](); }; });
+    raton(); marca(); addEventListener('resize', alCambiar); addEventListener('keydown', tecla, true);
+    carga().then(() => { if (!R) return; if (o.portada) { cam.z *= .42; vuela(encuadre(), 1900); } if (o.demo) demo(); else { titular(); pueblos(); } anda(); }, (e) => { console.error('[inicio] arte', e); cierra(0); _ss(); });
+  }
+  function cierra(ms) {
+    if (!R) return; const r = R; R = null; st = null; pts = []; vuelo = null; tm.forEach(clearTimeout); tm = []; if (raf) cancelAnimationFrame(raf); raf = 0; removeEventListener('resize', alCambiar); removeEventListener('keydown', tecla, true); capa.length = 0; unos = {};
+    if (ms) { r.classList.add('fuera'); setTimeout(() => r.remove(), ms); } else r.remove();
+  }
+  function mide() { W = innerWidth; H = innerHeight; dpr = Math.min(1.5, window.devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  function alCambiar() { if (!R) return; mide(); if (st.ya) return; vuelo = null; if (st.sel >= 0) { sujeta(cam); acerca(); } else { Object.assign(cam, encuadre()); if (!st.demo) rotula(); } anda(); }
+  const ventana = () => { const m = document.getElementById('modal'); return !!m && !m.classList.contains('hidden'); };
+  function tecla(ev) {
+    if (!R || ventana() || document.getElementById('cover') && !R.classList.contains('viva')) return;
+    if (/^F\d+$/.test(ev.key) || ev.ctrlKey || ev.metaKey || ev.altKey) return; ev.stopPropagation(); if (st.ya) return;
+    if (st.demo) { ev.preventDefault(); return finDemo(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); vuelve(); } else if (ev.key === 'ArrowLeft' && st.era > 0) irEpoca(st.era - 1); else if (ev.key === 'ArrowRight' && st.era < 7) irEpoca(st.era + 1);
+  }
+  function raton() {
+    let a = null;
+    R.addEventListener('pointerdown', (ev) => { if (st.demo) { ev.preventDefault(); return finDemo(); } if (ev.target === cv && !st.ya) a = { x: ev.clientX, y: ev.clientY, cx: cam.x, cy: cam.y, m: false }; });
+    R.addEventListener('pointermove', (ev) => {
+      if (!st || st.demo || st.ya) return;
+      if (a) { const dx = ev.clientX - a.x, dy = ev.clientY - a.y; if (Math.abs(dx) + Math.abs(dy) > 5) a.m = true; if (a.m) { vuelo = null; cam.x = a.cx - dx / cam.z; cam.y = a.cy - dy / cam.z; sujeta(cam); mueve(); anda(); } return; }
+      if (ev.target === cv) { const f = enMapa(ev); sobre(f); cv.style.cursor = f >= 0 ? 'pointer' : ''; }
+    });
+    R.addEventListener('pointerup', (ev) => { const b = a; a = null; if (!b || !st) return; if (b.m) return rotula(); const f = enMapa(ev); if (f >= 0) elige(f); else if (st.sel >= 0) vuelve(); });
+    R.addEventListener('pointerleave', () => { a = null; });
+    let t = 0; cv.addEventListener('wheel', (ev) => { ev.preventDefault(); if (st.demo || st.ya) return; vuelo = null; const z0 = cam.z, mx = (ev.clientX - W / 2), my = (ev.clientY - H / 2), wx = cam.x + mx / z0, wy = cam.y + my / z0; cam.z = Math.max(base().z, Math.min(12, z0 * Math.exp(-ev.deltaY * .0015))); cam.x = wx - mx / cam.z; cam.y = wy - my / cam.z; sujeta(cam); mueve(); anda(); clearTimeout(t); t = setTimeout(rotula, 140); }, { passive: false });
+  }
+  { const _d = dibuja; dibuja = function (t) { _d(t); if (R && vuelo && !st.demo) mueve(); }; }
+
+  // la portada: la cámara cae en el globo del logo y debajo está el mapa
+  function portada(d) {
+    if (vieja()) return false;
+    let visto = false; try { visto = localStorage.getItem('imp.ini') === '1' || anySaved(); } catch (e) { }
+    const l = d.querySelector('.cv-logo'); abre({ portada: !quieto(), demo: !visto && !quieto() });
+    R.classList.add('viva'); d.style.pointerEvents = 'none'; d.classList.add('cae'); if (l) l.style.transformOrigin = '50% 50%';
+    setTimeout(() => d.remove(), 1500); return true;
+  }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  #cover.cae{animation:iniCae 1.15s ease-in forwards}#cover.cae .cv-logo{animation:iniLogo 1.15s cubic-bezier(.45,0,.9,.6) forwards}#cover.cae .cv-foot{opacity:0;transition:opacity .25s}
+  @keyframes iniCae{0%,35%{opacity:1}100%{opacity:0}}@keyframes iniLogo{to{transform:scale(5)}}
+  #ini{position:fixed;inset:0;z-index:9;background:#00110c;color:#f3e4c4;font-family:Georgia,serif;overflow:hidden;user-select:none;transition:opacity .7s}#ini.fuera{opacity:0;pointer-events:none}
+  #ini canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#ini button{font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  #ini button:focus-visible{outline:2px solid #f3d88f;outline-offset:3px}
+  .ini-som{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#00110cf2,#00110cb0 13%,transparent 30%),linear-gradient(0deg,#00110cfa,#00110cd0 13%,transparent 30%)}
+  .ini-top{position:absolute;top:22px;left:50%;transform:translateX(-50%);text-align:center;transition:opacity .4s;text-shadow:0 2px 12px #000,0 0 4px #000}
+  .ini-top h1{font:400 clamp(25px,2.35vw,42px)/1.15 Georgia,serif;letter-spacing:.01em;margin:0;color:#fbeccb;white-space:nowrap}.ini-top p{margin:7px 0 0;font-size:clamp(15px,1.12vw,20px);color:#d9cba6}
+  .ini-y{font-size:clamp(44px,5vw,88px);line-height:1;color:#fbeccb;font-variant-numeric:lining-nums}.ini-f{font-size:clamp(21px,2vw,36px);margin-top:8px;color:#f3d88f;animation:iniSube .45s ease-out;white-space:nowrap}@keyframes iniSube{from{opacity:0;transform:translateY(10px)}}
+  #ini.con .ini-top{opacity:0;pointer-events:none}
+  .ini-ps{position:absolute;inset:0;pointer-events:none}#ini.demo .ini-ps,#ini.sale .ini-ps{display:none}
+  .ini-p{position:absolute;left:0;top:0;width:0;height:0;padding:0!important;pointer-events:auto;animation:iniEntra .5s}@keyframes iniEntra{from{opacity:0}}
+  .ini-p i{position:absolute;left:-6px;top:-6px;width:12px;height:12px;box-sizing:border-box;border-radius:50%;background:#1c1a14;border:2px solid #b7a985;opacity:.75}
+  .ini-p.ab i{left:-8px;top:-8px;width:16px;height:16px;background:var(--c);border:2px solid #ffe9b0;opacity:1;box-shadow:0 0 0 3px #00110c99,0 0 14px #ffdf8f}.ini-p::before{content:"";position:absolute;inset:-14px}
+  .ini-p.ab i::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid #ffe9b0;animation:iniOnda 2.6s ease-out infinite}@keyframes iniOnda{to{transform:scale(2.6);opacity:0}}
+  .ini-p span{position:absolute;width:max-content;max-width:190px;font-size:15px;line-height:1.12;color:#cfc3a1;text-shadow:0 0 3px #000,0 0 5px #000,0 1px 9px #000;pointer-events:none}.ini-p.ab span{font-size:17px;color:#fff1cd}.ini-p em{font-style:normal;color:#f3d88f;font-size:.85em}
+  .ini-p[data-l=i] span{text-align:right}.ini-p[data-l=a] span,.ini-p[data-l=s] span{text-align:center}
+  .ini-p.mudo span{visibility:hidden}.ini-p.hv,.ini-p.on{z-index:3}.ini-p.hv span,.ini-p.on span{visibility:visible;color:#fff}.ini-p.hv.mudo span{background:#00110ce0;padding:4px 8px;border-radius:3px}#ini.con .ini-p:not(.on):not(.hv){opacity:.6}
+  .ini-linea{position:absolute;left:50%;bottom:44px;width:min(1080px,86vw);transform:translateX(-50%);display:grid;grid-template-columns:repeat(8,1fr);transition:width .6s,left .6s}
+  .ini-hilo{position:absolute;left:6.25%;right:6.25%;top:9px;height:2px;background:#e0281f;border-radius:2px;box-shadow:0 1px 4px #000}
+  .ini-e{position:relative;padding:0 2px!important;display:flex;flex-direction:column;align-items:center;gap:1px;text-shadow:0 1px 6px #000}.ini-e i{width:12px;height:12px;margin:4px 0 6px;border-radius:50%;background:#e0281f;box-shadow:0 0 0 3px #00110c;transition:transform .25s,background .25s}
+  .ini-e b{font-weight:400;font-size:18px;color:#d9cba6;white-space:nowrap}.ini-e span{font-size:14px;color:#a99d7d}.ini-e:hover b,.ini-e:hover span{color:#fff1cd}.ini-e.on i{transform:scale(1.6);background:#ffe9b0;box-shadow:0 0 0 2px #e0281f,0 0 16px #ffdf8f}.ini-e.on b,.ini-e.on span{color:#fff1cd}
+  .ini-e.no b,.ini-e.no span{opacity:.38}.ini-e.no i{transform:scale(.6)}.ini-e.ce:not(.on) i{background:#00110c;box-shadow:0 0 0 2px #e0281f inset,0 0 0 3px #00110c}
+  .ini-pie{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:26px;font-size:15px;color:#c9bb95}.ini-pie button{padding:2px 4px!important;font-size:15px}.ini-pie button:hover{color:#fff1cd}.ini-st{color:#f3d88f}#ini.demo .ini-pie,#ini.sale .ini-pie{opacity:0}
+  #ini.con .ini-linea,#ini.con .ini-pie{left:calc((100vw - var(--fw))/2);--fw:clamp(410px,30vw,560px)}#ini.con .ini-linea{width:min(980px,calc(100vw - var(--fw) - 70px))}#ini.con .ini-pie{left:0;right:var(--fw)}
+  .ini-ficha{position:absolute;right:0;top:0;bottom:0;width:clamp(410px,30vw,560px);display:flex;flex-direction:column;background:#07130ff5;border-left:1px solid #8f7b45;transform:translateX(103%);visibility:hidden;transition:transform .45s cubic-bezier(.2,.7,.2,1),visibility .45s;box-shadow:-20px 0 60px #000a}
+  .ini-ficha.ve{transform:none;visibility:visible}#ini.sale .ini-ficha{transform:translateX(103%)}#ini.sale .ini-linea,#ini.sale .ini-top{opacity:0}
+  .ini-img{flex:0 1 27vh;min-height:110px;background:#0b1c15 50% 10%/cover;position:relative}.ini-img::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,#07130f)}.ini-img small{position:absolute;left:12px;top:10px;right:120px;font-size:13px;font-style:italic;color:#fff1cd;text-shadow:0 0 4px #000,0 0 6px #000;z-index:1}
+  #ini .ini-x{position:absolute;right:70px;top:9px;z-index:2;width:34px;height:34px;border-radius:50%;background:#00110cc0;font-size:16px;color:#fff1cd}
+  .ini-c{flex:1 .001 auto;overflow:auto;padding:0 26px 6px;scrollbar-width:thin;scrollbar-color:#5b4f30 transparent}.ini-k{color:#f3d88f;font-size:15px}.ini-c h2{font:400 clamp(25px,2vw,34px)/1.12 Georgia,serif;margin:2px 0;color:#fbeccb}
+  .ini-s{font-size:16px;line-height:1.45;margin:9px 0 0;color:#e4d8b8}.ini-c h3{font:600 17px/1.3 Georgia,serif;color:#f3d88f;margin:13px 0 3px}.ini-c h3+p{font-size:16px;line-height:1.42;margin:0;color:#e4d8b8}.ini-c ol{list-style:none;margin:9px 0 0;padding:0}.ini-c li{display:flex;align-items:baseline;gap:10px;font-size:16px;line-height:1.55;color:#fff1cd}.ini-c li b{flex:0 0 20px;font-weight:400;color:#f3d88f;text-align:center}.ini-c li em{margin-left:auto;color:#a99d7d;font-style:normal;font-size:15px}.ini-r{font-size:15px;line-height:1.4;margin:9px 0 4px;color:#e4d8b8}.ini-r b{color:#f3d88f;font-weight:600;margin-right:4px}
+  .ini-b{flex:none;padding:10px 26px 16px;border-top:1px solid #8f7b4555;text-align:center}.ini-d{display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;margin-bottom:8px}.ini-d span{color:#c9bb95;margin-right:6px}.ini-d b{min-width:92px;font-weight:400;color:#fff1cd}#ini .ini-d button{width:34px;height:30px;font-size:22px;line-height:1;color:#f3d88f}#ini .ini-d button:disabled{opacity:.25;cursor:default}
+  #ini .ini-go{display:block;width:100%;padding:12px 18px;font-size:20px;color:#1b1206;background:linear-gradient(#f8dd97,#d5a645);border-radius:3px;box-shadow:0 4px 18px #0009}#ini .ini-go:hover{background:linear-gradient(#ffeab4,#e2b554)}#ini .ini-seg{display:inline-block;width:auto;margin-top:12px;padding:9px 22px;font-size:18px;text-shadow:none}.ini-seg span{opacity:.75;font-size:.86em;margin-left:6px}
+  #ini .ini-a{margin-top:8px;font-size:15px;color:#c9bb95}#ini .ini-a:hover{color:#fff1cd}#ini .ini-x:hover{background:#00110c}.ini-ce{margin:0 0 10px;font-size:15px;line-height:1.4;color:#d9cba6;text-align:left}
+  .ini-velo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;opacity:0;pointer-events:none;transition:opacity .8s;background:radial-gradient(#00110c99,#00110cf0);text-shadow:0 2px 12px #000}#ini.sale .ini-velo{opacity:1}.ini-velo b{font-weight:400;font-size:clamp(34px,3.6vw,64px);color:#fbeccb}.ini-velo span{font-size:21px;color:#d9cba6}
+  .ini-velo i{width:190px;height:2px;margin-top:12px;background:#e0281f;animation:iniHilo 1.5s ease-in-out infinite alternate}@keyframes iniHilo{from{transform:scaleX(.08)}}
+  body:has(>#ini) :is(#dec-mis,#guia,#exp-toasts){display:none!important}
+  @media (max-height:640px){.ini-img{flex-basis:16vh;min-height:84px}.ini-s{display:none}}
+  @media (prefers-reduced-motion:reduce){#ini *,#cover.cae,#cover.cae *{animation-duration:.01s!important;transition-duration:.01s!important}.ini-p.ab i::after{display:none}}`;
+  document.head.appendChild(css);
+
+  const _ss = showStart; showStart = function () { if (vieja()) return _ss.apply(this, arguments); abre(); };
+  // cargar una partida o empezar por otra vía quita el mapa
+  new MutationObserver(() => { if (R && !st.ya && document.body.classList.contains('ingame')) cierra(500); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  window.INI = { portada, abre, get estado() { return st; } };
+  if (!vieja()) carga().then(() => { let e = 0; const s = () => { if (e < 8 && !document.body.classList.contains('ingame')) { capaDe(e++); setTimeout(s, 60); } }; setTimeout(s, 400); }, () => { });
+})();
+/* [/inicio] */
+
+/* [producir] Producir en ciudad (Hugo, 26-dic: «los avisos de obras terminadas se duplican», «luego sigue saliendo el botón amarillo», «al clicar tiembla todo»). ES/EN.
+   1. Un solo aviso por obra: la ventana. La nota de la esquina no la repite (queda en el historial) y una ciudad ya resuelta no se vuelve a preguntar.
+   2. Elegir es elegir: «Continuar con…», Riqueza y comprar también cuentan como decisión, así que el botón amarillo pasa a lo siguiente (cambios por anclas).
+   3. Al pulsar en la vista de ciudad los botones se rehacen; sin transiciones, nacen ya con su tamaño en vez de crecer durante un cuarto de segundo.
+      El suelo nítido entra fundido, no de golpe, y el coste de la nota no se quita y se pone en cada pulsación. */
+(function () {
+  if (typeof openCityView !== 'function' || typeof closeModal !== 'function') return;
+  const st = document.createElement('style'); st.textContent = '#modal-box .cvp,#modal-box .cvp *,#modal-box .cvp *::before,#modal-box .cvp *::after{transition:none!important}'; document.head.appendChild(st);
+  window.__avisoUna = (c, n) => { const L = G.log; for (let i = L.length - 1; i >= Math.max(0, L.length - 8); i--) { const l = L[i]; if (l.turn === G.turn && l.x === c.x && l.y === c.y && String(l.text).includes(n)) { l.gone = true; return; } } };
+  // al salir de la vista de ciudad siguen los avisos que quedaban de este turno, en vez de salir al turno siguiente
+  const _cm = closeModal; closeModal = function () {
+    const ciudad = !!document.querySelector('#modal:not(.hidden) #modal-box #cv-iso'), r = _cm.apply(this, arguments);
+    if (ciudad && G && G.advice && G.advice.length) setTimeout(() => { try { if (!UI.modal && G && !G.__et && !G.over) showAdvice(); } catch (e) { console.error('[producir]', e); } }, 320);
+    return r;
+  };
+  // el coste va siempre en la nota: antes lo añadía [notas] un cuarto de segundo después y la nota cambiaba de alto con cada clic
+  const EN = window.IMP_LANG === 'en', _sc = cvSetCard; cvSetCard = function (c, kind, key) {
+    const r = _sc.apply(this, arguments);
+    try {
+      const d = document.querySelector('#modal-box #cv-cap-d'), n = d && d.parentNode; if (!n) return r;
+      n.querySelectorAll('.cv-coste').forEach(e => e.remove());
+      if (__cH(c.owner) && !document.body.classList.contains('movil') && (kind === 'unit' || (kind === 'building' && !c.bld[key])) && canBuild(c, kind, key)) {
+        const t = cityItemCost(c, kind, key), k = Math.max(1, Math.ceil((t - c.stock) / Math.max(1, c.yp))), i = document.createElement('i');
+        i.className = 't no cv-coste'; i.textContent = t + (EN ? ' production, ' : ' de producción, ') + k + (EN ? ' turns' : ' turnos'); n.appendChild(i);
+      }
+    } catch (e) { console.error('[producir] nota', e); }
+    return r;
+  };
+  // el suelo se repasa hasta quedar nítido: el dibujo anterior se desvanece encima del nuevo
+  let ult = null, velo = null;
+  const _si = startIsoScene; startIsoScene = function (c, mine) {
+    const cv = document.querySelector('#modal-box #cv-iso'), t0 = _isoTex && _isoTex.cv, k = c.id + ':' + G.turn; let copia = null;
+    if (cv && ult && ult.cv === cv && ult.k === k && ult.t !== t0 && cv.width && !document.body.classList.contains('movil')) try {
+      copia = document.createElement('canvas'); copia.width = cv.width; copia.height = cv.height; copia.getContext('2d').drawImage(cv, 0, 0);
+      copia.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:' + getComputedStyle(cv).filter;
+    } catch (e) { copia = null; }
+    const r = _si.apply(this, arguments), ya = document.querySelector('#modal-box #cv-iso'); ult = { cv: ya, k, t: _isoTex && _isoTex.cv };
+    if (copia && ya && ya.parentNode) { if (velo) velo.remove(); const v = velo = copia; ya.after(v); const a = v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }), fin = () => { v.remove(); if (velo === v) velo = null; }; a.onfinish = fin; setTimeout(fin, 1500); }
+    return r;
+  };
+  // la lista se queda donde estaba: la vista ponía el desplazamiento antes de que la caja pudiera desplazarse, y volvía arriba en cada clic
+  let lista = '';
+  const _oc = openCityView; openCityView = function (c) {
+    const q = document.querySelector('#modal:not(.hidden) #modal-box .cvp-rue'), y = q ? q.scrollTop : 0, r = _oc.apply(this, arguments), k = c && [c.id, CV.pane, CV.tab].join('|');
+    if (y && k === lista) { const n = document.querySelector('#modal-box .cvp-rue'); if (n) n.scrollTop = y; } lista = k;
+    if (velo) { const cv = document.querySelector('#modal-box #cv-iso'); if (cv && ult && ult.cv === cv) cv.after(velo); else { velo.remove(); velo = null; } }
+    return r;
+  };
+
+  // ---------- ventanas de «Obra terminada», investigación y acontecimientos (Hugo, 26-dic: «también vibra al clicar este tipo de popups») ----------
+  // Al pulsar se cerraba una y se abría la siguiente con su entrada entera (encoge, sube, el fondo parpadea), y a media entrada se medía mal: la ventana se hinchaba y se deshinchaba.
+  const css = document.createElement('style'); css.textContent = '#modal-box .evt-opts .btn:hover{transform:none}#modal-box .evt .btn{transition-property:color,background-color,border-color,opacity!important}'; document.head.appendChild(css);
+  const caja = () => document.getElementById('modal-box'), movil = () => document.body.classList.contains('movil');
+  const abierta = q => { const m = document.getElementById('modal'), b = caja(); return !!m && !!b && !m.classList.contains('hidden') && !!b.querySelector('#mz>' + q); };
+  const entradas = () => [document.getElementById('modal'), caja()].flatMap(e => e ? e.getAnimations().filter(a => a.id === 'mov') : []);
+  let previa = false, cadena = false, marco = null;   // previa: acaba de cerrarse una de estas ventanas; marco: tamaño que comparten las seguidas
+  // 1. se mide siempre con la ventana en su sitio: la entrada se aparta mientras se mide y sigue por donde iba (sin pintar entre medias)
+  const _fm = fitModal; fitModal = function () {
+    const A = entradas().filter(a => a.playState === 'running').map(a => [a, a.currentTime]); let r;
+    A.forEach(([a]) => a.cancel());
+    try { r = _fm.apply(this, arguments); igual(); } finally { A.forEach(([a, t]) => { a.play(); a.currentTime = t; }); }
+    return r;
+  };
+  // 2. las ventanas de decisión seguidas comparten marco: el hueco de tres opciones, el mismo tamaño de letra y nunca menos alto
+  function igual() {
+    if (movil() || !abierta('.av-ig')) return;
+    const b = caja(), mz = document.getElementById('mz'), o = mz.querySelector('.evt-opts'), k = innerWidth + 'x' + innerHeight;
+    if (!cadena && !(G && G.advice && G.advice.length)) { marco = null; return; }
+    if (o && !o.style.minHeight) { o.style.minHeight = '285px'; _fm(); }
+    if (cadena && marco && marco.k === k) {
+      if (parseFloat(mz.style.zoom) > marco.z) { mz.style.zoom = marco.z; b.style.maxWidth = marco.w; }
+      b.style.minHeight = marco.h + 'px';
+    }
+    marco = { k, z: parseFloat(mz.style.zoom) || 1, w: b.style.maxWidth, h: b.offsetHeight };
+  }
+  // 3. de una a otra, solo un fundido: la nueva ya está puesta debajo de la que se va
+  const _cv = closeModal; closeModal = function () {
+    if (abierta('.evt')) { previa = true; setTimeout(() => { previa = false; }, 0); }
+    return _cv.apply(this, arguments);
+  };
+  const _sw = showModal; showModal = function () {
+    const seguida = previa || abierta('.evt'); previa = false; cadena = seguida && !!marco;
+    const r = _sw.apply(this, arguments);
+    if (seguida && !movil() && (abierta('.evt') || abierta('.adv'))) entradas().forEach(a => a.cancel());
+    return r;
+  };
+  // 4. el mínimo de letra (14 px) se aplica antes de pintar, no un fotograma después
+  const B = caja(); if (B) new MutationObserver(() => {
+    if (!abierta('.evt')) return; let n = 0;
+    for (const e of B.querySelectorAll('.evt *')) {
+      if (/^(CANVAS|SVG|path|IMG|SCRIPT|STYLE)$/i.test(e.tagName) || ![...e.childNodes].some(t => t.nodeType === 3 && t.nodeValue.trim())) continue;
+      const f = parseFloat(getComputedStyle(e).fontSize); if (f && f < 14) { e.style.setProperty('font-size', '14px', 'important'); n++; }
+    }
+    if (n) fitModal();
+  }).observe(B, { childList: true, subtree: true });
+})();
+/* [/producir] */
+
+/* [marco] Ninguna ventana cambia de tamaño al pulsar (Hugo, 26-dic: «lo de vibrar por cambiar tamaño de ventana ocurre en casi todos lados tras clicar… revisa todo»). ES/EN, solo ordenador.
+   Casi cada clic cerraba la ventana y la abría de nuevo: entrada repetida, letra y alto recalculados según el contenido, y la lista otra vez arriba.
+   1. De una ventana a otra en el mismo clic no hay entrada: la misma ventana se refresca quieta; si es otra, un fundido corto.
+   2. El marco se queda como estaba mientras no se cierre: lo que sobra se desplaza dentro. Las ventanas anchas usan el marco de los despachos.
+   3. La letra de una ventana se decide al abrirla y no cambia con cada clic. Las listas se quedan donde estaban. */
+(function () {
+  if (typeof showModal !== 'function' || typeof closeModal !== 'function' || typeof fitModal !== 'function') return;
+  const css = document.createElement('style');
+  css.textContent = '#modal-box.marco{box-sizing:border-box;overflow-x:hidden!important;scrollbar-gutter:stable}#modal-box.marco.marco-c{display:flex;flex-direction:column}#modal-box.marco.marco-c>#mz{margin:auto;width:100%}'
+    // batalla: elegir formación no ensancha el botón, y el resultado no crece al decidir qué hacer con los vencidos
+    + 'body:not(.movil) .frx .frx-form .fm{border-width:2px}body:not(.movil) .frx .frx-end:has(.tc-fin,.tc-res){min-width:432px;min-height:286px}body:not(.movil) .frx .frx-end .tc-fin{margin-bottom:11px}';
+  document.head.appendChild(css);
+  const $i = id => document.getElementById(id), caja = () => $i('modal-box'), movil = () => document.body.classList.contains('movil');
+  const visible = () => { const m = $i('modal'); return !!m && !m.classList.contains('hidden'); };
+  // qué clase de ventana es: las de acontecimiento y la vista de ciudad ya reservan sus huecos en [producir]; portada y menús sin partida no se tocan
+  const tipo = () => {
+    const b = caja(), z = $i('mz'); if (!b || !z || movil() || typeof G === 'undefined' || !G || G.human < 0) return '';
+    if (b.classList.contains('mmbox') || z.querySelector('.cvp,.cvx-body,.cv')) return '';
+    return z.querySelector(':scope>.evt:not(.cj),:scope>.adv>.adv-head') ? 'evt' : z.querySelector(':scope>.min-nav') ? 'despacho' : 'suelta';
+  };
+  const quien = () => {
+    const b = caja(); if (b && b.querySelector('.pd-nav')) return 'guia';    // sus apartados son la misma ventana
+    const h = b && b.querySelector('h2'); if (h && h.textContent.includes('📖')) return 'libro';
+    const n = b && b.querySelector('.min-nav .on');
+    return (n ? n.dataset.mn : '') + '|' + (h ? h.textContent.replace(/[\d✕]|Cerrar|Close|Entendido|Understood/g, '').trim() : '');
+  };
+  const pantalla = () => innerWidth + 'x' + innerHeight;
+  const despacho = () => { const z = window.minisZoom ? minisZoom() : 1; return { w: Math.round(Math.min(innerWidth * .96, 1400 * z)), h: Math.round(innerHeight * .94) }; };
+
+  let M = null;             // marco vivo: { k, id, w, h, z, c }
+  let sigue = false;        // esta ventana sale del mismo clic que cerró la anterior
+  let cerrada = null;       // lo que se acaba de cerrar en este mismo clic
+  let antes = null;         // la ventana anterior, por si es la misma
+  let turno = 0;
+  let nueva = 0;            // recién abierta: aún puede ajustar su letra al contenido que le añaden
+
+  function pon(m) {
+    const b = caja(), z = $i('mz'); b.classList.add('marco'); b.classList.toggle('marco-c', !!m.c);
+    for (const [p, v] of [['width', m.w + 'px'], ['height', m.h + 'px'], ['max-width', 'none'], ['min-width', '0']]) b.style.setProperty(p, v, 'important');
+    b.style.overflowY = 'auto'; z.style.zoom = m.z;
+  }
+  function suelta() { const b = caja(); if (!b || !b.classList.contains('marco')) return; b.classList.remove('marco', 'marco-c'); for (const p of ['width', 'height', 'max-width', 'min-width']) b.style.removeProperty(p); }
+  const _f = fitModal; fitModal = function () {
+    if (__noFit) return;
+    const t = visible() ? tipo() : '';
+    if (t !== 'suelta') { suelta(); const r = _f.apply(this, arguments); if (t === 'despacho') { const d = despacho(); M = { k: pantalla(), id: quien(), w: d.w, h: d.h, z: 0 }; } else M = null; return r; }
+    if (!M && !nueva && cerrada && cerrada.m) {   // «Hechos y sus causas» se abre por su cuenta, sin pasar por showModal
+      const q = cerrada, yo = nueva = ++turno; cerrada = null; antes = q.t === 'suelta' ? q : null; sigue = q.t !== 'evt' ? q.m : false; setTimeout(() => { if (nueva === yo) nueva = 0; }, 0);
+      if (q.id === quien()) document.querySelectorAll('body>.mov-ghost').forEach(g => g.remove());
+    }
+    const k = pantalla(), id = quien(), ya = M && M.k === k ? M : null;
+    if (ya && ya.z && !nueva) return void pon(ya);
+    if (nueva && antes && antes.id === id && antes.m && antes.m.k === k && antes.m.z) { M = antes.m; nueva = 0; return void pon(M); }
+    suelta(); _f.apply(this, arguments);
+    const b = caja(), mz = $i('mz'), z = parseFloat(mz.style.zoom) || 1, n = { w: b.offsetWidth, h: b.offsetHeight }, ancha = b.classList.contains('wide'), d = despacho();
+    let f = sigue && (nueva ? sigue : ya) || null; if (f === true) f = null;
+    if (!f && ancha && n.h >= d.h * .6) f = d;
+    // solo crece si la anterior era mucho más pequeña (del menú a una ventana grande)
+    if (f && (f.w < n.w * .8 || f.h < n.h * .8)) f = ancha ? { w: Math.max(f.w, d.w), h: Math.max(f.h, d.h) } : { w: Math.max(f.w, n.w), h: Math.max(f.h, n.h) };
+    const z0 = Math.min(z, window.minisZoom ? minisZoom() : 1), z1 = f ? Math.min(z, z * f.w / n.w) : z;
+    M = { k, id, w: f ? f.w : n.w, h: f ? f.h : n.h, z: Math.max(z0, f && !ancha ? Math.min(z1, 1.35) : z1), c: !ancha };
+    if (f || ancha) { pon(M); if (M.z > z1 && mz.scrollWidth > mz.clientWidth + 2) { M.z = z1; pon(M); } }   // antes que letra pequeña, desplazar
+    // un poco de aire para lo que aparezca al pulsar; si no, la letra se quedaría corta a la primera
+    if (f && ancha && mz.getBoundingClientRect().height > M.h * .93) { const cs = getComputedStyle(b), hay = b.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), q = hay / mz.getBoundingClientRect().height; M.z = Math.max(Math.min(M.z, z0) * .92, M.z * .85, M.z * Math.min(1, q * .97)); pon(M); }
+  };
+
+  // ---------- las listas se quedan donde estaban ----------
+  const movidos = new Set(); document.addEventListener('scroll', e => { const t = e.target; if (t && t.nodeType === 1 && t.closest('#modal-box')) movidos.add(t); }, true);
+  let pestana = false; document.addEventListener('click', e => { const q = e.target && e.target.closest && e.target.closest('button,a,[data-tab],[role=tab],select'); pestana = !!q && /(^|[\s-])(tab|nav|lb-toc|mn-b|pd-nav|mt-b)/.test(q.className + ' ' + (q.dataset.tab != null ? 'tab' : '')); }, true);
+  const clave = e => e.id ? '#' + CSS.escape(e.id) : e.classList.length ? '.' + CSS.escape(e.classList[0]) : '';
+  const guarda = () => { const L = []; for (const e of movidos) { if (e.isConnected && (e.scrollTop || e.scrollLeft)) { const q = clave(e); if (q) L.push([q, q[0] === '#' ? 0 : [...document.querySelectorAll('#modal ' + q)].indexOf(e), e.scrollTop, e.scrollLeft]); } } movidos.clear(); return L; };
+  const repon = L => { for (const [q, i, y, x] of L) { const e = document.querySelectorAll('#modal ' + q)[i]; if (e) { if (e.scrollTop < y) e.scrollTop = y; if (e.scrollLeft < x) e.scrollLeft = x; } } };
+
+  // ---------- cerrar y abrir en el mismo clic ----------
+  const foto = () => ({ id: quien(), t: tipo(), m: M, L: guarda() });
+  const _c = closeModal; closeModal = function () {
+    if (visible() && !movil()) { const q = cerrada = foto(); setTimeout(() => { if (cerrada === q) cerrada = null; }, 0); }
+    const r = _c.apply(this, arguments); if (!visible()) M = null; return r;
+  };
+  const _s = showModal; showModal = function () {
+    if (movil()) return _s.apply(this, arguments);
+    const a = visible() ? foto() : cerrada; cerrada = null;
+    sigue = a && a.t && a.t !== 'evt' && a.m && a.m.k === pantalla() ? a.m : false; M = null; const yo = ++turno; nueva = yo; antes = a && a.t === 'suelta' ? a : null;
+    const r = _s.apply(this, arguments), t = tipo(), misma = a && a.t === t && a.id === quien();
+    if (a && a.t && t) {
+      for (const e of [$i('modal'), caja()]) if (e) for (const q of e.getAnimations()) if (q.id === 'mov') q.cancel();
+      if (misma) document.querySelectorAll('body>.mov-ghost').forEach(g => g.remove());
+    }
+    if (misma && !pestana && a.L.length) { repon(a.L); Promise.resolve().then(() => { if (nueva === yo || !nueva) repon(a.L); }); }
+    if (misma && a.m && a.m.z && t === 'suelta') { M = a.m; nueva = 0; fitModal(); }
+    else setTimeout(() => { if (nueva === yo) nueva = 0; }, 0);
+    return r;
+  };
+
+  // ---------- el mínimo de letra (14 px) se aplica antes de pintar, no un fotograma después ----------
+  const B = caja(); if (B) new MutationObserver(() => {
+    if (!visible() || !tipo() || tipo() === 'evt') return; let n = 0;
+    for (const e of B.querySelectorAll('*')) {
+      if (!e.firstChild || /^(CANVAS|SVG|path|IMG|SCRIPT|STYLE)$/i.test(e.tagName) || ![...e.childNodes].some(t => t.nodeType === 3 && t.nodeValue.trim())) continue;
+      const f = parseFloat(getComputedStyle(e).fontSize); if (f && f < 14) { e.style.setProperty('font-size', '14px', 'important'); n++; }
+    }
+    if (n || nueva) fitModal();
+  }).observe(B, { childList: true, subtree: true });
+})();
+/* [/marco] */
