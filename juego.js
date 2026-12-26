@@ -19921,7 +19921,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l68b";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l68c";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23028,16 +23028,22 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     const cs = getComputedStyle(m); for (const id of ['season-ov', 'vc-cloud']) { const c = document.getElementById(id); if (c && c.style.display !== 'none' && c.style.transform) { c.style.transform = cs.transform; const y = (-sy).toFixed(2) + 'px'; c.style.webkitMaskPosition = c.style.maskPosition = '0 ' + y; c.style.webkitMaskRepeat = c.style.maskRepeat = 'no-repeat'; } }
   }
   /* [campo_borde] suelo de reserva: el mismo suelo a menos resolución y más ancho que la ventana, detrás de #map y con su misma inclinación.
-     Se hace una vez por pintada, solo al moverse, y en cada fotograma se recorta lo que ya tapa #map: por eso no se ve nunca donde hay suelo nítido */
+     Se hace una vez por pintada y solo si asoma el borde; luego solo cambia su transform. Lo que tapa #map va recortado */
   const BMX = .3, BMA = .16, BMB = .35; let RS = null;
-  const quitaRes = () => { if (RS && RS.cv.style.display !== 'none') RS.cv.style.display = 'none'; };
+  const quitaRes = () => { if (RS) for (const p of RS.p) if (p.on) { p.on = 0; p.cv.style.display = 'none'; } };
+  // ¿por qué lados se ve ya el borde de lo pintado? Las esquinas, proyectadas con la inclinación puesta, contra la ventana: [izquierda, derecha, abajo, arriba]
+  function asoma(cs, o, w, h, oy) {
+    const T = new DOMMatrix(cs.transform), y0 = Math.max(0, -oy) + h * .1;   // más arriba ya se funde con la bruma
+    const pr = (x, y) => { const X = x - o[0], Y = y - o[1], k = T.m14 * X + T.m24 * Y + T.m44; return [o[0] + (T.m11 * X + T.m21 * Y + T.m41) / k, o[1] + (T.m12 * X + T.m22 * Y + T.m42) / k]; };
+    return [pr(0, y0)[0] > 1 || pr(0, h)[0] > 1, pr(w, y0)[0] < w - 1 || pr(w, h)[0] < w - 1, pr(w / 2, h)[1] < h - 1, oy > 8];
+  }
   function baseRes(m) {
     const c = UI.cam, w = m.offsetWidth, h = m.offsetHeight, ts = c.ts, q = Math.min(1, 18 / ts), k = [c.x, c.y, ts, w, h, G.turn, (UI.sel || 0).id, (UI.terrainCv && UI.terrainCv.__v) | 0].join();
-    if (!RS) { const cv = document.createElement('canvas'); cv.id = 'map-bajo'; cv.style.cssText = 'position:absolute;pointer-events:none;display:none'; RS = { cv, base: __lz(), k: '' }; }
-    if (!RS.cv.isConnected || RS.cv.nextSibling !== m) m.parentNode.insertBefore(RS.cv, m);
+    if (!RS) RS = { base: __lz(), k: '', p: [0, 1, 2, 3].map(() => { const cv = document.createElement('canvas'); cv.className = 'map-bajo'; cv.style.cssText = 'position:absolute;pointer-events:none;display:none'; return { cv, on: 0, k: '' }; }) };
+    if (RS.p[3].cv.nextSibling !== m || RS.p[0].cv.parentNode !== m.parentNode) for (const p of RS.p) m.parentNode.insertBefore(p.cv, m);
     if (RS.k === k) return; RS.k = k;
     const mx = Math.round(w * BMX), ma = Math.round(h * BMA), W = w + 2 * mx, H = Math.round(h * (1 + BMA + BMB)), b = RS.base, bw = Math.ceil(W * q), bh = Math.ceil(H * q); Object.assign(RS, { q, mx, ma, W, H, w, h });
-    if (b.width !== bw || b.height !== bh) { b.width = bw; b.height = bh; } if (RS.cv.width !== bw || RS.cv.height !== bh) { RS.cv.width = bw; RS.cv.height = bh; }
+    if (b.width !== bw || b.height !== bh) { b.width = bw; b.height = bh; }
     const g = b.getContext('2d'), T = ts * q, X0 = c.x - mx / ts, Y0 = c.y - ma / ts, nx = W / ts, ny = H / ts, y0 = Math.max(0, Math.floor(Y0)), y1 = Math.min(MAP_H - 1, Math.ceil(Y0 + ny));
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.fillStyle = '#04070c'; g.fillRect(0, 0, bw, bh); g.imageSmoothingEnabled = true;
     for (let v = Math.floor(X0 / MAP_W); v * MAP_W < X0 + nx; v++) {
@@ -23060,12 +23066,17 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
   function tine(b, f) { if (!f || f === 'none') return; const z = RS.z || (RS.z = __lz()); if (z.width !== b.width || z.height !== b.height) { z.width = b.width; z.height = b.height; } const g = z.getContext('2d'); g.globalCompositeOperation = 'copy'; g.filter = f; g.drawImage(b, 0, 0); g.filter = 'none'; const t = RS.base; RS.base = z; RS.z = t; }
   function reserva(m, ox, oy) {
     try {
-      baseRes(m); const { cv, base, q, mx, ma, W, H, w, h } = RS, g = cv.getContext('2d'), cs = getComputedStyle(m), o = cs.transformOrigin.split(' ').map(parseFloat), s = cv.style;
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(base, 0, 0);
-      /* el mismo fundido del horizonte que #map */
-      const y = (ma - oy) * q, L = h * (window.__tiltM || 1) * q, d = g.createLinearGradient(0, y, 0, y + L * .22); d.addColorStop(0, 'rgba(0,0,0,0)'); d.addColorStop(.409, 'rgba(0,0,0,.55)'); d.addColorStop(1, '#000');
-      g.globalCompositeOperation = 'destination-in'; g.fillStyle = d; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; { const t = ma * q + (oy > 0 ? L * .22 : 0); g.clearRect(mx * q + 1, t, w * q - 2, (ma + h) * q - 1 - t); }
-      s.left = m.offsetLeft - mx + 'px'; s.top = m.offsetTop - ma + 'px'; s.width = W + 'px'; s.height = H + 'px'; s.transformOrigin = (o[0] + mx) + 'px ' + (o[1] + ma) + 'px'; s.transform = cs.transform; s.display = '';
+      const cs = getComputedStyle(m), w = m.offsetWidth, h = m.offsetHeight, o = cs.transformOrigin.split(' ').map(parseFloat); if (cs.transform === 'none') return quitaRes();
+      const V = asoma(cs, o, w, h, oy); if (V.some(Boolean)) baseRes(m);
+      const L = h * (window.__tiltM || 1), n = Math.round(oy / (h * .05));   // n: el fundido del horizonte se rehace solo si el suelo ha subido o bajado bastante
+      V.forEach((v, i) => {
+        const p = RS && RS.p[i]; if (!v) { if (p && p.on) { p.on = 0; p.cv.style.display = 'none'; } return; }
+        const { q, mx, ma, W, H, base } = RS, [x0, y0, x1, y1] = [[0, 0, mx + 1, H], [mx + w - 1, 0, W, H], [mx, ma + h - 1, mx + w, H], [mx, 0, mx + w, Math.min(H, Math.ceil(ma + L * .22))]][i], cv = p.cv, s = cv.style, k = RS.k + '/' + (i === 2 ? '' : n);
+        if (p.k !== k) { p.k = k; const a = Math.max(1, Math.round((x1 - x0) * q)), b = Math.max(1, Math.round((y1 - y0) * q)), g = cv.getContext('2d'); if (cv.width !== a || cv.height !== b) { cv.width = a; cv.height = b; }
+          g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(base, x0 * q, y0 * q, (x1 - x0) * q, (y1 - y0) * q, 0, 0, a, b);
+          if (i !== 2) { const y = (ma - oy - y0) * q, d = g.createLinearGradient(0, y, 0, y + L * .22 * q); d.addColorStop(0, 'rgba(0,0,0,0)'); d.addColorStop(.409, 'rgba(0,0,0,.55)'); d.addColorStop(1, '#000'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = d; g.fillRect(0, 0, a, b); } }
+        s.left = m.offsetLeft + x0 - mx + 'px'; s.top = m.offsetTop + y0 - ma + 'px'; s.width = x1 - x0 + 'px'; s.height = y1 - y0 + 'px'; s.transformOrigin = (o[0] + mx - x0) + 'px ' + (o[1] + ma - y0) + 'px'; s.transform = cs.transform; if (!p.on) { p.on = 1; s.display = ''; }
+      });
     } catch (e) { quitaRes(); }
   }
   function llevaCam(x, y) {
@@ -23075,7 +23086,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     if (PAN && (PAN.cx !== UI.cam.x || PAN.cy !== UI.cam.y || PAN.ts !== ts)) PAN = null;
     PAN = { x, y, cx: UI.cam.x, cy: UI.cam.y, ts }; if (!m.classList.contains('cam')) m.classList.add('cam');
     clearTimeout(camOff); camOff = setTimeout(() => { if (!PAN) m.classList.remove('cam'); }, 400);
-    const ox = -wrapDx(x - UI.cam.x) * ts, oy = -(y - UI.cam.y) * ts, TOPE = Math.max(40, m.offsetWidth * .09); ponPan(ox, oy);   /* [campo_borde] por donde asomaría el borde de lo pintado se ve un suelo de reserva; si ni ese llega, se repinta ya, en este mismo fotograma */ if (Math.abs(ox) > m.offsetWidth * BMX || oy > m.offsetHeight * BMA || -oy > m.offsetHeight * BMB) { UI.dirty = false; draw(); } else { reserva(m, ox, oy); if (Math.abs(ox) > TOPE || Math.abs(oy) > TOPE) UI.dirty = true; }
+    const ox = -wrapDx(x - UI.cam.x) * ts, oy = -(y - UI.cam.y) * ts, TOPE = Math.max(40, m.offsetWidth * .09); ponPan(ox, oy);   /* [campo_borde] por donde asomaría el borde de lo pintado se ve un suelo de reserva; si ni ese llega, se repinta ya, en este mismo fotograma */ if (Math.abs(ox) > m.offsetWidth * BMX || oy > m.offsetHeight * BMA || -oy > m.offsetHeight * BMB) { UI.dirty = false; draw(); } else { reserva(m, ox, oy); if (Math.abs(ox) > TOPE || Math.abs(oy) > TOPE * .6) UI.dirty = true; }
   }
   /* al repintar, lo deslizado pasa a ser la posición de la cámara; si otra cosa la ha movido, manda ella */
   VC.ponZ = ponPan;
@@ -23409,7 +23420,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
   VC.obreros = { OB, buildChunk, GR, tex: texData, mar: seaTex };
   function pumpChunks() {
     { const n = performance.now(), v = n - (GR.pT || n); GR.iv = window.__frIv = Math.min(v, GR.pV || 0); GR.pV = v; GR.pT = n; }
-    try { if (UI.terrainCv && G && G.terrain) srcData(); } catch (e) { } if (!GR.queue.length) precarga(); if (!GR.queue.length && !OB.hecho.length) { GR.job = null; return; } VC.sueloT = performance.now(); if ((UI.modal && !window.__cvBomba) || document.hidden || (typeof BT !== 'undefined' && BT && BT.el)) return; const bomba = !!window.__cvBomba, lento = !OB.w.length && !bomba && !VC.anda() && !VC.z && (GR.iv > 70 || __soft()); if (lento && (VC.chunkT || 0) > 25 && (VC.frame || 0) % 3) return;/*suelo_ritmo*/ const t0 = performance.now(); let made = 0;
+    try { if (UI.terrainCv && G && G.terrain) srcData(); } catch (e) { } precarga(); if (!GR.queue.length && !OB.hecho.length) { GR.job = null; return; } VC.sueloT = performance.now(); if ((UI.modal && !window.__cvBomba) || document.hidden || (typeof BT !== 'undefined' && BT && BT.el)) return; const bomba = !!window.__cvBomba, lento = !OB.w.length && !bomba && !VC.anda() && !VC.z && (GR.iv > 70 || __soft()); if (lento && (VC.chunkT || 0) > 25 && (VC.frame || 0) % 3) return;/*suelo_ritmo*/ const t0 = performance.now(); let made = 0;
     if (window.__trOff) { while (GR.queue.length && GR.curR && GR.queue[0][2] !== GR.curR) GR.queue.shift(); }
     else {
       // fuera lo que ya no se pide (otro zoom); los provisionales del zoom actual delante y todo del centro de la vista hacia fuera
@@ -23435,6 +23446,11 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     if (made) { GR.mk = (GR.mk || 0) + made; if (!GR.queue.length || GR.mk >= 3 || (VC.chunkT || 0) > 25) { UI.dirty = true; GR.mk = 0; } }
   }
   function precarga() {   /* [fluidez] */
+    if (ON() && UI.cam.ts >= 54 && GR.vis && !UI.polar && G && !UI.modal && !window.__cvBomba) {   /* [campo_borde] alrededor de la vista, suelo a baja resolución enseguida: con él el suelo de reserva tiene el tono del bueno */
+      const [a, b, c, d, R] = GR.vis, C = GR.C, NX = MAP_W / C, k = GR.vis.join() + '/' + (GR.gen || 0); if (GR.pvk !== k) { GR.pvk = k;
+        for (let cy = Math.max(0, c - 1); cy <= Math.min(Math.ceil(MAP_H / C) - 1, d + 1); cy++) for (let q = a - 1; q <= b + 1; q++) { if (cy >= c && cy <= d && q >= a && q <= b) continue; const cx = ((q % NX) + NX) % NX; if ([20, 40, 64].some(r => GR.cache.has(r + ':' + cx + ',' + cy)) || GR.queue.some(p => p[0] === cx && p[1] === cy)) continue;
+          let v = 0; for (let y = cy * C; y < cy * C + C && y < MAP_H && !v; y += 2) for (let x = cx * C; x < cx * C + C; x += 2) if (G.explored[y * MAP_W + nrmX(x)]) { v = 1; break; } if (v) { GR.curR = R; GR.queue.push([cx, cy, 20, R, 1]); } } } }
+    if (GR.queue.length) return;
     const cp = ON() && UI.cam.ts >= 54; if (!GR.vis || !cp && (!OB.w.length || UI.cam.ts < 5) || UI.polar || !G || document.hidden || UI.modal || window.__cvBomba) return; const C = GR.C, NX = MAP_W / C, [a, b, c, d, R] = GR.vis, n = cp ? 1 : Math.min(4, Math.ceil(360 / (C * UI.cam.ts))); if ((b - a + 1 + 2 * n) * (d - c + 1 + 2 * n) * R * R * C * C > 18e6 || b - a + 2 * n >= NX) return;
     for (let cy = Math.max(0, c - n); cy <= Math.min(Math.ceil(MAP_H / C) - 1, d + n); cy++) for (let q = a - n; q <= b + n; q++) { if (cy >= c && cy <= d && q >= a && q <= b) continue; const cx = ((q % NX) + NX) % NX; const ky = R + ':' + cx + ',' + cy; if (GR.cache.has(ky)) continue; let v = 0; for (const p of OB.vuelo.values()) if (p.k === ky) v = 1; if (v || OB.hecho.some(p => p.k === ky)) continue;
       for (let y = cy * C; y < cy * C + C && y < MAP_H && !v; y += 2) for (let x = cx * C; x < cx * C + C; x += 2) if (G.explored[y * MAP_W + nrmX(x)]) { v = 1; break; } if (!v) continue; GR.curR = R; GR.queue.push([cx, cy, R, 0, 1]); return; }
@@ -48079,7 +48095,7 @@ ${P}#log{bottom:58px!important}
       if (mv) requestAnimationFrame(() => { const dt = window.performance.now() - w0; if (dt > 2500 || document.hidden) return;
         if (lq === 1) { muy = dt > 150 ? muy + 1 : 0; vistos++; if (dt > 50) lentos++;
           if (muy >= 3 || (vistos >= 8 && lentos >= 6)) { lq = LQ; muy = vistos = lentos = 0; setTimeout(resize, 0); } else if (vistos >= 8) vistos = lentos = 0; }
-        else if (vueltas < 2) { vistos++; if (dt > 24) lentos++; if (vistos >= 60) { if (lentos <= 5) { lq = 1; vueltas++; setTimeout(resize, 0); } vistos = lentos = muy = 0; } } }); }
+        else if (vueltas < 2) { vistos++; if (dt > 24) lentos++; if (vistos >= 10) { if (lentos <= 1) { lq = 1; vueltas++; setTimeout(resize, 0); } vistos = lentos = muy = 0; } } }); }
     return r;
   };
   // el lienzo sigue al ancho del mapa (al entrar en la partida, al pasar de móvil a ordenador)
