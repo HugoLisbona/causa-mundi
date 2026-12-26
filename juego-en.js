@@ -19967,7 +19967,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l68";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l68b";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23073,6 +23073,47 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     m.style.setProperty('--pX', (ox - m.offsetWidth * .5 * (1 - e)).toFixed(2) + 'px'); m.style.setProperty('--pY', (oy - m.offsetHeight * .58 * (1 - e)).toFixed(2) + 'px'); m.style.setProperty('--zS', e.toFixed(5)); m.style.setProperty('--mY', (-sy).toFixed(2) + 'px'); if (z && window.__tiltUpd) window.__tiltUpd();
     const cs = getComputedStyle(m); for (const id of ['season-ov', 'vc-cloud']) { const c = document.getElementById(id); if (c && c.style.display !== 'none' && c.style.transform) { c.style.transform = cs.transform; const y = (-sy).toFixed(2) + 'px'; c.style.webkitMaskPosition = c.style.maskPosition = '0 ' + y; c.style.webkitMaskRepeat = c.style.maskRepeat = 'no-repeat'; } }
   }
+  /* [campo_borde] suelo de reserva: el mismo suelo a menos resolución y más ancho que la ventana, detrás de #map y con su misma inclinación.
+     Se hace una vez por pintada, solo al moverse, y en cada fotograma se recorta lo que ya tapa #map: por eso no se ve nunca donde hay suelo nítido */
+  const BMX = .3, BMA = .16, BMB = .35; let RS = null;
+  const quitaRes = () => { if (RS && RS.cv.style.display !== 'none') RS.cv.style.display = 'none'; };
+  function baseRes(m) {
+    const c = UI.cam, w = m.offsetWidth, h = m.offsetHeight, ts = c.ts, q = Math.min(1, 18 / ts), k = [c.x, c.y, ts, w, h, G.turn, (UI.sel || 0).id, (UI.terrainCv && UI.terrainCv.__v) | 0].join();
+    if (!RS) { const cv = document.createElement('canvas'); cv.id = 'map-bajo'; cv.style.cssText = 'position:absolute;pointer-events:none;display:none'; RS = { cv, base: __lz(), k: '' }; }
+    if (!RS.cv.isConnected || RS.cv.nextSibling !== m) m.parentNode.insertBefore(RS.cv, m);
+    if (RS.k === k) return; RS.k = k;
+    const mx = Math.round(w * BMX), ma = Math.round(h * BMA), W = w + 2 * mx, H = Math.round(h * (1 + BMA + BMB)), b = RS.base, bw = Math.ceil(W * q), bh = Math.ceil(H * q); Object.assign(RS, { q, mx, ma, W, H, w, h });
+    if (b.width !== bw || b.height !== bh) { b.width = bw; b.height = bh; } if (RS.cv.width !== bw || RS.cv.height !== bh) { RS.cv.width = bw; RS.cv.height = bh; }
+    const g = b.getContext('2d'), T = ts * q, X0 = c.x - mx / ts, Y0 = c.y - ma / ts, nx = W / ts, ny = H / ts, y0 = Math.max(0, Math.floor(Y0)), y1 = Math.min(MAP_H - 1, Math.ceil(Y0 + ny));
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.fillStyle = '#04070c'; g.fillRect(0, 0, bw, bh); g.imageSmoothingEnabled = true;
+    for (let v = Math.floor(X0 / MAP_W); v * MAP_W < X0 + nx; v++) {
+      const O = v * MAP_W, x0 = Math.max(0, Math.floor(X0 - O)), x1 = Math.min(MAP_W - 1, Math.ceil(X0 - O + nx)); if (x1 < x0 || y1 < y0) continue;
+      const sx = (x) => (x + O - X0) * T, sy = (y) => (y - Y0) * T, S = UI.terrainCv;
+      if (S) { const p = S.width / MAP_W; g.drawImage(S, x0 * p, y0 * p, (x1 - x0 + 1) * p, (y1 - y0 + 1) * p, sx(x0), sy(y0), (x1 - x0 + 1) * T, (y1 - y0 + 1) * T); }
+      const C = GR.C; for (let cy = Math.floor(y0 / C); cy <= Math.floor(y1 / C); cy++) for (let cx = Math.floor(x0 / C); cx <= Math.floor(x1 / C); cx++) for (const r of [20, 40, 64, 10]) { const t = GR.cache.get(r + ':' + cx + ',' + cy); if (t) { g.drawImage(t, sx(cx * C), sy(cy * C), C * T + .6, C * T + .6); break; } }
+      if (UI.terrOv && UI.landLo) { const p = UI.landLo.ppt; g.globalAlpha = .5 - .3 * (window.__tiltU || 0); g.drawImage(UI.terrOv, x0 * p, y0 * p, (x1 - x0 + 1) * p, (y1 - y0 + 1) * p, sx(x0), sy(y0), (x1 - x0 + 1) * T, (y1 - y0 + 1) * T); g.globalAlpha = 1; }
+      /* estación, nieve y casillas buenas para fundar: van en otras capas y sin ellas el color daría un salto */
+      try { const N = window.__ovNub, E = N && N.est && N.on() && N.est(); if (E) { g.globalAlpha = .9; const p = E.width / MAP_W; g.drawImage(E, x0 * p, y0 * p, (x1 - x0 + 1) * p, (y1 - y0 + 1) * p, sx(x0), sy(y0), (x1 - x0 + 1) * T, (y1 - y0 + 1) * T); g.globalAlpha = 1; }
+        if (G.hz && UI.hzCv && UI.hzKey === G.turn + ':' + (G._hzSeq || 0)) g.drawImage(UI.hzCv, x0 * HZ_S, y0 * HZ_S, (x1 - x0 + 1) * HZ_S, (y1 - y0 + 1) * HZ_S, sx(x0), sy(y0), (x1 - x0 + 1) * T, (y1 - y0 + 1) * T);
+        const u = UI.sel; if (u && !u.dead && UNITS[u.type].settler && __cH(u.owner)) { const L = settlerSites(u), z = __lz(); z.width = x1 - x0 + 1; z.height = y1 - y0 + 1; const zg = z.getContext('2d');
+          for (const o of L.out) { if (o.x < x0 || o.x > x1 || o.y < y0 || o.y > y1) continue; const n = Math.max(0, Math.min(1, (o.raw - SITE_FOUND_MIN * .7) / (L.mx - SITE_FOUND_MIN * .7 + 1))); zg.fillStyle = 'rgba(' + Math.round(210 - 150 * n) + ',' + Math.round(170 + 70 * n) + ',90,' + (.10 + .30 * n) + ')'; zg.fillRect(o.x - x0, o.y - y0, 1, 1); }
+          g.drawImage(z, sx(x0), sy(y0), z.width * T, z.height * T); } } catch (e) { g.globalAlpha = 1; }
+      if (G.human >= 0) try { drawFogMask(g, x0, y0, x1, y1, sx, sy, T); } catch (e) { }
+    }
+    tine(b, getComputedStyle(m).filter);
+  }
+  /* el color de #map (su filtro CSS) se da aquí una sola vez: un filtro sobre un lienzo tan ancho costaría en cada fotograma */
+  function tine(b, f) { if (!f || f === 'none') return; const z = RS.z || (RS.z = __lz()); if (z.width !== b.width || z.height !== b.height) { z.width = b.width; z.height = b.height; } const g = z.getContext('2d'); g.globalCompositeOperation = 'copy'; g.filter = f; g.drawImage(b, 0, 0); g.filter = 'none'; const t = RS.base; RS.base = z; RS.z = t; }
+  function reserva(m, ox, oy) {
+    try {
+      baseRes(m); const { cv, base, q, mx, ma, W, H, w, h } = RS, g = cv.getContext('2d'), cs = getComputedStyle(m), o = cs.transformOrigin.split(' ').map(parseFloat), s = cv.style;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(base, 0, 0);
+      /* el mismo fundido del horizonte que #map */
+      const y = (ma - oy) * q, L = h * (window.__tiltM || 1) * q, d = g.createLinearGradient(0, y, 0, y + L * .22); d.addColorStop(0, 'rgba(0,0,0,0)'); d.addColorStop(.409, 'rgba(0,0,0,.55)'); d.addColorStop(1, '#000');
+      g.globalCompositeOperation = 'destination-in'; g.fillStyle = d; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; { const t = ma * q + (oy > 0 ? L * .22 : 0); g.clearRect(mx * q + 1, t, w * q - 2, (ma + h) * q - 1 - t); }
+      s.left = m.offsetLeft - mx + 'px'; s.top = m.offsetTop - ma + 'px'; s.width = W + 'px'; s.height = H + 'px'; s.transformOrigin = (o[0] + mx) + 'px ' + (o[1] + ma) + 'px'; s.transform = cs.transform; s.display = '';
+    } catch (e) { quitaRes(); }
+  }
   function llevaCam(x, y) {
     const m = mapEl(), ts = UI.cam.ts;
     if (VC.z && VC.zFin) VC.zFin();
@@ -23080,12 +23121,12 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     if (PAN && (PAN.cx !== UI.cam.x || PAN.cy !== UI.cam.y || PAN.ts !== ts)) PAN = null;
     PAN = { x, y, cx: UI.cam.x, cy: UI.cam.y, ts }; if (!m.classList.contains('cam')) m.classList.add('cam');
     clearTimeout(camOff); camOff = setTimeout(() => { if (!PAN) m.classList.remove('cam'); }, 400);
-    const ox = -wrapDx(x - UI.cam.x) * ts, oy = -(y - UI.cam.y) * ts, TOPE = Math.max(40, m.offsetWidth * .043); ponPan(ox, oy);   /* lo que sobra a los lados con la inclinación */ if (Math.abs(ox) > TOPE || Math.abs(oy) > TOPE) UI.dirty = true;
+    const ox = -wrapDx(x - UI.cam.x) * ts, oy = -(y - UI.cam.y) * ts, TOPE = Math.max(40, m.offsetWidth * .09); ponPan(ox, oy);   /* [campo_borde] por donde asomaría el borde de lo pintado se ve un suelo de reserva; si ni ese llega, se repinta ya, en este mismo fotograma */ if (Math.abs(ox) > m.offsetWidth * BMX || oy > m.offsetHeight * BMA || -oy > m.offsetHeight * BMB) { UI.dirty = false; draw(); } else { reserva(m, ox, oy); if (Math.abs(ox) > TOPE || Math.abs(oy) > TOPE) UI.dirty = true; }
   }
   /* al repintar, lo deslizado pasa a ser la posición de la cámara; si otra cosa la ha movido, manda ella */
   VC.ponZ = ponPan;
   VC.plega = function () {
-    if (!PAN) return; const P = PAN; PAN = null; if (UI.cam.x === P.cx && UI.cam.y === P.cy && UI.cam.ts === P.ts) { UI.cam.x = P.x; UI.cam.y = P.y; clampCam(); } ponPan(0, 0);
+    if (!PAN) return; const P = PAN; PAN = null; if (UI.cam.x === P.cx && UI.cam.y === P.cy && UI.cam.ts === P.ts) { UI.cam.x = P.x; UI.cam.y = P.y; clampCam(); } ponPan(0, 0); quitaRes();
     const m = mapEl(); clearTimeout(camOff); camOff = setTimeout(() => { if (!PAN && m) m.classList.remove('cam'); }, 400);
   };
   VC.anda = () => !!(VC.an.size || PAN);
@@ -35469,7 +35510,7 @@ uMgungundlovu:64zul,429,247,8,1
     if (window.__nubes && document.body.classList.contains('tilted')) try { window.__nubes(g, 1 / Q4); } catch (e) { }
     { const m = document.getElementById('map'); if (m && m.classList.contains('tilt')) { const y = -(window.__panY || 0) / Q4, H = c.height * (window.__tiltM || 1), q = g.createLinearGradient(0, y, 0, y + H * .22); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(.409, 'rgba(0,0,0,.55)'); q.addColorStop(1, '#000'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = q; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; } }   /* [fluidez] */
   }
-  window.__ovNub = { on: () => !!(OV.on && OV.cv && OV.cv.isConnected && OV.off && OV.off.width), pon: ovPon };
+  window.__ovNub = { est: () => S.cv, on: () => !!(OV.on && OV.cv && OV.cv.isConnected && OV.off && OV.off.width), pon: ovPon };
   function ovSync() {
     try {
       const c = OV.cv, map = document.getElementById('map'); if (!c || !map) return;
@@ -48076,14 +48117,16 @@ ${P}#log{bottom:58px!important}
     return r;
   };
   window.addEventListener('resize', () => { if (lq < 1) resize(); });
-  let cx0 = 0, cy0 = 0, t0 = 0, lentos = 0, vistos = 0, muy = 0;
-  let ts0 = 0;
+  let cx0 = 0, cy0 = 0, lentos = 0, vistos = 0, muy = 0, vueltas = 0;
   const _dr = draw; draw = function () {
-    const d0 = performance.now(), entra = ts0 && ts0 < 54 && UI.cam.ts >= 54; ts0 = UI.cam.ts;
+    const w0 = window.performance.now();
     const r = _dr.apply(this, arguments);
-    /* [veloz] el primer dibujo del campo ya dice si el equipo va justo */ if (entra && lq === 1 && on() && !document.hidden && performance.now() - d0 > 350) { lq = LQ; setTimeout(resize, 0); return r; }
-    if (lq === 1 && on() && UI.cam.ts >= 64) { const t = performance.now(), dt = t - t0, mv = UI.cam.x !== cx0 || UI.cam.y !== cy0; t0 = t; cx0 = UI.cam.x; cy0 = UI.cam.y;
-      if (mv && dt < 2500 && !document.hidden) { muy = dt > 150 ? muy + 1 : 0; if (muy >= 3) { lq = LQ; setTimeout(resize, 0); } vistos++; if (dt > 50) lentos++; if (vistos >= 8) { if (lentos >= 6 && lq === 1) { lq = LQ; setTimeout(resize, 0); } vistos = lentos = 0; } } }
+    /* [nitidez] lo que tarda el fotograma, no el rato entre dos toques; y si vuelve a ir fluido, vuelve la nitidez */
+    if (on() && UI.cam.ts >= 64 && !document.hidden) { const mv = UI.cam.x !== cx0 || UI.cam.y !== cy0; cx0 = UI.cam.x; cy0 = UI.cam.y;
+      if (mv) requestAnimationFrame(() => { const dt = window.performance.now() - w0; if (dt > 2500 || document.hidden) return;
+        if (lq === 1) { muy = dt > 150 ? muy + 1 : 0; vistos++; if (dt > 50) lentos++;
+          if (muy >= 3 || (vistos >= 8 && lentos >= 6)) { lq = LQ; muy = vistos = lentos = 0; setTimeout(resize, 0); } else if (vistos >= 8) vistos = lentos = 0; }
+        else if (vueltas < 2) { vistos++; if (dt > 24) lentos++; if (vistos >= 60) { if (lentos <= 5) { lq = 1; vueltas++; setTimeout(resize, 0); } vistos = lentos = muy = 0; } } }); }
     return r;
   };
   // el lienzo sigue al ancho del mapa (al entrar en la partida, al pasar de móvil a ordenador)
