@@ -1927,7 +1927,12 @@ function computeTerritory() {
   G.terrV = (G.terrV || 0) + 1;
   { let h = 0; const to = G.tileOwner; for (let i = 0; i < to.length; i++) h = (h * 31 + to[i] + 2) | 0; if (h !== G._ownHash) { G._ownHash = h; G.ownV = (G.ownV || 0) + 1; } }
 }
-function cityById(id) { return G.cities.find(c => c.id === id); }
+let __cbI = { l: null, m: new Map() };
+function cityById(id) {
+  const L = G.cities; if (__cbI.l !== L) __cbI = { l: L, m: new Map() };
+  const p = __cbI.m.get(id); if (p !== undefined && p < L.length && L[p].id === id) return L[p];
+  const i = L.findIndex(c => c.id === id); if (i < 0) return undefined; __cbI.m.set(id, i); return L[i];
+}
 
 const isRiver = (i) => typeof riverMask === 'function' && riverMask()[i] === 1;
 // qué rendimiento define a un recurso (0 comida · 1 producción · 2 oro)
@@ -2262,19 +2267,27 @@ function workRoad(u) {
 }
 
 // ---------- visibilidad y contactos ----------
+/* [partida_grande] */
+let __vS = { g: null };   // casillas que mira cada puesto (sitio y alcance) y cuántos miran cada casilla
 function updateVisibility() {
   const h = G.human; if (h < 0) return;
-  G.visible.fill(0);
-  const reveal = (cx, cy, r) => {
+  const N = G.visible.length; let V = __vS;
+  if (V.g !== G || V.ex !== G.explored || V.h !== h || V.n !== N) V = __vS = { g: G, ex: G.explored, h, n: N, c: new Uint16Array(N), v: new Uint8Array(N), m: new Map(), k: 0 };
+  const C = V.c, v = V.v, m = V.m, k = ++V.k, ex = G.explored;
+  const pasa = (cx, cy, r, d) => {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (dx * dx + dy * dy > r * r + r) continue;
       const x = cx + dx, y = cy + dy;
       if (!inB(x, y)) continue;
-      const i = gi(x, y); G.visible[i] = 1; G.explored[i] = 1;
+      const i = gi(x, y); if (d > 0) { C[i]++; v[i] = 1; ex[i] = 1; } else if (--C[i] === 0) v[i] = 0;
     }
   };
-  for (const u of G.units) if (u.owner === h) reveal(u.x, u.y, UNITS[u.type].kind === 'air' ? VIS_UNIT + 3 : UNITS[u.type].kind === 'sea' ? VIS_SEA + (hasTech(h, 'cartografia') ? 2 : 0) : VIS_UNIT + (hasTech(h, 'geografia') ? 1 : 0));
-  for (const c of G.cities) if (c.owner === h) reveal(c.x, c.y, c.size >= 6 ? VIS_CITY + 1 : VIS_CITY);
+  const mira = (x, y, r) => { const q = (y * MAP_W + x) * 64 + r; if (!m.has(q)) pasa(x, y, r, 1); m.set(q, k); };
+  const aire = VIS_UNIT + 3, mar = VIS_SEA + (hasTech(h, 'cartografia') ? 2 : 0), tierra = VIS_UNIT + (hasTech(h, 'geografia') ? 1 : 0);
+  for (const u of G.units) if (u.owner === h) { const K = UNITS[u.type].kind; mira(u.x, u.y, K === 'air' ? aire : K === 'sea' ? mar : tierra); }
+  for (const c of G.cities) if (c.owner === h) mira(c.x, c.y, c.size >= 6 ? VIS_CITY + 1 : VIS_CITY);
+  for (const [q, t] of m) if (t !== k) { const r = q % 64, i = (q - r) / 64; pasa(i % MAP_W, (i / MAP_W) | 0, r, -1); m.delete(q); }
+  G.visible.set(v);
   checkContacts();
 }
 function contactBetween(a, b) {
@@ -2286,19 +2299,25 @@ function contactBetween(a, b) {
     if (G.sfx) G.sfx('contact');
   }
 }
+let __ccM = { g: null };   // parejas ya comparadas sin encuentro, con la huella de dónde estaba cada una
 function checkContacts() {
-  const n = FACTIONS.length;
-  const pts = Array.from({ length: n }, () => []), vis = Array.from({ length: n }, () => new Set()), R = KS(12), H2 = 2 * MAP_H - 1;
-  const mete = (o, x, y) => { const k = y * 4096 + x; if (!vis[o].has(k)) { vis[o].add(k); pts[o].push(x, y); } };
-  for (const u of G.units) mete(u.owner, u.x, u.y);
-  for (const c of G.cities) mete(c.owner, c.x, c.y);
+  const n = FACTIONS.length, R = KS(12), H2 = 2 * MAP_H - 1; let W = __ccM; if (W.g !== G || W.n !== n) W = __ccM = { g: G, n, no: new Map() };
+  const falta = new Uint8Array(n); let hay = false;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (!G.contact[a][b] && G.fac[a].alive && G.fac[b].alive) { falta[a] = falta[b] = 1; hay = true; }
+  if (!hay) return;
+  const h1 = new Int32Array(n).fill(17), h2 = new Int32Array(n).fill(91), pts = new Array(n);
+  const suma = (o, x, y) => { if (!falta[o]) return; const k = y * 4096 + x; h1[o] = Math.imul(h1[o] ^ k, 16777619); h2[o] = Math.imul(h2[o] + k, 1597334677) ^ (h2[o] >>> 13); };
+  for (const u of G.units) suma(u.owner, u.x, u.y);
+  for (const c of G.cities) suma(c.owner, c.x, c.y);
+  const puntos = (o) => { if (pts[o]) return pts[o]; const vis = new Set(), P = pts[o] = [], mete = (x, y) => { const k = y * 4096 + x; if (!vis.has(k)) { vis.add(k); P.push(x, y); } }; for (const u of G.units) if (u.owner === o) mete(u.x, u.y); for (const c of G.cities) if (c.owner === o) mete(c.x, c.y); return P; };
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
     if (G.contact[a][b] || !G.fac[a].alive || !G.fac[b].alive) continue;
-    let met = false; const A = pts[a], B = pts[b];
+    const q = a * n + b, ya = W.no.get(q); if (ya && ya[0] === h1[a] && ya[1] === h2[a] && ya[2] === h1[b] && ya[3] === h2[b]) continue;
+    let met = false; const A = puntos(a), B = puntos(b);
     for (let i = 0; i < A.length && !met; i += 2) { const x = A[i], y = A[i + 1];
       for (let j = 0; j < B.length; j += 2) { let dx = Math.abs(x - B[j]); if (dx > HALF_W) dx = MAP_W - dx; const s = y + B[j + 1];
         if ((dx <= R && Math.abs(y - B[j + 1]) <= R) || ((s < R || H2 - s <= R) && cheb(x, y, B[j], B[j + 1]) <= R)) { met = true; break; } } }
-    if (met) contactBetween(a, b);
+    if (met) contactBetween(a, b); else W.no.set(q, [h1[a], h2[a], h1[b], h2[b]]);
   }
 }
 
@@ -2411,15 +2430,9 @@ function exploreStep(u) {
   if (!__cH(u.owner)) { u.order = null; return; }
   for (let round = 0; round < 4 && u.mp > 0 && !u.dead; round++) {
     const start = gi(u.x, u.y);
-    const { dist, prev } = dijkstra(start, unitPassable(u, -1), 2400);
-    let best = -1, bd = 1e9;
-    for (let i = 0; i < MAP_W * MAP_H; i++) {
-      if (i === start || dist[i] >= bd || !G.explored[i]) continue;
-      const x = i % MAP_W, y = (i / MAP_W) | 0;
-      let edge = false;
-      for (const [dx, dy] of DIRS8) { const nx = x + dx, ny = y + dy; if (inB(nx, ny) && !G.explored[gi(nx, ny)]) { edge = true; break; } }
-      if (edge) { bd = dist[i]; best = i; }
-    }
+    let best = -1, bd = 1e9; const EX = G.explored; if (!__NB) dijkstra(0, () => -1, 0);
+    const orilla = (i) => { const x = i % MAP_W, y = (i / MAP_W) | 0; for (const [dx, dy] of DIRS8) { const ny = y + dy; if (inB(x + dx, ny) && !EX[gi(x + dx, ny)]) return true; } return false; };
+    const { prev } = dijkstra(start, UNITS[u.type].kind === 'sea' ? seaPass(u) : landWay(u), 2400, undefined, (c, d) => { if (d > bd) return true; if (c !== start && EX[c] && (best < 0 || c < best) && orilla(c)) { bd = d; best = c; } return false; }, true);
     if (best < 0) {
       u.order = null; u.sleep = true;
       note(u.owner, `${UNITS[u.type].n}: exploración terminada, no queda nada accesible por descubrir.`, u.x, u.y);
@@ -2498,18 +2511,23 @@ function __pintaLam(ctx, di, a) { if (!__lamina(ctx, a)) return di.apply(ctx, a)
 // figuras y edificios: se guarda la lámina ya reducida al tamaño exacto en que se ve, con la misma calidad alta de siempre (un tamaño
 // nuevo se pinta directo; si se repite, se guarda). Máximo 12 millones de puntos guardados: se quita lo que lleva más tiempo sin usarse
 const __FJ = { id: new WeakMap(), n: 0, m: new Map(), px: 0, v: new Map() };
-function __pintaFiltro(ctx, di, a, F) {   // figura con contorno o realce (filtros): se guarda ya filtrada, al doble de tamaño, y se pinta sin filtro
-  const im = a[0], n = a.length, o = n === 9 ? 4 : 0, t = ctx.getTransform(), kx = Math.hypot(t.a, t.b), ky = Math.hypot(t.c, t.d), W = Math.abs(a[o + 3]) * kx, H = Math.abs(a[o + 4]) * ky;
-  if (!(W >= 4 && H >= 4 && W <= 420 && H <= 420) || !(a[o + 3] > 0 && a[o + 4] > 0)) return di.apply(ctx, a);
-  const w = Math.max(2, Math.round(W / 2) * 2), h = Math.max(2, Math.round(H / 2) * 2), P = 12; let id = __FJ.id.get(im); if (!id) __FJ.id.set(im, id = ++__FJ.n);
-  const k = id + ':' + (im.naturalWidth || im.width) + ':' + w + ':' + h + F + (n === 9 ? a[1] + ',' + a[2] + ',' + a[3] + ',' + a[4] : ''); let c = __FJ.m.get(k);
+/* [fluidez] figuras */
+const __conSombra = ctx => ctx.shadowBlur > 0 && ctx.shadowColor !== 'rgba(0, 0, 0, 0)';
+function __pintaFiltro(ctx, di, a, F) {   // figura con filtro o sombra difuminada: se guarda ya hecha y se pinta sin ellos. El tamaño va por escalones (al acercar no se rehace en cada fotograma)
+  const im = a[0], n = a.length, o = n === 9 ? 4 : 0, t = ctx.getTransform(), W = Math.abs(a[o + 3]) * Math.hypot(t.a, t.b), H = Math.abs(a[o + 4]) * Math.hypot(t.c, t.d), som = __conSombra(ctx);
+  if (!(W >= 4 && H >= 4 && W <= 1600 && H <= 1600) || !(a[o + 3] > 0 && a[o + 4] > 0) || som && (ctx.shadowOffsetX || ctx.shadowOffsetY)) return di.apply(ctx, a);
+  const mx = Math.max(W, H), e = Math.ceil(Math.log2(mx) * 5 - .02), G = 2 ** (e / 5), bl = /blur\(([\d.]+)px\)/.exec(F), dif = bl && +bl[1] >= .7 && mx > 90;
+  const R = G / mx * (dif ? +bl[1] >= 1 ? .6 : .8 : G <= 240 ? 2 : G <= 420 ? 1.5 : 1.1), f = R, w = Math.max(2, Math.round(W * R)), h = Math.max(2, Math.round(H * R)), sb = som ? ctx.shadowBlur : 0, sc = som ? ctx.shadowColor : '';
+  let id = __FJ.id.get(im); if (!id) __FJ.id.set(im, id = ++__FJ.n);
+  const k = id + ':' + (im.naturalWidth || im.width) + ':' + e + ':' + Math.round(W / H * 40) + F + (som ? Math.round(sb * 2 / mx * 60) + sc : '') + (n === 9 ? a[1] + ',' + a[2] + ',' + a[3] + ',' + a[4] : ''); let c = __FJ.m.get(k);
   if (!c) {
-    c = __lz(); c.width = w * 2 + P * 2; c.height = h * 2 + P * 2; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = F.replace(/([0-9]*[.]?[0-9]+)px/g, (m, v) => v * 2 + 'px');
-    if (n === 9) g.drawImage(im, a[1], a[2], a[3], a[4], P, P, w * 2, h * 2); else g.drawImage(im, P, P, w * 2, h * 2); __FJ.px += c.width * c.height;
-    for (const [q, e] of __FJ.m) { if (__FJ.px <= 12e6) break; __FJ.m.delete(q); __FJ.px -= e.width * e.height; }
+    const P = Math.ceil((3 + sb * 1.5 + (bl ? +bl[1] * 3 : 0)) * f); c = __lz(); c.width = w + P * 2; c.height = h + P * 2; c.__p = [P, w, h]; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    if (F !== 'none') g.filter = F.replace(/([0-9]*[.]?[0-9]+)px/g, (m, v) => v * f + 'px'); if (som) { g.shadowBlur = sb * f; g.shadowColor = sc; }
+    if (n === 9) g.drawImage(im, a[1], a[2], a[3], a[4], P, P, w, h); else g.drawImage(im, P, P, w, h); __FJ.px += c.width * c.height;
+    for (const [q, x] of __FJ.m) { if (__FJ.px <= 18e6) break; __FJ.m.delete(q); __FJ.px -= x.width * x.height; }
   } else __FJ.m.delete(k);
-  __FJ.m.set(k, c); const ux = a[o + 3] / (w * 2), uy = a[o + 4] / (h * 2), q = ctx.imageSmoothingQuality; ctx.filter = 'none'; ctx.imageSmoothingQuality = 'low';
-  try { return di.call(ctx, c, a[o + 1] - P * ux, a[o + 2] - P * uy, c.width * ux, c.height * uy); } finally { ctx.filter = F; ctx.imageSmoothingQuality = q; }
+  __FJ.m.set(k, c); const [P, cw, ch] = c.__p, ux = a[o + 3] / cw, uy = a[o + 4] / ch, q = ctx.imageSmoothingQuality; if (F !== 'none') ctx.filter = 'none'; if (som) ctx.shadowColor = 'transparent'; ctx.imageSmoothingQuality = 'low';
+  try { return di.call(ctx, c, a[o + 1] - P * ux, a[o + 2] - P * uy, c.width * ux, c.height * uy); } finally { if (F !== 'none') ctx.filter = F; if (som) ctx.shadowColor = sc; ctx.imageSmoothingQuality = q; }
 }
 const __TN = new WeakMap();
 function __tono(im, F) {
@@ -2521,7 +2539,7 @@ function __pintaTono(ctx, di, a) {   // a = argumentos de drawImage con la lámi
   a[0] = __tono(im, F); ctx.filter = 'none'; try { return __pintaFija(ctx, di, a); } finally { ctx.filter = F; }
 }
 function __pintaFija(ctx, di, a) {
-  if (ctx.filter && ctx.filter !== 'none' && ctx.getTransform && (a.length === 5 || a.length === 9) && (__esLz(a[0]) ? a[0].width : a[0] instanceof HTMLImageElement && a[0].naturalWidth)) return __pintaFiltro(ctx, di, a, ctx.filter);
+  if ((ctx.filter && ctx.filter !== 'none' || __conSombra(ctx)) && ctx.getTransform && (a.length === 5 || a.length === 9) && (__esLz(a[0]) ? a[0].width : a[0] instanceof HTMLImageElement && a[0].naturalWidth)) return __pintaFiltro(ctx, di, a, ctx.filter);
   const im = a[0], n = a.length; if (!(__esLz(im)) || n !== 5 && n !== 9 || !im.width || !ctx.imageSmoothingEnabled || ctx.imageSmoothingQuality === 'low' || !ctx.getTransform || (ctx.filter && ctx.filter !== 'none')) return di.apply(ctx, a);
   const t = ctx.getTransform(), o = n === 9 ? 4 : 0, dw = a[o + 3] * t.a, dh = a[o + 4] * t.d; if (t.b || t.c || !(dw >= 2 && dh >= 2) || dw > (n === 9 ? a[3] : im.width) || dh > (n === 9 ? a[4] : im.height)) return di.apply(ctx, a);
   let id = __FJ.id.get(im); if (!id) __FJ.id.set(im, id = ++__FJ.n); const k = id + ':' + im.width + ':' + Math.round(dw * 8) + ':' + Math.round(dh * 8) + (n === 9 ? ':' + a[1] + ',' + a[2] + ',' + a[3] + ',' + a[4] : '');
@@ -2547,8 +2565,8 @@ function dijkstra(start, passable, maxCost, target, fin, pool) {
   if (!__NB) { __nbInit(); __D0 = new Float64Array(MAP_W * MAP_H).fill(1e9); __P0 = new Int32Array(MAP_W * MAP_H).fill(-1); }
   const NB = __NB, K = [], V = []; let dist, prev, T = null;
   if (pool) {   // matrices reutilizadas: el resultado vale hasta la siguiente búsqueda de este tipo
-    if (!__PD) { __PD = __D0.slice(); __PP = __P0.slice(); }
-    T = __PT; dist = __PD; prev = __PP; for (let q = 0; q < T.length; q++) { dist[T[q]] = 1e9; prev[T[q]] = -1; } T.length = 0; T.push(start);
+    if (pool === true) pool = __PT.o || (__PT.o = { D: __D0.slice(), P: __P0.slice(), T: __PT }); else if (!pool.D) { pool.D = __D0.slice(); pool.P = __P0.slice(); pool.T = []; }
+    T = pool.T; dist = pool.D; prev = pool.P; for (let q = 0; q < T.length; q++) { dist[T[q]] = 1e9; prev[T[q]] = -1; } T.length = 0; T.push(start);
   } else { dist = __D0.slice(); prev = __P0.slice(); }
   let cut = false;
   dist[start] = 0; K.push(0); V.push(start);
@@ -2719,7 +2737,7 @@ function worldUpdate() {
   for (const u of G.units) if (UNITS[u.type].sub && G.cities.some(c => c.owner === u.owner && c.bld.puerto && cheb(c.x, c.y, u.x, u.y) <= 1)) u.msl = UNITS[u.type].missiles;
   // curación
   for (const u of G.units) {
-    if (!u.moved && u.hp < HP_MAX) {
+    if (!u.moved && u.hp < HP_MAX && !(u.trm >= G.turn - 1)) {
       const inCity = G.cmap.has(gi(u.x, u.y)) || (UNITS[u.type].kind === 'air' && isAirBase(u.owner, gi(u.x, u.y)));
       u.hp = Math.min(HP_MAX, u.hp + (inCity ? 3 : 1) + (u.fort ? 1 : 0));
     }
@@ -4266,7 +4284,7 @@ function aiImprove(u, key) {
 // reserva de objetivos: dos obreros no van a la misma casilla en el mismo turno
 function wClaim(i, u) { const c = G._wc && G._wc.t === G.turn ? G._wc : (G._wc = { t: G.turn, m: new Map() }); const o = c.m.get(i); if (o != null && o !== u.id) return false; c.m.set(i, u.id); return true; }
 function wTaken(i, u) { const c = G._wc; if (!c || c.t !== G.turn) return false; const o = c.m.get(i); return o != null && o !== u.id; }
-let __wdj = [];   // solo los últimos obreros: antes cada uno guardaba el suyo hasta la partida siguiente
+let __wdP = [{}, {}, {}, {}, {}, {}], __wdj = [];   // solo los últimos obreros: antes cada uno guardaba el suyo hasta la partida siguiente
 function landWay(u) {
   const U = UNITS[u.type]; if (u.envoy || !U || U.kind === 'sea' || U.kind === 'air') return unitPassable(u, -1);
   const f = u.owner, TR = G.terrain, UM = G.umap, CM = G.cmap, HZ = G.hz, LK = G.lk, RD = G.road, TO = G.tileOwner, ok = []; if (!__OC || __OC.length !== TR.length || __OS > 2e9) { __OC = new Int32Array(TR.length); __OS = 0; }
@@ -4281,7 +4299,7 @@ function landWay(u) {
   };
 }
 function wDijkstra(u, lim, fin) { const here = gi(u.x, u.y), k = __wdj.findIndex(o => o.u === u); if (k >= 0) { const o = __wdj[k]; if (o.t === G.turn && o.h === here) return o.r; __wdj.splice(k, 1); }
-  const r = dijkstra(here, landWay(u), lim || 300, undefined, fin, true); if (!r.cut) { r.dist = r.dist.slice(); r.prev = r.prev.slice(); __wdj.push({ u, t: G.turn, h: here, r }); if (__wdj.length > 4) __wdj.shift(); } return r; }
+  const r = dijkstra(here, landWay(u), lim || 300, undefined, fin, __wdP[0]); if (!r.cut) { __wdP.push(__wdP.shift()); __wdj.push({ u, t: G.turn, h: here, r }); if (__wdj.length > 4) __wdj.shift(); } return r; }
 
 // 1) limpiar los daños (escombros, cieno, ceniza, contaminación) de las tierras propias: es lo primero que hace un obrero automático
 function aiClean(u) {
@@ -6204,6 +6222,7 @@ function startIsoScene(c, mine) {
   const items = Object.keys(c.bld).slice(0, slots.length).map((k, i) => ({ key: k, sl: slots[i], n: bName(c, k), fr: 1, tx: slots[i].tx, ty: slots[i].ty, tk: slots[i].tx + ',' + slots[i].ty }));
   let prog = null;
   if (c.build && c.build.kind === 'building' && BLD_ART[BLD_ALIAS[c.build.key] || c.build.key] && items.length < slots.length) { const wl = false, fr = Math.min(1, c.stock / Math.max(1, cityItemCost(c, 'building', c.build.key))); prog = { key: c.build.key, sl: slots[items.length], tx: slots[items.length].tx, ty: slots[items.length].ty, tk: slots[items.length].tx + ',' + slots[items.length].ty, n: itemName(c, 'building', c.build.key), fr: Math.max(.1, fr), pct: Math.round(fr * 100) }; items.push(prog); }
+  const conObras = window.__cvObras ? items.concat(__cvObras(c, tiles, near, slots)) : items;   /* [carretas_obras] */
   // casas alrededor del centro según el tamaño; barcos en el agua; paseantes por los caminos
   const streetLines = [], fieldQuads = [], streetQuad = {};
   const hr = mulberry32(c.id * 131 + 7), pal = CV_PAL[famKey(fac.key)] || CV_PAL.cat, houses = [], wlk = [], boats = [];
@@ -6319,7 +6338,7 @@ function startIsoScene(c, mine) {
     // edificios y vegetación (de atrás hacia delante)
     for (const w2 of wlk) { const L = w2.path, tt = (Math.max(0, time) * w2.sp * 4 + w2.ph) % 2, f0 = tt > 1 ? 2 - tt : tt, pos = f0 * (L.length - 1), k0 = Math.min(L.length - 2, Math.floor(pos)), fr = pos - k0; w2.sl.x = L[k0][0] + (L[k0 + 1][0] - L[k0][0]) * fr; w2.sl.y = L[k0][1] + (L[k0 + 1][1] - L[k0][1]) * fr + 1; }
     const badges = []; let obrasT = null;
-    const order = items.concat(props, houses, boats, wlk, window.__cvStandF ? window.__cvStandF(items) : []).sort((p, q) => p.sl.y - q.sl.y);   /* [mejoras_maqueta] montes de pie en el mismo orden */
+    const order = conObras.concat(props, houses, boats, wlk, window.__cvStandF ? window.__cvStandF(conObras) : []).sort((p, q) => p.sl.y - q.sl.y);   /* [mejoras_maqueta] montes de pie en el mismo orden */
     for (const it of order) {
       if (it.stand) { it.draw(g); continue; }   /* [mejoras_maqueta] */
       if (it.unit) { const sel = UI.sel === it.unit; g.fillStyle = 'rgba(15,10,6,.38)'; g.beginPath(); g.ellipse(it.sl.x, it.sl.y + 1, 20, 7, 0, 0, 7); g.fill(); g.strokeStyle = fac.color; g.lineWidth = 2.4; g.beginPath(); g.ellipse(it.sl.x, it.sl.y + 1, 20, 7, 0, 0, 7); g.stroke();
@@ -7120,7 +7139,7 @@ function histCanvas(key, w, h, fb) {
     const vg = g.createRadialGradient(w / 2, h / 2, h * .35, w / 2, h / 2, h * .9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = vg; g.fillRect(0, 0, w, h); };
   if (HIST_IMG[key]) {
     if (_histLoaded[key]) paint(_histLoaded[key]);
-    else { fb ? fb(c) : evScene(c, key); const im = new Image(); im.onload = () => { _histLoaded[key] = im; paint(im); }; im.src = HIST_IMG[key]; }
+    else { g.fillStyle = '#15171c'; g.fillRect(0, 0, w, h); const im = new Image(); im.onload = () => { _histLoaded[key] = im; paint(im); if (c.__fin) c.__fin(im); }; im.onerror = () => { fb ? fb(c) : evScene(c, key); }; im.src = HIST_IMG[key]; }
   } else (fb || ((cc) => evScene(cc, key)))(c);
   return c;
 }
@@ -10614,7 +10633,7 @@ function drawPass(shift) {/*fluidez*/
     const L = P[P.length - 1]; ctx.fillStyle = UI.dragPath.ok ? '#ffe066' : '#ef5350'; ctx.beginPath(); ctx.arc(sx(L[0]) + ts / 2, sy(L[1]) + ts / 2, Math.max(4, ts * .28), 0, 7); ctx.fill(); ctx.restore();
   }
   if (UI.selTile) { const vcF = window.__BB && window.__BB.on && ts >= 54, vcI = gi(UI.selTile.x, UI.selTile.y); if (!vcF) { ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2; ctx.strokeRect(sx(UI.selTile.x) + 1, sy(UI.selTile.y) + 1, ts - 2, ts - 2); } else if (!G.cmap.get(vcI) && !G.umap.get(vcI)) { ctx.save(); ctx.globalAlpha = .7; ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = Math.max(1.2, ts * .018); ctx.lineJoin = 'round'; const m = ts * .08; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(sx(UI.selTile.x) + m, sy(UI.selTile.y) + m, ts - 2 * m, ts - 2 * m, ts * .14); else ctx.rect(sx(UI.selTile.x) + m, sy(UI.selTile.y) + m, ts - 2 * m, ts - 2 * m); ctx.stroke(); ctx.restore(); } }
-  if (UI.hover) { { const hx = sx(UI.hover.x) + ts / 2, hy = sy(UI.hover.y) + ts / 2; ctx.save(); ctx.beginPath(); ctx.ellipse(hx, hy, ts * 0.46, ts * 0.34, 0, 0, 7); ctx.fillStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.16)' : 'rgba(255,240,200,.10)'; ctx.fill(); ctx.strokeStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.75)' : 'rgba(255,240,200,.45)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); } }
+  if (UI.hover && !(window.__BB && __BB.on)) { { const hx = sx(UI.hover.x) + ts / 2, hy = sy(UI.hover.y) + ts / 2; ctx.save(); ctx.beginPath(); ctx.ellipse(hx, hy, ts * 0.46, ts * 0.34, 0, 0, 7); ctx.fillStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.16)' : 'rgba(255,240,200,.10)'; ctx.fill(); ctx.strokeStyle = UI.mode === 'goto' ? 'rgba(128,222,234,.75)' : 'rgba(255,240,200,.45)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); } }
 }
 
 const MM = { base: null, data: null, t: 0, rgb: null, lon0: null, lat0: 15, last: 0, rot: false };
@@ -10692,7 +10711,7 @@ function loop() {
   if (UI.dirty && !window.__btTapa) { UI.dirty = false; draw(); }
   requestAnimationFrame(loop);
 }
-setInterval(() => { if (UI.sel && !UI.sel.dead) { UI.blink++; if (!(window.__VC && __VC.anda && __VC.anda())) UI.dirty = true; } }, 450);   /* [campo_vivo] andando, el aro late en la capa de figuras */
+setInterval(() => { if (UI.sel && !UI.sel.dead) { UI.blink++; if (!(window.__VC && __VC.anda && (__VC.anda() || __VC.z)) && (UI.blink % 6 === 0 || !(window.__campoFijo && __campoFijo()))) UI.dirty = true; } }, 450);   /* [campo_vivo] andando, el aro late en la capa de figuras */
 
 // ---------- panel lateral ----------
 function bName(c, key) { return key === 'templo' ? FACTIONS[c.owner].temple : BUILDINGS[key].n; }
@@ -11270,6 +11289,11 @@ function startGame(opts) {
   if (E > 0) evPush({ kind: 'ev_olimpiadas', img: 'ev_olimpiadas', kicker: 'Comienza una época', title: ERAS[E].n, text: `${ERA_TXT[E]}\n\nGobiernas ${FACTIONS[G.human].name}${FACTIONS[G.human].leader ? ', bajo el liderazgo de ' + FACTIONS[G.human].leader : ''}.` });
   showAdvice();
 }
+function __abriendo(f, mal) {
+  const d = document.createElement('div'); d.id = 'abriendo'; d.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;background:#000f08;color:#f3e4c4;font:28px Georgia,serif;letter-spacing:.06em'; d.textContent = window.IMP_LANG === 'en' ? 'Opening your game…' : 'Abriendo la partida…';
+  document.body.appendChild(d); const fuera = () => d.remove();
+  requestAnimationFrame(() => setTimeout(() => { try { f(); } catch (e) { fuera(); mal(e); return; } requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(fuera, 0))); setTimeout(fuera, 8000); }, 20));
+}
 function initAfterLoad(fresh) {
   G.sfx = sfx;
   if (!fresh) for (let f = 0; f < FACTIONS.length - 1; f++) applySkin(f, G.fac[f].era != null ? G.fac[f].era : eraOf(f));
@@ -11312,12 +11336,12 @@ function setupInput() {
         UI.drag.unitDrag = true;
         const [hx, hy] = tileAtPx(px, py), key = hx + ',' + hy;
         if (UI.drag.key !== key && inB(hx, hy)) { UI.drag.key = key; const u = UI.drag.unit; const p = cheb(u.x, u.y, hx, hy) > 0 ? findPath(u, hx, hy) : null; UI.dragPath = p ? { pts: [[u.x, u.y]].concat(p.map(i => [i % MAP_W, Math.floor(i / MAP_W)])), ok: true } : { pts: [[u.x, u.y], [hx, hy]], ok: false }; UI.dirty = true; }
-      } else if (UI.drag.moved) { UI.cam.x = UI.drag.cx - dx / UI.cam.ts; UI.cam.y = UI.drag.cy - dy / UI.cam.ts; clampCam(); UI.dirty = true; }
+      } else if (UI.drag.moved && !(window.__campoMueve && __campoMueve(UI.drag.cx - dx / UI.cam.ts, UI.drag.cy - dy / UI.cam.ts))) { UI.cam.x = UI.drag.cx - dx / UI.cam.ts; UI.cam.y = UI.drag.cy - dy / UI.cam.ts; clampCam(); UI.dirty = true; }
     }
     if (px >= 0 && py >= 0 && px < r.width && py < r.height && !(window.__fichaBajo && __fichaBajo(e))) {
       const [x, y] = tileAtPx(px, py);
       if (!UI.hover || UI.hover.x !== x || UI.hover.y !== y) {
-        UI.hover = inB(x, y) ? { x, y } : null; UI.dirty = true;
+        if (window.__campoFijo && __campoFijo(1)) { if (UI.drag && UI.drag.moved) return; UI.hover = inB(x, y) ? { x, y } : null; window.__BB.sig = ''; } else { UI.hover = inB(x, y) ? { x, y } : null; UI.dirty = true; }   /* [fluidez] */
         if (UI.hover) {
           const i = gi(x, y);
           if (!isExplored(i)) setStatus('Territorio inexplorado');
@@ -11386,6 +11410,7 @@ function setupInput() {
     if (e.timeStamp - (window.__btTk || -9e9) < 900) { window.__btTk = performance.now(); return; }   // aún se pulsaban teclas de la batalla
     const k = e.key.toLowerCase(), u = UI.sel && !UI.sel.dead ? UI.sel : null;
     const pan = 2;
+    if (/^Arrow/.test(e.key) && window.__campoFlecha && __campoFlecha(e.key)) { e.preventDefault(); return; }   /* [fluidez] */
     if (e.key === 'ArrowLeft') { UI.cam.x -= pan; clampCam(); UI.dirty = true; e.preventDefault(); return; }
     if (e.key === 'ArrowRight') { UI.cam.x += pan; clampCam(); UI.dirty = true; e.preventDefault(); return; }
     if (e.key === 'ArrowUp') { UI.cam.y -= pan; clampCam(); UI.dirty = true; e.preventDefault(); return; }
@@ -11442,7 +11467,7 @@ function showSlots(fromStart) {
       document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const n = +b.dataset.sv; if (slotMeta(n) && !b.__ok) return ask(b, '¿Sobrescribir esta partida?', 'Sí, sobrescribir', () => { b.__ok = 1; b.onclick(); }); const ok = doSave(n); $('sl-msg').textContent = ok ? 'Partida guardada en la ranura ' + n + '.' : 'No se pudo guardar (almacenamiento lleno o bloqueado).'; $('sl-list').innerHTML = rows(); bind(); fitModal(); });
       document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const n = +b.dataset.dl; if (!b.__ok) return ask(b, '¿Borrar esta partida?', 'Sí, borrar', () => { b.__ok = 1; b.onclick(); }); try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(slotKey(n) + '.meta'); } catch (e) { /* ok */ } $('sl-list').innerHTML = rows(); bind(); fitModal(); });
       document.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => { const n = b.dataset.ld === 'A' ? 'A' : +b.dataset.ld, str = (() => { try { return localStorage.getItem(slotKey(n)); } catch (e) { return null; } })();
-        closeModal(); try { deserializeGame(str); initAfterLoad(); } catch (e) { console.error(e); showModal('<h2>Error</h2><p>No se pudo cargar esa partida.</p><div class="mrow"><button class="btn primary" id="m-close">Cerrar</button></div>', () => { $('m-close').onclick = closeModal; }); } });
+        closeModal(); __abriendo(() => { deserializeGame(str); initAfterLoad(); }, (e) => { console.error(e); showModal('<h2>Error</h2><p>No se pudo cargar esa partida.</p><div class="mrow"><button class="btn primary" id="m-close">Cerrar</button></div>', () => { $('m-close').onclick = closeModal; }); }); });
     };
     bind(); try { __slFile(fromStart, () => { $('sl-list').innerHTML = rows(); bind(); fitModal(); }); } catch (e) { console.error(e); } $('sl-back').onclick = () => { closeModal(); if (fromStart) showStart(); };/*partidas_archivo*/
   }, true);
@@ -11496,12 +11521,13 @@ window.addEventListener('load', () => {
 (function () {
   let raf = 0;
   const pass = (root, floor) => {
-    if (!root) return; const els = root.querySelectorAll('*');
+    if (!root) return; const els = root.querySelectorAll('*'), sube = [];
     for (const e of els) {
       const t = e.tagName; if (t === 'CANVAS' || t === 'SVG' || t === 'path' || t === 'IMG' || t === 'SCRIPT' || t === 'STYLE') continue;
       if (!e.firstChild || ![...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) continue;
-      const fs = parseFloat(getComputedStyle(e).fontSize); if (fs && fs < floor) e.style.setProperty('font-size', floor + 'px', 'important');
+      const fs = parseFloat(getComputedStyle(e).fontSize); if (fs && fs < floor) sube.push(e);
     }
+    for (const e of sube) e.style.setProperty('font-size', floor + 'px', 'important');
   };
   const run = () => { raf = 0; pass(document.getElementById('modal-box'), 14); pass(document.getElementById('side'), 13.5); pass(document.getElementById('topbar'), 13.5); pass(document.getElementById('log'), 13.5); if (typeof UI !== 'undefined' && UI.modal && typeof fitModal === 'function') fitModal(); };
   const sched = () => { if (!raf) raf = requestAnimationFrame(run); };
@@ -11973,7 +11999,7 @@ function progOnWin() {
     return o;
   };
 })();
-try { (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => { try { generateWorld(1492); } catch (e) { /* ok */ } }, { timeout: 4000 }); } catch (e) { /* ok */ }
+/* el mundo base se prepara al final del archivo: [partida_grande] */
 
 // Vista previa del combate al pasar el cursor sobre un enemigo con una unidad militar seleccionada
 function attackPreview(x, y) {
@@ -14561,9 +14587,9 @@ function wonderTurn2() {
     if (!G.proj || ts < 7) return;
     for (const id in G.proj) {
       const s = G.proj[id], p = PRJ_BY[id]; if (s.st !== 'done' || !p || p.kind !== 'W') continue;
-      const [x, y] = prjTile(p); if (!G.explored[gi(x, y)]) continue;
+      const [x, y] = prjTile(p); if (!G.explored[gi(x, y)] || !__obraEnCampo(id, ts) /*[carretas_obras]*/) continue;
       const cx = sx(x) + ts / 2, cy = sy(y) + ts / 2; if (cx < -40 || cy < -40 || cx > ctx.canvas.width / (window.__lq || 1) + 40 || cy > ctx.canvas.height / (window.__lq || 1) + 40) continue;
-      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const VO = window.__vcObra && window.__vcObra(im, ts), w = VO ? VO.w : Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth, ox = VO ? VO.ox * w : 0, oy = VO ? cy + ts * .3 - h * VO.y1 : cy - h * .72; WH.push({ id, cx, cy: VO ? oy + h * .55 : cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); if (VO) g.filter = VO.f; else { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; } g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2 - ox, oy, w, h); g.restore(); }; if (!(VO ? VO.q(ctx, cx, cy + ts * .3, _wd) : window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); if (VO) continue; ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
+      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const VO = window.__vcObra && window.__vcObra(im, ts), w = VO ? VO.w : Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth, ox = VO ? VO.ox * w : 0, oy = VO ? cy + ts * .3 - h * VO.y1 : cy - h * .72; WH.push({ id, cx, cy: VO ? oy + h * .55 : cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); { const a = __obraEnCampo(id, ts); if (a < 1) g.globalAlpha *= a; } /*[carretas_obras]*/ if (VO) g.filter = VO.f; else { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; } g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2 - ox, oy, w, h); g.restore(); }; if (!(VO ? VO.q(ctx, cx, cy + ts * .3, _wd) : window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); if (VO) continue; ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
       const r = Math.max(10, Math.min(60, ts * .62)); WH.push({ id, cx, cy, r: r + 4 }); const ini = p.n.replace(/^(La |El |Los |Las )/, '').split(/\s+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || p.n[0];
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#17191e'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
       ctx.lineWidth = 2; ctx.strokeStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = '#d9a93f'; ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, 7); ctx.stroke();
@@ -15687,7 +15713,9 @@ function lootButtons(u, row) {
     g.putImageData(id, 0, 0); c.complete = true; c.naturalWidth = w; c.naturalHeight = h; return c;
   }
   window.__cleanSprite = clean;
-  setInterval(() => { try { for (const k in UNEW_IMG) { const L = UNEW_IMG[k]; for (let i = 0; i < L.length; i++) { const im = L[i]; if (im && !done.has(im) && im.complete && im.naturalWidth) { const c = clean(im); done.add(c); L[i] = c; } } } } catch (e) { /* ok */ } }, 400);
+  const limpia = (ms) => { const t = performance.now(); try { for (const k in UNEW_IMG) { const L = UNEW_IMG[k]; for (let i = 0; i < L.length; i++) { const im = L[i]; if (im && !done.has(im) && im.complete && im.naturalWidth) { const c = clean(im); done.add(c); L[i] = c; if (performance.now() - t > ms) return true; } } } } catch (e) { /* ok */ } return false; };
+  const turno = () => setTimeout(turno, limpia(10) ? 40 : 400); setTimeout(turno, 400);
+  setTimeout(() => { const o = window.initAfterLoad; if (typeof o === 'function') window.initAfterLoad = function () { limpia(1e9); return o.apply(this, arguments); }; }, 0);   // al entrar en la partida, todas limpias
 })();
 
 // ====== estilo de mapa por defecto: N1 variante F3 (relieve marcado, color vivo y frío, carreteras finas) ======
@@ -17304,10 +17332,9 @@ function stkView(B, S, hs, mode) {
     bar = document.createElement('div'); bar.className = 'bt-ord'; bar.style.cssText = 'position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:10px;align-items:flex-end';
     const help = document.createElement('div'); help.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:96px;width:70%;text-align:center;font:14px Georgia,serif;color:#e9e3d2;background:linear-gradient(#1a1c22,#121418);border:1px solid #8f7b45;padding:8px 12px;display:none'; ov.appendChild(help);
     const sz = Math.round(Math.max(46, Math.min(58, cssW / 16)));
-    for (const id of S.avail) { const w0 = document.createElement('div'); w0.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:3px'; const b = document.createElement('button'); b.dataset.ord = id; b.title = ORDER_NAME[id];
+    for (const id of S.avail) { const w0 = document.createElement('div'); w0.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:3px'; const b = document.createElement('button'); b.dataset.ord = id; b.title = ORDER_HELP[id] || ORDER_NAME[id];
       b.style.cssText = `width:${sz}px;height:${sz}px;border-radius:0;border:1px solid #8f7b45;background:linear-gradient(#1d2026,#121418);cursor:pointer;padding:0;box-shadow:inset 0 0 0 2px #121418,inset 0 0 0 3px rgba(217,169,63,.75)`;
       const c2 = document.createElement('canvas'); c2.width = c2.height = sz * 2; c2.style.cssText = `width:${sz}px;height:${sz}px;display:block`; drawOrderIcon(c2.getContext('2d'), id, sz, sz, sz * 1.25, '#efe3c4', '#e6c15a'); b.appendChild(c2);
-      b.onmouseenter = () => { help.textContent = ORDER_HELP[id] || ''; help.style.display = 'block'; }; b.onmouseleave = () => { help.style.display = 'none'; };
       b.onclick = e => { e.stopPropagation(); S.choose(id, performance.now()); }; const cap = document.createElement('span'); cap.style.cssText = 'display:none;font:600 12px Georgia,serif;color:#e9e3d2;text-shadow:0 1px 3px #000'; w0.appendChild(b); w0.appendChild(cap); bar.appendChild(w0); }
 
     ov.appendChild(bar);
@@ -17783,9 +17810,10 @@ const COVER_IMG="img/850f22f934236222.jpg";
   }
   window.lam13 = lamina;
   function fill() {
-    let left = 0;
-    for (const k in UNITS) { if (HIST_IMG['u_' + k]) continue; const d = lamina(k); if (d) HIST_IMG['u_' + k] = d; else if (UNEW_IMG[k] || k === 'obus') left++; }
-    if (left) setTimeout(fill, 800); else { try { _icoCache = {}; } catch (e) { } UI.dirty = true; }
+    const L = Object.keys(UNITS).filter((k) => !HIST_IMG['u_' + k]); let left = 0, q = 0;
+    const una = () => { const t = performance.now(); while (q < L.length) { const k = L[q++]; if (HIST_IMG['u_' + k]) continue; const d = lamina(k); if (d) HIST_IMG['u_' + k] = d; else if (UNEW_IMG[k] || k === 'obus') left++; if (performance.now() - t > 8) return setTimeout(una, 30); }
+      if (left) setTimeout(fill, 800); else { try { _icoCache = {}; } catch (e) { } UI.dirty = true; } };
+    una();
   }
   setTimeout(fill, 1200);
 
@@ -19876,7 +19904,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l66";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l67";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -20214,6 +20242,12 @@ window.IMP_VERSION="24l66";window.IMP_FORM={"action": "https://docs.google.com/f
     BB.Q.push({ ax, ay, f, hit, n: BB.Q.length }); return true;
   };
   // rótulos (nombre de ciudad): siempre por delante de todas las figuras
+  window.__campoFijo = () => !!(BB.on && BB.lastOn && !UI.polar && !UI.modal && UI.cam.ts >= 54 && document.body.classList.contains('ingame'));   /* [fluidez] campo a la vista: basta la capa de figuras */
+  function aro(g, gm, dpr) {   // casilla señalada, tumbada en el suelo
+    const h = UI.hover; if (!h || UI.cam.ts < 54) return; const ts = UI.cam.ts; let dx = h.x - UI.cam.x; dx -= Math.round((dx - gm.W / ts / 2) / MAP_W) * MAP_W; const X = (dx + .5) * ts, Y = (h.y - UI.cam.y + .5) * ts, ir = UI.mode === 'goto', a = fade(gm, Y + (window.__panY || 0)); if (a <= .01) return;
+    g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = a; g.beginPath(); for (let k = 0; k < 36; k++) { const w = k * Math.PI / 18, p = proj(gm, X + Math.cos(w) * ts * .46, Y + Math.sin(w) * ts * .34); if (!(p[2] > 0)) { g.restore(); return; } g.lineTo(p[0], p[1]); } g.closePath();
+    g.fillStyle = ir ? 'rgba(128,222,234,.16)' : 'rgba(255,240,200,.10)'; g.fill(); g.strokeStyle = ir ? 'rgba(128,222,234,.75)' : 'rgba(255,240,200,.45)'; g.lineWidth = 1.5; g.stroke(); g.restore();
+  }
   window.__bbLabel = function (ctx, ax, ay, f) {
     if (!BB.on || !ctx || ctx !== ctx2d || ctx.canvas !== mapEl()) return f(ctx);
     BB.Q.push({ ax, ay, f, top: 1, n: BB.Q.length });
@@ -20227,6 +20261,7 @@ window.IMP_VERSION="24l66";window.IMP_FORM={"action": "https://docs.google.com/f
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     c.style.left = gm.L + 'px'; c.style.top = gm.T + 'px'; c.style.width = gm.W + 'px'; c.style.height = gm.H + 'px';
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+    try { aro(g, gm, dpr); } catch (e) { }
     const __fx = window.__FXH ? window.__FXH.begin(gm, cw, ch, dpr) : null;
     const items = [];
     for (const it of BB.Q) {
@@ -21782,7 +21817,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
       case 'galeria': return [L('Cada etapa cumplida trae dos cuadros; cada 5 victorias o cada maravilla, uno. Aquí cuelgan tu soberano, los grandes personajes que surgen en tu reino, los retratos que regalan las embajadas de los pueblos que conoces y los que encargas con oro.', 'Each completed stage brings two paintings; every 5 victories or each wonder, one. Here hang your sovereign, the great figures who rise in your realm, portraits gifted by the embassies of peoples you know, and those you commission with gold.'), ['goal']];
       case 'jardines': return [L(`Tienes ${V.v.jardines} ${V.v.jardines === 1 ? 'especie' : 'especies'} en el jardín: cada recurso nuevo (cultivo, ganado, pesca o piedra) que trabajes con un obrero, una colonia o comerciando añade una.`, `You have ${V.v.jardines} ${V.v.jardines === 1 ? 'species' : 'species'} in the garden: each new resource (crop, livestock, fish or stone) you work with a worker, a colony or by trade adds one.`), ['res', 'eco']];
       case 'trofeos': return [L('Gana batallas: cada ataque que elimina a los defensores o cada ataque enemigo rechazado suma una victoria.', 'Win battles: every attack that wipes out the defenders, or every enemy attack you repel, adds a victory.'), ['mil']];
-      case 'tesoros': return [(known ? L(`Lleva una unidad de tierra a una ruina y pulsa «Saquear ruinas». Conoces ${known} ${known === 1 ? 'ruina' : 'ruinas'} sin explorar.`, `Move a land unit onto a ruin and press "Loot ruins". You know ${known} unexplored ${known === 1 ? 'ruin' : 'ruins'}.`)
+      case 'tesoros': return [(known ? L(`Envía una tropa a una ruina: al llegar decides cómo registrarla. Conoces ${known} ${known === 1 ? 'ruina' : 'ruinas'} sin explorar.`, `Send troops to a ruin: on arrival you choose how to search it. You know ${known} unexplored ${known === 1 ? 'ruin' : 'ruins'}.`)
         : L('Explora: en las ruinas antiguas y en los campos de batalla aparecen objetos. Aún no conoces ninguna ruina sin explorar.', 'Explore: objects turn up in ancient ruins and on battlefields. You know no unexplored ruins yet.')), nr ? ['ruin'] : []];
       case 'saber': return [L('Descubre técnicas. Con 3 ciudades con biblioteca o universidad se añade una pieza más.', 'Discover techs. With 3 cities with a library or university one more piece is added.'), ['tech']];
       case 'capilla': return [L('Levanta templos (1 punto cada uno) y maravillas (2 puntos cada una).', 'Build temples (1 point each) and wonders (2 points each).'), ['works', 'cities']];
@@ -22243,7 +22278,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // colocación de todas las piezas de la sala, por páginas
   function coloca(id, pcs) {
     const P = [], pon = (pg, q) => { (P[pg] = P[pg] || []).push(q); }, wall = [], resto = {};
-    pcs.forEach((p, i) => { if (p.on === 'wall') wall.push({ i, ar: p.who ? .8 : p.tap ? .8 : 1.4 }); else if (id !== 'trofeos' || curLv < 4 || !hasArt(p.k)) (resto[p.on] = resto[p.on] || []).push(i); });   // la sala suntuosa ya trae sus estandartes: allí, solo los cuadros
+    pcs.forEach((p, i) => { if (p.on === 'wall') wall.push({ i, ar: p.ar ? p.ar : p.who ? .8 : p.tap ? .8 : 1.4 }); else if (id !== 'trofeos' || curLv < 4 || !hasArt(p.k)) (resto[p.on] = resto[p.on] || []).push(i); });   // la sala suntuosa ya trae sus estandartes: allí, solo los cuadros
     if (id === 'trofeos') pcs.forEach((p, i) => { if (hasArt(p.k)) wall.push({ i, ar: 1.4 }); });
     const rs = PARED[lamina(id)];
     if (rs && wall.length) { let k = 0, pg = 0; while (k < wall.length) { let n = Math.min(wall.length - k, 14); const min = id === 'trono' ? 120 : id === 'galeria' ? 92 : id === 'capilla' ? 60 : 70; while (n > 1 && caben(rs, wall.slice(k, k + n))[0] < min) n--; for (const q of caben(rs, wall.slice(k, k + n))[1]) pon(pg, Object.assign(q, { t: 'w' })); k += n; pg++; } }
@@ -22289,7 +22324,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     Object.keys(b).filter(k => UNITS[k] && hasArt('u_' + k)).sort((x, y) => b[y] - b[x]).slice(0, n).forEach(k => mas({ k: 'u_' + k, t: L('Victoria sobre ', 'Victory over ') + UNITS[k].n, s: L('Por tus victorias', 'For your victories'), txt: L(`Recuerda ${b[k] === 1 ? 'la tropa vencida' : 'las ' + b[k] + ' tropas vencidas'} en tus batallas.`, `It recalls the ${b[k] === 1 ? 'unit' : b[k] + ' units'} defeated in your battles.`) }));
   }
   // con objetos a la vista ya no está «sin construir», aunque falte para el primer nivel
-  const nivel = (w, f) => w.lv || !piecesOf(w, f).length ? TIER[w.lv] : L('Aún sin nivel', 'No level yet');
+  const nivel = (w, f) => w.lv || !_piezas(w, f).length ? TIER[w.lv] : L('Aún sin nivel', 'No level yet');
   const pips5 = lv => `<span class="p5-pips">${[1, 2, 3, 4].map(k => `<i class="${k <= lv ? 'on' : ''}"></i>`).join('')}</span>`;
   const barra = p => p.nx == null ? '' : `<span class="p5-bar"><i style="width:${Math.min(100, p.val / p.nx * 100)}%"></i></span>`;
   function escena(f, byId, ri) {
@@ -22324,7 +22359,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     const w = byId[curRoom], p = prog(w, V), ef = efText(curRoom, w.lv), nx = efNext(curRoom, w.lv), [hint, btns] = howTo(w, V, f), a = CD[curRoom] ? actOf(curRoom, f) : null, gold = Math.floor(G.fac[f].gold);
     const prox = p.nx == null ? L('La sala está completa', 'The room is complete') : nx && nx[0] === w.lv + 1 ? nx[1] : nx ? L(`Nivel ${nx[0]}: ${nx[1]}`, `Level ${nx[0]}: ${nx[1]}`) : L('Más prestigio', 'More prestige');
-    const corto = String(hint).replace(', 📖', '').split(/(?<=[.:!?]\)?) (?=[A-ZÁÉÍÓÚÑ])/)[0], P5 = showPalace._pcs || [], ap = curRoom === 'galeria' ? P5.filter(regalo).length : curRoom === 'tesoros' ? P5.filter(q => q.img).length : 0, aparte = !ap ? '' : ' ' + (curRoom === 'galeria' ? L(ap === 1 ? 'El regalo de embajada cuelga aparte.' : `Los ${ap} regalos de embajadas cuelgan aparte.`, ap === 1 ? 'The embassy gift hangs apart.' : `The ${ap} embassy gifts hang apart.`) : L(ap === 1 ? 'La pieza de tus recursos no cuenta como hallazgo.' : `Las ${ap} piezas de tus recursos no cuentan como hallazgos.`, ap === 1 ? 'The piece from your resources does not count as a find.' : `The ${ap} pieces from your resources do not count as finds.`)), bt = btns.map(k => k === 'ruin' ? `<button class="btn" data-p2go="ruin">${L('Ir a la ruina más cercana', 'Go to the nearest ruin')}</button>` : `<button class="btn" data-p2go="${k}">${GO[k][0]}</button>`).join('');
+    const corto = String(hint).replace(', 📖', '').split(/(?<=[.:!?]\)?) (?=[A-ZÁÉÍÓÚÑ])/)[0], P5 = showPalace._pcs || [], ap = curRoom === 'galeria' ? P5.filter(regalo).length : curRoom === 'tesoros' ? _piezas(w, f).filter(q => q.img).length : 0, aparte = !ap ? '' : ' ' + (curRoom === 'galeria' ? L(ap === 1 ? 'El regalo de embajada cuelga aparte.' : `Los ${ap} regalos de embajadas cuelgan aparte.`, ap === 1 ? 'The embassy gift hangs apart.' : `The ${ap} embassy gifts hang apart.`) : L(ap === 1 ? 'La pieza de tus recursos no cuenta como hallazgo.' : `Las ${ap} piezas de tus recursos no cuentan como hallazgos.`, ap === 1 ? 'The piece from your resources does not count as a find.' : `The ${ap} pieces from your resources do not count as finds.`)), bt = curRoom === 'tesoros' ? conmuta(f) : btns.map(k => `<button class="btn" data-p2go="${k}">${GO[k][0]}</button>`).join('');
     return `<header><small>${pips5(w.lv)} ${nivel(w, f)}</small><h2>${RN[curRoom]}</h2>${x}</header>
       <div class="p5-ef"><b class="${ef ? '' : 'no'}">${ef || L('Todavía no da nada', 'Gives nothing yet')}</b>
         <div class="sg"><span>${p.nx == null ? '' : L('Después: ', 'Next: ')}${prox}</span><em>${p.nx == null ? p.val : `${p.val}/${p.nx}`} ${UNIT[curRoom]}</em></div>${barra(p) || '<span class="p5-bar full"><i style="width:100%"></i></span>'}</div>
@@ -22347,7 +22382,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   function pinta() {
     const f = G.human, W = palaceWings(f), byId = {}; W.forEach(w => { byId[w.id] = w; });
     const total = W.reduce((s, w) => s + w.lv, 0), max = W.length * 4, ri = RANKS.filter(r => total >= r[0]).length - 1, H = { ri, rk: RANKS[ri] }, V = values(f);
-    let v = vivo(); const esc = escena(f, byId, ri), fi = ficha(f, W, byId, V, H, total, max), sitio = (curRoom || 'fuera') + page;
+    let v = vivo(); const esc = escena(f, byId, ri), fi = ficha(f, W, byId, V, H, total, max), sitio = (curRoom || 'fuera') + (enRuinas ? 'r' : '') + page;
     if (!v) { showModal(`<div class="pl5"><div class="p5-esc">${esc}</div><nav class="p5-ca">${carril(byId)}</nav><aside class="p5-fi">${fi}</aside></div>`, null, true); v = vivo(); if (!v) return; }
     else {   // ya está abierto: la lámina vieja se desvanece encima de la nueva; al entrar en un ala, la cámara avanza hacia ella
       const E = v.querySelector('.p5-esc'), lite = window.__MOV && __MOV.lite;
@@ -22360,7 +22395,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   }
   showPalace = function (room) {
     const f = G.human; if (f == null || f < 0) return; if (!pleno()) return _antes.apply(this, arguments);
-    dirty(); const r = IDS.includes(room) ? room : null; if (r !== curRoom || !vivo()) { selPiece = 0; page = 0; } curRoom = r;
+    dirty(); if (enRuinas) { enRuinas = false; selPiece = 0; page = 0; } const r = IDS.includes(room) ? room : null; if (r !== curRoom || !vivo()) { selPiece = 0; page = 0; } curRoom = r;
     if (!vivo()) UI.mnav = 'pal'; try { pinta(); } finally { UI.mnav = null; }
   };
   { const _f = fitModal; let an = ''; fitModal = function () { const v = vivo(); if (!v) return _f.apply(this, arguments); const mz = $$('mz'), b = $$('modal-box'); mz.style.zoom = 1; b.style.maxWidth = ''; b.style.overflowY = ''; const k = innerWidth + 'x' + innerHeight; if (k !== an) { const era = an; an = k; ajusta(); if (era && v.dataset.k) pinta(); } v.dataset.k = k; }; }
@@ -22439,6 +22474,40 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
     document.head.appendChild(st);
   }
   /* [/palacio_pleno] */
+
+  /* [ruinas_palacio] Ruinas conocidas y sin explorar en el gabinete de tesoros (Hugo, 26-dic: «para verlas en el mapa y poder enviar uds allí en el botón»).
+     El botón «Ruinas» cambia los tesoros por las ruinas, colgadas en la pared; cada una lleva «Ver en el mapa», que cierra el palacio y la deja señalada.
+     Con la ruina señalada, la ficha del mapa ofrece las tropas que pueden llegar por tierra (bloque [ruinas_mapa]). Usa datos de [palacio_pleno]: va justo detrás. */
+  PARED.tesoros = [[18, 20, 82, 49]]; PARED.tesoros4 = [[24, 31.5, 76, 48.5]];
+  let enRuinas = false;
+  const ruinasDe = f => { const cap = capitalOf(f), d = r => cap ? cheb(r.x, r.y, cap.x, cap.y) : 0; return (G.ruins || []).filter(r => G.explored[gi(r.x, r.y)]).sort((a, b) => d(a) - d(b)); };
+  const _piezas = piecesOf;
+  piecesOf = function (w, f) {
+    if (!enRuinas || w.id !== 'tesoros') return _piezas.apply(this, arguments);
+    return ruinasDe(f).map(r => ({ on: 'wall', ar: 1.05, url: `arte/${window.__ruinaLamina ? __ruinaLamina(r) : 'ruina_antigua'}.webp`, t: r.name, s: L('Sin explorar', 'Unexplored') + (window.__ruinaDonde ? __ruinaDonde(r) : ''), txt: (window.__ruinaPaso && __ruinaPaso(r)) || '', ir: r.x + ',' + r.y }));
+  };
+  const _cartela = cartela;
+  cartela = function (pc) {
+    if (!enRuinas || curRoom !== 'tesoros') return _cartela.apply(this, arguments);
+    if (!pc) return `<div class="p5-pza vac"><p>${L('No conoces ninguna ruina sin explorar. Aparecen al recorrer el mapa.', 'You know no unexplored ruins. They turn up as you explore the map.')}</p></div>`;
+    return _cartela.apply(this, arguments).replace(/<\/div>$/, `<button class="btn primary p5-ver" data-ver="${pc.ir}">${L('Ver en el mapa', 'See on the map')}</button></div>`);
+  };
+  const conmuta = f => `<div class="p5-seg">${[[0, L('Tesoros', 'Treasures')], [1, L('Ruinas', 'Ruins') + ' · ' + ruinasDe(f).length]].map(q => `<button class="btn${+enRuinas === q[0] ? ' on' : ''}" data-ru="${q[0]}" aria-pressed="${+enRuinas === q[0]}">${q[1]}</button>`).join('')}</div>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#modal-box .pl5 [data-ru],#modal-box .pl5 [data-ver]'); if (!b) return;
+    if (b.dataset.ru) { if (+b.dataset.ru === +enRuinas) return; sfx('click'); enRuinas = !enRuinas; selPiece = 0; page = 0; pinta(); return; }
+    const [x, y] = b.dataset.ver.split(',').map(Number); sfx('click'); closeModal();
+    UI.sel = null; UI.cityOpen = null; UI.mode = null; UI.selTile = { x, y }; if (UI.cam.ts < 30) UI.cam.ts = 30;   // por debajo la ruina casi no se ve
+    centerOn(x, y); UI.dirty = true; refreshPanel();
+  });
+  { const st = document.createElement('style'), P = '#modal-box .pl5'; st.id = 'pl5-ruinas-css'; st.textContent = `
+${P} .p5-seg{flex:1 0 100%;display:flex;gap:0}${P} .p5-seg .btn{flex:1;border-radius:0!important}${P} .p5-seg .btn:first-child{border-radius:6px 0 0 6px!important}${P} .p5-seg .btn:last-child{border-radius:0 6px 6px 0!important}
+${P} .p5-seg .btn.on{background:#3a2d12!important;border-color:#c9a85c!important;color:#f3e0ab!important}
+${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter,"Segoe UI",sans-serif!important;letter-spacing:0!important;text-transform:none!important}
+#panel .ru-card h3{margin-bottom:2px}#panel .ru-u{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:10px;width:100%;margin-top:6px;padding:4px 10px 4px 4px;border:1px solid #3a3426;border-radius:6px;background:#ffffff08}
+#panel .ru-u:hover,#panel .ru-u:focus-visible{border-color:#c9a85c;background:#c9a85c1c}#panel .ru-u canvas{width:46px;height:38px;border-radius:4px;object-fit:cover}
+#panel .ru-u b{display:block;font-weight:500;color:#f1e6cb}#panel .ru-u small{display:block;font-size:13px;color:#a39a82}#panel .ru-u em{font-style:normal;color:#e8d5a0;white-space:nowrap}#panel .ru-u.va{border-color:#5f7d45;cursor:default}#panel .ru-u.va em{color:#b4da90}`; document.head.appendChild(st); }
+  /* [/ruinas_palacio] */
 
   // ---------- Ciudades: comprar lo que se produce desde la lista ----------
   const _sc = showCities;
@@ -22890,10 +22959,10 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
   const VEL = 2.1, VEL_IA = 3.6;   /* casillas por segundo en el tramo final */
   const wrapDx = (d) => { if (typeof MAP_W === 'undefined') return d; if (d > MAP_W / 2) d -= MAP_W; else if (d < -MAP_W / 2) d += MAP_W; return d; };
   const queda = (a) => { let r = -a.s; for (let k = a.k; k < a.segs.length; k++) r += a.segs[k].L; return Math.max(0, r); };
-  const plazo = (a) => { const v = a.mine ? VEL : VEL_IA, c = a.mine ? 1.1 : .6, r = queda(a), R = v * c; return ((r > R ? c * Math.log(r / R) + c : r / v) + .2) * 1000; };   /* ms que faltan, a ojo */
+  const plazo = (a) => { const v = (a.mine ? VEL : VEL_IA) * (a.mar ? 1.7 : 1), c = (a.mine ? 1.1 : .6) / (a.mar ? 1.5 : 1), r = queda(a), R = v * c; return ((r > R ? c * Math.log(r / R) + c : r / v) + .2) * 1000; };   /* ms que faltan, a ojo */
   const quita = (id) => { const a = VC.an.get(id); if (!a) return; VC.an.delete(id); for (const f of a.fin || []) try { f(); } catch (e) { console.error('[campo_vivo]', e); } };
   function avanza(a, t) {
-    const dt = Math.min(110, Math.max(0, t - a.t)) / 1000; a.t = t; if (!dt) return; const r = queda(a), m = a.mine ? VEL : VEL_IA, meta = Math.min(Math.max(m, r / (a.mine ? 1.1 : .6)), .8 + r * 7, 14);
+    const dt = Math.min(110, Math.max(0, t - a.t)) / 1000; a.t = t; if (!dt) return; const r = queda(a), m = (a.mine ? VEL : VEL_IA) * (a.mar ? 1.7 : 1), meta = Math.min(Math.max(m, r / (a.mine ? 1.1 : .6) * (a.mar ? 1.5 : 1)), .8 + r * 7, a.mar ? 18 : 14);   /* [barcos_campo] */
     a.v += (meta - a.v) * (1 - Math.exp(-dt / .07)); a.s += a.v * dt; a.ph += 4 * dt * Math.min(a.v / a.zan, 2.3);
     while (a.k < a.segs.length && a.s >= a.segs[a.k].L) { a.s -= a.segs[a.k].L; a.k++; }
   }
@@ -22911,7 +22980,7 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
       if (!mine && (!isVisible(gi(ox, oy)) && !isVisible(gi(u.x, u.y)) || !aLaVista(u.x, u.y) && !aLaVista(ox, oy))) return r;
       const t = now(), U = UNITS[u.type] || {};
       let a = VC.an.get(u.id);
-      if (!a || a.k >= a.segs.length) a = { u, mine, segs: [], k: 0, s: 0, v: VEL * .5, ph: 0, t, zan: U.mounted ? 1.4 : .85, fin: a && a.fin };   /* zan: casillas por cada zancada completa */
+      if (!a || a.k >= a.segs.length) a = { u, mine, mar: U.kind === 'sea', segs: [], k: 0, s: 0, v: VEL * .5, ph: 0, t, zan: U.mounted ? 1.4 : .85, fin: a && a.fin };   /* zan: casillas por cada zancada completa */
       a.segs.push({ fx: ox, fy: oy, tx: u.x, ty: u.y, L: Math.max(.5, Math.hypot(dx, dy * .85)) });
       if (a.segs.length - a.k > 60) { a.k = a.segs.length - 60; a.s = 0; }
       a.segs[a.segs.length - 1].end = t + plazo(a);
@@ -22928,7 +22997,7 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
     { const t = now(); if (t - a.t > 160) avanza(a, t); }
     if (a.k >= a.segs.length || u.dead) { quita(u.id); return null; }
     const s = a.segs[a.k], e = Math.min(1, a.s / s.L), px = s.fx + wrapDx(s.tx - s.fx) * e, py = s.fy + (s.ty - s.fy) * e;
-    return { dx: wrapDx(px - u.x), dy: py - u.y, p: a.ph / 4 % 1, ph: a.ph % 4, dir: Math.sign(wrapDx(s.tx - s.fx)) || 0, moving: true, ax: px, ay: py };
+    return { dx: wrapDx(px - u.x), dy: py - u.y, p: a.ph / 4 % 1, ph: a.ph % 4, dir: Math.sign(wrapDx(s.tx - s.fx)) || 0, dirY: Math.sign(s.ty - s.fy) || 0, moving: true, ax: px, ay: py };
   }
   VC.animOf = animOf;
   // para otros módulos: ¿anda?, cuánto le falta y qué hacer cuando llegue (si no anda, enseguida)
@@ -22936,25 +23005,33 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
 
   /* [campo_vivo] cámara: el suelo pintado se desliza (CSS, dentro de su propio plano inclinado) y solo se repinta cada tanto, cuando asomaría el borde */
   let PAN = null, camOff = 0;
-  function ponPan(ox, oy) {
-    const m = mapEl(); if (!m) return; m.style.setProperty('--pX', ox.toFixed(2) + 'px'); m.style.setProperty('--pY', oy.toFixed(2) + 'px'); window.__panY = oy;
-    const cs = getComputedStyle(m); for (const id of ['season-ov', 'vc-cloud']) { const c = document.getElementById(id); if (c && c.style.display !== 'none' && c.style.transform) { c.style.transform = cs.transform; const y = (-oy).toFixed(2) + 'px'; c.style.webkitMaskPosition = c.style.maskPosition = '0 ' + y; c.style.webkitMaskRepeat = c.style.maskRepeat = 'no-repeat'; } }
+  function ponPan(ox, oy, z) {   /* [fluidez] zoom */
+    const m = mapEl(); if (!m) return; const e = z || 1, sy = Math.min(0, oy / e); window.__zS = e; window.__panY = sy;   // el fundido nunca empieza por encima del lienzo: asomaba su borde como una línea recta
+    m.style.setProperty('--pX', (ox - m.offsetWidth * .5 * (1 - e)).toFixed(2) + 'px'); m.style.setProperty('--pY', (oy - m.offsetHeight * .58 * (1 - e)).toFixed(2) + 'px'); m.style.setProperty('--zS', e.toFixed(5)); m.style.setProperty('--mY', (-sy).toFixed(2) + 'px'); if (z && window.__tiltUpd) window.__tiltUpd();
+    const cs = getComputedStyle(m); for (const id of ['season-ov', 'vc-cloud']) { const c = document.getElementById(id); if (c && c.style.display !== 'none' && c.style.transform) { c.style.transform = cs.transform; const y = (-sy).toFixed(2) + 'px'; c.style.webkitMaskPosition = c.style.maskPosition = '0 ' + y; c.style.webkitMaskRepeat = c.style.maskRepeat = 'no-repeat'; } }
   }
   function llevaCam(x, y) {
     const m = mapEl(), ts = UI.cam.ts;
-    if (!m || !ON() || ts < 56 || !m.classList.contains('trp') || UI.polar) { VC.plega(); UI.cam.x = x; UI.cam.y = y; clampCam(); UI.dirty = true; return; }
+    if (VC.z && VC.zFin) VC.zFin();
+    if (!m || !ON() || UI.cam.ts < 56 || !m.classList.contains('trp') || UI.polar) { VC.plega(); UI.cam.x = x; UI.cam.y = y; clampCam(); UI.dirty = true; return; }
     if (PAN && (PAN.cx !== UI.cam.x || PAN.cy !== UI.cam.y || PAN.ts !== ts)) PAN = null;
     PAN = { x, y, cx: UI.cam.x, cy: UI.cam.y, ts }; if (!m.classList.contains('cam')) m.classList.add('cam');
     clearTimeout(camOff); camOff = setTimeout(() => { if (!PAN) m.classList.remove('cam'); }, 400);
     const ox = -wrapDx(x - UI.cam.x) * ts, oy = -(y - UI.cam.y) * ts, TOPE = Math.max(40, m.offsetWidth * .043); ponPan(ox, oy);   /* lo que sobra a los lados con la inclinación */ if (Math.abs(ox) > TOPE || Math.abs(oy) > TOPE) UI.dirty = true;
   }
   /* al repintar, lo deslizado pasa a ser la posición de la cámara; si otra cosa la ha movido, manda ella */
+  VC.ponZ = ponPan;
   VC.plega = function () {
     if (!PAN) return; const P = PAN; PAN = null; if (UI.cam.x === P.cx && UI.cam.y === P.cy && UI.cam.ts === P.ts) { UI.cam.x = P.x; UI.cam.y = P.y; clampCam(); } ponPan(0, 0);
     const m = mapEl(); clearTimeout(camOff); camOff = setTimeout(() => { if (!PAN && m) m.classList.remove('cam'); }, 400);
   };
   VC.anda = () => !!(VC.an.size || PAN);
-  { const st = document.createElement('style'); st.textContent = '#map.tilt.trp.cam{transition:none !important}#map.tilt.trp{-webkit-mask-position:0 calc(var(--pY,0px) * -1);mask-position:0 calc(var(--pY,0px) * -1);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}#vc-fov{transition:opacity .22s}body.ingame.anda #vc-fov{opacity:0}body.ingame.tilted.anda #map-bb{filter:none}'; document.head.appendChild(st); }
+  /* [fluidez] */
+  const llevable = () => { if (VC.z && VC.zFin) VC.zFin(); return VC.puede(); }; VC.puede = () => { const m = mapEl(); return !!(m && inGame() && ON() && UI.cam.ts >= 56 && !UI.polar && !UI.modal && !VC.noSlide && m.classList.contains('trp')); };
+  const dentro = (x, y) => { const a = UI.cam.x, b = UI.cam.y; UI.cam.x = x; UI.cam.y = y; clampCam(); const r = { x: UI.cam.x, y: UI.cam.y }; UI.cam.x = a; UI.cam.y = b; return r; };
+  window.__campoMueve = (x, y) => { if (!llevable()) return false; VC.cam = null; VC.follow = null; VC.luego = null; VC.arr = dentro(x, y); kick(); return true; };   // el ratón manda: una vez por fotograma, aunque lleguen varios avisos
+  window.__campoFlecha = (k) => { if (!llevable()) return false; const b = VC.cam && !VC.follow ? VC.cam : PAN || UI.cam, d = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[k]; if (!d) return false; VC.follow = null; VC.luego = null; if (!VC.cam) VC.camT = now(); VC.cam = dentro(b.x + d[0], b.y + d[1]); kick(); return true; };
+  { const st = document.createElement('style'); st.textContent = '#map.tilt.trp.cam{transition:none !important}#map.tilt.trp{-webkit-mask-position:0 var(--mY,0px);mask-position:0 var(--mY,0px);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}#vc-fov{transition:opacity .22s}body.ingame.anda #vc-fov{opacity:0}body.ingame.tilted.anda #map-bb{filter:none}'; document.head.appendChild(st); }
   window.__movFin = () => { if (VC.anda()) { window.__movTo = setTimeout(window.__movFin, 160); return; } window.__movTo = 0; UI.dirty = true; };
 
   // ---------- figuras de la capa levantada: etiquetas para animarlas ----------
@@ -23219,7 +23296,7 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
     if (!SEA.ok && seaTex()) { SEA.ok = true; GR.gen = (GR.gen || 0) + 1; GR.queue = [];/*suelo_estable*/ }
     const k = R + ':' + cx + ',' + cy, c = GR.cache.get(k), inQ = GR.queue.some(q => q[0] === cx && q[1] === cy && q[2] === R);
     if (c) { if ((c.__g || 0) !== (GR.gen || 0) && !inQ) { if (c.__s === firma(cx, cy)) c.__g = GR.gen || 0; else GR.queue.push([cx, cy, R]); } return c; }
-    if (!inQ) GR.queue.unshift([cx, cy, R]);
+    if (!inQ) GR.queue.unshift([cx, cy, R]); else for (const q of GR.queue) if (q[4] && q[0] === cx && q[1] === cy) q[4] = 0;
     /* [campo_transicion] mientras llega el trozo bueno: el mejor menor ya hecho, ampliado con suavizado; si no hay, uno rápido R=20 primero */
     if (R < 36) return null;
     if (window.__trOff) { GR.trHole = (GR.trHole || 0) + 1; return null; }
@@ -23231,7 +23308,7 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
   }
   function pumpChunks() {
     { const n = performance.now(), v = n - (GR.pT || n); GR.iv = window.__frIv = Math.min(v, GR.pV || 0); GR.pV = v; GR.pT = n; }
-    try { if (UI.terrainCv && G && G.terrain) srcData(); } catch (e) { } if (!GR.queue.length) { GR.job = null; return; } VC.sueloT = performance.now(); if ((UI.modal && !window.__cvBomba) || document.hidden || (typeof BT !== 'undefined' && BT && BT.el)) return; const lento = GR.iv > 70 || __soft(); if (lento && (VC.chunkT || 0) > 25 && (VC.frame || 0) % 3) return;/*suelo_ritmo*/ const t0 = performance.now(); let made = 0;
+    try { if (UI.terrainCv && G && G.terrain) srcData(); } catch (e) { } if (!GR.queue.length) precarga(); if (!GR.queue.length) { GR.job = null; return; } VC.sueloT = performance.now(); if ((UI.modal && !window.__cvBomba) || document.hidden || (typeof BT !== 'undefined' && BT && BT.el)) return; const bomba = !!window.__cvBomba, lento = !bomba && !VC.anda() && !VC.z && (GR.iv > 70 || __soft()); if (lento && (VC.chunkT || 0) > 25 && (VC.frame || 0) % 3) return;/*suelo_ritmo*/ const t0 = performance.now(); let made = 0;
     if (window.__trOff) { while (GR.queue.length && GR.curR && GR.queue[0][2] !== GR.curR) GR.queue.shift(); }
     else {
       // fuera lo que ya no se pide (otro zoom); los provisionales del zoom actual delante y todo del centro de la vista hacia fuera
@@ -23242,18 +23319,23 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
       GR.queue.sort((a, b) => dd(a) - dd(b));
     }
     if (window.__trHold && performance.now() < window.__trHold) { if (!GR.queue.some(q => q[3])) return; GR.queue.sort((a, b) => (b[3] ? 1 : 0) - (a[3] ? 1 : 0)); }   // pruebas: congela los trozos buenos
-    const big = !window.__trOff && GR.queue.filter(q => !q[3]).length > 4, budget = window.__mov || VC.cam ? (window.__BB && __BB.ms < 11 ? Math.max(3, 13 - __BB.ms) : 9) : big ? 26 : 14;
+    const big = !window.__trOff && GR.queue.filter(q => !q[3]).length > 4, budget = bomba ? 8 : GR.queue.every(q => q[4]) || VC.anda() || VC.z ? 6 : window.__mov || VC.cam ? (window.__BB && __BB.ms < 11 ? Math.max(3, 13 - __BB.ms) : 9) : big ? 26 : 14;
     // provisionales (rápidos): hasta 40 ms seguidos para tapar el hueco de una vez; luego los buenos dentro del presupuesto
-    while (GR.queue.length && !(window.__trHold && performance.now() < window.__trHold && !GR.queue[0][3]) && (made < 1 || performance.now() - t0 < (GR.queue[0][3] && !window.__trOff ? 40 : budget))) {
-      const tb = performance.now(), q0 = GR.queue[0], [cx, cy, rr] = q0, jk = rr + ':' + cx + ',' + cy, tope = lento ? 1e9 : q0[3] && !window.__trOff ? 40 : budget; let J = GR.job;
+    while (GR.queue.length && !(window.__trHold && performance.now() < window.__trHold && !GR.queue[0][3]) && (made < 1 || performance.now() - t0 < (GR.queue[0][3] && !window.__trOff && !bomba ? 40 : budget))) {
+      const tb = performance.now(), q0 = GR.queue[0], [cx, cy, rr] = q0, jk = rr + ':' + cx + ',' + cy, tope = lento ? 1e9 : q0[3] && !window.__trOff && !bomba ? 40 : budget; let J = GR.job;
       if (J && J.k !== jk && J.g === (GR.gen || 0) && J.G === G && !q0[3] && GR.queue.some(q => q[2] + ':' + q[0] + ',' + q[1] === J.k)) { const n = GR.queue.findIndex(q => q[2] + ':' + q[0] + ',' + q[1] === J.k); GR.queue.unshift(GR.queue.splice(n, 1)[0]); continue; }   // primero se acaba el empezado
       if (!J || J.k !== jk || J.g !== (GR.gen || 0) || J.G !== G) J = GR.job = { k: jk, g: GR.gen || 0, G, it: buildChunk(cx, cy, rr), ms: 0, s: firma(cx, cy) };
       let st; try { do st = J.it.next(); while (!st.done && performance.now() - t0 < tope); } catch (e) { GR.job = null; GR.queue.shift(); break; } J.ms += performance.now() - tb;
       if (!st.done) break; GR.job = null; const c = st.value; if (!c) { GR.queue.shift(); break; } c.__s = J.s; GR.queue.shift(); VC.chunkT = Math.round(J.ms); (VC.chunkTR = VC.chunkTR || {})[rr] = VC.chunkT;
-      c.__g = GR.gen || 0; { const k1 = rr + ':' + cx + ',' + cy, o1 = GR.cache.get(k1); if (o1) { GR.px -= o1.width * o1.height; GR.cache.delete(k1); } GR.cache.set(k1, c); } made++; GR.px = (GR.px || 0) + c.width * c.height;
-      while (GR.px > 9e6 && GR.cache.size > 1) { const k0 = GR.cache.keys().next().value, c0 = GR.cache.get(k0); GR.px -= c0.width * c0.height; GR.cache.delete(k0); }
+      c.__g = GR.gen || 0; { const k1 = rr + ':' + cx + ',' + cy, o1 = GR.cache.get(k1); if (o1) { GR.px -= o1.width * o1.height; GR.cache.delete(k1); } GR.cache.set(k1, c); } if (!q0[4]) made++; GR.px = (GR.px || 0) + c.width * c.height;
+      while (GR.px > 20e6 && GR.cache.size > 1) { const k0 = GR.cache.keys().next().value, c0 = GR.cache.get(k0); GR.px -= c0.width * c0.height; GR.cache.delete(k0); }
     }
     if (made) { GR.mk = (GR.mk || 0) + made; if (!GR.queue.length || GR.mk >= 3 || (VC.chunkT || 0) > 25) { UI.dirty = true; GR.mk = 0; } }
+  }
+  function precarga() {   /* [fluidez] */
+    if (!GR.vis || !ON() || !G || document.hidden || UI.modal || window.__cvBomba || UI.cam.ts < 54) return; const C = GR.C, NX = MAP_W / C, [a, b, c, d, R] = GR.vis; if ((b - a + 3) * (d - c + 3) * R * R * C * C > 18e6) return;
+    for (let cy = Math.max(0, c - 1); cy <= Math.min(Math.ceil(MAP_H / C) - 1, d + 1); cy++) for (let q = a - 1; q <= b + 1; q++) { if (cy >= c && cy <= d && q >= a && q <= b) continue; const cx = ((q % NX) + NX) % NX; if (GR.cache.has(R + ':' + cx + ',' + cy)) continue;
+      let v = 0; for (let y = cy * C; y < cy * C + C && y < MAP_H && !v; y += 2) for (let x = cx * C; x < cx * C + C; x += 2) if (G.explored[y * MAP_W + nrmX(x)]) { v = 1; break; } if (!v) continue; GR.curR = R; GR.queue.push([cx, cy, R, 0, 1]); return; }
   }
   const ROCA = new Map(), OFR = new Map(); let rocaG = null;   // [paso] montaña de pie recortada del suelo pintado
   // cuánto río o prado hay pintado en una casilla (0 = solo roca), mirado en una copia pequeña del trozo de suelo
@@ -23376,6 +23458,7 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
       const { w, h } = viewSize(), C = GR.C, tx0 = Math.floor(-ox / ts) - 1, ty0 = Math.max(0, Math.floor(-oy / ts) - 1), tx1 = Math.ceil((w - ox) / ts) + 1, ty1 = Math.min(MAP_H - 1, Math.ceil((h - oy) / ts) + 1);
       const R1 = (ts >= 70 ? 64 : ts >= 36 ? 40 : ts >= 16 ? 20 : 10) /*[paso] mismo suelo*/, LV = [R1, 64.5, 64, 40.5, 40, 20, 10], CNT = {}, CELLS = [];/*suelo_nivel*/
       for (let cy = Math.floor(ty0 / C); cy <= Math.floor(ty1 / C); cy++) for (let cxr = Math.floor(tx0 / C); cxr <= Math.floor(tx1 / C); cxr++) { const cxw = ((cxr % (MAP_W / C)) + MAP_W / C) % (MAP_W / C); CELLS.push([cxr, cy, cxw]); chunk(cxw, cy, R1); for (const r2 of LV) if (GR.cache.has(r2 + ':' + cxw + ',' + cy)) CNT[r2] = (CNT[r2] || 0) + 1; }
+      GR.vis = [Math.floor(tx0 / C), Math.floor(tx1 / C), Math.floor(ty0 / C), Math.floor(ty1 / C), R1]; for (const q of CELLS) { const k = R1 + ':' + q[2] + ',' + q[1], c = GR.cache.get(k); if (c) { GR.cache.delete(k); GR.cache.set(k, c); } }   /* [fluidez] lo que se ve es lo último que se tira */
       let RB = R1; if ((CNT[R1] || 0) < CELLS.length) for (const r2 of LV) if ((CNT[r2] || 0) > (CNT[RB] || 0)) RB = r2;
       for (const [cxr, cy, cxw] of CELLS) {
         let c = GR.cache.get(RB + ':' + cxw + ',' + cy); if (!c) for (const r2 of LV) { c = GR.cache.get(r2 + ':' + cxw + ',' + cy); if (c) break; } if (!c) continue;
@@ -24097,6 +24180,9 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
       try { return f0(g); } finally { if (of) g.fill = fl; else delete g.fill; if (shadow) { if (os) g.stroke = st; else delete g.stroke; } }
     };
   }
+  // [saqueadores] figura suelta (sin ficha de unidad) con la talla común del campo: soldado de a pie o jinete, igual que una unidad
+  window.__figCampo = (g, tipo, ax, by, ts, f) => { if (!ON() || ts < 54) return f(g); const k = UNIT_K * (1 - (1 - ((UNITS[tipo] || {}).mounted ? .84 : .76)) * (window.__tiltU == null ? 1 : window.__tiltU));
+    g.save(); try { g.translate(ax, by); g.scale(k, k); g.translate(-ax, -by); unitSameH(g, ts, vcUnitBody(f, true)); } finally { g.restore(); } };
   window.__vcUnitCS = 1;   // levantar.js deja de pintar su sombra de contacto negra en el suelo (va con la figura)
   // sombra proyectada: la misma figura, negra, tumbada hacia el fondo y a la derecha (sol de poniente)
   function castShadow(g, it, f0, k, al) {
@@ -24110,7 +24196,35 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
   }
   // barco: asentado en el agua. El casco se hunde un poco (la parte bajo la línea de flotación se ve turbia), reflejo
   // invertido y borroso, ondas alrededor y estela; sin sombra proyectada (era lo que lo hacía «volar»)
+  /* [barcos_campo] rumbo: la lámina es un costado; se ladea según hacia dónde navega (de través, en diagonal, hacia el norte o hacia el sur) y vira poco a poco.
+     x: 1 mira al este, -1 al oeste; y: -1 norte, 1 sur. Con láminas de proa y popa esto sobrará */
+  const RUM = new Map(), SPN = new Map();
+  function rumbo(u, tm) {
+    const a = animOf(u), f = u.face || 'e'; let dx = a ? a.dir : /e/.test(f) ? 1 : /w/.test(f) ? -1 : 0, dy = a ? a.dirY : /^n/.test(f) ? -1 : /^s/.test(f) ? 1 : 0, r = RUM.get(u.id);
+    if (!r) { if (RUM.size > 300) RUM.clear(); RUM.set(u.id, r = { l: dx || 1, t: tm }); }
+    if (dx) r.l = dx; const X = r.l * (dy ? dx ? .9 : .66 : 1), Y = dy * (dx ? .7 : 1); if (r.x == null) { r.x = X; r.y = Y; }
+    const e = 1 - Math.exp(-Math.min(200, Math.max(0, tm - r.t)) / 150); r.t = tm; r.x += (X - r.x) * e; r.y += (Y - r.y) * e; return r;
+  }
+  /* el barco con tira se pinta una vez en un lienzo y de ahí salen casco, reflejo y parte sumergida; solo se rehace cuando cambia el dibujo */
+  function naveLz(g, it, u, f0, ts, by) {
+    const E = window.__anim && __anim.enMar && __anim.enMar(u); if (!E) return null; const m = g.getTransform(), z = Math.min(2.5, Math.max(.5, Math.hypot(m.a, m.b) * UNIT_K * SHIP_K * 1.1));
+    const key = [E, u === UI.sel ? 1 + (UI.blink & 1) : 0, u.hp, ts.toFixed(2), z.toFixed(2), u.owner, u.type].join(); let c = SPN.get(u.id); const n = now();
+    const k2 = [E, u === UI.sel ? 1 + (UI.blink & 1) : 0, u.hp, u.owner, u.type].join(), q2 = c && c.ts ? ts / c.ts : 0;   /* [fluidez] */
+    if (c && (c.key === key && n < c.hasta || c.k2 === k2 && q2 > .6 && q2 < 1.5 && c.ts !== ts && n - c.hecho < 250)) { c.x = it.ax - c.ox * q2; c.y = by - c.oy * q2; c.w = c.ow * q2; c.h = c.oh * q2; c.z = c.L[0].width / c.w; return c; }
+    if (!c) { if (SPN.size > 40) SPN.clear(); SPN.set(u.id, c = { L: [0, 1, 2, 3].map(() => __lz()) }); }
+    const nuevo = c.key !== key; if (c.E !== E) c.fin = n + 280; c.E = E; c.key = key; const W = Math.ceil(ts * 2.7 * z), H = Math.ceil(ts * 2.5 * z), px = W / 2, py = Math.ceil(ts * 2.1 * z);
+    const lim = (k) => { const l = c.L[k]; if (l.width !== W || l.height !== H) { l.width = W; l.height = H; } const q = l.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.filter = 'none'; q.globalAlpha = 1; q.clearRect(0, 0, W, H); l.__limpia = 1; return q; };
+    const s = lim(0); s.imageSmoothingQuality = 'high'; s.setTransform(z, 0, 0, z, px - it.ax * z, py - by * z); f0(s);
+    const pasa = (k, f) => { const q = lim(k); q.filter = f; q.drawImage(c.L[0], 0, 0); q.filter = 'none'; };
+    pasa(1, 'sepia(.1) saturate(.9) brightness(.97)');
+    if (nuevo || n >= c.fin) { pasa(2, 'blur(' + (1.2 * z).toFixed(1) + 'px) brightness(.55) saturate(.55)'); pasa(3, 'blur(' + (.8 * z).toFixed(1) + 'px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'); }
+    c.hasta = n < c.fin ? 0 : n + 4000; c.x = it.ax - px / z; c.y = by - py / z; c.w = W / z; c.h = H / z; c.z = z; c.k2 = k2; c.ts = ts; c.hecho = n; c.ox = px / z; c.oy = py / z; c.ow = c.w; c.oh = c.h; return c;
+  }
   function shipDraw(g, it, f0, ts, t, ph) {
+    /* [barcos_campo] */
+    const uB = window.__anU, rB = rumbo(uB, now()), f9 = f0; f0 = (h) => { const F = uB.face, R = window.__rumbo; uB.face = 'e'; window.__rumbo = 1; try { return f9(h); } finally { uB.face = F; window.__rumbo = R; } };
+    { const y = it.ay - (it.sh || 0), lz = naveLz(g, it, uB, f0, ts, y); g.translate(it.ax, y); g.transform(rB.x, Math.abs(rB.x) * rB.y * .2, 0, 1, 0, 0); g.translate(-it.ax, -y);
+      if (lz) { const pon = (k) => (h) => { h.filter = 'none'; h.drawImage(lz.L[k], lz.x, lz.y, lz.w, lz.h); }; f0 = pon(1); f0.lz = lz; } }
     const by = it.ay - (it.sh || 0), sink = ts * .07, roll = Math.sin(t * 1.1 + ph) * .04, bob = Math.sin(t * 1.6 + ph) * ts * .018, K = UNIT_K * SHIP_K;
     const place = (flip) => { if (flip) { g.translate(it.ax, by - ts * .2); g.scale(K, -K * .5); g.rotate(-roll); g.translate(-it.ax, -by); return; } g.translate(it.ax, by + bob); g.scale(K, K); g.rotate(roll); g.translate(0, sink / K); g.translate(-it.ax, -by); };
     const W = ts * 1.6;
@@ -24124,13 +24238,18 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
     // reflejo
     // el mar no es un espejo: reflejo corto, oscuro y roto en franjas que las olas desplazan
     const NS = 7, sh = ts * .045;
-    for (let k = 0; k < NS; k++) {
+    const LZ = f0.lz;
+    if (LZ) for (let k = 0; k < NS; k++) {   /* [barcos_campo] */
+      const jx = Math.sin(t * 2.2 + k * 1.7 + ph) * ts * .035 + Math.sin(t * 3.7 + k * 2.9) * ts * .012, y0 = by + k * sh, al = sh * .75, e = K * .5, sy = by - (y0 + al - by + ts * .2) / e;
+      g.save(); g.filter = 'none'; g.globalAlpha *= .15 * (1 - k / NS); g.translate(it.ax + jx, y0 + al); g.scale(K, -1); g.drawImage(LZ.L[2], 0, (sy - LZ.y) * LZ.z, LZ.w * LZ.z, al / e * LZ.z, -LZ.w / 2, 0, LZ.w, al); g.restore();
+    } else for (let k = 0; k < NS; k++) {
       const y0 = by + k * sh, jx = Math.sin(t * 2.2 + k * 1.7 + ph) * ts * .035 + Math.sin(t * 3.7 + k * 2.9) * ts * .012;
       g.save(); g.beginPath(); g.rect(it.ax - W, y0, W * 2, sh * .75); g.clip(); g.globalAlpha *= .15 * (1 - k / NS); g.filter = 'blur(1.2px) brightness(.55) saturate(.55)';
       g.translate(jx, 0); place(true); f0(g); g.restore();
     }
     // parte sumergida: turbia, del color del agua
-    g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts); g.clip(); g.globalAlpha *= .22; g.filter = 'blur(.8px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'; place(false); f0(g); g.restore();
+    if (LZ) { const a0 = ts * .25; g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts * .5); g.clip(); g.filter = 'none'; g.globalAlpha *= .22; place(false); g.drawImage(LZ.L[3], 0, (by - a0 - LZ.y) * LZ.z, LZ.w * LZ.z, (LZ.y + LZ.h - by + a0) * LZ.z, LZ.x, by - a0, LZ.w, LZ.y + LZ.h - by + a0); g.restore(); } else {   /* [barcos_campo] */
+    g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts); g.clip(); g.globalAlpha *= .22; g.filter = 'blur(.8px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'; place(false); f0(g); g.restore(); }
     // casco y velas por encima de la línea de flotación
     g.save(); g.beginPath(); g.rect(it.ax - W, by - ts * 3, W * 2, ts * 3 + ts * .005); g.clip(); g.filter = 'sepia(.1) saturate(.9) brightness(.97)'; place(false); f0(g); g.restore();
     // ola de proa y estela: espuma que nace en la proa y se abre hacia popa
@@ -24189,7 +24308,7 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
   function paintFig0(g, it, tag, f0) {
     // láminas limpias de motas blancas (retoques_ui): se sustituye la fuente al pintar esta figura
     const CU = window.__cleanUnit; if (CU && tag.kind === 'unit' && !g.__cuOn) { const di = g.drawImage, own = Object.prototype.hasOwnProperty.call(g, 'drawImage'); g.__cuOn = 1;
-      g.drawImage = function (im) { if (__esLz(im) && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = im.__limpia ? im : CU(im); return im.width * im.height <= 160000 ? __pintaFija(this, di, a) : di.apply(this, a); } return this.filter !== 'none' && im instanceof HTMLImageElement ? __pintaFija(this, di, Array.prototype.slice.call(arguments)) : di.apply(this, arguments); };
+      g.drawImage = function (im) { if (__esLz(im) && im.width >= 40) { const a = Array.prototype.slice.call(arguments); a[0] = im.__limpia ? im : CU(im); return im.width * im.height <= 160000 || this.filter !== 'none' || __conSombra(this) ? __pintaFija(this, di, a) : di.apply(this, a); } return (this.filter !== 'none' || __conSombra(this)) && im instanceof HTMLImageElement ? __pintaFija(this, di, Array.prototype.slice.call(arguments)) : di.apply(this, arguments); };
       try { return paintFig0(g, it, tag, f0); } finally { if (own) g.drawImage = di; else delete g.drawImage; delete g.__cuOn; } }
     const t = now() / 1000;
     if (tag.kind === 'unit') {
@@ -24854,7 +24973,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   function fov(on) {
     const u = UI.sel, ts = UI.cam.ts;
     const show = on && ts >= 54 && u && __cH(u.owner) && u.hp > 0 && !VC.noFov;
-    if (!fovEl) { fovEl = document.createElement('div'); fovEl.id = 'vc-fov'; fovEl.style.cssText = 'position:fixed;pointer-events:none;z-index:3;display:none;-webkit-backdrop-filter:saturate(.8) brightness(.97) blur(.7px);backdrop-filter:saturate(.8) brightness(.97) blur(.7px);background:rgba(214,206,190,.06)';
+    if (!fovEl) { fovEl = document.createElement('div'); fovEl.id = 'vc-fov'; fovEl.style.cssText = 'position:fixed;pointer-events:none;z-index:3;display:none;background:rgba(118,132,152,.126)';
       const bb = document.getElementById('map-bb'), m = mapEl(); if (!m) return; (bb || m).parentNode.insertBefore(fovEl, (bb || m).nextSibling); }
     if (!show) { if (fovEl.style.display !== 'none') fovEl.style.display = 'none'; fovKey = ''; return; }
     const b = box(); if (!b) return; const cs = getComputedStyle(b.m), a = animOf(u);
@@ -24891,6 +25010,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     if (VC.luego && t > VC.luego[1]) { const [v] = VC.luego; VC.luego = null; if (on && !VC.follow && UI.sel && UI.sel !== v && !UI.sel.dead && !UI.modal) { VC.plega(); UI.dirty = true; ensureVisible(UI.sel.x, UI.sel.y); } }
     // deslizar la cámara hacia su destino
     let corrido = false;
+    if (VC.arr) { const q = VC.arr; VC.arr = null; if (llevable()) llevaCam(q.x, q.y); else { UI.cam.x = q.x; UI.cam.y = q.y; UI.dirty = true; } busy = corrido = true; }   /* [fluidez] */
     if (VC.cam) {
       const V = PAN || UI.cam; let dx = VC.cam.x - V.x; if (typeof MAP_W !== 'undefined') dx = wrapDx(dx);
       const dy = VC.cam.y - V.y, k = 1 - Math.exp(-Math.min(110, t - (VC.camT || t) || 16) / (VC.follow ? 260 : 130));
@@ -24930,7 +25050,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   };
   // el jugador arrastra o hace zoom: manda él
   ['mousedown', 'wheel', 'touchstart'].forEach(ev => window.addEventListener(ev, (e) => { if (e.target && e.target.id === 'map') { VC.cam = null; VC.follow = null; VC.luego = null; if (VC.anda()) { VC.plega(); UI.dirty = true; } } }, { passive: true, capture: true }));
-  window.addEventListener('keydown', () => { if (PAN) { VC.plega(); UI.dirty = true; } }, true);   /* [campo_vivo] */
+  window.addEventListener('keydown', (e) => { if (PAN && !/^Arrow/.test(e.key)) { VC.plega(); UI.dirty = true; } }, true);   /* [campo_vivo] */
 
   // ---------- 1. cielo y sombras de nubes ----------
   const mapEl = () => document.getElementById('map');
@@ -24948,7 +25068,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   body.ingame.tilted #vc-sky,body.ingame.tilted #vc-cloud{display:block}
   #vc-sky{z-index:auto}
   #vc-cloud{z-index:1;mix-blend-mode:multiply}
-  body.ingame.tilted #map-bb{filter:saturate(1.05)}
+  /* [fluidez] sin filtro en #map-bb */
   #map.tilt.vc-deep{transform:perspective(1050px) rotateX(43deg) scale(1.36)}`;
   document.head.appendChild(cssx);
   // nubes del cielo: fijas por partida (semilla), avanzan despacio
@@ -25068,6 +25188,7 @@ function vcResFormas(g, cut, k, B, W, H) {
     if (lon > 25 && lat < 42) return 'ruina_antigua_me';
     return 'ruina_antigua';
   }
+  window.__ruinaLamina = ruinArtName;
   const _drawRuin = drawRuin;
   drawRuin = function (ctx, r, px, py, ts) {
     const im = art(ruinArtName(r)) || (r.kind === 'ancient' ? art('ruina_antigua') : null);
@@ -25177,6 +25298,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       ['quick', '💰', L('Saqueo rápido', 'Quick plunder'), L('Oro al momento y la unidad sigue su camino. Las piezas frágiles se suelen romper.', 'Gold right away and the unit moves on. Fragile pieces usually break.')],
       ['study', '📜', (r.kind === 'war' ? L('Estudiar las armas', 'Study the weapons') : L('Estudiar las inscripciones', 'Study the inscriptions')), L('Sin oro: tus sabios avanzan en la investigación y quizá hallen un mapa antiguo con otras ruinas.', 'No gold: your scholars advance research and may find an old map showing other ruins.')]
     ];
+    if (window.__campoSon) __campoSon.toca('ruina');   /* [sonidos_campo] */
     showModal(`<div class="rx"><div class="rx-art" style="background-image:url('${img}')"><div class="rx-t"><small>${KICK[r.kind] || KICK.ancient}</small><h2>${r.name}</h2></div></div>
       <p>${intro(r)}</p><div class="rx-ch">${opt.map(o => `<button class="rx-b" data-c="${o[0]}"><i>${o[1]}</i><b>${o[2]}</b><span>${o[3]}</span></button>`).join('')}</div></div>`, () => {
       document.querySelectorAll('.rx-b').forEach(b => b.onclick = () => { try { sfx('click'); } catch (e) { } resolve(r, f, u, b.dataset.c, img); });
@@ -25244,6 +25366,64 @@ function vcResFormas(g, cut, k, B, W, H) {
   setInterval(() => { if (inGame() && (ON() || (GR.queue.length && UI.cam.ts >= 7))) kick(); }, 250);
 })();
 /* [/vista_campo] */
+
+/* [ruinas_mapa] Ruina señalada en el mapa: la ficha dice cuál es y qué tropas pueden ir, con los turnos que tardan; pulsar una la envía. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en', L = (a, b) => EN ? b : a;
+  const sirve = u => { const U = u && UNITS[u.type]; return !!(U && !u.dead && __cH(u.owner) && u.owner === G.human && U.kind === 'land' && U.a > 0 && !U.worker && !U.settler && u.type !== 'general' && !isWaterT(G.terrain[gi(u.x, u.y)])); };   // las mismas que pueden registrar una ruina, sin el general
+  const ruinaEn = (x, y) => G && G.explored[gi(x, y)] ? (G.ruins || []).find(r => r.x === x && r.y === y) : null;
+  window.__ruinaDonde = r => { let c = null, d = 1e9; for (const q of G.cities) { const e = cheb(q.x, q.y, r.x, r.y); if (e < d && !q.dead && G.explored[gi(q.x, q.y)]) { d = e; c = q; } } return c && d <= Math.max(8, MAP_W * .04) ? L(' · cerca de ', ' · near ') + c.name : ''; };
+  // por qué no se puede entrar: tierras de otro pueblo sin permiso de paso
+  window.__ruinaPaso = r => { const o = G.tileOwner[gi(r.x, r.y)], h = G.human; return o >= 0 && o !== h && !atWar(h, o) && !passOK(h, o) ? L(`En tierras de ${FACTIONS[o].name}: necesitas su permiso de paso.`, `On ${FACTIONS[o].name} land: you need their right of passage.`) : ''; };
+  const sola = u => G.cmap.has(gi(u.x, u.y)) && unitsAt(gi(u.x, u.y)).filter(v => !v.dead && UNITS[v.type].a > 0).length === 1;   // a igual tiempo, antes las que no dejan una ciudad sin defensa
+  // una sola búsqueda, desde la ruina hacia fuera, encuentra las tropas más cercanas por camino andable
+  let clave = '', guardado = [], corte = false;   // corte: nieve o agua cierran el paso; se va igual y se espera al lado
+  function tropas(r) {
+    let h = 7, n = 0; for (const u of G.units) if (u.owner === G.human) { n++; h = Math.imul(h, 31) + u.x * 1009 + u.y * 7 + u.id + (u.mp | 0) | 0; }
+    const k = [G.turn, r.x, r.y, n, h].join(); if (k === clave) return guardado; clave = k; guardado = []; corte = false; if (__ruinaPaso(r)) return guardado;
+    const s = gi(r.x, r.y), proto = { type: 'lancero', owner: G.human, x: r.x, y: r.y };
+    for (const hielo of [false, true]) {
+      const vistas = [], { prev } = dijkstra(s, unitPassable(proto, -1, hielo), 2000, -1, c => { const a = G.umap.get(c); if (a && c !== s) { const v = a.filter(sirve); if (v.length) { vistas.push(v.sort((p, q) => unitMaxMp(q.owner, q.type) - unitMaxMp(p.owner, p.type))); } } return vistas.length >= 6; }, true);
+      for (const v of vistas) for (const u of v.filter((q, i) => v.findIndex(z => z.type === q.type) === i).slice(0, 2)) {   // de cada casilla, dos clases como mucho
+        const max = unitMaxMp(u.owner, u.type) || 3; let mp = u.mp, t = 0, c = gi(u.x, u.y), g = 0;
+        while (c !== s && g++ < 5000) { const q = prev[c]; if (q < 0) break; if (mp <= 0) { t++; mp = max; } mp -= moveCostFor(u, c, q); c = q; }
+        if (c === s) guardado.push({ u, t });
+      }
+      if (guardado.length) { corte = hielo || hazardBlocks(s); break; }
+    }
+    guardado.sort((a, b) => a.t - b.t || sola(a.u) - sola(b.u)); return guardado;
+  }
+  const turnos = t => corte ? L('al despejar', 'when clear') : t ? (t === 1 ? L('1 turno', '1 turn') : L(`${t} turnos`, `${t} turns`)) : L('llega ya', 'arrives now');
+  function envia(u, r) {
+    UI.sel = u; UI.mode = null; commandTo(r.x, r.y);
+    if (UI.modal || u.dead || !(G.ruins || []).includes(r) || !u.order) return;   // ha llegado, hay algo que decidir o no hay camino: lo dice el juego
+    UI.sel = null; UI.cityOpen = null; UI.selTile = { x: r.x, y: r.y }; clave = ''; UI.dirty = true; refreshPanel();
+  }
+  const fila = (q, va) => { const u = q.u, c = G.cmap.get(gi(u.x, u.y));
+    const b = document.createElement(va ? 'div' : 'button'); b.className = 'ru-u' + (va ? ' va' : ''); b.appendChild(histCanvas(unitArtKey(u), 92, 76));
+    const t = document.createElement('span'), e = document.createElement('em'); t.innerHTML = `<b>${UNITS[u.type].n}</b><small>${va ? L('En camino', 'On its way') : c ? (sola(u) ? L('Única defensa de ', 'Only defender of ') : L('En ', 'In ')) + c.name : `${L('PV', 'HP')} ${u.hp}/${HP_MAX}`}</small>`; e.textContent = turnos(q.t); b.append(t, e); return b; };
+  // un aro que late sobre la ruina señalada (en la vista de campo ya se ve de cerca, con su nombre)
+  let aro = null, raf = 0;
+  function sigue() {
+    raf = 0; const t = G && !UI.modal && !(UI.sel && !UI.sel.dead) && UI.selTile, r = t && UI.cam.ts < 54 && ruinaEn(t.x, t.y), c = r && cv();
+    if (!r || !c || !c.offsetParent) { if (aro) aro.style.display = 'none'; return; }
+    if (!aro) { const st = document.createElement('style'); st.textContent = '#ru-aro{position:fixed;z-index:3;pointer-events:none;box-sizing:border-box;border:3px solid #ffd968;border-radius:50%;box-shadow:0 0 0 2px #2a1a04cc,inset 0 0 0 2px #2a1a04cc,0 0 16px 4px #ffd968aa;animation:ruaro 1.1s ease-in-out infinite alternate}@keyframes ruaro{to{transform:scale(1.25);opacity:.65}}'; document.head.appendChild(st); aro = document.createElement('div'); aro.id = 'ru-aro'; document.body.appendChild(aro); }
+    const b = c.getBoundingClientRect(), ts = UI.cam.ts, d = Math.max(34, ts * 1.7), X = (((r.x + .5 - UI.cam.x) % MAP_W) + MAP_W) % MAP_W * ts, Y = (r.y + .5 - UI.cam.y) * ts, ve = X > d / 2 && X < b.width - d / 2 && Y > d / 2 && Y < b.height - d / 2;
+    aro.style.cssText = `display:${ve ? 'block' : 'none'};left:${b.left + X - d / 2}px;top:${b.top + Y - d / 2}px;width:${d}px;height:${d}px`; raf = requestAnimationFrame(sigue);
+  }
+  const _rt = renderTileInfo;
+  renderTileInfo = function (p, x, y) {
+    let r = null; try { r = !(UI.sel && !UI.sel.dead) && ruinaEn(x, y); } catch (e) { }
+    if (r) try {
+      const card = document.createElement('div'); card.className = 'card ru-card'; card.innerHTML = `<h3>${r.name}</h3>`; const T = tropas(r), va = T.filter(q => q.u.order && q.u.order.t === 'goto' && q.u.order.tx === r.x && q.u.order.ty === r.y), no = T.filter(q => !va.includes(q)).slice(0, (innerHeight < 820 ? 3 : 4) - Math.min(2, va.length));
+      const d = document.createElement('div'); d.className = 'dim'; d.textContent = __ruinaPaso(r) || (corte && T.length ? L('Paso cortado por la nieve o el agua: esperarán al lado.', 'Snow or water blocks the way: they will wait nearby.') : T.length ? L('¿Quién va a explorarla?', 'Who will explore it?') : L('Ninguna de tus tropas llega por tierra: acércalas en barco.', 'None of your troops can get there by land: bring them by ship.')); card.appendChild(d);
+      va.slice(0, 2).forEach(q => card.appendChild(fila(q, 1))); no.forEach(q => { const b = fila(q, 0); b.onclick = () => envia(q.u, r); card.appendChild(b); }); p.appendChild(card); if (!raf) raf = requestAnimationFrame(sigue);
+    } catch (e) { console.error('[ruinas_mapa]', e); }
+    return _rt.apply(this, arguments);
+  };
+})();
+/* [/ruinas_mapa] */
 
 /* [retoques_ui 24k3] Retoques pedidos por Sofía (15-dic):
    · iconos pintados nuevos: Culto (manos rezando) y Diplomacia (apretón de manos sobre fondo oscuro)
@@ -34918,16 +35098,16 @@ uMgungundlovu:64zul,429,247,8,1
         const kx = Math.max(1.3 * U * k, MW * .56), ky = Math.max(2.4 * U * k, MW && p.o.h * S);   /*[paisaje]*/
         B.x0 = Math.min(B.x0, p.X - kx); B.x1 = Math.max(B.x1, p.X + kx + .5 * U * k + (MW ? ky * .3 : 0)); B.y0 = Math.min(B.y0, p.Y - ky); B.y1 = Math.max(B.y1, p.Y + .5 * U * k);
       }
-      const out = [__cvMarcas(tiles), ...__cvVias(tex, bs)] /*[paisaje]*/; window.__bbFlat = 1;
+      const out = [__cvMarcas(tiles), ...__cvVias(tex, bs)] /*[paisaje]*/, FR0 = tex.__fr || new Map(), FR = tex.__fr = new Map(), QB = 2 * (window.__cvQ || 1), geo = [CVIW, CVIH, CVTW, CVOX, CVOY, QB].join(); window.__bbFlat = 1;
       try {
         for (const B of bands.values()) {
-          const x0 = Math.max(0, Math.floor(B.x0)), y0 = Math.max(0, Math.floor(B.y0)), x1 = Math.min(CVIW, Math.ceil(B.x1)), y1 = Math.min(CVIH, Math.ceil(B.y1)); if (x1 <= x0 || y1 <= y0) continue;
-          const cv = __lz(); cv.width = (x1 - x0) * 2; cv.height = (y1 - y0) * 2; const g = cv.getContext('2d');
+          const ab = v => Math.floor(Math.max(0, v) * QB) / QB, ar = (v, m) => Math.ceil(Math.min(m, v) * QB) / QB, x0 = ab(B.x0), y0 = ab(B.y0), x1 = ar(B.x1, CVIW), y1 = ar(B.y1, CVIH); if (x1 <= x0 || y1 <= y0) continue;
           B.pts.sort((A, C2) => (A.d - C2.d) || (A.o.n - C2.o.n));
-          for (const p of B.pts) {
+          const fk = geo + ':' + x0 + ',' + y0 + ',' + x1 + ',' + y1 + ':' + B.pts.map(p => p.o.n + '/' + (p.esc || 1) + (p.dim ? 'd' : '')).join(), fya = FR0.get(fk), cv = fya || __lz(), g = fya ? null : cv.getContext('2d'); FR.set(fk, cv); if (!fya) { cv.width = Math.round((x1 - x0) * QB); cv.height = Math.round((y1 - y0) * QB); }
+          if (!fya) for (const p of B.pts) {
             const o = p.o; g.save();
             try {
-              g.setTransform(2, 0, 0, 2, -2 * x0, -2 * y0); const Sx = S * Math.sqrt(p.esc || 1), Sy = S * (p.esc || 1); g.transform(Sx, 0, 0, Sy, p.X - o.ax * Sx, p.Y - o.ay * Sy); if (o.im) { __cvFigu(g, o, p.dim); continue; }   /*[paisaje]*/
+              g.setTransform(QB, 0, 0, QB, -QB * x0, -QB * y0); const Sx = S * Math.sqrt(p.esc || 1), Sy = S * (p.esc || 1); g.transform(Sx, 0, 0, Sy, p.X - o.ax * Sx, p.Y - o.ay * Sy); if (o.im) { __cvFigu(g, o, p.dim); continue; }   /*[paisaje]*/
               if (o.k === 'hill' || o.k === 'tree' || o.k === 'obra' || o.k === 'ruin') shadow(g, o, o.mtn ? .36 : .5, o.mtn ? .3 : o.k === 'tree' ? .4 : .32);
               if (p.dim) g.filter = 'brightness(.74) saturate(.9)';
               o.f(g);
@@ -34952,19 +35132,19 @@ uMgungundlovu:64zul,429,247,8,1
   const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const css = document.createElement('style');
   const MK = 'linear-gradient(to bottom,transparent 0,rgba(0,0,0,.55) calc(9% * var(--tM,1)),#000 calc(22% * var(--tM,1)))';
-  css.textContent = '#map.tilt.trp,#map.tilt.trp.vc-deep{transform:perspective(var(--tP,1150px)) rotateX(var(--tA,38deg)) scale(var(--tK,1.32)) translate(var(--pX,0px),var(--pY,0px)) !important;-webkit-mask-image:' + MK + ' !important;mask-image:' + MK + ' !important}';
+  css.textContent = '#map.tilt.trp,#map.tilt.trp.vc-deep{transform:perspective(var(--tP,1150px)) rotateX(var(--tA,38deg)) scale(var(--tK,1.32)) translate(var(--pX,0px),var(--pY,0px)) scale(var(--zS,1)) !important;-webkit-mask-image:' + MK + ' !important;mask-image:' + MK + ' !important}';
   document.head.appendChild(css);
   let last = '';
   function upd() {
     try {
       const m = document.getElementById('map'); if (!m || typeof UI === 'undefined' || !UI.cam) return;
-      const ts = UI.cam.ts, u = sm(54, 72, ts) /*[paso]*/, flat = window.__VC && window.__VC.flat, v = flat ? 0 : sm(70, 84, ts);
-      const A = 3 + 35 * u + 5 * v, P = 1150 - 100 * v, M = .02 + .98 * u;
+      const zS = window.__zS || 1, ts = UI.cam.ts * zS, u = sm(54, 72, ts) /*[paso]*/, flat = window.__VC && window.__VC.flat, v = flat ? 0 : sm(70, 84, ts);
+      const A = 3 + 35 * u + 5 * v, P = 1150 - 100 * v, M = (.02 + .98 * u) / zS;
       // escala justa para que las esquinas de arriba sigan cubriendo el ancho (a 38° da el 1,32 de siempre)
       const K = Math.min(1.45, 1 / Math.max(.6, 1 - .58 * (m.offsetHeight || 800) / P * Math.sin(A * Math.PI / 180)));
       window.__tiltU = u; window.__tiltM = m.classList.contains('tilt') ? M : 1;
-      const sig = A.toFixed(2) + K.toFixed(3) + P.toFixed(0);
-      if (sig !== last) { last = sig; m.style.setProperty('--tA', A.toFixed(2) + 'deg'); m.style.setProperty('--tK', K.toFixed(3)); m.style.setProperty('--tP', P.toFixed(0) + 'px'); m.style.setProperty('--tM', M.toFixed(3)); if (window.__BB) window.__BB.sig = ''; if (ts >= 54) UI.dirty = true; }
+      const sig = A.toFixed(2) + K.toFixed(3) + P.toFixed(0) + '/' + zS.toFixed(3);
+      if (sig !== last) { last = sig; m.style.setProperty('--tA', A.toFixed(2) + 'deg'); m.style.setProperty('--tK', K.toFixed(3)); m.style.setProperty('--tP', P.toFixed(0) + 'px'); m.style.setProperty('--tM', M.toFixed(3)); if (window.__BB) window.__BB.sig = ''; if (ts >= 54 && !(window.__VC && __VC.z)) UI.dirty = true; }
       if (!m.classList.contains('trp')) m.classList.add('trp');
     } catch (e) { }
   }
@@ -35162,6 +35342,7 @@ uMgungundlovu:64zul,429,247,8,1
   function ovPon() {   // capa a la vista = estación y clima + sombras de nube
     const c = OV.cv, o = OV.off; if (!c || !o || !o.width) return; const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.drawImage(o, 0, 0);
     if (window.__nubes && document.body.classList.contains('tilted')) try { window.__nubes(g, 1 / Q4); } catch (e) { }
+    { const m = document.getElementById('map'); if (m && m.classList.contains('tilt')) { const y = -(window.__panY || 0) / Q4, H = c.height * (window.__tiltM || 1), q = g.createLinearGradient(0, y, 0, y + H * .22); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(.409, 'rgba(0,0,0,.55)'); q.addColorStop(1, '#000'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = q; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; } }   /* [fluidez] */
   }
   window.__ovNub = { on: () => !!(OV.on && OV.cv && OV.cv.isConnected && OV.off && OV.off.width), pon: ovPon };
   function ovSync() {
@@ -35170,7 +35351,7 @@ uMgungundlovu:64zul,429,247,8,1
       const show = OV.on && document.body.classList.contains('ingame') && !UI.polar;
       if (c.style.display !== (show ? '' : 'none')) c.style.display = show ? '' : 'none';
       if (!show) return;
-      const cs = getComputedStyle(map), tf = cs.transform, mk = cs.webkitMaskImage || cs.maskImage || 'none';
+      const cs = getComputedStyle(map), tf = cs.transform, mk = 'none';   /* [fluidez] el fundido del horizonte va pintado en la propia capa */
       const key = tf + '|' + mk + '|' + cs.transformOrigin + '|' + map.offsetLeft + ',' + map.offsetTop + ',' + map.offsetWidth + 'x' + map.offsetHeight;
       if (key === OV.tk) return; OV.tk = key;
       const st = c.style; st.left = map.offsetLeft + 'px'; st.top = map.offsetTop + 'px'; st.width = map.offsetWidth + 'px'; st.height = map.offsetHeight + 'px';
@@ -35331,6 +35512,9 @@ uMgungundlovu:64zul,429,247,8,1
       }
     }
     for (const r of L) { r.ph = hash(r.p[0] * 7 + r.p.length) * 2; r.sk = hash(r.p[0] * 13 + r.p.length * 5 + 3) > .34; r.len = r.p.length - 1; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const i of r.p) { const x = i % MAP_W, y = (i / MAP_W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } r.bb = [x0, y0, x1, y1]; }
+    { const N = []; for (const r of L) if (r.kind !== 'cart' && !r.sk) {   /* [carretas_obras] barcas y barcos de comercio, contados */
+      const h = hash(r.p[0] * 13 + r.p.length * 5 + 3), x = (r.bb[0] + r.bb[2]) / 2, y = (r.bb[1] + r.bb[3]) / 2;
+      if (h > .14 || N.some(q => { const d = Math.abs(q[0] - x); return Math.min(d, MAP_W - d) < 16 && Math.abs(q[1] - y) < 10; })) r.sk = true; else N.push([x, y]); } }
     R.list = L;
   }
   // posición (en casillas, centro = +.5) a lo largo del camino, ida y vuelta
@@ -35421,7 +35605,7 @@ uMgungundlovu:64zul,429,247,8,1
           const o = pos(), q = P(o), flip = o.dir < 0;
           // el elemento se ancla en su posición en el momento del volcado: se dibuja en ese ancla
           const X = q.X, Y = q.Y;
-          if (r.kind === 'cart') { if (ART.carreta) blitIm(g, ART.carreta, X, Y, ts * .5 /*campo_escala2*/, .95, flip); else { const c = sprite('cart', Math.max(1, ts * .5 / 56), drawCart, 100, 56); shadow(g, X, Y, ts * .26, ts * .05, .25); blit(g, c, X, Y, ts * .3, 52 / 56, flip); } }
+          if (r.kind === 'cart') { if (ART.carreta) blitIm(g, ART.carreta, X, Y, ts * .36 /*[carretas_obras]*/, .95, flip); else { const c = sprite('cart', Math.max(1, ts * .5 / 56), drawCart, 100, 56); shadow(g, X, Y, ts * .26, ts * .05, .25); blit(g, c, X, Y, ts * .3, 52 / 56, flip); } }
           else if (r.kind === 'river') { if (ART.barca) blitIm(g, ART.barca, X, Y + ts * .04, ts * .42, .88, flip); else { const c = sprite('rb', Math.max(1, ts * .5 / 56), drawBoatRiver, 100, 56); shadow(g, X, Y, ts * .26, ts * .04, .18); blit(g, c, X, Y + ts * .03, ts * .3, 44 / 56, flip); } }
           else if (ART.barco) blitIm(g, ART.barco, X, Y + ts * .05, ts * .6, .86, flip);
           else { const c = sprite('sb', Math.max(1, ts * .6 / 70), drawBoatSea, 100, 70); g.save(); g.globalAlpha *= .35; g.strokeStyle = '#eaf4f6'; g.lineWidth = Math.max(1, ts * .01); g.beginPath(); g.ellipse(X, Y + ts * .02, ts * .28, ts * .05, 0, 0, 7); g.stroke(); g.restore(); blit(g, c, X, Y + ts * .03, ts * .42, 56 / 70, flip); }
@@ -35453,7 +35637,7 @@ uMgungundlovu:64zul,429,247,8,1
       const s = G.proj[id], P = PRJ_BY[id]; if (!s || s.st !== 'open' || !P || P.kind !== 'W' || !s.prog) continue;
       let best = 0; for (const f in s.prog) best = Math.max(best, s.prog[f] || 0); if (best <= 0) continue;
       const tl = prjTile(P); if (!tl) continue; const [x, y] = tl; if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue;
-      if (G.explored && !G.explored[idx(x, y)]) continue;
+      if (G.explored && !G.explored[idx(x, y)]) continue; if (window.__obraEnCampo && __obraEnCampo(id, ts) < 1) continue;   /* [carretas_obras] */
       const p = clamp(best / (P.work || 1), 0, 1), im = typeof WON_IMG === 'function' ? WON_IMG(id) : null;
       const X = sx(x) + ts * .5, Y = sy(y) + ts * .8;
       ctx.save(); ctx.fillStyle = 'rgba(112,88,58,.42)'; ctx.beginPath(); ctx.ellipse(X, Y - ts * .15, ts * .75, ts * .32, 0, 0, 7); ctx.fill(); ctx.restore();
@@ -36912,7 +37096,7 @@ try { (function () {
       const have = {}; for (const w of wraps) { const id = w.querySelector('button').dataset.ord; if (S.avail.includes(id)) have[id] = w; else w.remove(); }
       for (const id of S.avail) {
         let w = have[id];
-        if (!w) { w = first.cloneNode(true); const bt = w.querySelector('button'), cap = w.querySelector('span'), c2 = w.querySelector('canvas'); bt.dataset.ord = id; bt.title = ORDER_NAME[id] || id; if (cap) cap.textContent = ORDER_NAME[id] || id;
+        if (!w) { w = first.cloneNode(true); const bt = w.querySelector('button'), cap = w.querySelector('span'), c2 = w.querySelector('canvas'); bt.dataset.ord = id; bt.title = ORDER_HELP[id] || ORDER_NAME[id] || id; if (cap) cap.textContent = ORDER_NAME[id] || id;
           if (c2) { const g2 = c2.getContext('2d'), sz = c2.width / 2; g2.clearRect(0, 0, c2.width, c2.height); drawOrderIcon(g2, id, sz, sz, sz * 1.25, '#efe3c4', '#e6c15a'); }
           bt.onclick = e => { e.stopPropagation(); S.choose(id, performance.now()); }; }
         bar.insertBefore(w, auto || null);
@@ -37835,9 +38019,8 @@ try { (function () {
     try {
       let k = key; if (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && !HIST_IMG[k]) k = HIST_ALIAS[k];
       const src = HIST_IMG[k]; if (!src || !c || !c.getContext) return c;
-      const go = (im) => setTimeout(() => whole(c, im), 0);
-      if (IM[k] && IM[k].complete && IM[k].naturalWidth) go(IM[k]);
-      else { const im = IM[k] || (IM[k] = new Image()); if (!im.src) im.src = src; im.addEventListener('load', () => go(im), { once: true }); }
+      const ya = _histLoaded[k];   /*laminas_menu*/
+      if (ya) queueMicrotask(() => whole(c, ya)); else c.__fin = (im) => whole(c, im);
     } catch (e) { console.error('[laminas_enteras]', e); }
     return c;
   };
@@ -41589,7 +41772,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       keep.forEach(([f, l, r, o]) => { f.lane = l; f.rear = r; f.order = o; }); return sv + '</svg>';
     }
     const fmBtns = TX.fm.map((t, i) => { const b = el('button', 'fm' + (i === curForm ? ' on' : ''), formSvg(i)); b.title = t[0] + '. ' + t[1]; b.onclick = () => { curForm = i; formation(i); fmBtns.forEach((x, j) => x.classList.toggle('on', j === i)); try { sfx('move'); } catch (e) { } refreshHud(); }; formBox.appendChild(b); return b; });
-    const goBtn = el('button', 'frx-go go tc-ic', BI('attack')); goBtn.title = TX.go; formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
+    const goBtn = el('button', 'frx-go go tc-ic', BI('attack')); goBtn.title = TX.go + ' ' + L('Empieza la batalla tal como están colocadas tus tropas.', 'Starts the battle with your troops as they stand.'); formBox.appendChild(goBtn); goBtn.onclick = () => startFight();
     if (noOrd()) { fmBtns.forEach(b => b.remove()); legend.classList.add('sg'); legend.innerHTML = '<b>' + L('Sin general: tus tropas luchan todas a la vez, pero sin orden.', 'No general: your troops all fight at once, but without order.') + '</b><br><i>' + L('Forman en tres frentes según llegan y los tiradores no se quedan detrás. Cuando le toque a una tropa tuya podrás mandarla atacar. Con un general eliges además la formación y das órdenes tácticas.', 'They line up on three fronts as they arrive and the archers do not stay behind. When one of your troops has its turn you can send it to attack. With a general you also choose the formation and give tactical orders.') + '</i>'; }
     const planBox = el('div', 'tc-plan'); hud.appendChild(planBox);
     function pintaPlan() { const P = noOrd() ? [] : planes(hs); planBox.style.display = P.length && phase === 'deploy' ? '' : 'none'; if (!P.length) return; if (!P.includes(TC.plan[hs])) TC.plan[hs] = P[0]; planBox.innerHTML = '<b title="' + TCT.plan + '">★</b>'; for (const k of P) { const b = el('button', 'tc-ic' + (TC.plan[hs] === k ? ' on' : ''), BI(k)); b.title = TCT[k][0] + '. ' + TCT[k][1]; b.dataset.plan = k; b.onclick = () => { TC.plan[hs] = k; try { sfx('click'); } catch (e) { } pintaPlan(); }; planBox.appendChild(b); } }
@@ -41610,7 +41793,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     }
     const menu = el('div', 'frx-menu'); menu.style.display = 'none'; hud.appendChild(menu);
     const btns = el('div', 'frx-btns');
-    const bFast = el('button', 'br-vel', ''), bRet = el('button', '', BI('huye')); bRet.title = TX.retreat;
+    const bFast = el('button', 'br-vel', ''), bRet = el('button', '', BI('huye')); bRet.title = TX.retreat + '. ' + L('Dejas la batalla: tus tropas vuelven a su casilla con la vida que les quede.', 'You leave the battle: your troops return to their tile with the life they have left.');
     const pintaBots = () => { bFast.classList.toggle('on', fast); bFast.textContent = fast ? '×2' : '×1'; }; pintaBots();
     bFast.title = __btRitmo.TX.velD;
 
@@ -41629,14 +41812,14 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     function refreshHud() {
       if (saltando) return;
       if (phase === 'fight' && noOrd() && ordBox.style.display !== 'none') { ordBox.style.display = 'none'; laneSt.fill('atk'); selMove = null; FX.push({ k: 'ic', ic: 'caido', side: fs, t: performance.now() }); }
-      specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight'); if (TC.plan[hs]) { const p = TCT[TC.plan[hs]], hh = TC.plan[hs]; if (bPlan.__h !== hh) { bPlan.innerHTML = BI(hh); bPlan.__h = hh; } pon(bPlan, p[0] + '. ' + (TC.usado[hs] ? TCT.usado : p[1])); bPlan.disabled = !planListo(hs); bPlan.style.display = ''; } else bPlan.style.display = 'none';
-      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s && !f.oc).length, lead = B[s].lead; pinta1(b, `<b>${hasGen(s) ? '<em class="tc-g">★</em> ' : ''}${n} / ${N}</b><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`); pon(b, (s === 'a' ? fa : fd).name + '. ' + (hasGen(s) ? L('Con general: ejército de hasta ', 'With a general: army of up to ') + armyCap(B[s].owner, B[s].lead) : L('Sin general: luchan sin orden', 'No general: no battle order'))); }
+      specFill.style.width = Math.round(100 * clamp(specE, 0, 1)) + '%'; bSpec.disabled = specE < 1 || phase !== 'fight'; bSpec.classList.toggle('full', specE >= 1 && phase === 'fight'); pon(bSpec, TX.oSpec + '. ' + TX.oSpecD + (specE < 1 ? '\n' + L(`Se carga con el tiempo: ${Math.floor(100 * specE)} %.`, `It charges over time: ${Math.floor(100 * specE)}%.`) : '')); if (TC.plan[hs]) { const p = TCT[TC.plan[hs]], hh = TC.plan[hs]; if (bPlan.__h !== hh) { bPlan.innerHTML = BI(hh); bPlan.__h = hh; } pon(bPlan, p[0] + '. ' + (TC.usado[hs] ? TCT.usado : p[1])); bPlan.disabled = !planListo(hs); bPlan.style.display = ''; } else bPlan.style.display = 'none';
+      for (const [s, b] of [[hs, boxA], [fs, boxD]]) { const n = alive(s).length, N = F.filter(f => f.side === s && !f.oc).length, lead = B[s].lead; pinta1(b, `<b>${hasGen(s) ? '<em class="tc-g">★</em> ' : ''}${n} / ${N}</b><div class="bar"><div style="width:${Math.round(100 * totHp(s) / hp0[s])}%"></div></div>`); pon(b, (s === 'a' ? fa : fd).name + '. ' + (hasGen(s) ? L('Con general: ejército de hasta ', 'With a general: army of up to ') + armyCap(B[s].owner, B[s].lead) : (s === hs ? L('Sin general: mandas a cada tropa en su turno, pero no hay formación, plan secreto ni órdenes para todo el ejército', 'No general: you command each troop on its turn, but there is no formation, secret plan or orders for the whole army') : L('Sin general: luchan sin orden', 'No general: no battle order')))); }
       for (const [o, c] of cards) {
         if (o.k) { const nm = o.k === 'gen' ? UNITS[o.u.type].n : UNITS[o.u.type].n; const can = !o.used || o.k === 'medic' || (o.k === 'monk'); clase(c, 'frx-card sup' + (o.bar >= 1 && phase === 'fight' && !(o.k === 'gen' && o.used) ? ' ready' : '') + ((o.k === 'gen' && o.used) ? ' dead' : ''));
           pon(c, nm + '. ' + (o.k === 'gen' ? TX.gen + '. ' + TX.genD : o.k === 'monk' ? TX.arengaD + ' ' + TX.convertD : TX.healD)); pinta1(c, `<div class="m">${o.k === 'gen' ? BI('gen') : o.k === 'monk' ? BI('arenga') + BI('convert') : BI('heal')}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`); continue; }
         const f = o; clase(c, 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f || selMove === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : ''));
         const st = f.oc ? '◌' : f.st.hedge ? ICON.pica : f.st.cover ? ICON.cover : '';
-        pon(c, UNITS[f.u.type].n + '. ' + TX.lanes[f.lane] + (f.oc ? '. ' + TCT.oculta : '')); pinta1(c, `<div class="m">${mini(f)}</div><div class="l">${laneIco(f.lane)}${ICON[f.c] || ''}${st}${f.u.lvl ? '★'.repeat(f.u.lvl) : ''}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div><div class="lim"><div style="width:${Math.round(100 * clamp(f.lim || 0, 0, 1))}%"></div></div>`); c.classList.toggle('lleno', f.lim >= 1 && !f.dead);
+        pon(c, UNITS[f.u.type].n + '. ' + TX.lanes[f.lane] + '. ' + (f.oc ? TCT.oculta + '. ' : '') + quien(f.c) + L(`\nVerde: vida, ${Math.max(0, f.u.hp)} de ${HP_MAX}. Azul: cuánto falta para su turno. Naranja: el golpe límite, que se llena al recibir daño.`, `\nGreen: life, ${Math.max(0, f.u.hp)} of ${HP_MAX}. Blue: time to its turn. Orange: the limit break, filled by damage taken.`) + (noOrd() || f.dead ? '' : phase === 'deploy' ? L('\nPúlsala y luego pulsa el sitio donde la quieres.', '\nClick it, then click the spot where you want it.') : L('\nPúlsala y luego otro frente para moverla.', '\nClick it, then another front to move it.'))); pinta1(c, `<div class="m">${mini(f).replace(/ title="[^"]*"/, '')}</div><div class="l">${laneIco(f.lane)}${ICON[f.c] || ''}${st}${f.u.lvl ? '★'.repeat(f.u.lvl) : ''}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div><div class="lim"><div style="width:${Math.round(100 * clamp(f.lim || 0, 0, 1))}%"></div></div>`); c.classList.toggle('lleno', f.lim >= 1 && !f.dead);
       }
     }
     // ---------------- despliegue ----------------
@@ -41654,7 +41837,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     function figAt(x, y) { let best = null, bd = 1e9; const V = F.filter(f => !f.dead).sort((p, q) => q.y - p.y); for (const f of V) if (toca(f, x, y)) return f;
       for (const f of V) { const hh = f.hh || 120; if (x > f.x - f.ww / 2 - 10 && x < f.x + f.ww / 2 + 10 && y > f.y - hh - 16 && y < f.y + 16) { const d = Math.abs(f.y - hh * .45 - y) + Math.abs(f.x - x) * .2; if (d < bd) { bd = d; best = f; } } } return best; }
     /* enemigo pulsado: él, o la vanguardia de su frente si está detrás. Si no se alcanza, se dice por qué */
-    function pulsa(f) { const t = turno.ok.includes(f) ? f : turno.ok.find(q => q.lane === f.lane); if (t) return ordena('attack', t); const u = turno.f, mio = frontOf(foeOf(u.side), u.lane); let a = caja.querySelector('.av'); if (!a) { a = el('div', 'av'); a.style.cssText = 'font:italic 13px Georgia,serif;color:#ffd9a0;margin-top:5px;white-space:normal;max-width:420px'; caja.insertBefore(a, caja.querySelector('.t')); }
+    function pulsa(f) { const t = turno.ok.includes(f) ? f : turno.ok.find(q => q.lane === f.lane); if (t) return ordena('attack', t); const u = turno.f, mio = frontOf(foeOf(u.side), u.lane); let a = caja.querySelector('.av'); if (!a) { a = el('div', 'av'); a.style.cssText = 'display:block;font:italic 13px Georgia,serif;color:#ffd9a0;margin-top:5px;white-space:normal;max-width:420px'; caja.insertBefore(a, caja.querySelector('.t')); }
       a.textContent = mio ? L('Pelea cuerpo a cuerpo: antes tiene que vencer al enemigo de su frente, ' + UNITS[mio.u.type].n + '. Los tiradores y el asedio alcanzan los tres frentes.', 'It fights hand to hand: first it must beat the enemy on its own front, ' + UNITS[mio.u.type].n + '. Shooters and siege reach all three fronts.') : L('Desde aquí no lo alcanza.', 'Out of reach from here.'); turno.queda = turno.T; FX.push({ k: 'txt', x: f.x, y: f.y - (f.hh || 110) * .5, s: '✕', c: '#ff9a7a', t: clk }); try { sfx('error'); } catch (e) { } }
     cv.addEventListener('click', ev => {
       const [x, y] = toLogical(ev);
@@ -41925,10 +42108,11 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       for (const i of E) { const f = i.f; if (f.side !== fs || !f.plan) continue; const p = f.plan, y = i.y - f.hh - 28; if (p.t) cuenta.set(p.t, (cuenta.get(p.t) || 0) + 1);
         const hv = hoverF === f, ya = turno && turno.f === f; if (ya && turno.st !== 'avisa') continue; if (p.id === 'cover' && !hv && frontOf(fs, f.lane) !== f) continue;
         const pr = p.t || p.id === 'jaque' ? pct(f, p.id, p.t) + ' %' : '';
+        if (!(elige && turno.ok.includes(f))) zona('pl' + F.indexOf(f), clamp(i.x, 40, LW - 40), y, 84 * PE, 24 * PE, () => planTxt(f, p) + (elige && !RANGED(turno.f.c) ? '\n' + L('Ahora no lo alcanzas: antes hay que vencer al que está en el frente de tu tropa.', 'Out of reach now: first beat the one on your troop\'s front.') : ''));
         if (!(elige && turno.ok.includes(f))) pastilla(i.x, y, icoDe(f, p), pr, i === prox || hv || ya ? '#ffb39c' : '#d9a08c', i === prox || ya ? '#ff7a5a' : 'rgba(201,101,76,.6)');
         if ((hv || (i === prox && elige)) && p.t && !p.t.dead) { const t = p.t, d = dirOf(f.side); g.save(); g.strokeStyle = '#ff7a5a'; g.globalAlpha = hv ? .9 : .5; g.lineWidth = 2.5; g.setLineDash([5, 7]); g.beginPath(); g.moveTo(f.x + d * f.ww * .4, f.y + 8); g.quadraticCurveTo((f.x + t.x) / 2, (f.y + t.y) / 2 + 26, t.x - d * (t.ww || 140) * .44, t.y + 8); g.stroke(); g.restore(); } }
-      for (const i of E) { const n = cuenta.get(i.f); if (n) { g.save(); g.font = '700 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#ff8a6a'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 3; const s = '◎' + (n > 1 ? ' ' + n : ''), x = i.x + Math.max(46, i.f.ww * .32) / 2 + 13, y = i.y - i.f.hh - 9; g.strokeText(s, x, y); g.fillText(s, x, y); g.restore(); } }
-      if (elige) for (const i of E) if (turno.ok.includes(i.f)) { const f = turno.f, t = i.f, id = TC.sob === 'spec' && turno.ops.some(q => q.id === 'spec') ? 'spec' : modo(f, t); pastilla(i.x, i.y - t.hh - 28, id === 'spec' ? (f.lim >= 1 ? 'limite' : f.c) : id === 'flank' ? 'flank' : 'attack', pct(f, id, t) + ' %', '#ffe9a8', t === (hoverF && turno.ok.includes(hoverF) ? hoverF : turno.t) ? '#ffd36a' : 'rgba(217,169,63,.55)'); }
+      for (const i of E) { const n = cuenta.get(i.f); if (n) { g.save(); g.font = '700 13px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#ff8a6a'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 3; const s = '◎' + (n > 1 ? ' ' + n : ''), x = i.x + Math.max(46, i.f.ww * .32) / 2 + 13, y = i.y - i.f.hh - 9; g.strokeText(s, x, y); g.fillText(s, x, y); g.restore(); const quienes = E.filter(q => q.f.side === fs && q.f.plan && q.f.plan.t === i.f).map(q => nU(q.f)); zona('ob' + F.indexOf(i.f), x, y - 5, 30, 22, L('Van a atacarla: ', 'About to attack it: ') + quienes.join(', ') + '.'); } }
+      if (elige) for (const i of E) if (turno.ok.includes(i.f)) { const f = turno.f, t = i.f, id = TC.sob === 'spec' && turno.ops.some(q => q.id === 'spec') ? 'spec' : modo(f, t); zona('ok' + F.indexOf(t), clamp(i.x, 40, LW - 40), i.y - t.hh - 28, 84 * PE, 24 * PE, () => L('Pulsa a este enemigo para atacarlo. ', 'Click this enemy to attack it. ') + golpeTxt(f, t)); pastilla(i.x, i.y - t.hh - 28, id === 'spec' ? (f.lim >= 1 ? 'limite' : f.c) : id === 'flank' ? 'flank' : 'attack', pct(f, id, t) + ' %', '#ffe9a8', t === (hoverF && turno.ok.includes(hoverF) ? hoverF : turno.t) ? '#ffd36a' : 'rgba(217,169,63,.55)'); }
     }
     function balance(sd) {   /* un renglón por bando: caídos y huidos, con su lámina */
       const M = F.filter(f => f.side === sd && f.dead && !f.conv && !f.huyo), H = F.filter(f => f.side === sd && f.huyo), g1 = (k, A, t) => A.length ? `<span class="g">${BI(k, t)}<b>${A.length}</b>${A.slice(0, 6).map(mini).join('')}</span>` : '';
@@ -42011,12 +42195,12 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const enGeneral = (x, y) => { const s = elGen(fs); if (!s) return false; const q = sitioApoyo(s); return Math.abs(x - q.x) < 45 * q.k + 10 && y > q.y - 135 * q.k && y < q.y + 14; };
     // ---- lo que se ve: solo cuando hace falta
     function pintaGeneral(s, it, now) {
-      if (phase !== 'fight' || MATE[s.side]) return; const n = golpesG[s.side], ame = amenazado(s.side).length, k = it.k, y = it.y - 132 * k; if (!n && !ame) return;
+      if (phase !== 'fight' || MATE[s.side]) return; const n = golpesG[s.side], ame = amenazado(s.side).length, k = it.k, y = it.y - 132 * k; if (!n && !ame) return; zona('ge' + s.side, it.x, y - 8 * PE, 44, 46 * PE, () => (s.side === hs ? L('Tu general está en peligro', 'Your general is in danger') : L('El general enemigo', 'The enemy general')) + L(`: aguanta ${GUARDIA - n} golpe${GUARDIA - n > 1 ? 's' : ''} más. Cuando no le quede ninguno, su ejército huye.`, `: can take ${GUARDIA - n} more hit${GUARDIA - n > 1 ? 's' : ''}. When none are left, his army flees.`) + (ame ? (s.side === hs ? L(' Tapa el frente vacío para protegerlo.', ' Cover the empty front to protect him.') : L(' Hay un frente vacío por donde llegar hasta él.', ' There is an empty front that leads to him.')) : ''));
       g.save(); if (ame) { g.globalAlpha = .55 + .35 * Math.sin(now / 160); g.strokeStyle = '#ff5a3a'; g.lineWidth = 3; g.beginPath(); g.ellipse(it.x, it.y + 2, 30, 10, 0, 0, 7); g.stroke(); g.globalAlpha = 1; icono('jaque', it.x, y - 14 * PE, .7 * PE, '#ff7a5a'); }
       for (let i = 0; i < GUARDIA; i++) { g.fillStyle = i < GUARDIA - n ? '#ffd36a' : 'rgba(0,0,0,.65)'; g.strokeStyle = '#1a1206'; g.lineWidth = 1.5; g.beginPath(); g.arc(it.x + (i - (GUARDIA - 1) / 2) * 11, y + 4, 4, 0, 7); g.fill(); g.stroke(); } g.restore();
       if (s.fl && now - s.fl < 260) { g.save(); g.globalAlpha = .5; g.fillStyle = '#ff5a3a'; g.beginPath(); g.ellipse(it.x, it.y - 55 * k, 26 * k, 60 * k, 0, 0, 7); g.fill(); g.restore(); }
     }
-    function marcas(f, x, by, bw, now) { if (phase !== 'fight') return; let X = x - bw / 2 - 20; if (clavos(f) && alive(foeOf(f.side)).length > 1) { icono('clava', X, by - 6, .8, '#ff9a7a'); X -= 23; } if (f.lim >= 1) icono('limite', X, by - 8, .85 + .08 * Math.sin(now / 150), '#ffb347'); }
+    function marcas(f, x, by, bw, now) { if (phase !== 'fight') return; let X = x - bw / 2 - 20; if (clavos(f) && alive(foeOf(f.side)).length > 1) { icono('clava', X, by - 6, .8, '#ff9a7a'); zona('cl' + F.indexOf(f), X, by - 6, 24, 26, L(`Clavada: la acaban de atacar. No puede cambiar de frente y el siguiente ataque de otra tropa lleva +${20 * clavos(f)} %.`, `Pinned: it has just been attacked. It cannot change front and the next attack by another troop gets +${20 * clavos(f)}%.`)); X -= 23; } if (f.lim >= 1) zona('li' + F.indexOf(f), X, by - 8, 24, 28, L('Golpe límite listo: el próximo golpe de esta tropa será mucho más fuerte, con el doble de daño y sin réplica.', 'Limit break ready: this troop\'s next strike will be far stronger, with double damage and no counter-blow.')); if (f.lim >= 1) icono('limite', X, by - 8, .85 + .08 * Math.sin(now / 150), '#ffb347'); }
     /*fin jugadas*/
     let nAtq = 0, nTurno = 0, turno = null, hueco = 1, ultHud = 0; const MAXT = 90 + F.length * 16;
     const cerca = f => (p, q) => (match(f.c, q.c) + .4 * clavos(q, f) - match(f.c, p.c) - .4 * clavos(p, f)) || (p.u.hp - q.u.hp);
@@ -42025,7 +42209,10 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       const FL = flankTargets(f); if (FL.length) return { k: 'flank', L: FL.slice().sort(cerca(f)).concat([0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(t => t && !FL.includes(t))) };   /* con su frente libre puede ir a cualquiera; el +35 % es solo por el costado de al lado */
       return { k: 'attack', L: [0, 1, 2].map(l => frontOf(foeOf(f.side), l)).filter(Boolean).sort((p, q) => Math.abs(p.lane - f.lane) - Math.abs(q.lane - f.lane)) };
     }
+    const golpeTxt = (f, t) => L(`Golpea a ${UNITS[t.u.type].n}: ${pct(f, modo(f, t), t)} % de acertar y quitarle ${HIT_DMG} de vida. `, `Strikes ${UNITS[t.u.type].n}: ${pct(f, modo(f, t), t)}% chance to hit and take ${HIT_DMG} life. `) + (RANGED(f.c) ? L('Si falla, no recibe daño.', 'If it misses, it takes no damage.') : L('Si falla, el golpe lo recibe esta tropa.', 'If it fails, this troop takes the blow.'));
+    const quien = c => { const K = ['pica', 'melee', 'jinete', 'tiro', 'asedio'], v = q => Math.max(0, match(c, q)) - Math.max(0, match(q, c)), a = K.filter(q => v(q) > 0).map(q => TX.cls[q]), b = K.filter(q => v(q) < 0).map(q => TX.cls[q]);   /* como en fuerzas(): si la ventaja es mutua, se anula */ return (a.length ? L('Fuerte contra ', 'Strong against ') + a.join(', ') + '. ' : '') + (b.length ? L('Débil ante ', 'Weak to ') + b.join(', ') + '.' : ''); };
     const modo = (f, t) => RANGED(f.c) || t.lane === f.lane || (f.c !== 'jinete' && Math.abs(t.lane - f.lane) > 1) ? 'attack' : 'flank';
+    const NOCUB = L('Ahora no: ya se cubrió en su turno anterior y le toca actuar.', 'Not now: it braced last turn and must act.');
     const puedeCubrirse = f => !f.cubre || (alive(f.side).length > 1 && nAtq > (f.vioAtq || 0) && alive(f.side).length < 3 * alive(foeOf(f.side)).length);
     function decide(f) {
       { const j = jugada(f); if (j) return j; } let [id, t] = aiPick(f); const A = blancos(f);
@@ -42050,10 +42237,10 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       f.ready = true; const A = blancos(f); if (!A.L.length) { turno = null; checkEnd(clk); return; }
       if (f.side === hs && !auto && !saltando && !f.forceSpec) {
         const ops = [{ id: 'attack', k: 'a', n: TX.attack + (A.k === 'flank' ? ' ↪ +35 %' : ''), d: A.k === 'flank' ? L('Entra por el costado de otro frente: +35 %.', 'Hits another front from the side: +35%.') : '', ic: A.k === 'flank' ? ICON.flank : ICON.attack }];
-        if (!noOrd()) { const sp = SPEC[f.c] && SPEC[f.c](eraU(f.u)); if (f.lim >= 1) ops.push({ id: 'spec', k: 's', n: JG.lim[0], d: JG.lim[1], ic: ICON.limite }); else if (sp && f.cd === 0 && (f.c === 'pica' ? puedeCubrirse(f) : RANGED(f.c) || reach(f).length)) ops.push({ id: 'spec', k: 's', n: sp[0], d: sp[1], ic: ICON[f.c] || ICON.melee }); if (puedeCubrirse(f)) ops.push({ id: 'cover', k: 'd', n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.'), ic: ICON.cover }); } if (puedeJaque(f)) ops.push({ id: 'jaque', k: 'w', n: JG.jaque[0], d: JG.jaque[1], ic: ICON.jaque });
-        turno = { f, st: 'elige', ok: A.L, t: A.L[0], ops }; encima = false;
+        { const sp = SPEC[f.c] && SPEC[f.c](eraU(f.u)); if (f.lim >= 1) ops.push({ id: 'spec', k: 's', n: JG.lim[0], d: JG.lim[1], ic: ICON.limite }); else if (sp) ops.push({ id: 'spec', k: 's', n: sp[0], d: sp[1], ic: ICON[f.c] || ICON.melee, no: f.cd > 0 ? L(`Ahora no: acaba de usarlo. Listo dentro de ${f.cd} turno${f.cd > 1 ? 's' : ''} suyo${f.cd > 1 ? 's' : ''}.`, `Not now: just used. Ready in ${f.cd} of its turns.`) : f.c === 'pica' ? (puedeCubrirse(f) ? '' : NOCUB) : RANGED(f.c) || reach(f).length ? '' : L('Ahora no: solo sirve contra el enemigo que tiene enfrente, y su frente está libre.', 'Not now: it only works on the enemy facing it, and its front is clear.') }); ops.push({ id: 'cover', k: 'd', n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.'), ic: ICON.cover, no: puedeCubrirse(f) ? '' : NOCUB }); } if (puedeJaque(f)) ops.push({ id: 'jaque', k: 'w', n: JG.jaque[0], d: JG.jaque[1], ic: ICON.jaque });
+        turno = { f, st: 'elige', ok: A.L, t: A.L[0], ops: ops.filter(q => !q.no) }; encima = false;
         caja.className = 'br-turno mio elige'; caja.style.display = ''; sitio(); caja.innerHTML = '<div class="q">' + RT.toca + ' <b>' + nomb(f) + '</b> → <b class="e">' + nomb(A.L[0]) + '</b></div><div class="o"></div>';
-        const o = caja.querySelector('.o'); ops.forEach((q, i) => { const b = el('button', i ? '' : 'pri', q.ic + '<span>' + q.n + '</span><kbd>' + q.k.toUpperCase() + '</kbd>'); b.dataset.br = q.id; b.title = q.n + ' (' + q.k.toUpperCase() + ')' + (q.d ? '. ' + q.d : ''); b.onclick = ev => { ev.stopPropagation(); ordena(q.id, null); }; if (q.id === 'jaque' || (q.id === 'spec' && f.lim >= 1)) b.classList.add('jg'); if (q.id === 'attack') { const m = []; if (clavos(A.L[0], f)) m.push(JG.clava[0] + ': +' + 20 * clavos(A.L[0], f) + ' %. ' + JG.clava[1]); if (f.c === 'asedio') m.push(pantalla(f) ? JG.pant[0] : JG.pant[1]); if (m.length) b.title += '. ' + m.join(' '); } if (q.id !== 'cover' && !(q.id === 'spec' && f.c === 'pica' && !(f.lim >= 1))) b.appendChild(el('em', 'tc-p', pct(f, q.id === 'attack' ? modo(f, A.L[0]) : q.id, A.L[0]) + ' %')); b.onmouseenter = () => { TC.sob = q.id; }; b.onmouseleave = () => { TC.sob = null; }; o.appendChild(b); }); TC.sob = null;
+        const o = caja.querySelector('.o'); ops.forEach((q, i) => { const b = el('button', i ? '' : 'pri', q.ic + '<span>' + q.n + '</span><kbd>' + q.k.toUpperCase() + '</kbd>'); b.dataset.br = q.id; b.title = q.n + ' (' + q.k.toUpperCase() + ')' + (q.d ? '. ' + q.d : '') + (q.id === 'attack' ? '. ' + golpeTxt(f, A.L[0]) : '') + (q.no ? '\n' + q.no : ''); if (q.no) { b.classList.add('no'); b.setAttribute('aria-disabled', 'true'); } b.onclick = ev => { ev.stopPropagation(); if (q.no) { try { sfx('error'); } catch (e) { } return; } ordena(q.id, null); }; if (q.id === 'jaque' || (q.id === 'spec' && f.lim >= 1)) b.classList.add('jg'); if (q.id === 'attack') { const m = []; if (clavos(A.L[0], f)) m.push(JG.clava[0] + ': +' + 20 * clavos(A.L[0], f) + ' %. ' + JG.clava[1]); if (f.c === 'asedio') m.push(pantalla(f) ? JG.pant[0] : JG.pant[1]); if (m.length) b.title += '. ' + m.join(' '); } if (!q.no && q.id !== 'cover' && !(q.id === 'spec' && f.c === 'pica' && !(f.lim >= 1))) b.appendChild(el('em', 'tc-p', pct(f, q.id === 'attack' ? modo(f, A.L[0]) : q.id, A.L[0]) + ' %')); b.onmouseenter = () => { TC.sob = q.no ? null : q.id; const av = caja.querySelector('.av'); if (av) av.remove(); }; b.onmouseleave = () => { TC.sob = null; }; o.appendChild(b); }); TC.sob = null;
         try { SFX.ready(); } catch (e) { } refreshHud(); return;
       }
       if (f.side === fs && !planOk(f)) planea(f); const [id, t] = f.side === fs ? [f.plan.id, f.plan.t || A.L[0]] : decide(f), carga = f.side !== hs && (id === 'spec' || id === 'flank') && (f.c === 'jinete' || f.c === 'melee'); f.tele = carga ? { id } : null;
@@ -42217,7 +42404,21 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       else if (bgFallback) g.drawImage(bgFallback, 0, 0, LW, LH); else { g.fillStyle = '#6b7a4a'; g.fillRect(0, 0, LW, LH); }
       pintaTerreno();   /*tactica*/
     }
+    /* [batalla_notas] qué es cada icono pintado: se apunta al dibujarlo */
+    const ZN = [], zona = (k, x, y, w, h, t) => { ZN.push({ k, x: x - w / 2, y: y - h / 2, w, h, t }); };
+    __btNota(ov, (mx, my) => { if (phase === 'end') return null; const r = cv.getBoundingClientRect(), e = r.width / LW, x = (mx - r.left) / e, y = (my - r.top) / e; for (let i = ZN.length - 1; i >= 0; i--) { const q = ZN[i]; if (x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) return { k: q.k, x: r.left + q.x * e, y: r.top + q.y * e, w: q.w * e, h: q.h * e, t: q.t }; } return null; });
+    const nU = f => UNITS[f.u.type].n;
+    function frenteTxt(l) {
+      const T1 = TCT[TC.terr[l]], m = frontOf(hs, l), t = frontOf(fs, l); let s = TX.lanes[l] + '. ' + T1[0] + ': ' + T1[1] + '.';
+      if (phase === 'deploy') { if (m && t) { const q = match(m.c, t.c) - match(t.c, m.c); s += '\n' + (q > 0 ? '▲ ' + TX.adv : q < 0 ? '▼ ' + TX.dis : '= ' + TX.even) + ': ' + nU(m) + L(' contra ', ' against ') + nU(t) + '.'; } else if (m) s += '\n↪ ' + TX.empty + '.'; return s; }
+      const a = m && Math.round(TC.mor[hs][l]), b = t && Math.round(TC.mor[fs][l]); s += '\n' + (m || t ? L('El aro es la moral: ', 'The ring is morale: ') + [m ? L('la tuya ', 'yours ') + a : '', t ? L('la suya ', 'theirs ') + b : ''].filter(Boolean).join(', ') + L('. Si llega a 0, ese frente huye.', '. At 0, that front flees.') : L('Aquí ya no queda nadie.', 'Nobody is left here.'));
+      if (!noOrd()) s += '\n' + (laneSt[l] === 'def' ? L('🛡 Este frente aguanta. Púlsalo para que ataque.', '🛡 This front is holding. Click it to attack.') : L('⚔ Este frente ataca. Púlsalo para que aguante.', '⚔ This front is attacking. Click it to hold.')); return s;
+    }
+    function planTxt(f, p) { const q = p.t && !p.t.dead ? ' ' + nU(p.t) : '', c = p.t || p.id === 'jaque' ? L(`: ${pct(f, p.id, p.t)} % de acertar.`, `: ${pct(f, p.id, p.t)}% chance to hit.`) : '.', n1 = nU(f);
+      return p.id === 'cover' ? L(`${n1} enemigo se va a cubrir: defensa +50 %.`, `Enemy ${n1} is about to brace: defence +50%.`) : p.id === 'jaque' ? L(`${n1} enemigo va a por tu general`, `Enemy ${n1} is going for your general`) + c : p.id === 'move' ? L(`${n1} enemigo va a tapar otro frente.`, `Enemy ${n1} is moving to cover another front.`)
+        : p.id === 'spec' ? L(`${n1} enemigo prepara `, `Enemy ${n1} is preparing: `) + (f.lim >= 1 ? JG.lim[0] : SPEC[f.c](eraU(f.u))[0]) + (q ? L(' contra', ' on') + q : '') + c : L(`${n1} enemigo va a atacar a`, `Enemy ${n1} is about to attack`) + q + c; }
     function draw(now) {
+      ZN.length = 0;
       const MARCAS = [];
       for (let i = 0; i < 40; i++) g.restore();   /* vacía la pila por si algo quedó sin restaurar */ g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none'; g.shadowBlur = 0; g.shadowColor = 'transparent'; g.setLineDash([]);
       g.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
@@ -42236,10 +42437,10 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
             const ic = lab2.split(' ')[0], r = 13 * k + 3, yy = y - 8 * k; g.save(); g.fillStyle = 'rgba(12,12,10,.72)'; g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.arc(cx, yy, r, 0, 7); g.fill(); g.stroke();
             g.fillStyle = c2; g.font = `700 ${Math.round(r * 1.15)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, cx, yy + 1); g.restore();
           }
-          MARCAS.push([l, y, k]);
+          MARCAS.push([l, y, k]); if (phase === 'deploy' || phase === 'fight') zona('fr' + l, cx, y - 8 * k, 26 * k + 26, 26 * k + 26, () => frenteTxt(l));
         }
       }
-      if (phase === 'fight') for (const f of F) if (f.tele && !f.dead) { const p = .6 + .4 * Math.sin(now / 90); g.save(); g.globalAlpha = p; g.fillStyle = '#ff5a3a'; g.strokeStyle = '#2a0a04'; g.lineWidth = 4; g.font = '700 34px Georgia,serif'; g.textAlign = 'center'; g.strokeText('!', f.x, f.y - (f.hh || 110) - 14); g.fillText('!', f.x, f.y - (f.hh || 110) - 14); g.restore(); }
+      if (phase === 'fight') for (const f of F) if (f.tele && !f.dead) { const p = .6 + .4 * Math.sin(now / 90); g.save(); g.globalAlpha = p; g.fillStyle = '#ff5a3a'; g.strokeStyle = '#2a0a04'; g.lineWidth = 4; g.font = '700 34px Georgia,serif'; g.textAlign = 'center'; g.strokeText('!', f.x, f.y - (f.hh || 110) - 14); g.fillText('!', f.x, f.y - (f.hh || 110) - 14); g.restore(); zona('av' + F.indexOf(f), f.x, f.y - (f.hh || 110) - 26, 30, 40, L('Va a cargar contra ti.', 'It is about to charge you.')); }
       /* [batalla_ritmo] quién va contra quién: línea en el suelo desde la tropa que tiene el turno hasta su blanco */
       if (phase === 'fight' && turno && turno.t && turno.st !== 'apoyo' && turno.id !== 'cover' && turno.id !== 'jaque' && turno.id !== 'move' && !turno.fin && !turno.t.dead) { const f = turno.f, t = turno.st === 'elige' && hoverF && turno.ok.includes(hoverF) ? hoverF : turno.t, d = dirOf(f.side), x0 = f.x + d * (f.ww || 140) * .4, x1 = t.x - d * (t.ww || 140) * .46, y0 = f.y + 4, y1 = t.y + 4, c = f.side === hs ? '#ffd36a' : '#ff7a5a';
         if ((x1 - x0) * d > 24 || Math.abs(y1 - y0) > 20) { g.save(); g.strokeStyle = c; g.fillStyle = c; g.globalAlpha = .85; g.lineWidth = 4; g.setLineDash([12, 9]); g.lineDashOffset = -now / 28; const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + 12; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1); g.stroke(); g.setLineDash([]); const an = Math.atan2(y1 - my, x1 - mx); g.translate(x1, y1); g.rotate(an); g.beginPath(); g.moveTo(8, 0); g.lineTo(-10, -8); g.lineTo(-10, 8); g.closePath(); g.fill(); g.restore(); } }
@@ -42265,7 +42466,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       for (const it of items) {
         if (it.caido && it.f.__f5 && it.f.__f5.C.length) continue;
         if (it.caido) { const f = it.f, pie = formImg(f.u.owner, f.u.type); if (pie && f.hh) __caido.tropa(g, { pie, type: f.u.type, owner: f.u.owner, x: it.x, y: it.y, dir: dirOf(f.side), hh: f.hh, ww: f.ww, age: now - f.deadT }); continue; }
-        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { if (!window.__anim || !__anim.apoyo(g, s, it.x, it.y, it.k, dirOf(s.side) < 0, now)) drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.k === 'gen') pintaGeneral(s, it, now); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 128 * it.k); g.restore(); } continue; }
+        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { if (!window.__anim || !__anim.apoyo(g, s, it.x, it.y, it.k, dirOf(s.side) < 0, now)) drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.k === 'gen') pintaGeneral(s, it, now); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 128 * it.k); g.restore(); zona('su' + SUP.indexOf(s), it.x, it.y - 132 * it.k, 26, 24, UNITS[s.u.type].n + '. ' + (s.k === 'gen' ? TX.genD : s.k === 'monk' ? TX.arengaD : TX.healD)); } continue; }
         const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
         let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; if (f.c === 'asedio' && hh > 118 * it.k) { ww *= 118 * it.k / hh; hh = 118 * it.k; }   /* catapultas y trabuquetes: máquinas grandes pero no gigantes */ f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
         const tq = phase === 'fight' && turno && turno.st !== 'apoyo' && turno.id !== 'jaque' && turno.id !== 'move' ? turno : null, sel = (selDeploy === f) || (selMove === f) || (tq && tq.f === f), tg = tq && f !== tq.f && !f.dead && (tq.st === 'elige' ? tq.ok.includes(f) : tq.id !== 'cover' && tq.t === f), hov = hoverF === f || (tg && tq.t === f);
@@ -42285,6 +42486,8 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
           g.fillStyle = col(f.side); g.fillRect(it.x - bw / 2 - 7, by - 9, 4, 9);
           if (f.st.hedge || f.st.cover) { g.font = '13px Georgia,serif'; g.textAlign = 'center'; g.fillText(f.st.hedge ? '⟰' : '🛡', it.x + bw / 2 + 10, by - 2); }
           marcas(f, it.x, by, bw, now);   /*jugadas*/
+          if (phase === 'fight' && (f.st.hedge || f.st.cover)) zona('cu' + F.indexOf(f), it.x + bw / 2 + 10, by - 6, 20, 20, f.st.hedge ? SPEC.pica(eraU(f.u))[0] + '. ' + SPEC.pica(eraU(f.u))[1] : L('Cubierta: defensa +50 % hasta su próximo turno.', 'Braced: defence +50% until its next turn.'));
+          zona('ba' + F.indexOf(f), it.x, by - 4, bw + 8, 14, () => nU(f) + L(`. Vida: ${Math.max(0, f.u.hp)} de ${HP_MAX}.`, `. Life: ${Math.max(0, f.u.hp)} of ${HP_MAX}.`) + (phase === 'fight' ? L(' La barra de abajo se llena hasta que le toca.', ' The lower bar fills until its turn.') : '') + ' ' + quien(f.c));
           if (hoverF === f) { g.font = '600 12px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(UNITS[f.u.type].n, it.x, by - 14); }
           g.restore();
         }
@@ -43074,7 +43277,7 @@ function __slExport() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'causa_mundi_partidas.json';
   document.body.appendChild(a); a.click(); setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 4000); return true;
 }
-function __slPlay(str) { closeModal(); try { deserializeGame(str); initAfterLoad(); } catch (e) { console.error(e); showModal('<h2>Error</h2><p>' + (window.IMP_LANG === 'en' ? 'That game could not be loaded.' : 'No se pudo cargar esa partida.') + '</p><div class="mrow"><button class="btn primary" id="m-close">OK</button></div>', () => { $('m-close').onclick = closeModal; }); } }
+function __slPlay(str) { closeModal(); __abriendo(() => { deserializeGame(str); initAfterLoad(); }, (e) => { console.error(e); showModal('<h2>Error</h2><p>' + (window.IMP_LANG === 'en' ? 'That game could not be loaded.' : 'No se pudo cargar esa partida.') + '</p><div class="mrow"><button class="btn primary" id="m-close">OK</button></div>', () => { $('m-close').onclick = closeModal; }); }); }
 function __slImport(txt, done) {
   const T = __slT(); let o = null;
   try { o = JSON.parse(txt); } catch (e) { return done(T.bad); }
@@ -44360,14 +44563,14 @@ try { (function () {
   }
   function vueltaMove(u) {
     const U = UNITS[u.type]; if (!U || U.kind !== 'sea' || u.owner < 0 || (typeof isNeutral === 'function' && isNeutral(u.owner))) return;
-    const lon = xToLon(u.x), lat = yToLat(u.y); let b = u.czSh || 0; if (lon <= -60) b |= 1; if (lon >= 95) b |= 2; if (lat <= -28) b |= 4; u.czSh = b;
+    const lon = xToLon(u.x), lat = yToLat(u.y); let b = u.czSh || 0; if (lon <= -34 && lon >= -170) u.czAm = 1; if (lon <= -60) b |= 1; if (lon >= 95) b |= 2; if (lat <= -28) b |= 4; u.czSh = b;
     if (b === 7 && prjState('vuelta_mundo').st === 'open') claimByMap(u.owner, 'vuelta_mundo', PLACE.vuelta, 'mar');
   }
   function nearOwn(f, x, y) { let bd = 1e9; for (const c of G.cities) if (c.owner === f) { const d = cheb(c.x, c.y, x, y); if (d < bd) bd = d; } return bd; }
   function reachCheck(u) {
     const f = u.owner, U = UNITS[u.type]; if (!U || U.envoy || u.envoy || U.cargoOnly || f < 0 || (typeof isNeutral === 'function' && isNeutral(f))) return;
     for (const id in DEST) {
-      const s = G.proj && G.proj[id]; if (s && s.st !== 'open') continue; if (u.expe === id) continue;
+      const s = G.proj && G.proj[id]; if (s && s.st !== 'open') continue; if (u.expe === id || id === 'golfo_retorno' && !(u.czAm || ((u.czSh || 0) & 1))) continue;
       const p = PRJ_BY[id], w = DEST[id], dx = lonToX(w[1]), dy = latToY(w[2]); if (cheb(u.x, u.y, dx, dy) > KS(3)) continue;
       if (p.kind === 'S' && U.kind !== 'sea' && !u.cargo && !u.on) continue;
       const noCamp = CAMP_PRJ.has(id) && ((!(U.a > 0) || U.settler || U.worker || U.leader && !U.a) || !(CS()[f] && CS()[f].cities.length));   // una campaña la cumple un ejército que ha tomado ciudades; llegar sin más se cuenta en el Libro
@@ -45873,7 +46076,7 @@ try { (function () {
   const zonaEn = (x, y) => { const lon = xToLon(x), lat = yToLat(y); for (const z of CURRENTS) if (pointInPoly(lon, lat, z.poly) || pointInPoly(lon + 360, lat, z.poly)) return z; return null; };
 
   // ---------- mapa de aguas: se rehace solo si cambia el terreno (un canal, el clima de los siglos) ----------
-  let M = null, chk = [];
+  let M = null, chk = []; const igual = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
   const NBS = () => { if (!__NB) dijkstra(0, () => -1, 0); return __NB; };
   function mapa() {
     if (M && chk[0] === G && chk[1] === G.turn && chk[2] === G.landId && chk[3] === G.terrain) return M;
@@ -45882,7 +46085,7 @@ try { (function () {
     for (let i = 0; i < N; i++) if (!isWaterT(G.terrain[i])) { D[i] = 0; q[b++] = i; }
     while (a < b) { const i = q[a++], d = D[i] + 1; if (d > CERCA) break; for (let k = 0; k < 8; k++) { const j = NB[i * 8 + k]; if (D[j] === 255) { D[j] = d; q[b++] = j; } } }
     const C = new Uint8Array(N); for (let i = 0; i < N; i++) if (D[i]) C[i] = clase(i % MAP_W, (i / MAP_W) | 0, D[i]);
-    return (M = { h, D, C, lab: new Map(), boca: new Map(), riesgo: new Map() });
+    const V = M && igual(M.D, D) && igual(M.C, C) ? M : null; return (M = { h, D, C, lab: V ? V.lab : new Map(), boca: new Map(), riesgo: new Map() });
   }
   function mares(m, ok) {   // mares navegables para quien puede cruzar las clases ok
     const s = ok.join(''); let R = m.lab.get(s); if (R) return R;
@@ -45934,17 +46137,25 @@ try { (function () {
   const ocean = (i) => mapa().D[i] === 255;
 
   // ---------- por dónde pasa el barco (lo usan otras partes: piratas, epidemias) ----------
-  let CO = null, PV = null; const BK = Array.from({ length: 32 }, () => []);
+  const BQ = [];   // búsquedas a medias: se retoman donde se quedaron
+  function busca(R, P, b) {
+    const s = P.join(); let S = BQ.find((q) => q.R === R && q.s === s);
+    if (!S) { S = BQ.length > 2 ? BQ.shift() : { CO: new Int32Array(N), PV: new Int32Array(N), OR: new Int32Array(N), BK: Array.from({ length: 32 }, () => []) }; BQ.push(S);
+      S.R = R; S.s = s; S.e = S.q = S.vac = S.n = 0; S.CO.fill(1e9); S.OR.fill(0); for (const B of S.BK) B.length = 0; for (const i of P) { S.CO[i] = 0; S.PV[i] = -1; S.BK[0].push(i); } }
+    const { CO, PV, OR, BK } = S, A = R.A, C = mapa().C, NB = NBS(), fin = b.filter((i) => A[i]); let t = -1, bo = 1e9;
+    for (const i of fin) if (OR[i] && OR[i] < bo) { bo = OR[i]; t = i; }
+    if (t >= 0) return S.t = t, S; if (!fin.length) return null;
+    while (S.vac < 32) { const e = S.e, B = BK[e & 31]; if (!B.length) { S.vac++; S.e++; S.q = 0; continue; } S.vac = 0;
+      for (; S.q < B.length; S.q++) { const i = B[S.q]; if (CO[i] !== e) continue; if (!OR[i]) { OR[i] = ++S.n; if (fin.includes(i)) return S.t = i, S; }
+        for (let v = 0, k = i * 8; v < 8; v++) { const j = NB[k + v]; if (!A[j]) continue; const w = e + PASO[v] + (C[j] === 1 ? 0 : 3); if (w < CO[j]) { CO[j] = w; PV[j] = i; BK[w & 31].push(j); } } }
+      B.length = 0; S.q = 0; S.e++; }
+    return null;
+  }
+  const PASO = DIRS8.map(([x, y]) => (x && y ? 14 : 10)), mismas = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   function camino(R, c, d) {   // casillas de agua de c a d, en orden; prefiere la costa al mar abierto
-    const k = c.id + '>' + d.id, a = bocas(c), b = bocas(d), ya = R.ruta.get(k); if (ya && ya.a === a && ya.b === b) return ya.p;
-    const m = mapa(), A = R.A, NB = NBS(), fin = new Set(b.filter((i) => A[i])), P = a.filter((i) => A[i] && b.some((j) => A[j] === A[i]));
-    if (!CO) { CO = new Int32Array(N); PV = new Int32Array(N); } CO.fill(1e9); for (const B of BK) B.length = 0;
-    for (const i of P) { CO[i] = 0; PV[i] = -1; BK[0].push(i); } let t = -1;
-    for (let e = 0, vac = 0; vac < 32 && t < 0; e++) { const B = BK[e & 31]; if (!B.length) { vac++; continue; } vac = 0;
-      for (let q = 0; q < B.length; q++) { const i = B[q]; if (CO[i] !== e) continue; if (fin.has(i)) { t = i; break; }
-        for (let v = 0; v < 8; v++) { const j = NB[i * 8 + v]; if (!A[j]) continue; const w = e + (DIRS8[v][0] && DIRS8[v][1] ? 14 : 10) + (m.C[j] === 1 ? 0 : 3); if (w < CO[j]) { CO[j] = w; PV[j] = i; BK[w & 31].push(j); } } }
-      B.length = 0; }
-    let p = null; if (t >= 0) { p = []; for (let i = t; i >= 0; i = PV[i]) p.push(i); p.reverse(); }
+    const k = c.id + '>' + d.id, a = bocas(c), b = bocas(d), ya = R.ruta.get(k); if (ya && mismas(ya.a, a) && mismas(ya.b, b)) return ya.p;
+    const A = R.A, P = a.filter((i) => A[i] && b.some((j) => A[j] === A[i])), S = P.length ? busca(R, P, b) : null;
+    let p = null; if (S) { p = []; for (let i = S.t; i >= 0; i = S.PV[i]) p.push(i); p.reverse(); }
     if (R.ruta.size > 4000) R.ruta.clear(); R.ruta.set(k, { a, b, p }); return p;
   }
   function ruta(c, d, f) {   // f: solo con los barcos de f; sin f, los de cualquiera de los dos dueños
@@ -46389,7 +46600,7 @@ try { (function () {
       const q = P[k]; if (!isExplored(q[2])) continue;
       const im = IMG[v.k], izq = P[Math.min(P.length - 1, k + 1)][0] < P[Math.max(0, k - 1)][0], [X, Y] = q;
       const pinta = (g) => { const r = Math.max(6, Math.min(12, ts * .2));
-        if (im && ts >= 14) { const h = ts * (v.k === 'm' ? .95 : .72) * (ts >= 54 ? .72 : 1.25), an = h * im.naturalWidth / im.naturalHeight; g.save(); g.translate(X, Y); if (izq) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -an / 2, -h * .8, an, h); g.restore(); sello(g, X, Y - h * .8 - r, r, 'peste'); }
+        if (im && ts >= 14) { const h = ts * (v.k === 'm' ? .95 : .72) * (ts >= 54 ? v.k === 'm' ? .72 : .5 : 1.25) /*[carretas_obras]*/, an = h * im.naturalWidth / im.naturalHeight; g.save(); g.translate(X, Y); if (izq) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -an / 2, -h * .8, an, h); g.restore(); sello(g, X, Y - h * .8 - r, r, 'peste'); }
         else sello(g, X, Y, r, 'peste'); };
       if (!(ts >= 54 && window.__bbLabel)) pinta(ctx); else window.__bbLabel(ctx, X, Y, pinta);
     }
@@ -46559,6 +46770,7 @@ try { (function () {
     for (const f in porF) { const cap = capitalOf(+f); if (!cap) continue; const net = roadReach(cap), hub = porF[f].filter((p) => p === cap || net.has(p.id)); if (!hub.length) continue; const seen = new Set();
       for (const p of porF[f]) { if (hub.includes(p) || seen.has(p.id)) continue; const g = cityTrade(p).g; for (const id of roadReach(p)) seen.add(id);
         if (g > 0) add(p, window.__puertoDe && __puertoDe(p, porF[f]) || near(hub, p)[0], { [f]: g * TURN_ECON }, [...(sets.get(p.id) || [])].slice(0, 4)); } }
+    if (window.__rutaMar) for (const r of [...M.values()].sort((x, y) => x.a.id - y.a.id)) try { __rutaMar(r.a, r.b, r.a.owner); } catch (e) { }   // agrupadas por puerto de salida
     const L = []; for (const r of M.values()) { let q = null; try { q = window.__rutaMar && __rutaMar(r.a, r.b, r.a.owner); } catch (e) { console.error('[piratas] ruta', e); } if (!q || !q.path || q.path.length < 3) continue; r.path = q.path; r.tipo = q.tipo; r.sp = r.res.some((k) => SPICES.includes(k)); L.push(r); }
     C = { g: G, s: sig(), L, by: new Map(L.map((r) => [r.k, r])) }; return L;
   }
@@ -47852,7 +48064,7 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   }
 
   // ---------- suelo nítido: se pinta con lo que haya y se repasa cuando terminan de llegar los trozos y las láminas
-  window.__cvSuelo = c => { const e = window.__cvE; try { return cvIsoTexture(c); } finally { window.__cvE = e; } };
+  window.__cvSuelo = c => { const e = window.__cvE, ya = window.__cvFino || !window.__cvGuardado ? null : __cvGuardado(c); if (ya) { rep = { k: c.id + ':' + G.turn, n: 9, pie: 0 }; listo = rep.k; return ya; } try { return cvIsoTexture(c); } finally { window.__cvE = e; } };
   window.__cvBorde = (b, tex, N) => {   // el suelo se funde con la lejanía en vez de acabar en un filo; fuera del rombo, algo más oscuro
     const o = __lz(); o.width = b.canvas.width; o.height = b.canvas.height; const g = o.getContext('2d'), m = tex.width / 2, W = tex.width, e = tex.__e * tex.__ts, w = N * tex.__ts;
     g.setTransform(b.getTransform()); g.imageSmoothingQuality = 'high'; g.drawImage(tex, 0, 0);
@@ -47867,21 +48079,21 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { toque = performance.now(); }, true);
   function repasa(c, mine) {
     const yo = ++vez, V = window.__VC, k = c.id + ':' + G.turn; if (!V || !V.pump || !V.GRq) return;
-    if (rep.k !== k) rep = { k, n: 0, pie: (_isoTex.cv.__stand || []).length };
+    if (rep.k !== k) rep = { k, n: 0, pie: (_isoTex.cv.__stand || []).length }; if (rep.n === 9) return;
     const ini = performance.now(); let ult = ini, nuevos = 0;
     const paso = () => {
       if (yo !== vez || !abierta() || UI.cvCity !== c || movil() || rep.k !== k) return;
       const now = performance.now(), cola = V.GRq()[0];
       if (now - toque < 500 || document.hidden) return void setTimeout(paso, 150);
-      if (cola && now - ini < 20000) { window.__cvBomba = 1; try { V.pump(); nuevos++; } catch (e) { } finally { window.__cvBomba = 0; } return void setTimeout(paso, 24); }
-      if (now - ult < (rep.n ? 1800 : 900)) return void setTimeout(paso, 120);
+      if (cola && now - ini < 60000) { window.__cvBomba = 1; try { V.pump(); nuevos++; } catch (e) { } finally { window.__cvBomba = 0; } ult = performance.now(); return void setTimeout(paso, 12); }
+      if (now - ult < (rep.n && !nuevos ? 1800 : 600) || (raton && now - raton.timeStamp < 300 && now - ult < 9000)) return void setTimeout(paso, 120);
       try { window.__cvFino = 1; let t; try { t = __cvSuelo(c); } finally { window.__cvFino = 0; } const pie = (t.__stand || []).length; rep.n++; _isoTex = { id: k, cv: t }; startIsoScene(c, mine); sigueRaton();
-        const falta = window.__cvFalta && window.__cvFalta.n; if (rep.n >= (falta ? 8 : 3) || (!falta && rep.n > 1 && pie === rep.pie && !V.GRq()[0])) { listo = k; return; }   /*[paisaje]*/ rep.pie = pie; } catch (e) { return; }
+        const falta = window.__cvFalta && window.__cvFalta.n; if (rep.n >= (falta ? 6 : 3) || (!falta && !V.GRq()[0] && (nuevos || alguna || (rep.n > 1 && pie === rep.pie)))) { listo = k; rep.n = 9; if (!falta) { alguna = 1; if (window.__cvGuarda) __cvGuarda(c, t); } return; } nuevos = 0;   /*[paisaje]*/ rep.pie = pie; } catch (e) { return; }
       ult = performance.now(); setTimeout(paso, 120);
     };
     setTimeout(paso, 300);
   }
-  let listo = '';
+  let listo = '', alguna = 0;
 
   // al volver a montar la escena, el ratón sigue sobre la misma casilla
   let raton = null; document.addEventListener('mousemove', e => { raton = e; }, { passive: true });
@@ -47941,15 +48153,14 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   let capa = null, dicho = '', ultF = 0, esc0 = null;
   window.__cvPinta = (g, cv, c, { estatico, cifras, H, items, mine, fac, now, time }) => {
     __cvRitmo(now);
-    const img = it => (CV_B3 && CV_B3(it.key)) || bldImg(it.key), nubes = CV._cloud || (CV._cloud = Array.from({ length: 4 }, (_, i) => ({ x: i * CVIW / 4, y: CVIH * (.2 + .6 * ((i * 37 % 10) / 10)), r: 120 + i * 40, v: 6 + i * 2 })));
-    const nu = typeof coreImg === 'function' ? coreImg(c.size) : null, k = [cv.width, cv.height, (c.stf || []).join(), (c.worked || []).join(), items.map(it => img(it) ? 1 : 0).join(''), nu && nu.complete ? 1 : 0, window.__cvPuestoIconos ? __cvPuestoIconos() : 0].join('|');
+    const img = it => (CV_B3 && CV_B3(it.key)) || bldImg(it.key);
+    const nu = typeof coreImg === 'function' ? coreImg(c.size) : null, k = [cv.width, cv.height, (c.stf || []).join(), (c.worked || []).join(), items.map(it => img(it) ? 1 : 0).join(''), nu && nu.complete ? 1 : 0, window.__cvObrasK ? __cvObrasK() : '', window.__cvPuestoIconos ? __cvPuestoIconos() : 0].join('|');
     let cambia = false;
     if (!capa) capa = __lz();
     if (esc0 !== estatico || capa.k !== k) { if (capa.width !== cv.width || capa.height !== cv.height) { capa.width = cv.width; capa.height = cv.height; } estatico(capa.getContext('2d'), time); capa.k = k; esc0 = estatico; cambia = true; }
-    const sobre = H.s && H.s.key ? H.s : items.find(it => it.key === CV.hoverStaff), ver = CV.cifras || (H.t && H.t.inWork && !H.s), d = [sobre && sobre.key, H.t && H.t.i, CV.cifras].join('|');
-    if (!cambia && d === dicho && now - ultF < 80 && (CV.cifA || 0) === (ver ? 1 : 0)) return; dicho = d; ultF = now;
-    const q = cv.width / CVIW; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(capa, 0, 0); g.setTransform(q, 0, 0, q, 0, 0);
-    g.globalCompositeOperation = 'multiply'; for (const n of nubes) { const X = ((n.x + time * n.v) % (CVIW + 2 * n.r)) - n.r, gr = g.createRadialGradient(X, n.y, 0, X, n.y, n.r); gr.addColorStop(0, 'rgba(120,130,150,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(X - n.r, n.y - n.r, 2 * n.r, 2 * n.r); } g.globalCompositeOperation = 'source-over';
+    const sobre = H.s && H.s.key ? H.s : items.find(it => it.key === CV.hoverStaff), ver = CV.cifras || (H.t && H.t.inWork && !H.s), d = [sobre && sobre.key, H.t && H.t.i, CV.cifras, performance.now() < avT, __gpuEp].join('|');
+    if (!cambia && d === dicho && (CV.cifA || 0) === (ver ? 1 : 0)) return; dicho = d; ultF = now;
+    const q = cv.width / CVIW; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(capa, 0, 0); g.setTransform(q, 0, 0, q, 0, 0); g.globalCompositeOperation = 'source-over';
     if (sobre) { const im = img(sobre), R = cvSprRect(sobre.key, sobre.sl.x, sobre.sl.y); if (im && R && sobre.fr >= 1) { g.save(); g.shadowColor = '#ffe08a'; g.shadowBlur = 16; g.drawImage(im, R.x, R.y, R.w, R.h); g.restore(); if (STAFF[sobre.key] && mine) __cvPuesto(g, ...__cvPuestoXY(R), (c.stf || []).includes(sobre.key), true, fac.color, sobre.key); } }
     __cvCifras(g, c, cifras, H, items, now); __cvLugar(g, c, H, mine);
   };
@@ -47960,7 +48171,8 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
     const t = H.t, s = H.s;
     if (t) { cvDia(g, t.cx, t.cy, .96); g.lineWidth = 2; g.strokeStyle = t.inWork ? '#fff3cf' : 'rgba(255,255,255,.35)'; g.stroke(); if (t.inWork) { g.fillStyle = 'rgba(255,255,255,.1)'; g.fill(); } }
     if (performance.now() < avT) return;
-    if (s && s.key) {
+    const ob = !(s && s.key) && window.__cvObraEn ? __cvObraEn(H) : '';   /* [carretas_obras] */
+    if (ob) nota2(ob); else if (s && s.key) {
       const B = BUILDINGS[s.key], st = STAFF[s.key] && mine && s.fr >= 1, on = (c.stf || []).includes(s.key), obra = s.pct != null;
       nota2(`<b>${s.n}</b><span>${B ? B.desc : ''}</span>${obra ? `<i class="t no">${L('En obras', 'Under construction')} · ${s.pct} %</i>` : ''}${B && B.upkeep && !obra ? `<i class="t no">${L(`Cuesta ${B.upkeep} de oro por turno`, `Costs ${B.upkeep} gold per turn`)}</i>` : ''}${st && !obra ? `<i class="t">${on ? L('Con trabajador: ', 'Staffed: ') + staffTxt(s.key) + L('. Pulsa para retirarlo.', '. Click to remove.') : L('Pulsa para poner un trabajador: ', 'Click to add a worker: ') + staffTxt(s.key)}</i>` : ''}`);
     } else if (t) {
@@ -48446,12 +48658,13 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
       let k = key; if (typeof HIST_ALIAS !== 'undefined' && HIST_ALIAS[k] && !HIST_IMG[k]) k = HIST_ALIAS[k];
       const o = OBRAS[k]; if (!o || !HIST_IMG[k]) return c;
       c.__obra = o;
-      setTimeout(() => {
+      const pon = () => {
         const p = c.parentNode; if (!c.isConnected || !p || c.offsetWidth < MIN) return;
         if (!p.closest('.evt-img,#cz-img,#cr-ban,.intro-imgs') || p.querySelector('.pie-obra')) return;
         c.after(pie(o));
         if (typeof fitModal === 'function' && p.closest('#modal-box')) try { fitModal(); } catch (e) { }
-      }, 0);
+      };   /*laminas_menu*/
+      queueMicrotask(() => { if (c.isConnected) pon(); else setTimeout(pon, 0); });
     } catch (e) { console.error('[pies_obras]', e); }
     return c;
   };
@@ -48770,6 +48983,7 @@ try { (function () {
     const n = y >= 1850 ? null : k === 'jap' && y >= 500 && y < 1868 ? 'samurai' : k === 'mes' && y < 1521 ? 'guerrero_jaguar' : k === 'may' && y < 1697 ? 'holkan' : k === 'inc' && y < 1572 ? 'hondero_inca' : y < 500 ? 'jinete_antiguo' : y < 1650 && k === 'mon' ? 'jinete_arquero' : y < 1650 && k === 'mal' ? 'jinete_mandinga' : y < 1650 && k === 'ind' ? 'rajput' : y < 1492 ? 'caballero_pesado' : y < 1650 ? 'conquistador' : 'general';
     return n && TIRA[n] ? n : null;
   }
+  window.__generalDe = generalDe;
   function generalFijo(g, dir, cx, by, sc, alpha) {
     const S = typeof SPR3_IMG !== 'undefined' && SPR3_IMG.general && SPR3_IMG.general[0], m = S && S.im; if (!m || !m.complete || !m.naturalWidth) return false;
     const h = 36 * sc, w = h * m.naturalWidth / m.naturalHeight; g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(cx, by); if (/w/.test(dir || '')) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
@@ -48855,9 +49069,10 @@ try { (function () {
   function pasoCampo(u, q) {
     const V = window.__VC, a = V && V.animOf ? V.animOf(u) : null, t = performance.now(), c = q.d.c;
     if (c === 'mar') {   /* boga o navega; quieto, la vela flamea despacio; fondeado si está en puerto o fortificado; averiado con poca vida */
-      if (a && a.moving) return Math.floor(t / (q.d.r ? 210 : 300)) % 4; const h = GOLPE.get(u.id), z = h == null ? -1 : t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return z < 420 ? 5 : z < 900 ? 6 : 0;
+      const nav = q.d.r ? Math.floor(t / 210) % 4 : q.d === TIRA.vapor ? Math.floor(t / 1500) % 2 * 2 : 0;   /* [barcos_campo] solo cambian los remos y el humo */
+      if (a && a.moving) return nav; const h = GOLPE.get(u.id), z = h == null ? -1 : t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return z < 420 ? 5 : z < 900 ? 6 : 0;
       if (u.hp != null && typeof HP_MAX !== 'undefined' && u.hp < HP_MAX * .35) return 7; if (u.fort || u.fortified || u.sleep || (G.cmap && G.cmap.has(gi(u.x, u.y)))) return 4;
-      return q.d.r ? 5 : Math.floor(t / 900 + u.id * 1.3) % 4;
+      return q.d.r ? 1 : nav;
     }
     if (a && a.moving) return Math.min(3, Math.floor(q.ph = a.ph));
     const h = GOLPE.get(u.id); if (h != null) { const z = t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return c === 'cab' ? (z < 350 ? 6 : z < 800 ? 7 : 4) : z < 380 ? 5 : z < 760 ? 6 : 4; }
@@ -48910,11 +49125,11 @@ try { (function () {
     }
     const q = tira(nombre(type)); if (!q) return _d.call(this, g, type, dir, cx, by, sc * (type === 'sub_nuc' ? 1.15 : UNITS[type] && UNITS[type].kind === 'sea' ? 1.5 : 1), alpha, tint); /*[barcos]*/
     const V = window.__VC, id = window.__mapSeed, u = V && V.cur && V.cur.u && V.cur.u.id === id ? V.cur.u : window.__anU && __anU.id === id ? __anU : null;
-    q.ph = -1; const k = u ? pasoCampo(u, q) : 4, ph = q.ph, now = performance.now(), a = u && V && V.animOf ? V.animOf(u) : null, izq = a && a.dir ? a.dir < 0 : /w/.test(dir || ''), mar = q.d.c === 'mar', s = mar ? eslora(type, sc, q.F[0]) / q.F[0].w : 36 * sc / q.d.H * (q.d.k || 1);
+    q.ph = -1; const k = u ? pasoCampo(u, q) : 4, ph = q.ph, now = performance.now(), a = u && V && V.animOf ? V.animOf(u) : null, mar = q.d.c === 'mar', izq = mar && window.__rumbo ? false : a && a.dir ? a.dir < 0 : /w/.test(dir || ''), s = mar ? eslora(type, sc, q.F[0]) / q.F[0].w : 36 * sc / q.d.H * (q.d.k || 1);
     window.__skinOwner = null; g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(cx, by); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.shadowColor = 'rgba(12,9,5,.9)'; g.shadowBlur = Math.max(2, sc * 1.4); const x0 = mar ? -(q.F[0].ox + q.F[0].w / 2) * s : 0;
     if (u && q.d === TIRA.obrero && sc >= .95) { if (cuadrilla(g, q, u, a, s, now, GOLPE.has(u.id) ? k : 0) && V) V.vivo = now + 90; } else   /* [obreros] de lejos, uno solo */
-    if (u) { let K = PASO.get(u.id); if (!K || now - K.v > 600) PASO.set(u.id, K = {}); K.v = now; if (PASO.size > 300) PASO.clear(); if (ph >= 0 && q.d.c === 'cab') g.rotate(Math.sin(ph * Math.PI / 2) * .03); funde(g, q, K, k, ph >= 0 ? junta(ph) : 0, x0, 0, s, 0, now, ph >= 0 ? 55 : mar ? 260 : 130); if (now - K.t < 300 && V) V.vivo = now + 90; } else pon(g, q, k, x0, 0, s);
+    if (u) { let K = PASO.get(u.id); if (!K || now - K.v > 600) PASO.set(u.id, K = {}); K.v = now; if (PASO.size > 300) PASO.clear(); if (ph >= 0 && q.d.c === 'cab') g.rotate(Math.sin(ph * Math.PI / 2) * .03); funde(g, q, K, k, ph >= 0 ? junta(ph) : 0, x0, 0, s, 0, now, ph >= 0 ? 55 : mar ? q.d.r ? 90 : 260 : 130); if (now - K.t < 300 && V) V.vivo = now + 90; } else pon(g, q, k, x0, 0, s);
     g.restore(); return true;
   };
   { const _a = doAttack; doAttack = function (a, x, y) { try { const t = performance.now(); if (a && a.id != null) GOLPE.set(a.id, t); const L = G.umap.get(gi(x, y)) || []; for (const v of L.slice(0, 1)) if (v && v.owner !== a.owner) GOLPE.set(v.id, t + 260); if (GOLPE.size > 60) GOLPE.clear(); } catch (e) { } return _a.apply(this, arguments); }; }
@@ -49034,7 +49249,9 @@ try { (function () {
     const g = c.getContext('2d'), e = Math.min(k, maq ? c.width / F.w : k); g.imageSmoothingQuality = 'high'; for (const [x, y, z] of L) g.drawImage(F.c, c.width / 2 - F.w * e * z / 2 + x * q.d.H * k, 88 - F.h * e * z + y * 30, F.w * e * z, F.h * e * z);
     try { return FICHA[n] = c.toDataURL('image/png'); } catch (x) { return null; }
   }
-  window.__anim = { golpe: (id, t) => GOLPE.set(id, t), ficha, dispara, suelo, muere, pideB, nombreB, apoyo, barco, ponBarco,  tropa, tiene: t => { const n = nombre(t); return !!(n && IM[n] && IM[n].F); }, pide: t => tira(nombre(t)), nombre, TIRA, IM };
+  /* [barcos_campo] qué dibujo toca ahora (o null si no hay tira) */
+  const enMar = (u) => { const n = nombre(u.type), q = n && TIRA[n] && TIRA[n].c === 'mar' ? tira(n) : null; return q ? n + pasoCampo(u, q) : null; };
+  window.__anim = { enMar, golpe: (id, t) => GOLPE.set(id, t), ficha, dispara, suelo, muere, pideB, nombreB, apoyo, barco, ponBarco,  tropa, tiene: t => { const n = nombre(t); return !!(n && IM[n] && IM[n].F); }, pide: t => tira(nombre(t)), nombre, TIRA, IM };
 })();
 /* [/animacion] */
 /* [tactica] estilos de la batalla por frentes: plan del general, probabilidad y decisión al ganar */
@@ -50171,21 +50388,36 @@ try { (function () {
 
   // ---------- rueda continua ----------
   const css = document.createElement('style'); css.textContent = '#map.pz,#map.tilt.pz{transition:none !important}'; document.head.appendChild(css);
+  /* [fluidez] rueda. Z: vista que se enseña (ts, x, y); UI.cam: vista pintada. En el campo, la pintada se estira (VC.ponZ) hasta la que se enseña */
   let Z = null, off = 0;
+  const V = () => window.__VC || {}, dentro = (ts, x, y) => { const c = UI.cam, o = [c.ts, c.x, c.y]; c.ts = ts; c.x = x; c.y = y; clampCam(); const r = { ts: c.ts, x: c.x, y: c.y }; [c.ts, c.x, c.y] = o; return r; };
+  const pon = (q) => { UI.cam.ts = q.ts; UI.cam.x = q.x; UI.cam.y = q.y; Z.b = q; };
+  const pinta = () => { UI.dirty = false; draw(); };
+  function suelta() { const v = V(); if (v.z) { v.z = 0; v.ponZ(0, 0, 1); window.__tiltUpd && window.__tiltUpd(); } }
+  function acaba() { Z = null; const m = document.getElementById('map'); clearTimeout(off); off = setTimeout(() => { if (!Z && m) m.classList.remove('pz'); }, 160); }
+  if (window.__VC) __VC.zFin = () => { const v = V(); if (!Z) { suelta(); return; } if (v.z) { pon({ ts: Z.ts, x: Z.x, y: Z.y }); suelta(); acaba(); pinta(); } else acaba(); };
   function paso() {
-    if (!Z) return; const c = UI.cam, n = performance.now();
-    if (!G || UI.modal || UI.polar || Math.abs(c.ts - Z.ts) > 1e-6 || c.x !== Z.x || c.y !== Z.y) { Z = null; return; }   // otra cosa ha movido la cámara: manda ella
-    const dt = Math.min(120, n - Z.t); Z.t = n; let ts = c.ts * Math.pow(Z.meta / c.ts, 1 - Math.exp(-dt / 55));
+    if (!Z) return; const c = UI.cam, n = performance.now(), v = V();
+    if (!G || UI.modal || UI.polar || Math.abs(c.ts - Z.b.ts) > 1e-6 || c.x !== Z.b.x || c.y !== Z.b.y) { acaba(); suelta(); UI.dirty = true; return; }   // otra cosa ha movido la cámara: manda ella
+    const dt = Math.min(120, n - Z.t); Z.t = n; let ts = Z.ts * Math.pow(Z.meta / Z.ts, 1 - Math.exp(-dt / 55));
     if (Math.abs(ts / Z.meta - 1) < .004) ts = Z.meta;
-    const bx = c.x + Z.px / c.ts, by = c.y + Z.py / c.ts; c.ts = ts; c.x = bx - Z.px / ts; c.y = by - Z.py / ts; clampCam(); UI.dirty = true;
-    if (ts === Z.meta) { Z = null; const m = document.getElementById('map'); clearTimeout(off); off = setTimeout(() => { if (!Z && m) m.classList.remove('pz'); }, 160); return; }
-    Z.ts = c.ts; Z.x = c.x; Z.y = c.y; requestAnimationFrame(paso);
+    const fin = ts === Z.meta, d = dentro(ts, Z.x + Z.px / Z.ts - Z.px / ts, Z.y + Z.py / Z.ts - Z.py / ts); Z.ts = d.ts; Z.x = d.x; Z.y = d.y;
+    if (v.ponZ && v.puede && v.puede() && ts >= 56) {
+      const s = ts / c.ts, bajo = s < .999; let hay = false;
+      if (bajo || s > 1.3 || fin && s > 1.001) {   // hace falta otro lienzo: al acercar, el de ahora; al alejar, uno más amplio
+        const T = fin || !bajo ? ts : Math.max(56, Z.meta, ts / 1.3); pon(T === ts ? d : dentro(T, d.x + Z.px / ts - Z.px / T, d.y + Z.py / ts - Z.py / T)); hay = true;
+      }
+      const e = ts / c.ts; let dx = c.x - d.x; dx -= Math.round(dx / MAP_W) * MAP_W; v.z = fin && Math.abs(e - 1) < .001 ? 0 : 1; if (fin && !v.z) v.ponZ(0, 0, 1); else v.ponZ(dx * ts, (c.y - d.y) * ts, e);
+      if (hay) pinta(); else if (window.__BB && __BB.vuelca) __BB.vuelca();
+    } else { suelta(); pon(d); UI.dirty = true; }
+    if (fin) { acaba(); return; } requestAnimationFrame(paso);
   }
+  window.addEventListener('mousedown', () => { if (V().z) __VC.zFin(); }, true);
   window.__pasoZoom = function (px, py, f) {
     const c = UI.cam, m = document.getElementById('map'); if (UI.polar || !m) return false;
     const meta = Math.max(1.6, Math.min(192, (Z ? Z.meta : c.ts) * f)); m.classList.add('pz');
-    if (Z) { Z.meta = meta; Z.px = px; Z.py = py; return true; }
-    Z = { meta, px, py, t: performance.now() - 16, ts: c.ts, x: c.x, y: c.y }; paso(); return true;
+    if (Z) { Z.meta = meta; if (!V().z) { Z.px = px; Z.py = py; } return true; }   // estirado, la caja del mapa cambia: vale el punto del principio
+    Z = { meta, px, py, t: performance.now() - 16, ts: c.ts, x: c.x, y: c.y, b: { ts: c.ts, x: c.x, y: c.y } }; paso(); return true;
   };
 })();
 /* [/paso] */
@@ -50798,10 +51030,11 @@ try { (function () {
   const SIL = new WeakMap(), sil = (im) => { let o = SIL.get(im); if (o) return o; const W = 192, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth)), M = 6;
     const hace = (col, b) => { const c = __lz(); c.width = W + 2 * M; c.height = H + 2 * M; const g = c.getContext('2d'); if (b) g.filter = 'blur(' + b + 'px)'; g.drawImage(im, M, M, W, H); g.filter = 'none'; g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; };
     o = { neg: hace('#06080c', 0), som: hace('#1c150d', 2.5), mx: M / W, my: M / H }; SIL.set(im, o); return o; };
+  const MINI = new WeakMap(), mini = (im, w) => { const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height; let n = 0; while (W >> n + 1 >= w * .97 && H >> n + 1 > 8) n++; if (!n) return im; let L = MINI.get(im); if (!L) MINI.set(im, L = []); if (!L[n]) { const c = L[n] = __lz(); c.width = W >> n; c.height = H >> n; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); } return L[n]; };
   window.__cvFigu = (g, o, dim) => {   // g ya trasladado: dibuja en el sitio de la casilla (o.ax, o.ay)
-    const q = sil(o.luz || o.im), w = o.w, h = o.h, x = -w / 2, y = -h * o.pie, X = x - w * q.mx, Y = y - h * q.my, W2 = w * (1 + 2 * q.mx), H2 = h * (1 + 2 * q.my), k = o.mtn ? .36 : .5, a0 = g.globalAlpha;
+    const q0 = sil(o.luz || o.im), px = o.w * Math.abs(g.getTransform().a), px2 = px * (1 + 2 * q0.mx), q = { mx: q0.mx, my: q0.my, neg: mini(q0.neg, px2), som: mini(q0.som, px2 / 2) }, lam = mini(o.im, px), w = o.w, h = o.h, x = -w / 2, y = -h * o.pie, X = x - w * q.mx, Y = y - h * q.my, W2 = w * (1 + 2 * q.mx), H2 = h * (1 + 2 * q.my), k = o.mtn ? .36 : .5, a0 = g.globalAlpha;
     g.translate(o.ax, o.ay); g.save(); g.transform(1, 0, -.75 * k, .3 * k, 0, 0); if (o.fl) g.scale(-1, 1); g.globalAlpha = a0 * (o.mtn ? .3 : .4); g.drawImage(q.som, X, Y, W2, H2); g.restore();
-    if (o.fl) g.scale(-1, 1); g.globalAlpha = a0; g.drawImage(o.im, x, y, w, h); const v = o.mtn ? (dim ? .2 : .07) : dim ? .26 : 0; if (v) { g.globalAlpha = a0 * v; g.drawImage(q.neg, X, Y, W2, H2); }
+    if (o.fl) g.scale(-1, 1); g.globalAlpha = a0; g.drawImage(lam, x, y, w, h); const v = o.mtn ? (dim ? .2 : .07) : dim ? .26 : 0; if (v) { g.globalAlpha = a0 * v; g.drawImage(q.neg, X, Y, W2, H2); }
   };
   // montañas alrededor de la ciudad y de los edificios. Su planta es un rombo: lo que nace por detrás de sus bordes va detrás (p.tras);
   // lo que nace delante baja hasta no taparla, y si no cabe no se pone. Devuelve la escala (1: entera; 0: fuera). hw y hh: medio ancho y alto
@@ -50933,7 +51166,7 @@ try { (function () {
   if (typeof bld3Img === 'function') { const _b3 = bld3Img; bld3Img = function (c, k) { return SUPLE[k] ? _b3.call(this, c, SUPLE[k]) || bldImg(SUPLE[k]) : _b3.apply(this, arguments); }; }
 
   // ---------- vista de campo: la ciudad se ve y se manda su guarnición, nada más
-  const enCampo = () => !movil() && !!UI.cam && UI.cam.ts >= 54, propia = t => { const c = t && inB(t.x, t.y) && G.cmap.get(gi(t.x, t.y)); return c && __cH(c.owner) ? c : null; };
+  const enCampo = () => !movil() && !!UI.cam && UI.cam.ts >= 24, propia = t => { const c = t && inB(t.x, t.y) && G.cmap.get(gi(t.x, t.y)); return c && __cH(c.owner) ? c : null; };
   window.__campoCiudad = enCampo;
   let era = null;
   const _rp = refreshPanel; refreshPanel = function () { try { if (G && enCampo() && UI.cityOpen) UI.cityOpen = null; } catch (e) { } return _rp.apply(this, arguments); };
@@ -50979,16 +51212,18 @@ try { (function () {
   const CI = D.e.map((_, e) => ciudades(e));
   const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   // pinta fronteras a tres puntos por casilla, con el borde ondulado para que no se vean los cuadros
-  function pinta(e, solo) {
+  let ondas = null, ondasT = 0;
+  function pinta(e, solo, vivo) {
     const S = solo != null ? 6 : 3, q3 = 3 / S;
-    const o = duenos(e); let x0 = 0, y0 = 0, x1 = MAP_W, y1 = HT;
+    const o = vivo || duenos(e); let x0 = 0, y0 = 0, x1 = MAP_W, y1 = HT;
     if (solo != null) { x0 = MAP_W; y0 = HT; x1 = y1 = 0; for (let y = 0; y < HT; y++) for (let x = 0; x < MAP_W; x++) if (o[y * MAP_W + x] === solo) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 < x0) return null; x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(MAP_W, x1 + 3); y1 = Math.min(HT, y1 + 3); }
     const w = (x1 - x0) * S, h = (y1 - y0) * S, c = lienzo(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data, q = new Int8Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (solo == null && ondas) for (let i = 0; i < q.length; i++) { const k = ondas[i]; q[i] = k < 0 ? -1 : o[k]; }
+    else { if (solo == null) ondas = new Int32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const X = (x + x0 * S) * q3, Y = (y + y0 * S) * q3, tx = Math.floor((X + 1.5 * Math.sin(Y * .55 + X * .13) + 1.2 * Math.sin(Y * .21)) / 3), ty = Math.floor((Y + 1.5 * Math.sin(X * .5 + Y * .17) + 1.2 * Math.sin(X * .23)) / 3);
-      q[y * w + x] = tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H ? -1 : o[ty * MAP_W + tx];
-    }
-    const col = FACTIONS.map((F, i) => (F.neutral ? null : rgb(skinFor(i, e).color)));
+      const k = tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H ? -1 : ty * MAP_W + tx; q[y * w + x] = k < 0 ? -1 : o[k]; if (solo == null) ondas[y * w + x] = k;
+    } clearTimeout(ondasT); ondasT = setTimeout(() => { ondas = null; }, 20000); }
+    const col = FACTIONS.map((F, i) => (F.neutral ? null : rgb(vivo ? F.color : skinFor(i, e).color)));
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x, v = q[i]; if (v < 0 || !col[v] || (solo != null && v !== solo)) continue;
       const b = x < 1 || y < 1 || x > w - 2 || y > h - 2 || q[i - 1] !== v || q[i + 1] !== v || q[i - w] !== v || q[i + w] !== v, C = col[v], k = i * 4, m = b ? (solo != null ? .75 : .38) : .1;
@@ -51264,7 +51499,27 @@ try { (function () {
   const _ss = showStart; showStart = function () { if (vieja()) return _ss.apply(this, arguments); abre(); };
   // cargar una partida o empezar por otra vía quita el mapa
   new MutationObserver(() => { if (R && !st.ya && document.body.classList.contains('ingame')) cierra(500); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  window.INI = { portada, abre, get estado() { return st; } };
+  /*mnu_fondo*/ function fondo(c, izq) {
+    return (G.rand ? Promise.reject() : carga()).then(() => {
+      const w = innerWidth, h = innerHeight, k = Math.min(1.5, devicePixelRatio || 1), q = c.getContext('2d'), me = G.human, cs = G.cities.filter((a) => a.owner === me), vis = (i) => G.explored[i];
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const us = cs.length ? cs : G.units.filter((u) => u.owner === me && !u.dead); let cap = us[0] || { x: MAP_W / 2, y: 120 };
+      const cerca = us.filter((a) => Math.abs(a.x - cap.x) < 55 && Math.abs(a.y - cap.y) < 34); let x0 = cap.x, x1 = cap.x, y0 = cap.y, y1 = cap.y; for (const a of cerca) { x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y); }
+      const z = Math.max(w / MAP_W, Math.min(6, (w - izq) / (x1 - x0 + 60), h / (y1 - y0 + 44))), cx = Math.max(w / 2 / z, Math.min(MAP_W - w / 2 / z, (x0 + x1) / 2 - izq / 2 / z)), cy = Math.max(Math.min(h / 2 / z, HT / 2), Math.min(HT - Math.min(h / 2 / z, HT / 2), (y0 + y1) / 2));
+      const X = (x) => (x - cx) * z + w / 2, Y = (y) => (y - cy) * z + h / 2, pone = (i, x, y, a, b) => q.drawImage(i, X(x), Y(y), a * z, b * z);
+      const o = new Int8Array(MAP_W * MAP_H).fill(-1); for (let i = 0; i < o.length; i++) if (vis(i)) o[i] = G.tileOwner[i];
+      const lej = pinta(0, null, o), yo = pinta(0, me, o);
+      const nb = lienzo(MAP_W, HT), ng = nb.getContext('2d'), im = ng.createImageData(MAP_W, HT); for (let i = 0; i < MAP_W * HT; i++) { im.data[i * 4 + 1] = 17; im.data[i * 4 + 2] = 12; im.data[i * 4 + 3] = vis(i) ? 0 : 238; } ng.putImageData(im, 0, 0);
+      q.setTransform(k, 0, 0, k, 0, 0); q.fillStyle = '#00110c'; q.fillRect(0, 0, w, h); q.imageSmoothingQuality = 'high';
+      pone(img.tierra, 0, 0, MAP_W, HT); q.globalAlpha = .75; if (lej) pone(lej.c, 0, 0, lej.w, lej.h); q.globalAlpha = 1; if (yo) pone(yo.c, yo.x0, yo.y0, yo.w, yo.h); pone(img.mar, 0, 0, MAP_W, HT); pone(nb, 0, 0, MAP_W, HT);
+      const ocup = []; q.textBaseline = 'middle';
+      for (const a of G.cities) if (vis(a.y * MAP_W + a.x)) { q.beginPath(); q.arc(X(a.x + .5), Y(a.y + .5), a.owner === me ? 4 : 2.2, 0, 7); q.fillStyle = a.owner === me ? '#ffe9b0' : '#fff3d0aa'; q.fill(); }
+      q.font = '400 17px Georgia,serif'; q.shadowColor = '#000'; q.shadowBlur = 6;
+      for (const a of cs) { const x = X(a.x + .5) + 9, y = Y(a.y + .5), an = q.measureText(a.name).width; if (x < izq + 10 || x + an > w - 10 || y < 14 || y > h - 14 || ocup.some((b) => x < b[1] + 8 && x + an > b[0] - 8 && Math.abs(y - b[2]) < 21)) continue; ocup.push([x, x + an, y]); q.fillStyle = '#fff1cd'; q.fillText(a.name, x, y); q.fillText(a.name, x, y); }
+      q.shadowBlur = 0;
+    });
+  }
+  window.INI = { fondo, portada, abre, get estado() { return st; } };
   if (!vieja()) carga().then(() => { let e = 0; const s = () => { if (e < 8 && !document.body.classList.contains('ingame')) { capaDe(e++); setTimeout(s, 60); } }; setTimeout(s, 400); }, () => { });
 })();
 /* [/inicio] */
@@ -51608,7 +51863,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     const yo = G, dura = seq.length * GOLPE + 160, D = { q: 'duelo', o: Object.assign({}, o), oh, u, uh, x0, y0, seq, t0, t1: t0 + dura, cae };
     const arranca = (t0) => {   // los golpes empiezan cuando la unidad ha llegado de verdad
       if (G !== yo) return; const t1 = D.t1 = t0 + dura; D.t0 = t0; OCUP.set(u.id, t1);
-      if (campo()) seq.forEach((s, k) => { const t = t0 + k * GOLPE + 120; if (s) flota(o.x, o.y, '−' + HIT_DMG, '#ffe08a', t); else flota(x0, y0, '−' + HIT_DMG, '#ff8a70', t); if (window.__anim && __anim.golpe && s) __anim.golpe(u.id, t - 420); suena('hit', t); });
+      if (campo()) seq.forEach((s, k) => { const t = t0 + k * GOLPE + 120; if (s) flota(o.x, o.y, '−' + HIT_DMG, '#ffe08a', t); else flota(x0, y0, '−' + HIT_DMG, '#ff8a70', t); if (window.__anim && __anim.golpe && s) __anim.golpe(u.id, t - 420); setTimeout(() => { if (G === yo && window.__campoSon) __campoSon.golpe(u, D.o, s); }, Math.max(0, t - now())); }); /*[sonidos_campo]*/ if (campo()) setTimeout(() => { if (G === yo && window.__campoSon) __campoSon.empieza(u, D.o); }, Math.max(0, t0 - 120 - now()));
       else suena('hit');
       setTimeout(() => { if (G !== yo) return; OCUP.delete(u.id); try { fin(u, o, muere, cae, bot, luego); } catch (e) { err('pelea', e); } }, campo() ? t1 - now() : 60);
     };
@@ -51655,7 +51910,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
       else if (z < .6) g = oro(6 + G.rng() * 12); else if (z < .85) it = nuevoObj(); else { const a = G.rng() * 6.28, x = nrmX(u.x + Math.round(Math.cos(a) * 9)), y = Math.max(2, Math.min(MAP_H - 3, u.y + Math.round(Math.sin(a) * 7))); abre(x, y, 4); G.terrV = (G.terrV || 0) + 1; txt = L('Unas marcas de caminantes señalan tierras nuevas', 'Travellers’ marks point to new lands'); } }
     let k = 0; const di = (s2, c) => { flota(u.x, u.y, s2, c, t + 60 + 300 * k, 1 + k++); };
     if (g) { F.gold += g; di(`+${g} ` + L('de oro', 'gold'), '#ffd75e'); } if (it) { const q = toma(u, it); di(q, COL[it.r]); setStatus(q); } if (txt) { di(txt, '#cfe8ff'); setStatus(txt); }
-    suena(it || txt || o.t === 'ruina' ? 'found' : 'move', t); try { updateTopbar(); } catch (e) { } UI.dirty = true;
+    setTimeout(() => { if (window.__campoSon) __campoSon.toca(o.t === 'ruina' ? 'ruina' : it || txt ? 'hallazgo' : 'botin', u.x, u.y); }, Math.max(0, t - now())); /*[sonidos_campo]*/ try { updateTopbar(); } catch (e) { } UI.dirty = true;
   }
   const _mv = moveUnit; moveUnit = function (u, x, y) {
     try { if (lista() && u && !u.dead && __cH(u.owner) && tierra(u) && u.mp > 0 && cheb(u.x, u.y, x, y) === 1 && inB(x, y)) {
@@ -51749,7 +52004,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     if (r.hp <= 0) { const s = S(); s.r.splice(s.r.indexOf(r), 1); suelta(r.x, r.y, { g: oro(8 + G.rng() * 8), it: null }); note(f, L(`La guarnición de ${c.name} rechaza a los ${pueblo(r)} y los deshace.`, `The garrison of ${c.name} throws back the ${pueblo(r)} and scatters them.`), c.x, c.y); return; }
     const g = Math.round(Math.min(F.gold * (D ? .06 : .15), oro(D ? 10 : 28))); F.gold -= g; r.oro += g; r.st = 'vuelve';
     if (g || una('nada' + c.id)) libro(f, g ? L(`Los ${pueblo(r)} asaltaron ${c.name} y se llevaron ${g} de oro.`, `The ${pueblo(r)} struck ${c.name} and carried off ${g} gold.`) : L(`Los ${pueblo(r)} asaltaron ${c.name}, pero no encontraron oro.`, `The ${pueblo(r)} struck ${c.name} but found no gold.`), 'war');
-    note(f, g ? L(`Los ${pueblo(r)} asaltan los arrabales de ${c.name}: −${g} de oro. Alcánzalos antes de que lleguen a su campamento y lo recuperas.`, `The ${pueblo(r)} loot the outskirts of ${c.name}: −${g} gold. Catch them before they reach their camp and you get it back.`) : L(`Los ${pueblo(r)} asaltan ${c.name}, pero no encuentran oro.`, `The ${pueblo(r)} raid ${c.name} but find no gold.`), c.x, c.y); suena('error');
+    note(f, g ? L(`Los ${pueblo(r)} asaltan los arrabales de ${c.name}: −${g} de oro. Alcánzalos antes de que lleguen a su campamento y lo recuperas.`, `The ${pueblo(r)} loot the outskirts of ${c.name}: −${g} gold. Catch them before they reach their camp and you get it back.`) : L(`Los ${pueblo(r)} asaltan ${c.name}, pero no encuentran oro.`, `The ${pueblo(r)} attack ${c.name} but find no gold.`), c.x, c.y); suena('error');
   }
   function turnoPartidas() {
     const s = S();
@@ -51770,7 +52025,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     }
   }
   function avista() {   // la primera vez que se ve un campamento
-    const s = G.exp; if (!s || !s.k) return; for (const k of s.k) if (!k.v && G.visible[gi(k.x, k.y)]) { k.v = 1; const c = cityById(k.c), P = gente(k); const t = cap(nombre(k)) + L(` a la vista${c ? ', atraído por la riqueza de ' + c.name : ''}.`, ` in sight${c ? ', drawn by the wealth of ' + c.name : ''}.`); note(G.human, t + (P ? ' ' + L(...P.h) : ''), k.x, k.y); suena('contact'); }
+    const s = G.exp; if (!s || !s.k) return; for (const k of s.k) if (!k.v && G.visible[gi(k.x, k.y)]) { k.v = 1; if (campo() && window.__campoSon) __campoSon.toca('cuerno', k.x, k.y); /*[sonidos_campo]*/ const c = cityById(k.c), P = gente(k); const t = cap(nombre(k)) + L(` a la vista${c ? ', atraído por la riqueza de ' + c.name : ''}.`, ` in sight${c ? ', drawn by the wealth of ' + c.name : ''}.`); note(G.human, t + (P ? ' ' + L(...P.h) : ''), k.x, k.y); suena('contact'); }
   }
   // las fieras y las partidas no esperan: quien acaba el turno a su lado puede llevarse un golpe
   function acechan() {
@@ -51798,7 +52053,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   function azota(t) {
     const s = S(); let ruina = 0;
     for (const u of G.units) { if (u.dead || !tierra(u) && (UNITS[u.type] || {}).kind !== 'sea' || !dentro(t, u.x, u.y)) continue; const i = gi(u.x, u.y), g = G.terrain[i]; if (G.cmap.has(i) || g === T.FOREST || g === T.JUNGLE || G.imp[i] === 3) continue;   // en puerto, bosque o fuerte hay abrigo; en alta mar, no
-      if (u.hp > 2) { u.hp -= 1; if (__cH(u.owner) && isWaterT(g) && !t.mar) t.mar = [u.owner, u.x, u.y]; if (__cH(u.owner)) flota(u.x, u.y, '−1', '#bcd8ff', now() + 500); } u.mp = Math.ceil(u.mp / 2); }
+      u.trm = G.turn; if (u.hp > 2) { u.hp -= 1; if (__cH(u.owner) && isWaterT(g) && !t.mar) t.mar = [u.owner, u.x, u.y]; if (__cH(u.owner)) flota(u.x, u.y, '−1', '#bcd8ff', now() + 500); } u.mp = Math.ceil(u.mp / 2); }
     if (Array.isArray(t.mar)) {
       const [f, x, y] = t.mar; t.mar = 1; let c = null, d = 13; for (const q of G.cities) { const k = cheb(q.x, q.y, x, y); if (!q.dead && k < d && (q.owner === f || G.explored && G.explored[gi(q.x, q.y)])) { d = k; c = q; } }
       const donde = c ? L('frente a ' + c.name, 'off ' + c.name) : L('en alta mar', 'on the high seas');
@@ -51827,7 +52082,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     const cz = G.cities.filter((c) => !c.dead && cheb(c.x, c.y, a, b) <= 8).sort((p, q) => cheb(p.x, p.y, a, b) - cheb(q.x, q.y, a, b))[0];
     libro(G.human, L(`Un alud bajó de la montaña${cz ? ' cerca de ' + cz.name : ''}${n ? ' y alcanzó a tu gente' : ''}${via ? ' y cortó el camino' : ''}.`, `An avalanche came down the mountain${cz ? ' near ' + cz.name : ''}${n ? ' and caught your people' : ''}${via ? ' and cut the road' : ''}.`));
     note(G.human, L(`Un alud baja de la montaña${n ? ' y alcanza a tu gente (−3 PV)' : ''}${via ? '; el camino queda cortado' : ''}. Bajo la nieve asoman restos.`, `An avalanche comes down the mountain${n ? ' and catches your people (−3 HP)' : ''}${via ? '; the road is cut' : ''}. Remains show under the snow.`), a, b);
-    if (campo() && G.visible[i]) { fx({ q: 'alud', x, y, dx: dw(a - x), dy: b - y, t0, t1: t0 + 1500 }); suena('cannon', t0); }
+    if (campo() && G.visible[i]) { fx({ q: 'alud', x, y, dx: dw(a - x), dy: b - y, t0, t1: t0 + 1500 }); setTimeout(() => { if (window.__campoSon) __campoSon.toca('alud', x, y); }, 200); /*[sonidos_campo]*/ }
   }
 
   // ---------- 8. turno ----------
@@ -51839,7 +52094,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   // las ruinas pequeñas (tormenta, alud, incendio) se registran al paso, sin ventana
   { const _r = ruinLoot; ruinLoot = function (r, f, u) {
     if (!r || !r.chica || !__cH(f) || !u) return _r.apply(this, arguments); const k = G.ruins.indexOf(r); if (k < 0) return; G.ruins.splice(k, 1);
-    const g = oro(12 + G.rng() * 22), it = G.rng() < .4 ? nuevoObj() : null, t = andaHasta(u); G.fac[f].gold += g; flota(u.x, u.y, `+${g} ` + L('de oro', 'gold'), '#ffd75e', t, 1); if (it) { const q = toma(u, it); flota(u.x, u.y, q, COL[it.r], t + 300, 2); setStatus(q); } suena('found', t); try { updateTopbar(); refreshPanel(); } catch (e) { } UI.dirty = true;
+    const g = oro(12 + G.rng() * 22), it = G.rng() < .4 ? nuevoObj() : null, t = andaHasta(u); G.fac[f].gold += g; flota(u.x, u.y, `+${g} ` + L('de oro', 'gold'), '#ffd75e', t, 1); if (it) { const q = toma(u, it); flota(u.x, u.y, q, COL[it.r], t + 300, 2); setStatus(q); } setTimeout(() => { if (window.__campoSon) __campoSon.toca(it ? 'hallazgo' : 'botin', u.x, u.y); }, Math.max(0, t - now())); /*[sonidos_campo]*/ try { updateTopbar(); refreshPanel(); } catch (e) { } UI.dirty = true;
   }; }
 
   // ---------- 9. dibujo ----------
@@ -51893,19 +52148,19 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
         sombra(g, Z + va, W, w); g.translate(Z + va, W - (anda ? Math.abs(Math.sin(t / 150)) * ts * .014 : 0)); if (q.cae) g.rotate((izq ? -1 : 1) * q.cae * .9); g.scale(izq ? -1 : 1, 1 + r * .012); if (anda) g.transform(1, Math.sin(t / 150) * .018, 0, 1, 0, 0);
         if (q.da) g.globalCompositeOperation = 'source-over', g.filter = 'brightness(1.9)'; g.drawImage(im, -w / 2, -h * (jab ? .93 : .985), w, h);
       } else {
-        const k = ts * .88 / 64, a = 0, b = 0; { window.__mapSeed = o.id; window.__mapUnit = true; window.__skinOwner = NEUTRAL; try { sombra(g, Z + a * ts, W + b * ts, ts * .4); drawUnitIso(g, cs.type, cs.face, Z + a * ts, W + b * ts, k); } catch (er) { } finally { window.__mapUnit = false; } }
+        const k = ts * .88 / 64, a = 0, b = 0; { window.__mapSeed = o.id; window.__mapUnit = true; window.__skinOwner = NEUTRAL; try { sombra(g, Z, W, ts * (ts >= 54 ? .3 : .4)); const dib9 = (h) => drawUnitIso(h, cs.type, cs.face, Z, W, k); if (window.__figCampo) __figCampo(g, cs.type, Z, W, ts, dib9); else dib9(g); /*[saqueadores]*/ } catch (er) { } finally { window.__mapUnit = false; } }
       }
       g.restore();
-    }, vivo ? hit : null, etiqueta ? (g) => { const t = now(), q = gesto(D, t), e = base(g, q); if (q.cae > .1 || !D && ob.hp >= ob.max && !cerca(o.x, o.y, o.t === 'fiera' ? 3 : 6)) return; const Z = X + e.x, W = Y + e.y - (o.t === 'fiera' ? w * .72 : o.t === 'camp' ? w * .74 : ts * .78); const hp = q.hp == null ? ob.hp : q.hp; texto(g, Z, W - 6, nombre(ob), Math.max(11, ts * .15), riesgo(ob)); if (hp < ob.max || D) barra(g, Z, W, ts * .5, hp / ob.max); } : null);
+    }, vivo ? hit : null, etiqueta ? (g) => { const t = now(), q = gesto(D, t), e = base(g, q); if (q.cae > .1 || !D && ob.hp >= ob.max && !cerca(o.x, o.y, o.t === 'fiera' ? 3 : 6)) return; const Z = X + e.x, W = Y + e.y - (o.t === 'fiera' ? w * .72 : o.t === 'camp' ? w * .74 : ts * (ts >= 54 ? .5 : .78)); const hp = q.hp == null ? ob.hp : q.hp; texto(g, Z, W - 6, nombre(ob), Math.max(11, Math.min(16, ts * .15)), riesgo(ob)); if (hp < ob.max || D) barra(g, Z, W, ts * .5, hp / ob.max); } : null);
   }
   function ruina(ctx, o, px, py, ts, hit) { const im = lam(RUI(o.x, o.y)); if (!im) return; const w = ts * .58, h = w * im.naturalHeight / im.naturalWidth, X = px + ts / 2, Y = py + ts * .8; pon(ctx, X, Y, (g) => { g.save(); if (!G.visible[o.i]) g.globalAlpha *= .75; sombra(g, X, Y - h * .05, w); g.drawImage(im, X - w / 2, Y - h, w, h); g.restore(); estrella(g, X + w * .2, Y - h * .6, ts * .07, o.i, '#fff3c0'); }, hit(X, Y, w, h, px, py)); }
   function estrella(g, X, Y, r, k, col) { const t = now() / 1000, s = .5 + .5 * Math.sin(t * 3 + k); g.save(); g.globalAlpha *= .3 + .7 * s; g.fillStyle = col; g.translate(X, Y); g.rotate(t * .7); const a = r * (.7 + .5 * s), b = a * .2; g.beginPath(); for (let q = 0; q < 8; q++) { const v = q * Math.PI / 4, m = q % 2 ? b : a; g.lineTo(Math.cos(v) * m, Math.sin(v) * m); } g.closePath(); g.fill(); g.restore(); }
   function brillo(ctx, o, px, py, ts, d, hit) {   // lo que hay en el suelo: destello del color de su rareza y, si se ve bien, su nombre
     const X = px + ts / 2, Y = py + ts * .66, it = d && d.it, col = it ? COL[it.r] : '#ffd75e', im = it ? lam(OBJ[it.k].a) : null;
-    pon(ctx, X, Y, (g) => { const w = ts * .3; g.save(); const gr = g.createRadialGradient(X, Y, 0, X, Y, ts * .3); gr.addColorStop(0, col + 'aa'); gr.addColorStop(1, col + '00'); g.save(); g.translate(X, Y); g.scale(1, .45); g.translate(-X, -Y); g.fillStyle = gr; g.fillRect(X - ts * .3, Y - ts * .3, ts * .6, ts * .6); g.restore();
+    pon(ctx, X, Y, (g) => { const w = ts * .2; g.save(); const gr = g.createRadialGradient(X, Y, 0, X, Y, ts * .3); gr.addColorStop(0, col + 'aa'); gr.addColorStop(1, col + '00'); g.save(); g.translate(X, Y); g.scale(1, .45); g.translate(-X, -Y); g.fillStyle = gr; g.fillRect(X - ts * .3, Y - ts * .3, ts * .6, ts * .6); g.restore();
       if (it && it.r === 2) { const l = g.createLinearGradient(0, Y - ts * 1.5, 0, Y); l.addColorStop(0, col + '00'); l.addColorStop(1, col + '99'); g.fillStyle = l; g.fillRect(X - ts * .035, Y - ts * 1.5, ts * .07, ts * 1.5); }
       if (im) { const h = w * im.naturalHeight / im.naturalWidth; g.drawImage(im, X - w / 2, Y - h * .8, w, h); } g.restore(); estrella(g, X + ts * .1, Y - ts * .1, ts * .08, o.x + o.y, '#fffbe0'); }, hit(X, Y, ts * .6, ts * .5, px, py),
-      d && (it || d.g) ? (g) => (it || cerca(d.x, d.y, 2)) && texto(g, X, Y - ts * .34, it ? obn(it) : `${d.g} ` + L('de oro', 'gold'), Math.max(11, ts * .14), it ? COL[it.r] : '#ffd75e') : null);
+      d && (it || d.g) ? (g) => (it || cerca(d.x, d.y, 2)) && texto(g, X, Y - ts * .25, it ? obn(it) : `${d.g} ` + L('de oro', 'gold'), Math.max(11, Math.min(15, ts * .14)), it ? COL[it.r] : '#ffd75e') : null);
   }
   let COP = null; function copo() { if (COP) return COP; const c = COP = typeof __lz === 'function' ? __lz() : document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 28, 2, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.5, 'rgba(236,243,250,.7)'); r.addColorStop(1, 'rgba(210,224,238,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c; }
   function nieveCae(g, f, X, Y, ts) { const t = (now() - f.t0) / (f.t1 - f.t0); if (t < 0 || t > 1) return; const c = copo(); g.save(); for (let k = 0; k < 34; k++) { const a = azar(k, f.x, 5), b = azar(k, f.y, 6), p = ease(Math.min(1, Math.max(0, t * 1.5 - a * .45))); if (p <= 0) continue; const w = ts * (.16 + .34 * b) * (.5 + p), x = X + f.dx * ts * p + (b - .5) * ts * .9 * p, y = Y - ts * .7 * (1 - p) + f.dy * ts * p + (a - .5) * ts * .3 - Math.sin(p * 9 + k) * ts * .05; g.globalAlpha = Math.min(1, (1 - t) * 2.5) * .9; g.drawImage(c, x - w / 2, y - w / 2, w, w); } g.restore(); }
@@ -51966,3 +52221,540 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   window.__exp = { S, celda, hostil, hallazgo, gana, pelea, nace, turnoPartidas, tormentas, azota, alud, FX, nuevoObj, toma, FIERA, GENTE };
 })();
 /* [/explorar] */
+
+/* [carretas_obras] maravillas en la casilla de una ciudad, o en la de al lado de la suya: en el campo se amontonaban con las casas, así que
+   allí se apagan al inclinarse el mapa y se levantan en la vista de esa ciudad, cada una en una casilla libre cerca del centro.
+   __obraDe decide por las dos vistas: la que no tiene ciudad propia a una casilla sigue en el campo, y ninguna se queda sin sitio */
+(function () {
+  const ENOBRAS = window.IMP_LANG === 'en' ? 'Under construction' : 'En obras';
+  const avance = (id) => { let b = 0, f = -1; const g = G.proj[id].prog; for (const k in g || {}) if ((g[k] || 0) > b) { b = g[k]; f = +k; } return { p: Math.min(1, b / (PRJ_BY[id].work || 1)), f }; };
+  window.__obraDe = (id) => {   // ciudad en cuya vista se ve esta maravilla, o null
+    const P = PRJ_BY[id], s = G.proj && G.proj[id]; if (!P || !s || P.kind !== 'W') return null; const [x, y] = prjTile(P), aqui = G.cmap.get(gi(x, y)); if (aqui) return aqui;
+    const f = s.st === 'done' ? s.owner : avance(id).f; let r = null, v = -1;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if (!inB(x + a, y + b)) continue; const c = G.cmap.get(gi(nrmX(x + a), y + b)); if (!c || c.owner !== f || !G.explored[gi(c.x, c.y)]) continue; const n = (c.id === s.cid ? 1e3 : 0) + (a && b ? 0 : 100) + c.size; if (n > v) { v = n; r = c; } }
+    return r; };
+  // 1: se ve entera (mapa); 0: no se dibuja (campo)
+  window.__obraEnCampo = (id, ts) => ts >= 54 && window.__BB && window.__BB.on && __obraDe(id) ? 1 - (window.__tiltU == null ? 1 : window.__tiltU) : 1;
+  const deCiudad = (c) => { const L = []; for (const id in G.proj || {}) { const s = G.proj[id]; if (s.st !== 'done' && !(s.st === 'open' && s.prog) || c.bld[WON_BLD[id]] || __obraDe(id) !== c) continue; const p = s.st === 'done' ? 1 : avance(id).p; if (p > 0) L.push([id, p]); } return L; };
+  let pies = new WeakMap();   // borde pintado de cada lámina, para apoyarla en el suelo
+  const pie = (im) => { let q = pies.get(im); if (q) return q; q = { x0: 0, x1: 1, y0: 0, y1: 1 };
+    try { const W = 64, H = Math.max(8, Math.round(64 * im.naturalHeight / im.naturalWidth)), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H);
+      const d = g.getImageData(0, 0, W, H).data; let a = W, b = 0, t = H, z = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 90) { if (x < a) a = x; if (x > b) b = x; if (y < t) t = y; if (y > z) z = y; }
+      if (b > a && z > t) q = { x0: a / W, x1: (b + 1) / W, y0: t / H, y1: (z + 1) / H }; } catch (e) { }
+    pies.set(im, q); return q; };
+  const caja = (o) => { const im = WON_IMG(o.obra); if (!im) return null; const q = pie(im), r = im.naturalHeight / im.naturalWidth, w = Math.min(CVTW * 1.25 / (q.x1 - q.x0), CVTW * 1.35 / (r * (q.y1 - q.y0))), h = w * r;
+    return { im, x: o.sl.x - w * (q.x0 + q.x1) / 2, y: o.sl.y + CVTH * .42 - h * q.y1, w, h, q }; };
+  window.__cvObras = (c, tiles, near, slots) => {
+    const L = deCiudad(c), out = [], tomada = slots.map(s => [s.tx, s.ty]); if (!L.length) return CV.obras = out;
+    const tierra = (t) => (t.dx || t.dy) && !isWaterT(t.y) && t.y !== T.MOUNTAIN && !tomada.some(q => q[0] === t.dx && q[1] === t.dy), lejos = (t) => tomada.reduce((m, q) => Math.min(m, Math.max(Math.abs(q[0] - t.dx), Math.abs(q[1] - t.dy))), 2);
+    for (const [id, p] of L) {
+      let M = tiles.filter(t => tierra(t) && t.dx * t.dx + t.dy * t.dy <= 40 && t.cx > CVIW * .08 && t.cx < CVIW * .7 && t.cy > CVIH * .16 && t.cy < CVIH * .82 && !(CV.urbe && CV.urbe.tapa(t))); if (!M.length) M = near.filter(tierra); if (!M.length) M = tiles.filter(t => tierra(t) && t.dx * t.dx + t.dy * t.dy <= 20 && !(CV.urbe && CV.urbe.tapa(t))); if (!M.length) M = tiles.filter(t => (t.dx || t.dy) && !tomada.some(q => q[0] === t.dx && q[1] === t.dy)); if (!M.length) break;
+      let t = null, v = -1e9; for (const m of M) { const n = lejos(m) * 6 + out.reduce((k, o) => Math.min(k, Math.max(Math.abs(o.tx - m.dx), Math.abs(o.ty - m.dy))), 3) * 1.5 - Math.abs(Math.hypot(m.dx, m.dy) - 2.6) - (m.worked ? .4 : 0); if (n > v + 1e-6) { v = n; t = m; } }
+      tomada.push([t.dx, t.dy]); WON_IMG(id);
+      const o = { obra: id, p, stand: true, sl: { x: t.cx, y: t.cy + 4 }, tx: t.dx, ty: t.dy, tk: t.dx + ',' + t.dy };
+      o.draw = (g) => { const R = caja(o); if (!R) return; g.save(); g.fillStyle = 'rgba(20,14,8,.26)'; g.beginPath(); g.ellipse(o.sl.x + 3, o.sl.y + CVTH * .3, R.w * (R.q.x1 - R.q.x0) * .46, CVTH * .24, 0, 0, 7); g.fill(); g.imageSmoothingQuality = 'high'; if (p < 1) { const y = R.y + R.h * (R.q.y1 - (R.q.y1 - R.q.y0) * (.2 + .8 * p)); g.save(); g.globalAlpha *= .3; g.drawImage(R.im, R.x, R.y, R.w, R.h); g.restore(); g.beginPath(); g.rect(R.x, y, R.w, R.h); g.clip(); } g.drawImage(R.im, R.x, R.y, R.w, R.h); g.restore(); };   // en obras: lo hecho, y lo que falta en sombra
+      out.push(o);
+    }
+    return CV.obras = out;
+  };
+  window.__cvObrasK = () => (CV.obras || []).map(o => WON_IMG(o.obra) ? 1 : 0).join('');
+  // nota al pasar el cursor: nombre y lo que da
+  window.__cvObraEn = (H) => { let r = null; for (const o of CV.obras || []) { const R = caja(o); if (R && H.mx > R.x + R.w * R.q.x0 && H.mx < R.x + R.w * R.q.x1 && H.my > R.y + R.h * R.q.y0 && H.my < R.y + R.h * R.q.y1 && (!r || o.sl.y > r.sl.y)) r = o; }
+    if (!r) return ''; const P = PRJ_BY[r.obra]; return '<b>' + P.n + '</b><span>' + prjRewardTxt(P) + '</span>' + (r.p < 1 ? '<i class="t no">' + ENOBRAS + ' · ' + Math.floor(r.p * 100) + ' %</i>' : ''); };
+})();
+/* [/carretas_obras] */
+
+/* [menu] Hugo, 26-dic: «el menú donde se guarda y carga, está la guía y las sugerencias y todo eso... rediséñalo según el estilo de la pantalla de inicio». ES/EN, solo ordenador.
+   El menú de la partida y sus ventanas (partidas guardadas, confirmaciones, sugerencia) van a pantalla completa: panel a la izquierda y, detrás, el mapa
+   del inicio con las fronteras de TU partida y solo la tierra que conoces. Los botones son los de siempre, con sus mismas acciones. */
+(function () {
+  'use strict';
+  if (!window.INI || !INI.fondo || typeof showMenu !== 'function') return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => (EN ? en : es), $i = (id) => document.getElementById(id);
+  const movil = () => document.body.classList.contains('movil'), caja = () => $i('modal-box'), dentro = () => !!(G && G.started && G.human >= 0) && !$i('ini');
+  let hondo = false;   // el paso siguiente sale de este menú
+
+  function viste(clase) {
+    const m = $i('modal'), b = caja(); m.style.background = 'none'; b.classList.add('mmbox', 'mnu', clase); document.body.classList.add('mnu-on');
+    let f = $i('mnu-fondo');
+    if (dentro() && !f) { f = document.createElement('canvas'); f.id = 'mnu-fondo'; m.insertBefore(f, m.firstChild); f.onclick = () => { sfx('click'); closeModal(); }; pinta(f); }
+    fitModal();
+  }
+  const pinta = (f) => setTimeout(() => { try { if (f.isConnected) INI.fondo(f, 480).then(() => f.classList.add('ya'), () => { }); } catch (e) { console.error('[menu] fondo', e); } }, 30);
+  let tr = 0; addEventListener('resize', () => { clearTimeout(tr); tr = setTimeout(() => { const f = $i('mnu-fondo'); if (f) pinta(f); }, 200); });
+
+  const _f = fitModal; fitModal = function () {
+    const b = caja(); if (!b || !b.classList.contains('mnu')) return _f.apply(this, arguments);
+    const z = $i('mz'); b.removeAttribute('style'); if (z) { z.style.zoom = 1; z.style.width = ''; }
+  };
+  const quita = () => { const b = caja(), f = $i('mnu-fondo'); if (b) b.classList.remove('mnu', 'mnu-m', 'mnu-s', 'mnu-c'); if (f) f.remove(); document.body.classList.remove('mnu-on'); };
+  const _c = closeModal; closeModal = function () {
+    const era = document.body.classList.contains('mnu-on'), f = $i('mnu-fondo'), r = _c.apply(this, arguments); if (era) { quita(); document.querySelectorAll('body>.mov-ghost').forEach((g) => g.remove()); if (f) { cola = f; setTimeout(() => { if (cola === f) cola = null; }, 0); } } return r;
+  };
+  let cola = null;     // el mapa ya pintado, si el mismo clic abre otra ventana del menú
+  const _s = showModal; showModal = function () { const c = cola; quita(); cola = c; return _s.apply(this, arguments); };
+  const _v = viste; viste = function (clase) { if (cola && dentro()) { $i('modal').insertBefore(cola, $i('modal').firstChild); cola = null; } return _v(clase); };
+
+  // ---------- menú ----------
+  const _m = showMenu; showMenu = function () {
+    const r = _m.apply(this, arguments); if (movil() || !dentro()) return r;
+    try {
+      const z = $i('mz'), h = z.querySelector('h2'), col = z.querySelector('.mcol'), F = FACTIONS[G.human], ico = [...z.querySelectorAll('#mm-ico button')], cafe = ico.find((b) => /i_cafe/.test(b.innerHTML)), sug = ico.find((b) => /i_sugerir/.test(b.innerHTML));
+      const k = document.createElement('div'); k.className = 'mnu-k'; k.textContent = dateLabel(); h.before(k); h.textContent = F.name;
+      const pon = (b, t, donde) => { if (!b) return; b.textContent = t; b.removeAttribute('title'); donde.appendChild(b); };
+      const nuevo = (id, t, fn, donde) => { const b = document.createElement('button'); b.className = 'btn'; b.id = id; b.textContent = t; b.onclick = fn; donde.appendChild(b); };
+      const lista = document.createElement('div'), pie = document.createElement('div'); lista.className = 'mnu-l'; pie.className = 'mnu-p';
+      const X = (id) => $i(id);
+      pon(X('mm-close'), L('Volver al juego', 'Back to the game'), lista); pon(X('mm-save'), L('Guardar o cargar', 'Save or load'), lista); pon(X('gu-menu'), L('Guía de primeros pasos', 'First steps guide'), lista);
+      if (sug) nuevo('mm-sug', L('Sugerir una mejora', 'Suggest an improvement'), sug.onclick, lista);
+      pon(X('mm-coop'), L('Partida cooperativa', 'Co-op game'), lista); pon(X('mm-new'), L('Nueva partida', 'New game'), lista); pon(X('mm-exit'), L('Guardar y salir', 'Save and quit'), lista);
+      const son = X('mm-snd'), dice = () => (UI.muted ? L('Sonido: no', 'Sound: off') : L('Sonido: sí', 'Sound: on'));
+      if (son) { pon(son, dice(), pie); son.onclick = () => { UI.muted = !UI.muted; Music.refresh(); sfx('click'); son.textContent = dice(); }; }
+      if (X('mm-full')) { pon(X('mm-full'), L('Pantalla completa', 'Full screen'), pie); } pon(X('mm-lang'), L('English', 'Español'), pie);
+      if (cafe) nuevo('mm-cafe', L('Invítame a un café', 'Buy me a coffee'), cafe.onclick, pie);
+      // lo que añada otra pieza en el futuro no se pierde
+      col.querySelectorAll('button').forEach((b) => { if (!b.closest('#mm-ico')) lista.appendChild(b); });
+      col.replaceWith(lista); lista.after(pie);
+      for (const id of ['mm-new', 'mm-exit', 'mm-lang']) { const b = X(id), f = b && b.onclick; if (f) b.onclick = function () { hondo = true; try { return f.apply(this, arguments); } finally { hondo = false; } }; }
+      viste('mnu-m');
+    } catch (e) { console.error('[menu]', e); }
+    return r;
+  };
+  // «Nueva partida», «Salir» y el idioma preguntan sin salir de este estilo
+  const _cb = confirmBox; confirmBox = function () { const mio = hondo, r = _cb.apply(this, arguments); if (mio && !movil()) try { const h = caja().querySelector('h2'); if (h) h.textContent = $i('c-yes').textContent; viste('mnu-c'); } catch (e) { console.error('[menu] confirmar', e); } return r; };
+  // ---------- partidas guardadas ----------
+  const _sl = showSlots; showSlots = function (ini) {
+    const r = _sl.apply(this, arguments); if (movil()) return r;
+    try {
+      const b = $i('sl-back'), deMenu = !ini && dentro();
+      if (b && deMenu) { b.textContent = L('Volver', 'Back'); b.onclick = () => showMenu(); }
+      if (b) { b.classList.add('mnu-vuelve'); const h = caja().querySelector('h2'); h.before(b); b.textContent = '‹ ' + b.textContent; }
+      viste('mnu-s'); caja().classList.toggle('mnu-ini', !deMenu);
+    } catch (e) { console.error('[menu] partidas', e); }
+    return r;
+  };
+
+  // sugerencia: el título sin dibujo delante
+  if (typeof abrirSugerencia === 'function') { const _ab = abrirSugerencia; abrirSugerencia = function () { const r = _ab.apply(this, arguments), h = document.querySelector('#sug-box h3'); if (h && !movil()) h.textContent = L('Sugerir una mejora', 'Suggest an improvement'); return r; }; }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  body.mnu-on :is(#dec-mis,#guia,#exp-toasts){display:none!important}
+  #mnu-fondo{position:fixed;inset:0;width:100vw;height:100vh;opacity:0;transition:opacity .45s}#mnu-fondo.ya{opacity:1}
+  body.mnu-on:not(:has(>#ini)) #modal{background:#00110c!important;backdrop-filter:none!important}body.mnu-on:has(>#ini) #modal{background:#00110c66!important;backdrop-filter:none!important}
+  #modal-box.mnu{position:fixed!important;left:0!important;top:0!important;bottom:0!important;right:auto!important;width:clamp(410px,31vw,560px)!important;max-width:none!important;height:100vh!important;max-height:none!important;margin:0!important;box-sizing:border-box;padding:0 38px!important;background:#07130ffa!important;border:0!important;border-right:1px solid #8f7b45!important;border-radius:0!important;box-shadow:20px 0 60px #000a!important;overflow:auto!important;transform:none!important;font-family:Georgia,serif;color:#f3e4c4;scrollbar-width:thin;scrollbar-color:#5b4f30 transparent}
+  #modal-box.mnu::before,#modal-box.mnu::after,#modal-box.mnu h2::before,#modal-box.mnu h2::after{display:none!important}
+  #modal-box.mnu.mnu-s{width:clamp(640px,50vw,860px)!important}
+  #modal-box.mnu #mz{min-height:100%;box-sizing:border-box;padding:clamp(22px,6vh,64px) 0 16px;display:flex;flex-direction:column}
+  #modal-box.mnu h2{font:400 clamp(28px,2.4vw,42px)/1.12 Georgia,serif!important;font-variant:normal!important;letter-spacing:0!important;text-transform:none!important;color:#fbeccb!important;border:0!important;margin:2px 0 clamp(14px,3.4vh,34px)!important;padding:0!important;text-align:left;background:none!important}
+  .mnu-k{color:#f3d88f;font-size:17px}
+  #modal-box.mnu .btn{font-family:Georgia,serif!important;text-transform:none!important;letter-spacing:0!important;font-weight:400!important;background:none!important;border:0!important;box-shadow:none!important;border-radius:3px!important;color:#e4d8b8!important;cursor:pointer;min-height:0!important}
+  #modal-box.mnu .btn:focus-visible{outline:2px solid #f3d88f!important;outline-offset:2px}
+  .mnu-l{display:flex;flex-direction:column;align-items:stretch;gap:2px}
+  #modal-box.mnu .mnu-l .btn{position:relative;text-align:left;font-size:clamp(20px,1.5vw,26px)!important;padding:clamp(6px,1.25vh,12px) 0 clamp(6px,1.25vh,12px) 30px!important;transition:color .15s}
+  .mnu-l .btn::before{content:"";position:absolute;left:4px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:#e0281f;transition:background .15s,box-shadow .15s}.mnu-l{position:relative}.mnu-l::before{content:"";position:absolute;left:8px;width:2px;top:90px;bottom:22px;background:#e0281f}
+  #modal-box.mnu .mnu-l .btn:hover,#modal-box.mnu .mnu-l .btn:focus-visible{color:#fff!important}.mnu-l .btn:hover::before,.mnu-l .btn:focus-visible::before{background:#ffe9b0;box-shadow:0 0 0 2px #e0281f,0 0 16px #ffdf8f}
+  #modal-box.mnu #mm-close,#modal-box.mnu.mnu-c #c-yes,#modal-box.mnu [data-sv]{color:#1b1206!important;background:linear-gradient(#f8dd97,#d5a645)!important;text-align:center}#modal-box.mnu #mm-close{padding:12px 18px!important;margin-bottom:clamp(8px,2.2vh,22px)}#modal-box.mnu #mm-close::before{display:none}
+  #modal-box.mnu #mm-close:hover,#modal-box.mnu.mnu-c #c-yes:hover,#modal-box.mnu [data-sv]:hover{background:linear-gradient(#ffeab4,#e2b554)!important;color:#1b1206!important}
+  .mnu-p{margin-top:auto;padding-top:18px;display:flex;flex-wrap:wrap;gap:4px 22px}#modal-box.mnu .mnu-p .btn{display:inline-block!important;font-size:16px!important;padding:3px 0!important;color:#c9bb95!important}#modal-box.mnu .mnu-p .btn:hover{color:#fff1cd!important}
+  #modal-box.mnu .credit{margin:10px 0 0!important;padding:10px 0 0!important;border-top:1px solid #8f7b4555;font:400 13px/1.4 Georgia,serif!important;text-align:left!important;color:#a99d7d!important}#modal-box.mnu #mm-msg:empty{display:none}
+  .mnu-c #mz>p{font-size:19px;line-height:1.5;color:#e4d8b8;margin:0 0 24px}#modal-box.mnu.mnu-c .mrow{display:flex;gap:18px;justify-content:flex-start;align-items:center;border:0;background:none;padding:0;margin:0}#modal-box.mnu.mnu-c .mrow .btn{font-size:20px!important;padding:12px 26px!important}
+  #modal-box.mnu .mnu-vuelve{align-self:flex-start;font-size:17px!important;padding:2px 0!important;margin:0 0 12px;color:#c9bb95!important}#modal-box.mnu .mnu-vuelve:hover{color:#fff1cd!important}
+  .mnu-s .sl-list{gap:0;margin:0}.mnu-s .sl-row{background:none;border:0;border-bottom:1px solid #8f7b4555;padding:clamp(9px,1.7vh,16px) 0;gap:16px;min-height:44px}.mnu-s .sl-row.empty{opacity:1}.mnu-s .sl-row.empty~.sl-row.empty,.mnu-ini .sl-row.empty{display:none}
+  .mnu-s .sl-n{width:112px;font:400 15px Georgia,serif;text-transform:none;letter-spacing:0;color:#a99d7d}.mnu-s .sl-i{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;white-space:normal}.mnu-s .sl-i b{font:400 20px/1.2 Georgia,serif;color:#fbeccb}.mnu-s .sl-i i{border:2px solid #ffe9b0;box-sizing:border-box;width:14px;height:14px}.mnu-s .sl-i span{grid-column:2;font:400 15px/1.35 Georgia,serif;color:#c9bb95}.mnu-s .sl-row.empty .sl-i span{grid-column:1/3}.mnu-s .sl-i>b:only-child{grid-column:1/3}
+  .mnu-s .sl-b{min-width:0;gap:16px;align-items:center}#modal-box.mnu .sl-b .btn{font-size:17px!important;padding:6px 0!important}#modal-box.mnu .sl-b .btn:not([data-sv],[data-ok]):hover{color:#fff!important}#modal-box.mnu .sl-b .btn.danger{color:#d98f7f!important}#modal-box.mnu .sl-b [data-sv]{order:3;padding:7px 16px!important}#modal-box.mnu.mnu-ini .sl-b [data-ld],#modal-box.mnu .sl-b [data-ok].btn{color:#1b1206!important;background:linear-gradient(#f8dd97,#d5a645)!important;padding:7px 16px!important}
+  .mnu-s #sl-msg{min-height:22px;margin:12px 0 0;font:400 16px/1.4 Georgia,serif;color:#f3d88f}#modal-box.mnu.mnu-s .mrow{position:static!important;margin:auto 0 0;padding:16px 0 0;border:0;background:none;display:flex;gap:26px;justify-content:flex-start}#modal-box.mnu.mnu-s .mrow .btn{font-size:16px!important;padding:3px 0!important;color:#c9bb95!important}#modal-box.mnu.mnu-s .mrow .btn:hover{color:#fff1cd!important}
+  body:not(.movil) #sug-ov{background:#00110cb8}body:not(.movil) #sug-box{width:min(620px,92vw);background:#07130f;border:1px solid #8f7b45;border-radius:3px;padding:28px 34px 24px;font-family:Georgia,serif;color:#f3e4c4;box-shadow:0 20px 70px #000}
+  body:not(.movil) #sug-box h3{font:400 30px/1.15 Georgia,serif;color:#fbeccb;margin:0 0 8px}body:not(.movil) #sug-box p{font-size:17px;line-height:1.4;color:#d9cba6;margin:0 0 14px}body:not(.movil) #sug-box textarea{background:#00110c;border:1px solid #8f7b4599;border-radius:3px;font:400 18px/1.45 Georgia,serif;padding:12px 14px;min-height:150px;box-sizing:border-box}body:not(.movil) #sug-box textarea:focus{outline:1px solid #f3d88f}
+  body:not(.movil) #sug-box details{font-size:15px;color:#a99d7d}body:not(.movil) #sug-box summary{cursor:pointer}body:not(.movil) #sug-box pre{font-size:13px;max-height:24vh;overflow:auto}body:not(.movil) #sug-box .row{gap:14px;align-items:center;margin-top:16px}body:not(.movil) #sug-msg{font-size:16px;color:#f3d88f}
+  body:not(.movil) #sug-box .btn{font:400 18px Georgia,serif!important;text-transform:none!important;letter-spacing:0!important;background:none!important;border:0!important;border-radius:3px;color:#c9bb95!important;padding:10px 14px!important;cursor:pointer}body:not(.movil) #sug-box .btn:hover{color:#fff1cd!important}body:not(.movil) #sug-box .btn.primary{color:#1b1206!important;background:linear-gradient(#f8dd97,#d5a645)!important;padding:10px 26px!important}`;
+  document.head.appendChild(css);
+})();
+/* [/menu] */
+/* [laminas_menu] Láminas del menú de producción (Hugo, 26-dic: «siguen ampliándose y encogiéndose las láminas al clicar una, y salen aún cabezas cortadas»). ES/EN, solo ordenador.
+   Cada clic rehace la vista, y cada lámina se pintaba primero ampliada y un instante después encuadrada: se veía crecer y encoger.
+   Ahora se pintan una sola vez, ya encuadradas, y el encuadre de cada una está elegido a mano: la cabeza o la figura, entera y por encima del rótulo.
+   Lámina nueva: añadir su línea en ENC; si falta, se enseña desde arriba, entera de alto. */
+(function () {
+  'use strict';
+  if (typeof itemIcon !== 'function' || typeof openCityView !== 'function' || typeof HIST_IMG === 'undefined') return;
+  HIST_IMG.u_caballero_pesado = 'arte/u_caballero_pesado.webp';   // el mismo grabado de Durero, con el yelmo entero
+  // clave: [centro x, borde de arriba, ancho] del recuadro; [centro x, arriba, ancho, sombra a la izquierda (opcional)] de la lámina grande. En partes de la imagen; ancho > 1 deja aire a los lados
+  const ENC = {
+    b_templo: [[0.5,0,0.62], [0.5,0.15,1]],
+    b_granero: [[0.5,0.1,0.8], [0.5,0.22,1]],
+    b_mercado: [[0.6,0,0.62], [0.5,0,1]],
+    b_taller: [[0.82,0.05,0.36], [0.8,0.05,0.42,0.62]],
+    b_puerto: [[0.55,0.1,0.62], [0.5,0.15,1]],
+    b_cuartel: [[0.7,0.15,0.45], [0.5,0.15,1]],
+    b_astillero: [[0.55,0.05,0.75], [0.5,0.02,1]],
+    b_banco: [[0.52,0.25,0.55], [0.5,0.35,1]],
+    b_observatorio: [[0.72,0.1,0.36], [0.5,0.1,1]],
+    b_central: [[0.32,0.28,0.55], [0.5,0.25,1]],
+    b_biblioteca: [[0.42,0.05,0.48], [0.5,0.07,1]],
+    b_universidad: [[0.68,0,0.55], [0.5,0,1]],
+    b_acueducto: [[0.4,0.08,0.46], [0.51,0.08,0.82]],
+    b_hospital: [[0.5,0.1,0.6], [0.5,0.15,1]],
+    b_fabrica: [[0.5,0.12,0.65], [0.5,0.2,1]],
+    b_piramides: [[0.5,-0.03,1], [0.5,-0.05,1.75]],
+    b_gran_biblioteca: [[0.5,-0.03,1], [0.5,-0.03,1.7]],
+    b_faro: [[0.5,-0.03,1], [0.5,-0.03,1.7]],
+    b_coliseo: [[0.5,-0.05,1], [0.5,-0.05,1.5]],
+    b_muralla_china: [[0.5,-0.03,1], [0.5,-0.03,1.5]],
+    b_catedral_gotica: [[0.5,-0.03,1], [0.5,-0.03,1.6]],
+    b_murallas: [[0.5,0.05,0.62], [0.5,0.15,0.9]],
+    b_juzgado: [[0.6,0.12,0.48], [0.5,0.12,1]],
+    b_bolsa: [[0.55,0.25,0.5], [0.5,0.3,1]],
+    b_central_nuclear: [[0.3,0.15,0.6], [0.5,0.12,1]],
+    b_colmado: [[0.52,0.1,0.5], [0.5,0.08,1]],
+    b_riqueza: [[0.53,0,0.64], [0.5,0,1]],
+    u_colono: [[0.72,0.36,0.42], [0.5,0.36,1]],
+    u_obrero: [[0.45,0.3,0.45], [0.5,0.28,1]],
+    u_ballestero: [[0.5,0.13,0.36], [0.5,0.12,1]],
+    u_piquero: [[0.56,0.13,0.38], [0.5,0.12,1]],
+    u_granadero: [[0.5,0.14,0.36], [0.5,0.12,1]],
+    u_portaaviones: [[0.5,0,1], [0.5,0,1]],
+    u_lancero: [[0.55,0.22,0.6], [0.5,0.25,1]],
+    u_arquero: [[0.8,0.13,0.36], [0.69,0.13,0.62]],
+    u_caballero: [[0.5,0,0.6], [0.5,0,1]],
+    u_canon: [[0.4,0.05,0.6], [0.5,0.05,1]],
+    u_mosquetero: [[0.22,0.15,0.4], [0.5,0.15,1]],
+    u_fusilero: [[0.6,0.2,0.5], [0.5,0.2,1]],
+    u_carabela: [[0.42,0.14,0.7], [0.42,0.17,0.72]],
+    u_fragata: [[0.5,0,0.7], [0.5,0.06,1]],
+    u_vapor: [[0.5,0.15,1], [0.5,0.2,1]],
+    u_tanque: [[0.5,0.07,1], [0.5,0.1,1]],
+    u_infanteria_mec: [[0.52,0.07,0.45], [0.5,0.07,1]],
+    u_obus: [[0.5,0.06,1], [0.5,0.08,1]],
+    u_destructor: [[0.5,0,1], [0.5,0,1]],
+    u_crucero: [[0.5,0,1], [0.5,0,1]],
+    u_caza: [[0.5,0.1,1], [0.5,0.13,1]],
+    u_bombardero: [[0.5,0.1,1], [0.5,0.13,1]],
+    u_mech: [[0.5,0.07,0.75], [0.5,0.07,1]],
+    u_dron: [[0.5,0.1,1], [0.5,0.13,1]],
+    u_icbm: [[0.52,0.1,0.75], [0.5,0.13,1]],
+    u_sub_nuc: [[0.5,0,1], [0.5,0.03,1]],
+    u_galeon: [[0.5,0,0.9], [0.5,0,1]],
+    u_general: [[0.5,0.06,0.5], [0.5,0.07,1]],
+    u_maquinaria: [[0.5,0.06,1], [0.5,0.07,1]],
+    u_esclavo: [[0.52,0.06,0.55], [0.5,0.07,1]],
+    u_partisano: [[0.52,0.13,0.38], [0.5,0.13,1]],
+    u_espadachin: [[0.55,0.13,0.5], [0.5,0.13,1]],
+    u_catapulta: [[0.52,0.07,0.85], [0.5,0.07,1]],
+    u_medico: [[0.6,0,0.75], [0.5,0,1]],
+    u_monje: [[0.52,0.07,0.5], [0.5,0.07,1]],
+    u_hondero: [[0.5,0.13,0.36], [0.5,0.13,1]],
+    u_legionario: [[0.5,0.13,0.36], [0.5,0.13,1]],
+    u_elefante: [[0.52,0.08,0.85], [0.5,0.08,1]],
+    u_trirreme: [[0.5,0,1], [0.5,0,1]],
+    u_canon_campo: [[0.5,0.06,1], [0.5,0.08,1]],
+    u_francotirador: [[0.42,0.07,0.68], [0.5,0.07,1]],
+    u_paracaidista: [[0.5,0.13,0.35], [0.5,0.13,1]],
+    u_diplomatico: [[0.53,0.06,0.5], [0.5,0.07,1]],
+    u_nave_diplomatica: [[0.5,0,1], [0.5,0,1]],
+    u_nave_expedicion: [[0.5,0,1], [0.5,0,1]],
+    u_almirante: [[0.5,0.03,0.5], [0.5,0.03,1]],
+    u_hombre_armas: [[0.5,0.13,0.35], [0.5,0.13,1]],
+    u_arquero_largo: [[0.55,0.14,0.38], [0.5,0.15,1]],
+    u_caballero_pesado: [[0.55,0.03,0.4], [0.52,0.02,0.8]],
+    u_fundibulo: [[0.55,0.12,1], [0.5,0.13,1]],
+    u_coca: [[0.5,0.03,0.75], [0.5,0.04,1]],
+    u_jinete_arquero: [[0.47,0,0.62], [0.5,0,1]],
+    u_holkan: [[0.5,0.15,0.38], [0.5,0.15,1]],
+    u_impi: [[0.5,0.15,0.38], [0.5,0.15,1]],
+    u_hoplita: [[0.5,0.2,0.38], [0.5,0.18,1]],
+    u_inmortal: [[0.5,0.23,0.36], [0.5,0.2,1]],
+    u_arquero_kush: [[0.5,0.14,0.4], [0.5,0.14,1]],
+    u_carro_guerra: [[0.45,0.13,0.95], [0.5,0.15,1]],
+    u_chu_ko_nu: [[0.54,0.13,0.34], [0.5,0.13,1]],
+    u_samurai: [[0.5,0.25,0.38], [0.5,0.2,1]],
+    u_guerrero_jaguar: [[0.52,0.13,0.34], [0.5,0.13,1]],
+    u_hondero_inca: [[0.5,0.13,0.36], [0.5,0.13,1]],
+    u_rajput: [[0.5,0.14,0.36], [0.5,0.13,1]],
+    u_jinete_mandinga: [[0.53,0.28,0.4], [0.5,0.2,1]],
+    u_tercio: [[0.5,0.28,0.38], [0.5,0.2,1]],
+    u_conquistador: [[0.52,0.25,0.38], [0.5,0.2,1]],
+    u_jenizaro: [[0.5,0.13,0.36], [0.5,0.13,1]],
+    u_husar_alado: [[0.48,0.2,0.4], [0.5,0.18,1]],
+    u_barco_tortuga: [[0.5,0.05,0.75], [0.5,0.06,1]],
+    u_cosaco: [[0.53,0.13,0.36], [0.5,0.13,1]],
+    u_casaca_roja: [[0.5,0.3,0.38], [0.5,0.25,1]],
+    u_granadero_guardia: [[0.5,0.13,0.36], [0.5,0.13,1]],
+    u_fusilero_adua: [[0.5,0.14,0.36], [0.5,0.13,1]],
+    u_panzer: [[0.5,0.1,1], [0.5,0.12,1]],
+  };
+  const MINI = [97, 94], GRAN = [338, 132], K = 2.5, IM = {}, HECHAS = new Map(); let dentro = 0;
+  const imagen = (src) => { let im = IM[src]; if (!im) { im = IM[src] = new Image(); im.src = src; } return im; };
+  function pinta(c, im, clave, gran) {
+    const g = c.getContext('2d'), W = c.width, H = c.height, w = im.naturalWidth, h = im.naturalHeight, e = ENC[clave] || [];
+    const [cx, ty, an, som] = (gran ? e[1] : e[0]) || (gran ? [.5, 0, 1] : [.5, 0, Math.min(1, h * MINI[0] / MINI[1] / w)]);
+    const r = W / (an * w); let x = W / 2 - cx * w * r; const y = -ty * h * r;
+    if (an <= 1) x = Math.min(0, Math.max(W - w * r, x));
+    const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, '#3b4350'); f.addColorStop(1, '#15171c'); g.fillStyle = f; g.fillRect(0, 0, W, H);
+    g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, w * r, h * r);
+    if (som) { const v = g.createLinearGradient(0, 0, W * som, 0); v.addColorStop(0, 'rgb(15,17,20)'); v.addColorStop(.6, 'rgba(15,17,20,.85)'); v.addColorStop(1, 'rgba(15,17,20,0)'); g.fillStyle = v; g.fillRect(0, 0, W * som, H); }
+    const fin = y + h * r;   // si la imagen acaba antes que el recuadro, se funde con el fondo del rótulo
+    if (fin < H && !(window.__lamTr && window.__lamTr(im))) { const m = H * .22, v = g.createLinearGradient(0, fin - m, 0, fin); v.addColorStop(0, 'rgba(15,17,20,0)'); v.addColorStop(1, 'rgb(15,17,20)'); g.fillStyle = v; g.fillRect(0, fin - m, W, H - fin + m); }
+  }
+  function lamina(clave, gran) {
+    const [a, b] = gran ? GRAN : MINI, src = HIST_IMG[clave], id = clave + (gran ? '|g' : '|m'), c = document.createElement('canvas');
+    c.width = Math.round(a * K); c.height = Math.round(b * K); c.className = 'itemico lam-enc';
+    const copia = () => c.getContext('2d').drawImage(HECHAS.get(id).c, 0, 0), ya = HECHAS.get(id); if (ya && ya.src === src) { copia(); return c; }
+    const im = imagen(src), hazla = () => { const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; pinta(t, im, clave, gran); HECHAS.set(id, { src, c: t }); copia(); };
+    if (im.complete && im.naturalWidth) hazla(); else im.addEventListener('load', hazla, { once: true });
+    return c;
+  }
+  window.__encLam = ENC; window.__laminaMenu = lamina;   // para la hoja de pruebas
+  const _ii = itemIcon; itemIcon = function (kind, key, fKey, size) {
+    if (dentro && (size === 96 || size === 520) && !document.body.classList.contains('movil')) try {
+      let k = kind === 'wealth' ? 'riqueza' : key; if (kind === 'building' && !HIST_IMG['b_' + k] && typeof BLD_ALIAS !== 'undefined' && BLD_ALIAS[k]) k = BLD_ALIAS[k];
+      k = (kind === 'unit' ? 'u_' : 'b_') + k; if (HIST_IMG[k]) return lamina(k, size === 520);
+    } catch (e) { console.error('[laminas_menu]', e); }
+    return _ii.apply(this, arguments);
+  };
+  // tarjeta bloqueada: el signo de prohibido y lo que falta, nada más, para que el nombre se lea siempre; el completo sale en la nota al pasar el ratón
+  const EN = window.IMP_LANG === 'en';
+  if (typeof window.__falta === 'function') { const _fa = window.__falta; window.__falta = function (miss) {
+    if (!dentro || !miss || !miss.length || document.body.classList.contains('movil')) return _fa.apply(this, arguments);
+    const uno = String(miss[0]).startsWith('@x') ? (EN ? 'Basic<br>resource' : 'Recurso<br>básico') : resNames([miss[0]]).split(EN ? ' or ' : ' o ')[0];
+    return uno;
+  }; }
+  const FALTA = new Map();   // lo que falta para cada obra bloqueada de la última lista
+  if (typeof window.__prodFalta === 'function') { const _pf = window.__prodFalta; window.__prodFalta = function (c, tipo) {
+    const r = _pf.apply(this, arguments); if (dentro) { if (tipo === 'building') FALTA.clear(); for (const q of r) FALTA.set(c.id + q[0] + q[1], q[5]); } return r;
+  }; }
+  // sin nada en producción, la lámina grande enseña lo que se señala con el ratón, con su mismo encuadre
+  if (typeof cvSetCard === 'function') { const _sc = cvSetCard; cvSetCard = function (c, kind, key) {
+    const r = _sc.apply(this, arguments);
+    try {
+      const d = document.querySelector('body:not(.movil) #modal-box #cv-cap-d'), falta = d && (kind === 'unit' || kind === 'building') && __cH(c.owner) && !(kind === 'building' && c.bld[key]) ? FALTA.get(c.id + kind + key) || itemMissing(c, kind, key) : null;
+      if (falta && falta.length && !d.parentNode.querySelector('.cv-coste')) { const i = document.createElement('i'); i.className = 't no cv-coste'; i.textContent = (EN ? 'missing ' : 'falta ') + resNames(falta); d.parentNode.appendChild(i); }
+      const es = document.querySelector('body:not(.movil) #modal-box .cvx-now #cv-scene'), k0 = CV.cardKey; if (!es) return r;
+      const v = es.parentNode.querySelector('.lam-pre'); if (v) v.remove();
+      const k = k0 && (HIST_IMG[k0] ? k0 : k0[0] === 'b' && typeof BLD_ALIAS !== 'undefined' && 'b_' + BLD_ALIAS[k0.slice(2)]);
+      if (k && HIST_IMG[k]) { const c = lamina(k, true); c.className = 'lam lam-pre'; es.after(c); }
+    } catch (e) { console.error('[laminas_menu]', e); }
+    return r;
+  }; }
+  const _oc = openCityView; openCityView = function () { dentro++; try { return _oc.apply(this, arguments); } finally { dentro--; } };
+  // la imagen de un acontecimiento se va cargando desde que entra en la cola: al abrirse la ventana ya está («algunos eventos vibra la imagen», 26-dic)
+  if (typeof evPush === 'function') { const _ep = evPush; evPush = function (e) {
+    try { let k = e && (e.img || e.kind); if (k && !HIST_IMG[k] && typeof HIST_ALIAS !== 'undefined') k = HIST_ALIAS[k]; const src = k && HIST_IMG[k]; if (src && !_histLoaded[k]) { const im = new Image(); im.onload = () => { if (HIST_IMG[k] === src) _histLoaded[k] = im; }; im.src = src; } } catch (er) { console.error('[laminas_menu]', er); }
+    return _ep.apply(this, arguments);
+  }; }
+  // al perder la tarjeta gráfica los lienzos se vacían: se vuelven a pintar
+  document.addEventListener('contextlost', () => HECHAS.clear(), true);
+  const st = document.createElement('style'), P = 'body:not(.movil) #modal-box .cvp';
+  st.textContent = `${P} #cv-prod .item .item-art.lam-enc{transform:none!important;object-position:50% 0!important}${P} .cvx-now canvas.lam:not(#cv-scene){transform:none!important;object-position:50% 0!important}${P} .cvp-gua i.m canvas{transform:none!important;object-position:50% 0!important}${P} #cv-prod .item.disabled .it-txt .dim{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${P} #cv-prod .item.disabled .it-txt span.dim{font-size:11.5px!important;letter-spacing:-.02em!important;word-spacing:-1.5px}${P} #cv-prod .item.disabled .it-txt .dim i.ic{width:12px!important;height:12px!important;margin:0 -1px 0 -3px!important}${P} #cv-prod .item .it-txt{left:6px!important;right:2px!important}${P} #cv-prod .item .it-txt>b{font-size:13px!important;hyphens:auto!important;hyphenate-limit-chars:12 5 3}`;
+  document.head.appendChild(st);
+})();
+/* [/laminas_menu] */
+
+/* [batalla_notas] Hugo, 26-dic: «al pasar el cursor por cada icono, que salga qué es o qué hace al clicar».
+   Los botones ya tenían nota (title); lo pintado en el lienzo de la batalla no puede tenerla: aquí se dice qué hay en cada punto. */
+(function () {
+  if (window.__btNota) return; const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es;
+  const css = document.createElement('style'); css.textContent = `#bt-nota{position:fixed;left:0;top:0;z-index:2147483646;max-width:300px;width:max-content;box-sizing:border-box;padding:7px 12px;pointer-events:none;visibility:hidden;background:#15171cf5;border:1px solid #6b5a30;border-radius:6px;box-shadow:0 6px 18px #0008;font:italic 13.5px/1.35 Georgia,serif;color:#d9cfb4;white-space:pre-line}#bt-nota.si{visibility:visible}
+  .br-turno .o button.no{opacity:.42;cursor:not-allowed;border-color:#5a4c2a!important;filter:grayscale(.6)}.br-turno .o button.no:hover{opacity:.65}`;
+  document.head.appendChild(css); const N = document.createElement('div'); N.id = 'bt-nota'; N.setAttribute('role', 'tooltip');
+  /* donde(x, y) → { x, y, w, h, t } en píxeles de pantalla, o null */
+  window.__btNota = function (ov, donde) {
+    let t = 0, mx = -1, my = -1, k = ''; const fuera = () => { clearTimeout(t); t = 0; k = ''; N.classList.remove('si'); };
+    const pinta = z => { const s = typeof z.t === 'function' ? z.t() : z.t; if (!s) return fuera(); if (N.parentNode !== document.body) document.body.appendChild(N); if (N.textContent !== s) N.textContent = s; N.classList.add('si');
+      const w = N.offsetWidth, h = N.offsetHeight; let y = z.y + z.h + 8; if (y + h > innerHeight - 4) y = z.y - h - 8; N.style.left = Math.round(Math.max(4, Math.min(innerWidth - w - 4, z.x + z.w / 2 - w / 2))) + 'px'; N.style.top = Math.round(Math.max(4, y)) + 'px'; };
+    const mira = () => { if (mx < 0) return; const z = donde(mx, my); if (!z) return fuera(); if (z.k !== k) { fuera(); k = z.k; t = setTimeout(() => { t = 0; const q = donde(mx, my); if (q && q.k === k) pinta(q); else fuera(); }, 220); } else if (!t) pinta(z); };
+    ov.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !(e.target.tagName === 'CANVAS' || e.target === ov) || e.target.closest('button')) { mx = -1; return fuera(); } mx = e.clientX; my = e.clientY; mira(); });
+    ov.addEventListener('pointerleave', () => { mx = -1; fuera(); }); ov.addEventListener('pointerdown', () => { fuera(); mx = -1; }, true);
+    const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); fuera(); } else mira(); }, 250);   /* la batalla se mueve bajo el ratón */
+  };
+  // ---- mar
+  if (typeof stkView !== 'function') return; const _sv = stkView;
+  stkView = function (B, S, hs, mode) {
+    const r = _sv.apply(this, arguments), ov = BT.el;
+    try { if (ov && hs) __btNota(ov, (mx, my) => {
+      const R0 = ov.getBoundingClientRect(), K = R0.height / 600, LW = R0.width / K, fs = hs === 'a' ? 'd' : 'a', nm = s => (s === 'a' ? __bandoB(B.a) : __bandoB(B.d)).name, Z = [];
+      const z = (k, x, y, w, h, t) => Z.push({ k, x: R0.left + x * K, y: R0.top + y * K, w: w * K, h: h * K, t }), dom = (k, e, t) => { if (!e) return; const q = e.getBoundingClientRect(); if (q.width) Z.push({ k, x: q.left, y: q.top - 5, w: q.width, h: q.height + 10, t }); };
+      const inf = ov.querySelector('.btx-info'); if (inf && inf.style.display !== 'none' && S.__nf) { const n = S.__nf, c = n.rel >= .85 ? L('Es casi seguro.', 'Almost certain.') : n.rel >= .7 ? L('Es lo más probable.', 'Most likely.') : L('Es solo una sospecha.', 'Only a guess.'), g = (S.avail || []).filter(q => TACT[q] && TACT[q].beats.includes(n.shown)).map(q => ORDER_NAME[q]); dom('ojo', inf, L('Lo que prepara el enemigo: ', 'What the enemy is preparing: ') + ORDER_NAME[n.shown] + '. ' + c + (g.length ? ' ' + L('Lo vence: ', 'Beaten by: ') + g.join(', ') + '.' : '')); }
+      if (S.mode !== 'end') for (let i = 0; i < 3; i++) if (i === 0) z('imp', LW / 2 - 42, 84, 84, 24, L('Racha: cada orden que vence a la del enemigo enciende un rombo. Con los tres, puedes dar el golpe decisivo.', 'Streak: each order that beats the enemy\'s lights a diamond. With all three you can land the decisive blow.'));
+      z('pct', LW / 2 - 115, 12, 230, 48, L('Probabilidad de que ganes esta batalla, según la fuerza y la vida de los dos bandos.', 'Your chance of winning this battle, from both sides\' strength and life.'));
+      const M = ov.querySelectorAll('.stk-mor .m'); if (M.length > 1) ['a', 'd'].forEach((s, i) => dom('mor' + s, M[i], L(`Moral de ${nm(s)}. Baja al encajar golpes; si se agota, ese bando huye.`, `Morale of ${nm(s)}. It drops with each hit taken; when it runs out, that side flees.`)));
+      for (const [s, x] of [['a', 14], ['d', LW - 264]]) z('placa' + s, x, 12, 250, 74, () => nm(s) + '. ' + L(`Barcos en pie: ${B[s].units.filter(e => e.u.hp > 0 && !e.u.dead).length} de ${B[s].units.length}. La barra es la vida que les queda entre todos.`, `Ships afloat: ${B[s].units.filter(e => e.u.hp > 0 && !e.u.dead).length} of ${B[s].units.length}. The bar is the life they have left between them.`) + (B[s].lead ? ' ' + L('★ Los manda un almirante.', '★ An admiral commands them.') : ''));
+      const n = Math.min(6, B[hs].units.length), nv = window.__navS; z('lista', nv ? (hs === 'a' ? 276 : LW - 388) : hs === 'a' ? 16 : LW - 128, nv ? 15 : 128, 112, n * 19, L('Tus barcos y su vida. ▸ señala el que pelea ahora. Pulsa otro barco tuyo en el mar para ponerlo delante.', 'Your ships and their life. ▸ marks the one fighting now. Click another of your ships at sea to move it to the front.'));
+      for (const s of ['a', 'd']) { const m = (B.ev.mods && B.ev.mods[s] || []).filter(q => /\d\s?%|ejército|armada|fleet/.test(q)).slice(0, 2); if (m.length) z('mod' + s, s === 'a' ? 14 : LW - 194, 600 - 40 - (S.mode === 'plan' ? 70 : 0) - 30 * m.length - 26, 180, 30 * m.length + 54, nm(s) + ': ' + m.join('. ') + '.'); }
+      return Z.find(q => mx >= q.x && mx <= q.x + q.w && my >= q.y && my <= q.y + q.h) || null;
+    }); } catch (e) { console.warn('[batalla_notas]', e); }
+    return r;
+  };
+})();
+/* [ciudad_fluida] 26-dic (Hugo: «la vista ciudad se ralentiza mucho y el efecto de sonido se corta a ratos»).
+   Los cambios de ritmo van como anclas en sus funciones (ver aplicar_ciudad_fluida.js). Aquí: el suelo de las últimas ciudades guardado
+   y el sonido de ambiente en un bucle sin costura que no depende del hilo del juego. */
+(function () {
+  const movil = () => document.body.classList.contains('movil');
+
+  // ---------- suelo guardado: volver a una ciudad, o abrirla otro turno sin cambios en su tierra, no lo pinta otra vez
+  const SUELOS = new Map(), TOPE = 4; let de = null, listas = null;
+  const nombres = () => Object.keys(G).filter(k => G[k] && G[k].BYTES_PER_ELEMENT && G[k].length === MAP_W * MAP_H && k !== 'explored' && k !== 'visible' && k !== 'tileCity' && !/Work$/.test(k));
+  window.__cvSello = c => {
+    if (de !== G) { de = G; SUELOS.clear(); listas = null; } if (!listas) listas = nombres();
+    const r = CVR + (window.__cvE || 0) + 2; let h = 17;
+    for (const k of listas) { const A = G[k]; for (let y = Math.max(0, c.y - r); y <= Math.min(MAP_H - 1, c.y + r); y++) for (let x = c.x - r; x <= c.x + r; x++) h = Math.imul(h ^ A[y * MAP_W + nrmX(x)], 16777619) + 7 | 0; }
+    return [c.id, h, seasonOf(), eraOf(G.human), window.__cvTS, window.__cvE, CVTW, (G.ruins || []).length].join('|');
+  };
+  window.__cvGuarda = (c, t) => { if (movil()) return; const k = __cvSello(c); SUELOS.delete(k); SUELOS.set(k, t); while (SUELOS.size > TOPE) SUELOS.delete(SUELOS.keys().next().value); };
+  window.__cvGuardado = c => { if (movil()) return null; const k = __cvSello(c), t = SUELOS.get(k); if (t) { SUELOS.delete(k); SUELOS.set(k, t); } return t || null; };
+
+  // ---------- ambiente: cada sonido, un bucle con el final fundido en el principio, tocado por el motor de audio del navegador.
+  // Antes dos reproductores se relevaban cada 9-20 segundos a golpe de temporizador: con el juego ocupado, el relevo llegaba tarde y se oía el corte.
+  const AC = window.AudioContext || window.webkitAudioContext, Nodo = window.AudioBufferSourceNode, FALLO = new Set(), FUNDE = 3; let ac = null;
+  if (!AC || !Nodo || typeof ambAud !== 'function') return;
+  const motor = () => ac || (ac = new AC({ latencyHint: 'playback' }));
+  window.__bucle = (c, B) => {   // el final (3 s) se mezcla con el principio a potencia constante
+    const sr = B.sampleRate, f = Math.min(Math.round(FUNDE * sr), B.length >> 2), n = B.length - f, o = c.createBuffer(B.numberOfChannels, n, sr);
+    for (let k = 0; k < B.numberOfChannels; k++) { const s = B.getChannelData(k), d = o.getChannelData(k); d.set(s.subarray(0, n)); for (let i = 0; i < f; i++) { const a = i / f * Math.PI / 2; d[i] = s[i] * Math.sin(a) + s[n + i] * Math.cos(a); } } return o;
+  };
+  function Capa(name) {
+    this.name = name; this._vol = 0; this._v = 0; this.paused = true; this.buf = null; this.g = null; this.src = null;
+    fetch((window.__sndURL || String)('sonidos/' + name + '.ogg')).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => motor().decodeAudioData(b)).then(b => { this.buf = __bucle(motor(), b); }).catch(() => { FALLO.add(name); this.pause(); if (AMB.L[name] === this) AMB.L[name] = undefined; });
+  }
+  Object.defineProperty(Capa.prototype, 'readyState', { get() { return this.buf ? 4 : 0; } });
+  Object.defineProperty(Capa.prototype, 'volume', { get() { return this._vol; }, set(v) { if (v === this._vol) return; this._vol = v; if (this.g) this.g.gain.setTargetAtTime(v, ac.currentTime, .15); } });
+  Capa.prototype.play = function () {
+    if (!this.paused || !this.buf) return Promise.resolve(); const c = motor(); if (c.state !== 'running') return c.resume();
+    this.g = c.createGain(); this.g.gain.value = 0; this.g.connect(c.destination); this.g.gain.setTargetAtTime(this._vol, c.currentTime, .15);
+    this.src = new Nodo(c, { buffer: this.buf, loop: true, playbackRate: .98 + Math.random() * .04 }); this.src.connect(this.g); this.src.start(0, Math.random() * this.buf.duration); this.paused = false; return Promise.resolve();
+  };
+  Capa.prototype.pause = function () { if (this.paused) return; this.paused = true; const s = this.src, g = this.g; this.src = this.g = null; try { g.gain.setTargetAtTime(0, ac.currentTime, .05); s.stop(ac.currentTime + .4); s.onended = () => g.disconnect(); } catch (e) { } };
+  Capa.prototype.addEventListener = function () { };
+  const _aa = ambAud; ambAud = function (name) {
+    if (!/^(nat|ciu|cli|cul)_/.test(name) || FALLO.has(name)) return _aa.apply(this, arguments);
+    let a = AMB.L[name]; if (a === undefined) a = AMB.L[name] = new Capa(name); return a;
+  };
+})();
+/* [/ciudad_fluida] */
+/* [ficha_laminas] Lámina de la unidad en la ficha del mapa (Hugo, 26-dic: «lámina del general de un enemigo en vista mapa sale cabeza cortada»). ES/EN, solo ordenador.
+   La ficha enseñaba la franja del medio de la lámina. Ahora se pinta a su medida, con el encuadre de [laminas_menu] (tabla ENC): la cabeza siempre dentro, sea propia o ajena. */
+(function () {
+  'use strict';
+  if (typeof updateSideArt !== 'function' || !window.__encLam) return;
+  const W = 296, H = 158, K = 2.5; let espera = 0;
+  const PROPIO = { u_arquero: [.76, .14, .46], roma: [.42, .1, .85] };   // donde el de «Producir» no sirve: arriba del cuadro hay figuras ya cortadas
+  // como la lámina grande de «Producir», pero sin dejar hueco abajo: si la imagen no llega, se sube el encuadre
+  function pinta(c, im, clave) {
+    const g = c.getContext('2d'), w = im.naturalWidth, h = im.naturalHeight, [cx, ty, an] = PROPIO[clave] || (window.__encLam[clave] || [])[1] || [.5, 0, 1];
+    const r = Math.max(c.width / (an * w), c.height / h), x = Math.min(0, Math.max(c.width - w * r, c.width / 2 - cx * w * r)), y = Math.min(0, Math.max(c.height - h * r, -ty * h * r));
+    g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, w * r, h * r);
+  }
+  // el general, como la figura que lleva en el mapa (__generalDe: por año y pueblo). Con arte/u_general_<figura>.webp se usa la pintada; si no, se compone con la figura
+  const PINTADAS = [], GEN = {}, TIRAS = {};
+  function general(o) {
+    const antes = window.__genDe; let n = null, y = 1700; window.__genDe = o; try { n = window.__generalDe(); y = turnYear(); } finally { window.__genDe = antes; }
+    const roma = n === 'jinete_antiguo' && (FACTIONS[o] || {}).key === 'ita' && y >= -804, q = roma ? 'roma' : n || (y < 1850 ? 'general' : y < 1914 ? 'uniforme_1850' : 'uniforme_1914'); if (GEN[q]) return GEN[q];
+    const pon = (src, clave) => { const im = new Image(); im.src = src; return GEN[q] = { im, clave }; };
+    if (PINTADAS.includes(q)) return pon(`arte/u_general_${q}.webp`, 'pintada');
+    if (roma) return pon('arte/lv_c_general.webp', 'roma');   // el triunfo romano que ya pinta el acontecimiento del general; Italia se llama República Romana desde -804
+    if (q === 'general') return null;   // el del tricornio ya es la lámina de siempre
+    let f = null;
+    if (n) { const t = TIRAS[n] || (TIRAS[n] = Object.assign(new Image(), { src: `arte/an_${n}.webp` })); if (!t.complete) return t; if (t.naturalWidth) f = figura(t, 8, 4); }   // 5.º dibujo de la tira: en guardia
+    else { const S = typeof SPR3_IMG !== 'undefined' && SPR3_IMG.general && SPR3_IMG.general[0], m = S && S.im; if (m && !m.complete) return m; if (m && m.naturalWidth) f = figura(m, 1, 0); }
+    if (!f || typeof window.lam13 !== 'function' || !UNEW_IMG.general) return null;
+    const suya = UNEW_IMG.general; let d = null; UNEW_IMG.general = [f, f, f, f]; try { d = window.lam13('general'); } finally { UNEW_IMG.general = suya; }
+    return d ? pon(d, 'u_general') : null;
+  }
+  function figura(im, n, k) {   // un dibujo de la tira, ajustado a su contorno
+    const w = Math.round(im.naturalWidth / n), h = im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, -k * w, 0);
+    const a = g.getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0) return null; const f = document.createElement('canvas'); f.width = x1 - x0 + 1; f.height = y1 - y0 + 1; f.getContext('2d').drawImage(c, -x0, -y0); f.complete = true; f.naturalWidth = f.width; f.naturalHeight = f.height; return f;
+  }
+  const _usa = updateSideArt; updateSideArt = function () {
+    const r = _usa.apply(this, arguments);
+    try {
+      const box = document.querySelector('body:not(.movil) #ficha #sideart'), c = box && box.dataset.key !== 'combat' && box.querySelector('canvas:not(.lam-fic)'); if (!c) return r;
+      const tg = sideArtTarget(); if (!tg || tg.kind !== 'unit') return r;
+      const k = tg.key;
+      const otra = (cuando) => { const sig = box.dataset.key, ve = () => { if (box.dataset.key === sig) { box.dataset.key = ''; updateSideArt(); } }; if (cuando) for (const q of ['load', 'error']) cuando.addEventListener(q, ve, { once: true }); else { clearTimeout(espera); espera = setTimeout(ve, 500); } };
+      const suya = k === 'u_general' && tg.u && window.__generalDe ? general(tg.u.owner) : null;
+      if (suya && !suya.clave) otra(suya);   // la figura aún se está cargando: se repite cuando llegue
+      // las láminas de tropa se componen poco a poco al empezar la partida: la que se pide ahora se hace ya, y si aún no puede, se repite en cuanto esté
+      if (!HIST_IMG[k] && typeof window.lam13 === 'function') { const d = window.lam13(k.slice(2)); if (d) HIST_IMG[k] = d; }
+      if (!HIST_IMG[k]) { otra(); return r; }
+      const n = document.createElement('canvas'); n.width = W * K; n.height = H * K; n.className = c.className + ' lam-fic'; n.__obra = c.__obra;
+      const g = n.getContext('2d'); g.fillStyle = '#15171c'; g.fillRect(0, 0, n.width, n.height);
+      const ya = suya && suya.clave ? suya.im : _histLoaded[k], cl = suya && suya.clave || k;
+      if (suya && suya.clave && !ya.complete) ya.addEventListener('load', () => pinta(n, ya, cl), { once: true }); else if (ya && ya.complete && ya.naturalWidth) pinta(n, ya, cl); else { const im = new Image(); im.onload = () => pinta(n, im, k); im.src = HIST_IMG[k]; }
+      n.style.setProperty('object-position', '50% 0', 'important'); c.replaceWith(n);
+    } catch (e) { console.error('[ficha_laminas]', e); }
+    return r;
+  };
+})();
+/* [/ficha_laminas] */
+/* [sonidos_campo] 26-dic (Hugo: «le faltan sonidos al campo, los ataques a saqueadores o fieras, y algo cuando se descubran ruinas»).
+   Todo son grabaciones de «sonidos/»; cada una se decodifica una vez y suena por el motor de audio, a la izquierda o a la derecha según
+   dónde pase en la pantalla. Si falta un archivo, ese momento queda en silencio. */
+(function () {
+  const AC = window.AudioContext || window.webkitAudioContext, Nodo = window.AudioBufferSourceNode; if (!AC || !Nodo) return;
+  const serie = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
+  // nombre: [archivos, volumen, segundos que suenan como mucho, espera mínima en ms]
+  const S = {
+    filo: [[].concat(serie('espada_', 10), serie('choque_', 10)), .6, 1.4, 90], tajo: [serie('tajo_', 6), .16, .9, 90], aire: [['swish_2', 'swish_3', 'swish_4'], .3, .6, 90],
+    flecha: [serie('flecha_', 8).concat('bow'), .5, 1.2, 90], fuego: [['mosquetes'], .3, 1.1, 250], canon: [['canon'], .35, 1.8, 500], galope: [['caballeria'], .28, 1.8, 2500], cuerno: [['cuerno'], .16, 3, 6000],
+    lobo: [['campo_lobo'], .5, 4, 1200], jabali: [['campo_jabali'], .5, 4, 1200], leon: [['campo_leon'], .55, 4, 1200], tigre: [['campo_tigre'], .55, 4, 1200], oso: [['campo_oso'], .55, 4, 1200],
+    ruina: [['campo_ruina'], .5, 6, 3000], hallazgo: [['campo_hallazgo'], .45, 3, 600], botin: [['campo_botin'], .4, 2, 300], alud: [['campo_alud'], .55, 6, 2000]
+  };
+  const B = new Map(), ULT = {}; let ac = null; window.__campoAudio = [];   // lo último que ha sonado, para las pruebas
+  const motor = () => ac || (ac = new AC({ latencyHint: 'interactive' }));
+  function trae(n) {
+    let b = B.get(n); if (b !== undefined) return b; B.set(n, null);
+    fetch((window.__sndURL || String)('sonidos/' + n + '.ogg')).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((a) => motor().decodeAudioData(a)).then((d) => B.set(n, d)).catch(() => { }); return null;
+  }
+  const callado = () => UI.muted || document.hidden || inCityView() || inBattleView();
+  function toca(k, x, y, vol, vez) {
+    const D = S[k]; if (!D || callado()) return; const t = performance.now(); if (t - (ULT[k] || -1e9) < D[3]) return;
+    const L = D[0].filter((n) => trae(n)); if (!L.length) { if (!vez) setTimeout(() => toca(k, x, y, vol, 1), 280); return; }   ULT[k] = t;   /* si aún se está cargando, una segunda oportunidad */ const n = L[Math.floor(Math.random() * L.length)], c = motor(); if (c.state !== 'running') { c.resume().catch(() => { }); }
+    const b = B.get(n), dur = Math.min(b.duration, D[2]), s = new Nodo(c, { buffer: b, playbackRate: .95 + Math.random() * .1 }), g = c.createGain(), v = D[1] * (vol == null ? 1 : vol), t0 = c.currentTime;
+    g.gain.setValueAtTime(v, t0); if (dur < b.duration) { g.gain.setValueAtTime(v, t0 + dur * .7); g.gain.linearRampToValueAtTime(0, t0 + dur); }
+    let fin = g; s.connect(g); if (x != null && c.createStereoPanner) { const p = c.createStereoPanner(); let d = x - UI.cam.x; if (d > MAP_W / 2) d -= MAP_W; else if (d < -MAP_W / 2) d += MAP_W; p.pan.value = Math.max(-.6, Math.min(.6, d * UI.cam.ts / innerWidth)); g.connect(p); fin = p; }
+    fin.connect(c.destination); s.onended = () => fin.disconnect(); s.start(t0, 0, dur + .1); __campoAudio.push([k, n, Math.round(t), v]); if (__campoAudio.length > 60) __campoAudio.shift();
+  }
+  const dentroDe = (t, f) => setTimeout(() => { try { f(); } catch (e) { console.warn('[sonidos_campo]', e); } }, Math.max(0, t));
+  // con qué pega cada tropa: filo, flecha, pólvora o cañón
+  const CLASE = { melee: 'filo', bow: 'flecha', gun: 'fuego', cannon: 'canon', armor: 'canon', air: 'canon' }, arma = (tipo) => { try { return CLASE[Music.wclass(tipo)] || 'filo'; } catch (e) { return 'filo'; } };
+  window.__campoSon = {
+    toca, trae, arma, S,
+    listo() { for (const k of ['filo', 'tajo', 'aire', 'flecha']) S[k][0].forEach(trae); },
+    // un golpe de la pelea: acierta la unidad (mia) o el enemigo
+    golpe(u, o, mia) {
+      if (mia) { const a = arma(u.type); toca(a, o.x, o.y); if (a === 'filo' && o.t === 'fiera') toca('tajo', o.x, o.y); }
+      else if (o.t === 'fiera') { toca('aire', u.x, u.y); toca('tajo', u.x, u.y, .8); toca(o.f, o.x, o.y, .7); }
+      else toca(o.t === 'part' ? arma(o.u) : 'filo', u.x, u.y, .9);
+    },
+    empieza(u, o) { if (o.t === 'fiera') toca(o.f, o.x, o.y); else if (o.t === 'camp') toca('cuerno', o.x, o.y); if ((UNITS[u.type] || {}).mounted || o.t === 'part' && (UNITS[o.u] || {}).mounted) toca('galope', o.x, o.y); },
+    // una fiera que aparece a la vista, cerca de la unidad elegida, se oye una vez
+    ve(o) { if (!oidas.has(o.k)) { oidas.add(o.k); toca(o.f, o.x, o.y, .55); } }
+  };
+  let oidas = new Set(), de = null;
+  setInterval(() => { try {
+    if (typeof G === 'undefined' || !G || !G.started && !G.turn || callado() || UI.modal || !window.__exp || UI.cam.ts < 54) return; if (de !== G) { de = G; oidas = new Set(); }
+    const u = UI.sel; if (!u || u.dead || !__cH(u.owner)) return; const a = Math.floor(u.x / 7), b = Math.floor(u.y / 7);
+    for (let y = b - 1; y <= b + 1; y++) for (let x = a - 1; x <= a + 1; x++) { if (y < 0) continue; const o = __exp.celda(x, y); if (!o || o.t !== 'fiera' || !G.visible[o.i]) continue; S[o.f] && S[o.f][0].forEach(trae); if (cheb(u.x, u.y, o.x, o.y) <= 4 && B.get(S[o.f][0][0])) __campoSon.ve(o); }
+  } catch (e) { } }, 900);
+  const abre = () => { removeEventListener('pointerdown', abre, true); setTimeout(() => { __campoSon.listo(); for (const k of ['ruina', 'hallazgo', 'botin']) S[k][0].forEach(trae); }, 4000); }; addEventListener('pointerdown', abre, true);
+})();
+/* [/sonidos_campo] */
+
+/* [partida_grande] mundo base guardado entre sesiones */
+(function () {
+  const KEY = '0e551caff55a', NOM = 'causa-mundi-mundo', memo = {}, _gw = generateWorld;
+  const copia = (w) => { const o = {}; for (const k in w) o[k] = w[k] && w[k].slice ? w[k].slice() : w[k]; return o; };
+  generateWorld = function (seed) {
+    if (typeof RAND !== 'undefined' && RAND.on) return _gw.apply(this, arguments);
+    const k = seed || 1492; if (!memo[k]) { memo[k] = _gw.apply(this, arguments); if (k === 1492) guarda(memo[k]); } return copia(memo[k]);
+  };
+  const abre = (f) => { try { const r = indexedDB.open(NOM, 1); r.onupgradeneeded = () => r.result.createObjectStore('m'); r.onsuccess = () => f(r.result); r.onerror = r.onblocked = () => f(null); } catch (e) { f(null); } };
+  function guarda(w) { abre((d) => { if (!d) return; try { const t = d.transaction('m', 'readwrite'); t.objectStore('m').put({ k: KEY, w }, 'mundo'); t.oncomplete = t.onerror = t.onabort = () => d.close(); } catch (e) { d.close(); } }); }
+  // sin copia guardada (la primera vez con cada versión) se genera cuando el jugador lleva un rato quieto; si empieza partida antes, se genera entonces
+  let uso = performance.now(); for (const n of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(n, () => { uso = performance.now(); }, { passive: true, capture: true });
+  const luego = () => { if (memo[1492]) return; if (document.body.classList.contains('ingame')) return; if (performance.now() - uso < 2500) return setTimeout(luego, 800); (window.requestIdleCallback || setTimeout)(() => { if (!memo[1492] && !document.body.classList.contains('ingame')) try { generateWorld(1492); } catch (e) { } }); };
+  abre((d) => { if (!d) return luego(); try { const q = d.transaction('m').objectStore('m').get('mundo'); q.onsuccess = () => { const v = q.result; d.close(); if (v && v.k === KEY && v.w && v.w.terrain && v.w.terrain.length === MAP_W * MAP_H) { if (!memo[1492]) memo[1492] = v.w; } else luego(); }; q.onerror = () => { d.close(); luego(); }; } catch (e) { d.close(); luego(); } });
+})();
+/* [/partida_grande] */
