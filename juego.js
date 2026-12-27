@@ -17762,7 +17762,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
     if (shown) return _si.apply(this, arguments); shown = true;
     const self = this, args = arguments;
     const d = document.createElement('div'); d.id = 'cover';
-    d.innerHTML = `<img class="cv-logo" src="arte/logo_causa_mundi_es.webp?v=24l53" alt="Causa Mundi · Crónicas de la humanidad" draggable="false">
+    d.innerHTML = `<img class="cv-logo" src="arte/logo_causa_mundi_es.webp?v=24l70" alt="Causa Mundi · Crónicas de la humanidad" draggable="false">
       <div class="cv-foot"><div class="cv-go">Pulsa para empezar</div><div class="cv-by">un juego de @hugo.lisbona</div><div class="cv-lic">Licencia Creative Commons BY-NC-SA 4.0</div></div>`;
     document.body.appendChild(d);
     let gone = false;
@@ -20049,7 +20049,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l69";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l70";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -52216,7 +52216,7 @@ try { (function () {
     if (vieja()) return false;
     let visto = false; try { visto = localStorage.getItem('imp.ini') === '1' || anySaved(); } catch (e) { }
     const l = d.querySelector('.cv-logo'); abre({ portada: !quieto(), demo: !visto && !quieto() });
-    R.classList.add('viva'); d.style.pointerEvents = 'none'; d.classList.add('cae'); if (l) l.style.transformOrigin = '50% 50%';
+    R.classList.add('viva'); d.style.pointerEvents = 'none'; d.classList.add('cae'); if (l) l.style.transformOrigin = '74.2% 44.3%';
     setTimeout(() => d.remove(), 1500); return true;
   }
 
