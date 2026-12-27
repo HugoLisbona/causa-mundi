@@ -14,6 +14,71 @@ function seasonEN(s) { return ({ invierno: 'Winter', primavera: 'Spring', verano
    IMPERIOS 1492 — datos del juego
    ============================================================ */
 'use strict';
+/* [partida_grande2] trabajo largo a trozos: cargar y pasar turno sin dejar el juego parado.
+   Las funciones largas son generadores: seguidas (endTurn() de siempre) dan lo mismo; con __aTrozos paran cada pocos milisegundos y el
+   navegador puede pintar y atender al ratón. Mientras tanto (__enObra) nadie más toca la partida: temporizadores y órdenes esperan. */
+var __enObra = 0;   // 0 nada, 1 turno, 2 carga
+let __viv = null, __enVacio = false;
+const __ya = () => __viv !== null && performance.now() - __viv.t > __viv.ms;
+function __paso(gen) { const f = function () { const g = gen.apply(this, arguments); let r = g.next(); while (!r.done) r = g.next(); return r.value; }; f.__g = gen; return f; }
+function* __gi(fn, th, a) { if (__viv && fn.__g) return yield* fn.__g.apply(th, a); return fn.apply(th, a); }
+const __nat = { st: window.setTimeout.bind(window), ct: window.clearTimeout.bind(window), si: window.setInterval.bind(window), raf: window.requestAnimationFrame.bind(window), caf: window.cancelAnimationFrame.bind(window) };
+const __espera = new Map(); let __idR = -1;
+window.setTimeout = function (f, ms, ...a) {
+  if (typeof f !== 'function') return __nat.st(f, ms, ...a);
+  const id = __nat.st(() => { if (__enObra) __espera.set(id, () => f(...a)); else f(...a); }, ms); return id;
+};
+window.clearTimeout = function (id) { __espera.delete(id); __nat.ct(id); };
+window.setInterval = function (f, ms, ...a) {
+  if (typeof f !== 'function' || /this\.tick|AMB\b/.test(Function.prototype.toString.call(f))) return __nat.si(f, ms, ...a);   // música y ambiente no se cortan
+  return __nat.si(() => { if (!__enObra) f(...a); }, ms);
+};
+window.requestAnimationFrame = function (f) { if (__enObra !== 2) return __nat.raf((t) => { if (__enObra === 2) __espera.set(__idR--, () => __nat.raf(f)); else f(t); }); const id = __idR--; __espera.set(id, () => __nat.raf(f)); return id; };
+window.cancelAnimationFrame = function (id) { __espera.delete(id); if (id > 0) __nat.caf(id); };
+// mientras juegan los demás se puede mover y acercar el mapa, pero no dar órdenes
+for (const n of ['mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu', 'keydown', 'pointerdown', 'touchstart', 'wheel']) window.addEventListener(n, (e) => {
+  if (!__enObra) return; const M = __enObra === 1 && e.target && e.target.id === 'map' && typeof UI !== 'undefined' && !UI.modal && UI.cam.ts < 40;
+  if (n === 'mousemove' || n === 'mouseup') { if (UI.drag) { UI.drag.unit = null; UI.drag.unitDrag = false; if (n === 'mouseup') UI.drag.moved = true; __pin.u = 1; return; } }
+  else if (M && (n === 'mousedown' && e.button === 0 || n === 'wheel' && (e.deltaY > 0 || UI.cam.ts < 34))) { __pin.u = 1; return; }
+  e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
+// durante el turno el mapa se repinta si el jugador lo mueve; si no, de vez en cuando, sin alargar la espera
+const __pin = { t: 0, c: 0, u: 0, n: 0 }; function __tocaPintar() { return __pin.u || G.turn === __pin.n && performance.now() - __pin.t > Math.max(1500, __pin.c * 20); }
+function __reloj() { const t = window.performance.now(); if (__enObra !== 1 || !G) return t; if (__pin.rt !== G.turn) { __pin.rt = G.turn; __pin.r = t; } return __pin.r; }
+let __acabaYa = null;   // termina de golpe el turno que está a medias (guardar o exportar no pueden pillarlo así)
+function __aTrozos(clase, gen, fin, mal, ms0) {
+  __enObra = clase; __pin.t = performance.now(); __pin.n = G ? G.turn : 0; __pin.rt = null; let foto = null, memo, sale = 0, ms = ms0 || 120, listo = false;
+  const guarda = () => { sale = performance.now(); foto = clase === 1 && G ? { g: G, o: Object.assign({}, G) } : null; memo = window.__memoSup ? window.__memoSup(null) : null; };
+  const vuelve = () => {   // lo que el dibujo haya guardado en la partida entre dos trozos no cuenta
+    if (window.__memoSup) window.__memoSup(memo); if (!foto || foto.g !== G) return; const o = foto.o;
+    for (const k in G) if (!(k in o)) delete G[k]; for (const k in o) if (G[k] !== o[k]) G[k] = o[k]; };
+  const acaba = () => { listo = true; __acabaYa = null; __enObra = 0; const L = [...__espera.values()]; __espera.clear(); return () => { for (const f of L) __nat.st(f, 0); }; };
+  const paso = () => {
+    if (listo) return; if (sale) { vuelve(); if (ms0) ms = Math.max(ms0, Math.min(110, (performance.now() - sale) * 1.5)); sale = 0; }   // en el turno, trozos de 120 ms: más cortos lo alargan
+    __viv = { t: performance.now(), ms }; let r;
+    try { r = gen.next(); } catch (e) { __viv = null; const s = acaba(); try { mal(e); } finally { s(); } return; }
+    __viv = null; if (r.done) { const s = acaba(); try { fin(r.value); } finally { s(); } return; }
+    guarda(); if (r.value && r.value.then) { let ya = 0; const sig = () => { if (!ya) { ya = 1; paso(); } }; r.value.then(sig, sig); } else if (ms < 1e9) sigue(paso);
+  };
+  if (clase === 1) __acabaYa = () => { ms = 1e9; while (!listo) paso(); };
+  paso();
+}
+const __canal = new MessageChannel(); let __canalF = null; __canal.port1.onmessage = () => { const f = __canalF; __canalF = null; if (f) f(); };
+function sigueCanal(f) { __canalF = f; __canal.port2.postMessage(0); }
+function sigue(f) { if (__enObra === 1 || document.hidden) sigueCanal(f); else __nat.st(f, 0); }   // con la ventana tapada el navegador frena los temporizadores
+/* el suelo del mapa y los dibujos de relleno se calculan en hilos aparte */
+const __ob = { n: 0, W: [], id: 0, P: new Map(), t: 0, mal: false };
+function __obreros() {
+  if (__ob.mal) return 0; if (__ob.W.length) return __ob.W.length;
+  try { const u = URL.createObjectURL(new Blob([__obSrc], { type: 'text/javascript' })), n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
+    for (let i = 0; i < n; i++) { const w = new Worker(u); w.onmessage = (e) => { const p = __ob.P.get(e.data.id); __ob.P.delete(e.data.id); if (p) p.ok(e.data.r); if (!__ob.P.size) { __nat.ct(__ob.t); __ob.t = __nat.st(() => { if (!__ob.P.size) { for (const q of __ob.W) q.terminate(); __ob.W = []; } }, 3000); } };
+      w.onerror = (e) => { __ob.mal = true; for (const p of __ob.P.values()) p.no(e); __ob.P.clear(); }; __ob.W.push(w); }
+  } catch (e) { __ob.mal = true; for (const w of __ob.W) w.terminate(); __ob.W = []; }
+  return __ob.W.length;
+}
+function __encarga(que, d, i) { return new Promise((ok, no) => { if (!__obreros()) return no(new Error('sin hilos')); const id = ++__ob.id; __ob.P.set(id, { ok, no }); __ob.W[(i || 0) % __ob.W.length].postMessage({ id, que, d }); }); }
+const __obSrc = "function hash2(x, y, seed) {\n  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;\n  h = Math.imul(h ^ (h >>> 13), 1274126177);\n  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;\n}\nfunction vnoise(x, y, seed) {\n  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;\n  const s = t => t * t * (3 - 2 * t);\n  const a = hash2(x0, y0, seed), b = hash2(x0 + 1, y0, seed), c = hash2(x0, y0 + 1, seed), d = hash2(x0 + 1, y0 + 1, seed);\n  const u = s(fx), v = s(fy);\n  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;\n}\nfunction __noiseRow(fx, ax, fy, ay, seed, W) {\n  const X = new Int32Array(W), U = new Float64Array(W); let A, B, v = 0, yL = null;\n  for (let p = 0; p < W; p++) { const x = p * fx + ax, x0 = Math.floor(x), f = x - x0; X[p] = x0; U[p] = f * f * (3 - 2 * f); }\n  const b = X[0], n = X[W - 1] - b + 2; A = new Float64Array(n); B = new Float64Array(n); for (let p = 0; p < W; p++) X[p] -= b;\n  return { row(p) { const y = p * fy + ay, y0 = Math.floor(y), f = y - y0; v = f * f * (3 - 2 * f); if (y0 !== yL) { for (let i = 0; i < n; i++) { A[i] = hash2(b + i, y0, seed); B[i] = hash2(b + i, y0 + 1, seed); } yL = y0; } },\n    at(p) { const i = X[p], u = U[p], a = A[i], c0 = A[i + 1], c = B[i], d = B[i + 1]; return a + (c0 - a) * u + (c - a) * v + (a - c0 - c + d) * u * v; } };\n}\n\nfunction suelo(Q) { const { MAP_W, MAP_H, TEX_S, T, S, a, b } = Q, G = { terrain: Q.terrain }, UI = { depth: Q.depth }, slow = false, Wp = MAP_W * S, Hp = MAP_H * S, N = MAP_W * MAP_H, d = new Uint8ClampedArray(Wp * Hp * 4);\nconst isWaterT = (t) => Q.agua[t] === 1, __colVerde = (i) => Q.verde[i], yToLat = (y) => Math.asin(Math.max(-1, Math.min(1, (Q.YTOP - (y + 0.5) * Q.CELL_RAD) * Q.COSS))) * 180 / Math.PI;\n  const rgb = Q.rgb;\n  const land = new Float32Array(N), hgt = new Float32Array(N), dep = new Float32Array(N), snow = new Float32Array(N);\n  const depth = UI.depth;\n  for (let i = 0; i < N; i++) {\n    const t = G.terrain[i], w = isWaterT(t);\n    land[i] = w ? 0 : 1;\n    hgt[i] = t === T.MOUNTAIN ? 1 : t === T.HILLS ? 0.42 : t === T.SNOW ? 0.3 : 0;\n    snow[i] = t === T.SNOW ? 1 : 0;\n    dep[i] = w ? Math.min(1, ((depth[i] < 0 ? 8 : depth[i]) - 1) / 6) : 0;\n  }\n  const seed = 11, RM_ = null, TEX = Q.TEX;\n  const Hf = new Float32Array(Wp * Hp), Lf = new Float32Array(Wp * Hp);\n  const cl = (v, m) => v < 0 ? 0 : v >= m ? m - 1 : v;\n  const wx = v => ((v % MAP_W) + MAP_W) % MAP_W;\n  // pasada 1: campo de tierra y de altura\n  const TR = slow ? G.terrain.slice() : G.terrain, NR = (a, b, c, d, e) => __noiseRow(a, b, c, d, e, Wp), W4 = [0, 0, 0, 0], iMax = () => { let m = 0; for (let q = 1; q < 4; q++) if (W4[q] > W4[m]) m = q; return m; };\n  const R1 = NR(.11, 0, .11, 0, seed), R2 = NR(.29, 7, .29, 3, seed + 1), R3 = NR(.16, 0, .16, 0, seed + 2);\n  const fila1 = (py) => {\n    R1.row(py); R2.row(py); R3.row(py);\n    const v = (py + 0.5) / S - 0.5, y0 = Math.floor(v), fy = v - y0, ya = cl(y0, MAP_H), yb = cl(y0 + 1, MAP_H);\n    for (let px = 0; px < Wp; px++) {\n      const u = (px + 0.5) / S - 0.5, x0 = Math.floor(u), fx = u - x0, xa = wx(x0), xb = wx(x0 + 1);\n      const i00 = ya * MAP_W + xa, i10 = ya * MAP_W + xb, i01 = yb * MAP_W + xa, i11 = yb * MAP_W + xb;\n      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;\n      const k = py * Wp + px;\n      if (!(land[i00] + land[i10] + land[i01] + land[i11])) { Lf[k] = 0; Hf[k] = 0; continue; }   // mar abierto: sin ruido de costa\n      const n1 = R1.at(px), n2 = R2.at(px);\n      let L = land[i00] * w00 + land[i10] * w10 + land[i01] * w01 + land[i11] * w11 + (n1 - 0.5) * 0.34 + (n2 - 0.5) * 0.14;\n      if (TEX && Math.abs(TEX.width - MAP_W * TEX_S) < 1) { // la costa real de la textura suaviza el escalonado de la rejilla\n        const tx = Math.min(TEX.width - 1, ((px + .5) * TEX_S / S) | 0), ty = Math.min(TEX.height - 1, ((py + .5) * TEX_S / S) | 0), to = (ty * TEX.width + tx) * 4, tr0 = TEX.data[to], tg0 = TEX.data[to + 1], tb0 = TEX.data[to + 2];\n        const tl = (tb0 > tr0 + 6 && tb0 > tg0 - 2) ? 0 : 1, tL = land[i00] * w00 + land[i10] * w10 + land[i01] * w01 + land[i11] * w11; if (tL > .04 && tL < .96) L = L * .55 + (tl - .5) * .5 + .225; // solo en la franja costera\n      }\n      Lf[k] = L;\n      const h = hgt[i00] * w00 + hgt[i10] * w10 + hgt[i01] * w01 + hgt[i11] * w11;\n      Hf[k] = h * (0.55 + 0.9 * R3.at(px)) + h * 0.25 * (n2 - 0.5);\n    }\n  };\n  // pasada 2: color\n  const Q1 = NR(.045, 11, .045, 0, seed + 61), Q2 = NR(.045, 0, .045, 23, seed + 62), Q3 = NR(.5, 0, .5, 0, seed + 4), Q4 = NR(1.15, 0, 1.15, 0, seed + 31), Q5 = NR(.5, 9, .5, 5, seed + 32), Q6 = NR(.9, 0, .9, 0, seed + 21), Q7 = NR(.35, 0, .35, 0, seed + 41), Q8 = NR(.06, 0, .06, 0, seed + 9), idx = [0, 0, 0, 0], ws = W4;\n  const fila2 = (py) => {\n    Q1.row(py); Q2.row(py); Q3.row(py); Q4.row(py); Q5.row(py); Q6.row(py); Q7.row(py); Q8.row(py);\n    const v = (py + 0.5) / S - 0.5, y0 = Math.floor(v), fy = v - y0, ya = cl(y0, MAP_H), yb = cl(y0 + 1, MAP_H);\n    for (let px = 0; px < Wp; px++) {\n      const isL = Lf[py * Wp + px] > 0.5, wu = isL ? (Q1.at(px) - .5) * 1.3 : 0, wv = isL ? (Q2.at(px) - .5) * 1.3 : 0;   // bordes de bosque, selva y montaña orgánicos\n      const u = (px + 0.5) / S - 0.5 + wu, x0 = Math.floor(u), fx = u - x0, xa = wx(x0), xb = wx(x0 + 1), v2 = v + wv, y02 = Math.floor(v2), ya2 = cl(y02, MAP_H), yb2 = cl(y02 + 1, MAP_H), fy2 = v2 - y02;\n      idx[0] = ya2 * MAP_W + xa; idx[1] = ya2 * MAP_W + xb; idx[2] = yb2 * MAP_W + xa; idx[3] = yb2 * MAP_W + xb;\n      ws[0] = (1 - fx) * (1 - fy2); ws[1] = fx * (1 - fy2); ws[2] = (1 - fx) * fy2; ws[3] = fx * fy2;\n      const k = py * Wp + px, L = Lf[k], o = k * 4;\n      const tn = Q3.at(px) - 0.5;\n      let r, gg, b;\n      if (L > 0.5) {\n        // color: media ponderada solo de casillas de tierra\n        let sr = 0, sg = 0, sb = 0, sw = 0;\n        for (let q = 0; q < 4; q++) { if (land[idx[q]]) { const c = rgb[TR[idx[q]]], w = ws[q]; sr += c[0] * w; sg += c[1] * w; sb += c[2] * w; sw += w; } }\n        if (sw < 1e-4) { const c = rgb[TR[idx[iMax()]]]; sr = c[0]; sg = c[1]; sb = c[2]; sw = 1; }\n        r = sr / sw; gg = sg / sw; b = sb / sw;\n        if (TEX && Math.abs(TEX.width - MAP_W * TEX_S) < 1) {\n          // color real del planeta mezclado con el color de la casilla (para que el juego siga siendo legible)\n          const tu = Math.max(0, (px + .5) * TEX_S / S - .5), tv = Math.max(0, (py + .5) * TEX_S / S - .5), tx0 = Math.min(TEX.width - 2, tu | 0), ty0 = Math.min(TEX.height - 2, tv | 0), tfx = tu - tx0, tfy = tv - ty0, tD = TEX.data, tW = TEX.width * 4, t0 = (ty0 * TEX.width + tx0) * 4;\n          const bl = (o) => (tD[t0 + o] * (1 - tfx) + tD[t0 + 4 + o] * tfx) * (1 - tfy) + (tD[t0 + tW + o] * (1 - tfx) + tD[t0 + tW + 4 + o] * tfx) * tfy;\n          let tr = bl(0), tg = bl(1), tb = bl(2);\n          if (tb > tr + 6 && tb > tg - 2) { tr = r; tg = gg; tb = b; } // píxel azul en tierra: se descarta (costa)\n          const latA = Math.abs(yToLat(py / S)), polar = Math.max(0, Math.min(1, (latA - 48) / 14)), wt = (TR[idx[iMax()]] === T.SNOW ? 0.25 : 0.7) * (1 - .75 * polar);   // en latitudes altas la textura original tiene bandas: pesa menos\n          // la textura satelital es muy saturada y oscura: se aclara hacia tonos de atlas\n          tr = tr * 0.9 + 22; tg = tg * 0.9 + 20; tb = tb * 0.88 + 12;\n          r = r * (1 - wt) + tr * wt; gg = gg * (1 - wt) + tg * wt; b = b * (1 - wt) + tb * wt;\n        }\n        // carácter propio de cada terreno: bosque, selva, montaña y colinas se distinguen a simple vista\n        { let wF = 0, wJ = 0, wM = 0, wHl = 0; for (let q = 0; q < 4; q++) { const tt = TR[idx[q]]; if (tt === T.FOREST) wF += ws[q]; else if (tt === T.JUNGLE) wJ += ws[q]; else if (tt === T.MOUNTAIN) wM += ws[q]; else if (tt === T.HILLS) { if (__colVerde(idx[q])) wJ += ws[q] * .8; else wHl += ws[q]; } }\n          if (wF + wJ + wM + wHl > .01) {\n            const cr = Q4.at(px) - .5, cr2 = Q5.at(px) - .5, tone = 1 + cr * .8 + cr2 * .5;\n            const mixTo = (tr_, tg_, tb_, a) => { r += (tr_ - r) * a; gg += (tg_ - gg) * a; b += (tb_ - b) * a; };\n            if (wF) mixTo((40 + 30 * cr2) * tone, (84 + 34 * cr) * tone, (42 + 20 * cr2) * tone, .72 * Math.min(1, wF));\n            if (wJ) mixTo((10 + 14 * cr2) * tone, (74 + 30 * cr) * tone, (46 + 22 * cr2) * tone, .78 * Math.min(1, wJ));\n            if (wHl) mixTo(158 + 40 * cr2, 132 + 30 * cr2, 86 + 20 * cr2, .5 * Math.min(1, wHl));\n            if (wM) { const ridge = Math.abs(vnoise(px * .2 + py * .07, py * .2 - px * .05, seed + 33) - .5), rock = 118 + 46 * cr2 - ridge * 90; mixTo(rock + 8, rock, rock - 10, .72 * Math.min(1, wM)); }\n          } }\n        // relieve: iluminación desde el noroeste\n        const kx = (px + 1) % Wp, ky = Math.min(Hp - 1, py + 1), jx = (px + Wp - 1) % Wp, jy = Math.max(0, py - 1);\n        const sh = (Hf[jy * Wp + jx] - Hf[ky * Wp + kx]) * 1.6;\n        const hh = Hf[k];\n        let m = 1 + tn * 0.2 + (Q6.at(px) - .5) * .12 + sh * (hh > .3 ? 1.0 : 0.5);\n        if (hh > 0.62) { const sn = Math.min(1, (hh - 0.62) * 2.2) * (0.35 + 0.65 * Q7.at(px)); r += (240 - r) * sn * 0.85; gg += (240 - gg) * sn * 0.85; b += (246 - b) * sn * 0.85; }\n        r *= m; gg *= m; b *= m;\n        // costa: franja de arena/espuma\n        if (L < 0.58) { const a = (0.58 - L) / 0.08 * 0.45; r += (232 - r) * a; gg += (222 - gg) * a; b += (178 - b) * a; }\n      } else {\n        let D = 0; for (let q = 0; q < 4; q++) D += dep[idx[q]] * ws[q];\n        D = Math.max(0, Math.min(1, D + (L < 0.5 ? 0 : 0)));\n        // gradiente por profundidad (turquesa -> azul marino)\n        r = 88 - 62 * D; gg = 130 - 88 * D; b = 146 - 76 * D;\n        const m = 1 + tn * 0.07 + (Q8.at(px) - 0.5) * 0.1;\n        r *= m; gg *= m; b *= m;\n        if (L > 0.4) { const a = (L - 0.4) / 0.1 * 0.5; r += (214 - r) * a; gg += (238 - gg) * a; b += (242 - b) * a; } // espuma\n      }\n      d[o] = r < 0 ? 0 : r > 255 ? 255 : r; d[o + 1] = gg < 0 ? 0 : gg > 255 ? 255 : gg; d[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b; d[o + 3] = 255;\n    }\n  };\n\nfor (let y = Math.max(0, a - 1); y < Math.min(Hp, b + 1); y++) fila1(y); for (let y = a; y < b; y++) fila2(y);\nconst Wl = Math.floor(Wp / 2), Hl = Math.floor(Hp / 2), l0 = a >> 1, l1 = Math.min(Hl, b >> 1), lm = new Uint8Array(Wl * Math.max(0, l1 - l0));\nfor (let y = l0; y < l1; y++) for (let x = 0; x < Wl; x++) lm[(y - l0) * Wl + x] = Lf[(y * 2 + 1) * Wp + x * 2 + 1] > 0.5 ? 1 : 0;\nreturn { px: d.slice(a * Wp * 4, b * Wp * 4), lm, l0 }; }\n  const PS = 384;\n  function hsh(x, y, s) { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }\n  function vn(x, y, per, s) {   // ruido de valor periódico (per celdas de lado)\n    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), m = k => ((k % per) + per) % per;\n    const a = hsh(m(xi), m(yi), s), b = hsh(m(xi + 1), m(yi), s), c = hsh(m(xi), m(yi + 1), s), d = hsh(m(xi + 1), m(yi + 1), s);\n    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;\n  }\n  function fbm(x, y, f, oct, s) { let a = .5, t = 0, n = 0; for (let o = 0; o < oct; o++) { const per = f << o; t += a * vn(x / PS * per, y / PS * per, per, s + o * 7); n += a; a *= .5; } return t / n; }\n  function worley(x, y, f, s) {   // celdas periódicas: copas de árbol\n    const u = x / PS * f, v = y / PS * f, xi = Math.floor(u), yi = Math.floor(v); let d1 = 9;\n    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const cx = xi + i, cy = yi + j, px = cx + hsh(((cx % f) + f) % f, ((cy % f) + f) % f, s) , py = cy + hsh(((cx % f) + f) % f, ((cy % f) + f) % f, s + 5); d1 = Math.min(d1, Math.hypot(u - px, v - py)); }\n    return d1;\n  }\n  const SPEC = {   // [tipo de señal, amplitud]\n    grass: ['grass', 44], forest: ['canopy', 78], jungle: ['canopy', 84], hills: ['hill', 66], mountain: ['rock', 105], desert: ['dune', 52], snow: ['grass', 18]\n  };\n\nfunction detalle(Q) { const [kind, amp] = SPEC[Q.k], D = new Uint8ClampedArray(PS * PS * 4);\n    const H = new Float32Array(PS * PS);\n    for (let y = 0; y < PS; y++) for (let x = 0; x < PS; x++) {\n      let v = 0;\n      if (kind === 'grass') v = (fbm(x, y, 48, 2, 3) - .5) * 1.4 + (fbm(x, y, 8, 3, 11) - .5) * .9;\n      else if (kind === 'canopy') { const w = worley(x + (fbm(x, y, 6, 2, 21) - .5) * 24, y + (fbm(x, y, 6, 2, 22) - .5) * 24, 11, 31); v = (.55 - w) * 1.9 + (fbm(x, y, 40, 2, 5) - .5) * .8; }\n      else if (kind === 'hill') v = (fbm(x, y, 5, 4, 41) - .5) * 1.8 + (fbm(x, y, 30, 2, 8) - .5) * .5;\n      else if (kind === 'rock') { const r = 1 - Math.abs(fbm(x, y, 6, 4, 51) * 2 - 1); v = (r * r - .35) * 2 + (fbm(x, y, 32, 3, 9) - .5) * .7; }\n      else if (kind === 'dune') { const t = (x * .8 + y * .6) / PS * 14 + (fbm(x, y, 4, 3, 61) - .5) * 5; v = Math.sin(t * 6.283) * .5 + (fbm(x, y, 56, 2, 12) - .5) * .5; }\n      H[y * PS + x] = v;\n    }\n    // relieve con luz desde el noroeste para roca y colinas\n    const lit = kind === 'rock' || kind === 'hill';\n    for (let y = 0; y < PS; y++) for (let x = 0; x < PS; x++) {\n      const i = y * PS + x; let v = H[i];\n      if (lit) { const dx = H[y * PS + (x + 1) % PS] - H[y * PS + (x + PS - 1) % PS], dy = H[((y + 1) % PS) * PS + x] - H[((y + PS - 1) % PS) * PS + x]; v = v * .35 - (dx + dy) * (kind === 'rock' ? 3.2 : 2.2); }\n      const o = i * 4, q = Math.max(0, Math.min(255, 128 + v * amp)); D[o] = D[o + 1] = D[o + 2] = q; D[o + 3] = 255;\n    }\n\nreturn { px: D }; }\nonmessage = (e) => { const { id, que, d } = e.data, r = que === 'suelo' ? suelo(d) : detalle(d), t = [r.px.buffer]; if (r.lm) t.push(r.lm.buffer); postMessage({ id, r }, t); };";
+/* [/partida_grande2] */
 /* [mapa_negro] Cuando Windows reinicia el proceso gráfico (poca memoria, el portátil que despierta, el controlador que se cuelga)
    se pierde lo que estaba guardado en la tarjeta: el suelo salía negro y los barcos sin lámina hasta cerrar el juego (Hugo, 26-dic, .exe).
    1) Los lienzos que se pintan una vez y se guardan (suelo, láminas recortadas, nieve, sombras) son OffscreenCanvas en memoria
@@ -2511,12 +2576,12 @@ function __lamina(ctx, a) {   // a = argumentos de drawImage; los cambia para us
   let L = Math.floor(-Math.log2(k) + 1e-6); let m = __LM.get(im); if (!m || m.w !== im.width || m.h !== im.height) __LM.set(im, m = { w: im.width, h: im.height, l: [im] });
   while (L > 0 && m.l.length <= L) {
     const p = m.l[m.l.length - 1]; if (p.width < 2 && p.height < 2) break; const c = __lz(); c.width = Math.max(1, p.width >> 1); c.height = Math.max(1, p.height >> 1);
-    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low'; g.drawImage(p, 0, 0, c.width, c.height); m.l.push(c);
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low'; g.drawImage(p, 0, 0, c.width, c.height); c.__fija = 0; m.l.push(c);
   }
   L = Math.min(L, m.l.length - 1); const c = m.l[L]; if (L > 0) { a[0] = c; if (n === 9) { const fx = c.width / im.width, fy = c.height / im.height; a[1] *= fx; a[2] *= fy; a[3] *= fx; a[4] *= fy; } else if (n === 3) { a.push(im.width, im.height); } }
   return true;
 }
-function __pintaLam(ctx, di, a) { if (!__lamina(ctx, a)) return di.apply(ctx, a); const q = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = 'low'; try { return di.apply(ctx, a); } finally { ctx.imageSmoothingQuality = q; } }
+function __pintaLam(ctx, di, a) { if (__esLz(a[0]) && a[0].__fija === undefined) a[0].__fija = 0; if (!__lamina(ctx, a)) return di.apply(ctx, a); const q = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = 'low'; try { return di.apply(ctx, a); } finally { ctx.imageSmoothingQuality = q; } }
 // figuras y edificios: se guarda la lámina ya reducida al tamaño exacto en que se ve, con la misma calidad alta de siempre (un tamaño
 // nuevo se pinta directo; si se repite, se guarda). Máximo 12 millones de puntos guardados: se quita lo que lleva más tiempo sin usarse
 const __FJ = { id: new WeakMap(), n: 0, m: new Map(), px: 0, v: new Map() };
@@ -2559,7 +2624,7 @@ function __pintaFija(ctx, di, a) {
     if (n === 9) g.drawImage(im, a[1], a[2], a[3], a[4], 1, 1, dw, dh); else g.drawImage(im, 1, 1, dw, dh); __FJ.px += c.width * c.height;
     for (const [q, e] of __FJ.m) { if (__FJ.px <= 12e6) break; __FJ.m.delete(q); __FJ.px -= e.width * e.height; }
   } else __FJ.m.delete(k);
-  __FJ.m.set(k, c); ctx.setTransform(1, 0, 0, 1, 0, 0); try { return di.call(ctx, c, Math.round(t.a * a[o + 1] + t.e) - 1, Math.round(t.d * a[o + 2] + t.f) - 1, c.width, c.height); } finally { ctx.setTransform(t); }
+  c.__fija = 0; __FJ.m.set(k, c); ctx.setTransform(1, 0, 0, 1, 0, 0); try { return di.call(ctx, c, Math.round(t.a * a[o + 1] + t.e) - 1, Math.round(t.d * a[o + 2] + t.f) - 1, c.width, c.height); } finally { ctx.setTransform(t); }
 }
 let __NB = null;
 function __nbInit() {
@@ -2628,10 +2693,11 @@ function findPath(u, tx, ty, ignoreHz) {
 }
 
 // ---------- turno ----------
-function startTurnOrders() {
+function startTurnOrders() { return __paso(__g_startTurnOrders).apply(this, arguments); } startTurnOrders.__g = __g_startTurnOrders;
+function* __g_startTurnOrders() {
   for (const u of G.units.slice()) {
     if (!__cH(u.owner)) continue;
-    if (u.order) processOrders(u);
+    if (u.order) { processOrders(u); if (__ya()) yield; }
   }
 }
 
@@ -2688,32 +2754,34 @@ function militaryAlerts() {
   }
   if (n && G.sfx) G.sfx('error');
 }
-function endTurn() {
+function endTurn() { return __paso(__g_endTurn).apply(this, arguments); } endTurn.__g = __g_endTurn;
+function* __g_endTurn() {
   if (G.over) return;
   // 1) turnos de las IA
   for (let f = 0; f < FACTIONS.length; f++) {
     if (__cH(f) || !G.fac[f].alive) continue;
-    aiTurn(f);
+    yield* __gi(aiTurn, null, [f]); if (__ya()) yield;
   }
   // 2) actualización del mundo
-  worldUpdate();
+  yield* __gi(worldUpdate, null, []); if (__ya()) yield;
   // 3) nuevo turno
   G.turn++;
   for (const u of G.units) { u.mp = unitMaxMp(u.owner, u.type); }
-  climateDriftTurn();
-  computeClimate();
-  computeTerritory();
-  for (const c of G.cities) computeCity(c);
-  if (G.human >= 0) { startTurnOrders(); updateVisibility(); }
+  climateDriftTurn(); if (__ya()) yield;
+  computeClimate(); if (__ya()) yield;
+  computeTerritory(); if (__ya()) yield;
+  for (const c of G.cities) { computeCity(c); if (__ya()) yield; }
+  if (G.human >= 0) { yield* __gi(startTurnOrders, null, []); if (__ya()) yield; updateVisibility(); if (__ya()) yield; }
   else checkContacts();
   checkVictory();
 }
-function worldUpdate() {
-  neutralTurn();
-  eventsTurn();
-  for (let f = 0; f < FACTIONS.length; f++) if (!__cH(f) && G.fac[f].alive) aiAutoTrade(f);
-  dipTurn();
-  for (const c of G.cities.slice()) processCity(c);
+function worldUpdate() { return __paso(__g_worldUpdate).apply(this, arguments); } worldUpdate.__g = __g_worldUpdate;
+function* __g_worldUpdate() {
+  neutralTurn(); if (__ya()) yield;
+  eventsTurn(); if (__ya()) yield;
+  for (let f = 0; f < FACTIONS.length; f++) if (!__cH(f) && G.fac[f].alive) { aiAutoTrade(f); if (__ya()) yield; }
+  dipTurn(); if (__ya()) yield;
+  for (const c of G.cities.slice()) { processCity(c); if (__ya()) yield; }
   for (let f = 0; f < FACTIONS.length; f++) {
     const fs = G.fac[f]; if (!fs.alive) continue;
     researchStep(f);
@@ -2726,19 +2794,23 @@ function worldUpdate() {
       else { const mil = G.units.filter(u => u.owner === f && UNITS[u.type].a > 0);
       if (mil.length > 2) { const v = (window.__iaDisband && window.__iaDisband(f, mil)) || mil[mil.length - 1]; /*ia3*/ note(f, `No funds: a ${UNITS[v.type].n} is disbanded.`, v.x, v.y); removeUnit(v); } }
     }
-    fs.score = factionScore(f);
+    fs.score = factionScore(f); if (__ya()) yield;
   }
-  colonyTurn();
-  spiceRaid();
-  relTurn();
-  writingTurn();
-  projectsTurn();
-  greatsTurn(); ruinsInit(); ruinsTurn(); epidemicTurn(); currentsTurn();
-  terraTurn();
-  emergenceTurn();
-  campTurn();
-  neutralTurn();
-  militaryAlerts();
+  colonyTurn(); if (__ya()) yield;
+  spiceRaid(); if (__ya()) yield;
+  relTurn(); if (__ya()) yield;
+  writingTurn(); if (__ya()) yield;
+  projectsTurn(); if (__ya()) yield;
+  greatsTurn(); if (__ya()) yield;
+  ruinsInit(); if (__ya()) yield;
+  ruinsTurn(); if (__ya()) yield;
+  epidemicTurn(); if (__ya()) yield;
+  currentsTurn(); if (__ya()) yield;
+  terraTurn(); if (__ya()) yield;
+  emergenceTurn(); if (__ya()) yield;
+  campTurn(); if (__ya()) yield;
+  neutralTurn(); if (__ya()) yield;
+  militaryAlerts(); if (__ya()) yield;
   // aviones: deben terminar el turno en una ciudad propia o se estrellan
   for (const u of G.units.slice()) if (UNITS[u.type].kind === 'air' && !UNITS[u.type].missile) {
     if (!isAirBase(u.owner, gi(u.x, u.y))) { note(u.owner, `Your ${UNITS[u.type].n} runs out of fuel and crashes.`, u.x, u.y); removeUnit(u); }
@@ -2782,7 +2854,8 @@ function serializeGame() {
   s.rngSeed = Math.floor(G.rng() * 4294967296);
   return JSON.stringify(s);
 }
-function deserializeGame(str) {
+function deserializeGame() { return __paso(__g_deserializeGame).apply(this, arguments); } deserializeGame.__g = __g_deserializeGame;
+function* __g_deserializeGame(str) {
   const s = JSON.parse(str);
   s.rail = s.rail ? rleDec(s.rail, Uint8Array) : new Uint8Array(MAP_W * MAP_H); s.railWork = s.railWork ? rleDec(s.railWork, Uint8Array) : new Uint8Array(MAP_W * MAP_H); s.imp = s.imp ? rleDec(s.imp, Uint8Array) : new Uint8Array(MAP_W * MAP_H); s.impOwner = s.impOwner ? Int8Array.from(rleDec(s.impOwner, Uint8Array), v => v - 1) : new Int8Array(MAP_W * MAP_H).fill(-1); s.impWork = s.impWork ? rleDec(s.impWork, Uint8Array) : new Uint8Array(MAP_W * MAP_H); s.terrain = rleDec(s.terrain, Uint8Array); s.road = rleDec(s.road, Uint8Array); s.roadWork = rleDec(s.roadWork, Uint8Array);
   s.tileCity = rleDec(s.tileCity, Int32Array); s.tileOwner = rleDec(s.tileOwner, Int8Array); s.landId = rleDec(s.landId, Int32Array); if (s.tbase) s.tbase = rleDec(s.tbase, Uint8Array);
@@ -2793,7 +2866,7 @@ function deserializeGame(str) {
   for (const u of G.units) { if (u.type === 'almirante') u.type = __almNave(u.owner); else if (__nv(u.type) !== u.type) __insignia(__nv(u.type)); }   // [almirante] partidas de antes
   for (const u of G.units) { const i = gi(u.x, u.y); let a = G.umap.get(i); if (!a) { a = []; G.umap.set(i, a); } a.push(u); }
   for (const c of G.cities) __mw(G.cmap).set(gi(c.x, c.y), c);
-  computeClimate();
+  if (__ya()) yield; computeClimate(); if (__ya()) yield;
   const cap = G.cities.find(c => __cH(c.owner));
   if (cap) G.focus = { x: cap.x, y: cap.y };
   updateVisibility();
@@ -2833,13 +2906,13 @@ function impMigrateFac(s, CI) {
 }
 {
   const _ds = deserializeGame;
-  deserializeGame = function (str) {
+  deserializeGame = __paso(function* (str) {
     try {
       const s = JSON.parse(str), CI = FACTIONS.findIndex(f => f.key === 'car');
       if (s && Array.isArray(s.fac) && CI >= 0 && s.fac.length === FACTIONS.length - 1) { impMigrateFac(s, CI); str = JSON.stringify(s); }
     } catch (e) { console.error(e); }
-    return _ds.call(this, str);
-  };
+    return (yield* __gi(_ds, this, [str]));
+  });
 }
 // ---------- ciudades neutras ----------
 // primera época en que existe cada ciudad neutra [época, nombre antiguo, primera época con ese nombre]; el resto aparece desde 1492
@@ -4839,22 +4912,25 @@ function aiDiplomacy(f) {
   }
 }
 
-function aiTurn(f) {
+function aiTurn() { return __paso(__g_aiTurn).apply(this, arguments); } aiTurn.__g = __g_aiTurn;
+function* __g_aiTurn(f) {
   const fs = G.fac[f]; if (!fs.alive) return;
   if (!G.cities.some(c => c.owner === f)) { // Antigüedad: sin ciudades todavía; el primer colono funda la capital donde está
     const st = G.units.find(u => u.owner === f && u.type === 'colono');
     if (st) { let c = foundCity(f, st.x, st.y); if (!c) { const sp = findStartSpot(xToLon(st.x), yToLat(st.y), false, f); if (sp) c = foundCity(f, sp[0], sp[1]); } if (c) { removeUnit(st); c.build = { kind: 'unit', key: 'lancero' }; } }
   }
-  aiDiplomacy(f);
-  const ctx = makeCtx(f);
+  aiDiplomacy(f); if (__ya()) yield;
+  const ctx = makeCtx(f); if (__ya()) yield;
   for (const c of ctx.cities) {
     if (!c.build || c.build.kind === 'wealth' || !canBuild(c, c.build.kind, c.build.key) || (c.build.kind === 'unit' && c.stock < 3 && G.rng() < 0.15)) aiChooseBuild(c, ctx);
     if (fs.gold > 140 && c.build && c.build.kind !== 'wealth') { const bc = buyCost(c); if (bc > 0 && bc <= fs.gold - 90 && (c.build.key === 'colono' || c.build.key === 'carabela' || ctx.warOn.length || c.size >= 5 || fs.gold > 400)) buyBuild(c); }
+    if (__ya()) yield;
   }
   const units = factionUnits(f);
   const inCity = units.filter(u => G.cmap.has(gi(u.x, u.y)));
   const order = inCity.concat(units.filter(u => !inCity.includes(u)));
   for (const u of order) {
+    if (__ya()) yield;
     if (u.dead || u.mp <= 0) continue;
     const U = UNITS[u.type];
     if (U.kind === 'air') { aiAir(u, ctx); continue; }
@@ -4999,7 +5075,8 @@ let TEX_DATA = null;
 function loadWorldTex() {
   if (typeof WORLD_TEX === 'undefined' || TEX_DATA) return;
   const im = new Image();
-  im.onload = () => {
+  im.onload = async () => {
+    try { await im.decode(); } catch (e) { }
     TEX_S = im.width / MAP_W;
     const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
@@ -5016,13 +5093,31 @@ function __noiseRow(fx, ax, fy, ay, seed, W) {
     at(p) { const i = X[p], u = U[p], a = A[i], c0 = A[i + 1], c = B[i], d = B[i + 1]; return a + (c0 - a) * u + (c - a) * v + (a - c0 - c + d) * u * v; } };
 }
 let __tbJob = 0;
+function __sueloAparte(slow, job) {
+  const S = TB_S, Wp = MAP_W * S, Hp = MAP_H * S, n = __ob.W.length, N = MAP_W * MAP_H, terrain = G.terrain.slice(), verde = new Uint8Array(N), B = []; for (let i = 0; i < N; i++) if (terrain[i] === T.HILLS && __colVerde(i)) verde[i] = 1;
+  const X = (typeof RAND !== 'undefined' && RAND.on) ? null : TEX_DATA, Q = { MAP_W, MAP_H, TEX_S, S, YTOP, CELL_RAD, COSS, terrain, verde, depth: UI.depth, rgb: TERRAIN.map(t => hexToRgb(t.col)), agua: TERRAIN.map((t, i) => isWaterT(i) ? 1 : 0), TEX: X && { data: X.data, width: X.width, height: X.height }, T: Object.assign({}, T) };
+  for (let i = 0; i <= n; i++) B.push(i === n ? Hp : Math.round(Hp * i / n / 2) * 2);
+  const vale = () => job === __tbJob && typeof G !== 'undefined' && G, hecho = Promise.all(B.slice(1).map((b, i) => new Promise((r) => __nat.st(r, 20 * i)).then(() => __encarga('suelo', Object.assign({ a: B[i], b }, Q), i))));
+  __tbLista = hecho.then((R) => new Promise((ok) => {
+    const L = [], Wl = Math.floor(Wp / 2), Hl = Math.floor(Hp / 2), lm = new Uint8Array(Wl * Hl), vis = __lz(), cvs = __lz(); let g, v, px; vis.width = cvs.width = Wp; vis.height = cvs.height = Hp;
+    L.push(() => { g = cvs.getContext('2d', { willReadFrequently: true }); v = vis.getContext('2d'); px = new Uint8ClampedArray(Wp * Hp * 4); });
+    R.forEach((r, i) => { const h = B[i + 1] - B[i]; for (let y = 0; y < h; y += 256) { const k = Math.min(256, h - y); L.push(() => g.putImageData(new ImageData(r.px.subarray(y * Wp * 4, (y + k) * Wp * 4), Wp, k), 0, B[i] + y)); } L.push(() => { lm.set(r.lm, r.l0 * Wl); r.px = null; }); });
+    for (const f of window.__mapPost || []) L.push(() => { try { f(cvs); } catch (e) { } });
+    for (let y = 0; y < Hp; y += 128) L.push(() => { const id = g.getImageData(0, y, Wp, Math.min(128, Hp - y)); v.putImageData(id, 0, y); px.set(id.data, y * Wp * 4); });
+    L.push(() => { UI.landLo = { d: lm, w: Wl, h: Hl, ppt: S / 2 }; UI.terrOvKey = null; vis.__px = px; UI.terrainCv = vis; UI.dirty = true; if (typeof slow === 'function') slow(); try { const cq = UI.cvCity; if (cq && !cq.dead && document.getElementById('cv-iso')) { _isoTex = null; startIsoScene(cq, __cH(cq.owner)); } } catch (e) { } });
+    const paso = () => { if (!vale()) return ok(); if (__enObra === 1 || typeof BT !== 'undefined' && BT && BT.el) return __nat.st(paso, 300); const t = performance.now(); do L.shift()(); while (L.length && performance.now() - t < 10); if (L.length) sigue(paso); else ok(); };
+    paso();
+  })).catch((e) => { console.warn('[suelo aparte]', e); __ob.mal = true; if (vale()) buildTerrainBitmap(slow); });
+}
+let __tbLista = null;
 let __sf = null; function __soft() {
   if (__sf === null) { __sf = false; try { const g = document.createElement('canvas').getContext('webgl'); if (!g) __sf = true; else { const e = g.getExtension('WEBGL_debug_renderer_info'), r = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); __sf = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(r); const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } } catch (e) { } }
   return __sf;
 }
 function buildTerrainBitmap(slow) {
-  if (slow && __soft()) { buildTerrainBitmap(); UI.dirty = true; if (typeof slow === 'function') slow(); return; }
+  if (slow && __soft() && !__obreros()) { buildTerrainBitmap(); UI.dirty = true; if (typeof slow === 'function') slow(); return; }
   const job = ++__tbJob;
+  if (slow && __obreros()) { __sueloAparte(slow, job); return; }
   const S = TB_S, Wp = MAP_W * S, Hp = MAP_H * S, N = MAP_W * MAP_H;
   let cvs = __lz(); cvs.width = Wp; cvs.height = Hp;
   let g = cvs.getContext('2d'); const img = g.createImageData(Wp, Hp), d = img.data;
@@ -5151,7 +5246,7 @@ function buildTerrainBitmap(slow) {
   UI.terrainCv = cvs;
   };
   if (!slow) { for (let y = 0; y < Hp; y++) fila1(y); for (let y = 0; y < Hp; y++) fila2(y); fin(); return; }
-  let y = 0; const paso = () => { if (job !== __tbJob || typeof G === 'undefined' || !G) return; const t = performance.now(); if (typeof BT !== 'undefined' && BT && BT.el) return setTimeout(paso, 600);   /* en plena batalla espera */ __pasoL = window.__frIv > 110 && t - __pasoT > 1500 ? __pasoL + 1 : 0; const tr = __pasoL >= 2 ? 1e9 : t - __uAct < 700 || (typeof UI !== 'undefined' && UI.modal) ? 9 : 26; while (y < 2 * Hp && performance.now() - t < tr) { if (y < Hp) fila1(y); else fila2(y - Hp); y++; } if (y < 2 * Hp) return setTimeout(paso, 4); fin(); UI.dirty = true; if (typeof slow === 'function') slow(); try { const cq = UI.cvCity; if (cq && !cq.dead && document.getElementById('cv-iso')) { _isoTex = null; startIsoScene(cq, __cH(cq.owner)); } } catch (e) { } }; __pasoL = 0; __pasoT = performance.now(); setTimeout(paso, 60);
+  let y = 0; const paso = () => { if (job !== __tbJob || typeof G === 'undefined' || !G) return; const t = performance.now(); if (typeof BT !== 'undefined' && BT && BT.el) return setTimeout(paso, 600);   /* en plena batalla espera */ __pasoL = window.__frIv > 110 && t - __pasoT > 1500 ? __pasoL + 1 : 0; const tr = __pasoL >= 2 ? t - __uAct < 700 ? 16 : 45 : t - __uAct < 700 || (typeof UI !== 'undefined' && UI.modal) ? 9 : 26; while (y < 2 * Hp && performance.now() - t < tr) { if (y < Hp) fila1(y); else fila2(y - Hp); y++; } if (y < 2 * Hp) return setTimeout(paso, 4); fin(); UI.dirty = true; if (typeof slow === 'function') slow(); try { const cq = UI.cvCity; if (cq && !cq.dead && document.getElementById('cv-iso')) { _isoTex = null; startIsoScene(cq, __cH(cq.owner)); } } catch (e) { } }; __pasoL = 0; __pasoT = performance.now(); setTimeout(paso, 60);
 }
 
 // ---- territorio y fronteras suaves: contornos redondeados y recortados a la costa real
@@ -6001,7 +6096,7 @@ function openCityView(c) {
       lst.innerHTML = mineC.map(q => { const nm = q.build ? (q.build.kind === 'wealth' ? "Wealth" : itemName(q, q.build.kind, q.build.key)) : "No production", qn = (q.queue || []).length; return `<button class="cv-swi${q === c ? ' on' : ''}" data-id="${q.id}"><b>${q.name}</b><span class="dim">tam. ${q.size}</span><em>${nm}${qn ? ' · +' + qn + " queued" : ''}</em></button>`; }).join('');
       $('cv-sw').onclick = (e) => { e.stopPropagation(); lst.hidden = !lst.hidden; sfx('click'); };
       lst.querySelectorAll('.cv-swi').forEach(b => b.onclick = () => { const q = G.cities.find(z => z.id === Number(b.dataset.id)); if (q && q !== c) { sfx('click'); openCityView(q); } else lst.hidden = true; });
-      document.getElementById('modal-box').addEventListener('click', (e) => { if (!e.target.closest('.cv-sw')) lst.hidden = true; });
+      /* [memoria] un solo oyente para todas las ciudades */ { const mb = document.getElementById('modal-box'); if (!mb.__swl) { mb.__swl = 1; mb.addEventListener('click', (e) => { const l = $('cv-swl'); if (l && !e.target.closest('.cv-sw')) l.hidden = true; }); } }
     }
     const buy = $('cv-buy'); if (buy) buy.onclick = () => { if (buyBuild(c)) sfx('found'); else sfx('error'); openCityView(c); updateTopbar(); };
     if (mine) {
@@ -7903,7 +7998,7 @@ function prjStart(f, id) {
   if (act.includes(id)) return "You are already leading it.";
   if (!prjTechOK(f, p)) return `Requires ${TECHS[p.tech].n}.`;
   if (prjEra(f) < p.era) return "Its era hasn't come yet.";
-  if (p.kind === 'W') { const [tx, ty] = prjTile(p), R = KS(16); if (!G.cities.some(c => c.owner === f && c.size >= 5 && cheb(c.x, c.y, tx, ty) <= R)) return `A wonder requires one of your cities of size 5 or more within ${R} tiles of the site: you don't have one yet.`; if (G.fac[f].gold < Math.round(p.gold * .15)) return `You need ${Math.round(p.gold * .15 - G.fac[f].gold)} more gold for the first stockpile of materials.`; }
+  if (p.kind === 'W') { const [tx, ty] = prjTile(p), R = KS(16); if (!G.cities.some(c => c.owner === f && c.size >= CZM.SZ() && cheb(c.x, c.y, tx, ty) <= R)) return `A wonder requires one of your cities of size ${CZM.SZ()} or more within ${R} tiles of the site: you don't have one yet.`; if (G.fac[f].gold < Math.round(p.gold * .15)) return `You need ${Math.round(p.gold * .15 - G.fac[f].gold)} more gold for the first stockpile of materials.`; }
   if (p.kind === 'S' || p.kind === 'L') { const er = prjMakeRoute(f, p); if (er) return er; const cost = prjCost(f, p); if (G.fac[f].gold < cost) { if (s.route) delete s.route[f]; return `You need ${Math.ceil(cost - G.fac[f].gold)} more gold to equip the expedition (the farther it goes, the more it costs).`; } G.fac[f].gold -= cost; s.step[f] = 0; }
   act.push(id); s.prog[f] = s.prog[f] || 0;
   if (p.kind === 'S' || p.kind === 'L') prjSpawnLead(f, id);
@@ -7929,7 +8024,7 @@ function prjSpawnLead(f, id) {
   return u;
 }
 function prjDrop(f, id) { const a = prjActive(f), i = a.indexOf(id); if (i >= 0) a.splice(i, 1); }
-function prjRate(u) { return (1 + (hasTech(u.owner, 'ingenieria') ? 1 : 0) + (FACTIONS[u.owner].key === 'ing' ? 1 : 0)) * (UNITS[u.type].heavy ? 3 : 1) * (UNITS[u.type].slave ? .75 : 1); }
+function prjRate(u) { return (prjEra(u.owner) <= 1 ? 3 : 1) * (1 + (hasTech(u.owner, 'ingenieria') ? 1 : 0) + (FACTIONS[u.owner].key === 'ing' ? 1 : 0)) * (UNITS[u.type].heavy ? 3 : 1) * (UNITS[u.type].slave ? .75 : 1); }
 function prjUnitNear(u, p) { const [tx, ty] = prjTile(p); return cheb(u.x, u.y, tx, ty) <= 1; }
 function workProject(u, id) {
   const p = PRJ_BY[id], s = prjState(id), f = u.owner;
@@ -8063,8 +8158,8 @@ function prjPanelHTML(f, kinds) {
     else if (mine) { const W = p.wp ? prjWP(f, p) : null, k = s.step[f] || 0, S = p.wp ? null : prjStats(f, p);
       const pr = p.wp ? `${k}/${W.length} waypoints · next: <b>${(W[k] || ['—'])[0]}</b><div class="prj-route">${W.map((w, q) => `<span class="${q < k ? 'ok' : q === k ? 'now' : ''}">${w[0]}</span>`).join(' › ')}</div>${prjOpensTxt(p)}`
         : `<div class="prj-bar"><i style="width:${S.pct}%"></i></div>${S.pct} % · finish it with gold: ${S.goldLeft} <i class="ic ic-oro"></i> · ${S.on} worker${S.on === 1 ? '' : 's'} sent (${S.near} on site)<div class="dim">${S.turns ? `At the current pace, about <b>${S.turns}</b> turns remain.` : S.on ? "The workers are still on their way." : "Nobody is working on it: send workers."}</div>`; st = `<b style="color:#9ccc65">In progress:</b> ${pr}`; btns = (p.wp ? '' : `<button class="btn sm primary" data-pw="${p.id}">Send worker</button><button class="btn sm" data-pwa="${p.id}">All workers</button><button class="btn sm" data-pf="${p.id}" title="Invest 10 % of the cost at once to speed up the work">Speed up with gold</button><button class="btn sm ${(s.auto && s.auto[f]) ? 'primary' : ''}" data-pfa="${p.id}" title="Gold is invested automatically every turn while there are reserves">Fund every turn</button>`) + `<button class="btn sm" data-pc="${p.id}">View on the map</button><button class="btn sm danger" data-pd="${p.id}">Abandon</button>`; }
-    else { const r1 = 1 + (hasTech(f, 'ingenieria') ? 1 : 0) + (FACTIONS[f].key === 'ing' ? 1 : 0); st = p.wp ? `Pertrechos: ${prjCost(f, p)} <i class="ic ic-oro"></i> · ${p.wp.length - 1} waypoints · ${p.kind === 'S' ? "sets out from your nearest port" : "sets out from your nearest city"}${p.wp[p.wp.length - 1][0] === p.wp[0][0] ? " and returns to it" : ''}<div class="prj-route">${p.wp.map(w => w[0]).join(' › ')}</div>${prjOpensTxt(p)}` : `${p.work} work · ${p.gold} <i class="ic ic-oro"></i> in total · upkeep ${p.upk}/turn<div class="dim">With 1 worker: ${Math.ceil(p.work / r1)} turns · with 4: ${Math.ceil(p.work / (4 * r1))} · with 8: ${Math.ceil(p.work / (8 * r1))}</div>${p.link ? "<div class=\"dim\">Once finished, land units will be able to cross the strait on foot.</div>" : ''}`; btns = `<button class="btn sm primary" data-ps="${p.id}">Start the work</button>`; }
-    return { c: s.st === 'done' ? 'done' : mine ? 'act' : ok ? 'avail' : 'lock', h: `<tr class="${s.st === 'done' ? 'dim' : ''}"><td>${typeof prjThumb === 'function' ? prjThumb(p.id) : ''}<b>${p.n}</b><div class="dim">${PRJ_KIND[p.kind]} · ${ERAS[p.era].n}</div></td><td>${p.d}${p.kind === 'W' ? `<div class="dim"><b>Reward:</b> ${prjRewardTxt(p)}</div><div class="dim">Cost: ${p.gold} <i class="ic ic-oro"></i> in installments · upkeep ${p.upk}/turn · requires a nearby city of size 5+</div>` : (p.fx ? `<div class="dim">${prjFxTxt(p.fx)}</div>` : '')}</td><td>${st}<div class="advops">${btns}</div></td></tr>` };
+    else { const r1 = (prjEra(f) <= 1 ? 3 : 1) * (1 + (hasTech(f, 'ingenieria') ? 1 : 0) + (FACTIONS[f].key === 'ing' ? 1 : 0)); st = p.wp ? `Pertrechos: ${prjCost(f, p)} <i class="ic ic-oro"></i> · ${p.wp.length - 1} waypoints · ${p.kind === 'S' ? "sets out from your nearest port" : "sets out from your nearest city"}${p.wp[p.wp.length - 1][0] === p.wp[0][0] ? " and returns to it" : ''}<div class="prj-route">${p.wp.map(w => w[0]).join(' › ')}</div>${prjOpensTxt(p)}` : `${p.work} work · ${p.gold} <i class="ic ic-oro"></i> in total · upkeep ${p.upk}/turn<div class="dim">With 1 worker: ${Math.ceil(p.work / r1)} turns · with 4: ${Math.ceil(p.work / (4 * r1))} · with 8: ${Math.ceil(p.work / (8 * r1))}</div>${p.link ? "<div class=\"dim\">Once finished, land units will be able to cross the strait on foot.</div>" : ''}`; btns = `<button class="btn sm primary" data-ps="${p.id}">Start the work</button>`; }
+    return { c: s.st === 'done' ? 'done' : mine ? 'act' : ok ? 'avail' : 'lock', h: `<tr class="${s.st === 'done' ? 'dim' : ''}"><td>${typeof prjThumb === 'function' ? prjThumb(p.id) : ''}<b>${p.n}</b><div class="dim">${PRJ_KIND[p.kind]} · ${ERAS[p.era].n}</div></td><td>${p.d}${p.kind === 'W' ? `<div class="dim"><b>Reward:</b> ${prjRewardTxt(p)}</div><div class="dim">Cost: ${p.gold} <i class="ic ic-oro"></i> in installments · upkeep ${p.upk}/turn · requires a nearby city of size ${CZM.SZ()}+</div>` : (p.fx ? `<div class="dim">${prjFxTxt(p.fx)}</div>` : '')}</td><td>${st}<div class="advops">${btns}</div></td></tr>` };
   });
   const tabs = [['act', "Underway"], ['avail', "Available"], ['lock', "To research"], ['done', "Completed"]];
   if (!UI.prjTab) UI.prjTab = rowsA.some(r => r.c === 'act') ? 'act' : 'avail';
@@ -10474,7 +10569,7 @@ function topUnit(us) {
 }
 
 function draw() {
-  if (!G || !ctx2d) return;
+  if (!G || !ctx2d) return; window.__pintado = ctx2d.canvas;   /* [lienzo] */
   const ctx = ctx2d, ts = UI.cam.ts, { w, h } = viewSize();
   ctx.fillStyle = '#04070c'; ctx.fillRect(0, 0, w, h);
   // el mapa se repite en horizontal: se dibuja una copia desplazada si la vista cruza el meridiano de corte
@@ -10494,7 +10589,7 @@ function __recorte(ctx, src, X, Y, W, H, dx, dy, dw, dh) {
     const x = Math.max(0, Math.min(SW - w, Math.floor((X + W / 2 - w / 2) / 4) * 4)), y = Math.max(0, Math.min(SH - h, Math.floor((Y + H / 2 - h / 2) / 4) * 4)), pw = Math.ceil(w * f), ph = Math.ceil(h * f);
     c = L.l.length >= 2 ? L.l.pop() : { cv: __lz() }; if (c.cv.width !== pw || c.cv.height !== ph) { c.cv.width = pw; c.cv.height = ph; }
     const g = c.cv.getContext('2d'); g.globalCompositeOperation = 'copy'; g.imageSmoothingEnabled = f < 1; g.imageSmoothingQuality = 'medium'; g.drawImage(src, x, y, w, h, 0, 0, w * f, h * f);
-    Object.assign(c, { f, x, y, w, h }); L.l.unshift(c);
+    Object.assign(c, { f, x, y, w, h }); c.cv.__fija = (c.cv.__fija || 0) + 1; L.l.unshift(c);
   }
   ctx.drawImage(c.cv, (X - c.x) * f, (Y - c.y) * f, W * f, H * f, dx, dy, dw, dh);
 }
@@ -10526,13 +10621,13 @@ function drawPass(shift) {/*fluidez*/
   // territorio (tinte y fronteras suaves, recortados a la costa)
   { const key = (G.ownV || 0) + ':' + (G.terrV || 0);
     if ((!UI.terrOv || UI.terrOvKey !== key) && UI.landLo) buildTerritoryOverlay();
-    if (UI.terrOv && UI.landLo) { const P = UI.landLo.ppt; ctx.imageSmoothingEnabled = true; if (UI.tileMode === 'n1') ctx.globalAlpha = .5; if (window.__vcPila && window.__vcPila(ts)) ctx.globalAlpha = .5 - .3 * (window.__tiltU || 0); ctx.drawImage(UI.terrOv, x0 * P, y0 * P, (x1 - x0 + 1) * P, (y1 - y0 + 1) * P, sx(x0), sy(y0), (x1 - x0 + 1) * ts, (y1 - y0 + 1) * ts); ctx.globalAlpha = 1; }
+    if (UI.terrOv && UI.landLo) { const P = UI.landLo.ppt; ctx.imageSmoothingEnabled = true; if (UI.tileMode === 'n1') ctx.globalAlpha = .5; if (window.__vcPila && window.__vcPila(ts)) ctx.globalAlpha = .5 - .3 * (window.__tiltU || 0); UI.terrOv.__fija = UI.terrOvKey; ctx.drawImage(UI.terrOv, x0 * P, y0 * P, (x1 - x0 + 1) * P, (y1 - y0 + 1) * P, sx(x0), sy(y0), (x1 - x0 + 1) * ts, (y1 - y0 + 1) * ts); ctx.globalAlpha = 1; }
   }
   // carreteras y ferrocarriles: curvas suaves que enlazan los puntos medios entre casillas
   const vias = (V) => { const L = []; if (V) for (let y = y0; y <= y1; y++) for (let i = y * MAP_W + x0, e = y * MAP_W + x1; i <= e; i++) if (V[i] && isExplored(i)) L.push(i); return L; };
   const netPath = (L, has, link) => {
     const P = new Path2D();
-    for (const i of L) { if (!has(i)) continue; const x = i % MAP_W, y = (i / MAP_W) | 0;
+    for (const i of L) { if (!has(i) || window.__sendaEn && __sendaEn(i, 1)) continue; const x = i % MAP_W, y = (i / MAP_W) | 0;
       const jx = (X, Y, k) => (hash2(X, Y, k) - .5) * .34 * ts;
       const nx0 = (X, Y) => sx(X) + ts / 2 + jx(X, Y, 41), ny0 = (X, Y) => sy(Y) + ts / 2 + jx(X, Y, 42);
       const cx = nx0(x, y), cy = ny0(x, y), mids = [];
@@ -10580,6 +10675,7 @@ function drawPass(shift) {/*fluidez*/
       ctx.strokeStyle = '#8c8676'; ctx.lineWidth = Math.max(.6, rts * 0.05); ctx.stroke(rl);
     } else { ctx.strokeStyle = '#d6d2c4'; ctx.lineWidth = Math.max(1, ts * 0.08); ctx.setLineDash([2, 2]); ctx.stroke(rl); ctx.setLineDash([]); }
   }
+  if (window.__sendas) __sendas(ctx, x0, y0, x1, y1, sx, sy, ts);   /* [ladera] */
   UI.__resPhase = 'icons'; drawMapResources(ctx, x0, y0, x1, y1, sx, sy, ts); UI.__resPhase = null;   // carreteras siempre por debajo de recursos, mejoras y obras
   drawProjectMarks(ctx, sx, sy, ts);
   if (UI.tileMode === 'n1' && window.__n1pieces) window.__n1pieces(ctx, x0, y0, x1, y1, sx, sy, ts);   // las piezas (granjas, minas…) van sobre las carreteras
@@ -10740,7 +10836,7 @@ function mmUnproject(px, py, S) {
 
 // ---------- ciclo de dibujo ----------
 function loop() {
-  if (UI.dirty && !window.__btTapa) { UI.dirty = false; draw(); }
+  if (UI.dirty && !window.__btTapa && (!__enObra || __tocaPintar())) { UI.dirty = false; const t = performance.now(); draw(); if (!__enObra) { if (UI.cam.ts < 40 && G && __pin.dn !== G.turn) { __pin.dn = G.turn; __pin.d = performance.now() - t; } } else { __pin.t = performance.now(); __pin.c = __pin.t - t; __pin.u = 0; } }
   requestAnimationFrame(loop);
 }
 setInterval(() => { if (UI.sel && !UI.sel.dead) { UI.blink++; if (!(window.__VC && __VC.anda && (__VC.anda() || __VC.z)) && (UI.blink % 6 === 0 || !(window.__campoFijo && __campoFijo()))) UI.dirty = true; } }, 450);   /* [campo_vivo] andando, el aro late en la capa de figuras */
@@ -11094,8 +11190,13 @@ function onTileClick(x, y) {
 }
 
 // ---------- fin de turno ----------
+// línea fina de avance, arriba del todo, mientras juegan los demás o se abre la partida
+let __hiloD = null; function __hilo(p) {
+  if (p < 0) { if (__hiloD) __hiloD.remove(); __hiloD = null; return; }
+  if (!__hiloD) { __hiloD = document.createElement('div'); __hiloD.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:3px;z-index:99999;pointer-events:none;background:linear-gradient(90deg,transparent,#d9b45a,transparent);background-size:35% 100%;background-repeat:no-repeat;will-change:transform'; document.body.appendChild(__hiloD); __hiloD.animate([{ transform: 'translateX(-35%)' }, { transform: 'translateX(100%)' }], { duration: 1600, iterations: Infinity }); }
+}
 function doEndTurn() {
-  if (!G || G.over || UI.modal) return;
+  if (!G || G.over || UI.modal || __enObra || $('btn-end').disabled) return;   // ya se está pasando turno: una segunda pulsación no cuenta
   if (G.human >= 0) {   // no se puede pasar turno con unidades sin órdenes ni ciudades sin cola de producción
     if (G.units.some(needsOrders)) { sfx('error'); goIdle(); return; }
     const ic = idleCities(); if (ic.length) { sfx('error'); const c = ic[0]; centerOn(c.x, c.y); setStatus(`${c.name} has no production queue (${ic.length} cities pending).`); openCityView(c); return; }
@@ -11103,16 +11204,15 @@ function doEndTurn() {
   sfx('turn');
   UI.sel = null; UI.mode = null; UI.cityOpen = null;
   $('btn-end').disabled = true; setStatus("The other civilizations are playing…");
-  setTimeout(() => {
-    endTurn();
-    $('btn-end').disabled = false; setStatus('');
+  setTimeout(() => { const fin = () => {
+    __hilo(-1); $('btn-end').disabled = false; setStatus('');
     doSave('A');
     selectNext();
     refreshPanel(); UI.dirty = true;
     if (UI.sel) ensureVisible(UI.sel.x, UI.sel.y);
     if (G.over) { showGameOver(); return; }
-    handleProposals();
-  }, 30);
+    __nat.st(handleProposals, 0);
+  }; __hilo(0); __aTrozos(1, __turno(), fin, (e) => { console.error('[turno]', e); fin(); }); }, 30);
 }
 function handleProposals() {
   const pr = G.proposals.shift();
@@ -11326,12 +11426,33 @@ You rule ${FACTIONS[G.human].name}${FACTIONS[G.human].leader ? ", under the lead
 function __abriendo(f, mal) {
   const d = document.createElement('div'); d.id = 'abriendo'; d.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;background:#000f08;color:#f3e4c4;font:28px Georgia,serif;letter-spacing:.06em'; d.textContent = window.IMP_LANG === 'en' ? 'Opening your game…' : 'Abriendo la partida…';
   document.body.appendChild(d); const fuera = () => d.remove();
-  requestAnimationFrame(() => setTimeout(() => { try { f(); } catch (e) { fuera(); mal(e); return; } requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(fuera, 0))); setTimeout(fuera, 8000); }, 20));
+  __hilo(0); const cierra = () => { __hilo(-1); fuera(); };
+  __nat.raf(() => __nat.st(() => __aTrozos(2, __abre(f), () => { UI.dirty = true; __nat.raf(() => __nat.raf(() => __nat.st(cierra, 0))); }, (e) => { cierra(); mal(e); }, 60), 20));
 }
-function initAfterLoad(fresh) {
+// dibujo en vacío por franjas (un lienzo de un punto): deja preparadas las capas y las láminas de cada zona sin parar la pantalla
+function* __vacio(F) {
+  const v = viewSize, w = v(), c = UI.cam.x, real = ctx2d, nada = document.createElement('canvas'); nada.width = nada.height = 1;
+  for (let i = 0; i < F && UI.cam.ts < 40; i++) { const g = Object.assign({}, G); try { __enVacio = true; ctx2d = nada.getContext('2d'); viewSize = () => ({ w: Math.ceil(w.w / F), h: w.h }); UI.cam.x = c + i * w.w / F / UI.cam.ts; drawPass(0); } catch (e) { } finally { __enVacio = false; ctx2d = real; viewSize = v; UI.cam.x = c; for (const k in G) if (!(k in g)) delete G[k]; else if (G[k] !== g[k]) G[k] = g[k]; } yield; }
+}
+function* __turno() {
+  if (endTurn.__g) yield* endTurn.__g(); else endTurn(); yield;
+  if (G && !G.over && UI.cam.ts < 40) { try { if (UI.landLo && UI.terrOvKey !== (G.ownV || 0) + ':' + (G.terrV || 0)) buildTerritoryOverlay(); } catch (e) { } yield; if (__pin.d > 400) yield* __vacio(1); }
+}
+function* __abre(str) {
+  yield* __gi(deserializeGame, null, [str]); yield; __tbLista = null; yield* __gi(initAfterLoad, null, []); yield;
+  if (window.__N1prep && __obreros()) yield Promise.race([Promise.all(__N1prep()), new Promise((r) => __nat.st(r, 6000))]);
+  if (__tbLista) yield Promise.race([__tbLista, new Promise((r) => __nat.st(r, 20000))]);
+  if (!UI.terrainCv) { TB_S = 2; buildTerrainBitmap(); yield; }
+  try { if (UI.landLo) buildTerritoryOverlay(); } catch (e) { } yield;
+  yield* __vacio(3);
+  draw(); UI.dirty = false; yield;
+}
+function initAfterLoad() { return __paso(__g_initAfterLoad).apply(this, arguments); } initAfterLoad.__g = __g_initAfterLoad;
+function* __g_initAfterLoad(fresh) {
   G.sfx = sfx;
-  if (!fresh) for (let f = 0; f < FACTIONS.length - 1; f++) applySkin(f, G.fac[f].era != null ? G.fac[f].era : eraOf(f));
-  document.body.classList.add('ingame'); buildColorCache(); TB_S = 2; buildTerrainBitmap(); setTimeout(() => { if (typeof G === 'undefined' || !G) return; TB_S = 5; buildTerrainBitmap(() => { if (typeof drawMinimap === 'function') drawMinimap(true); }); }, 80);
+  if (!fresh) for (let f = 0; f < FACTIONS.length - 1; f++) { applySkin(f, G.fac[f].era != null ? G.fac[f].era : eraOf(f)); if (__ya()) yield; }
+  document.body.classList.add('ingame'); buildColorCache(); if (__ya()) yield; if (__viv && __obreros()) { TB_S = 5; UI.terrainCv = null; buildTerrainBitmap(() => { if (typeof drawMinimap === 'function') drawMinimap(true); }); } else { TB_S = 2; buildTerrainBitmap(); setTimeout(() => { if (typeof G === 'undefined' || !G) return; TB_S = 5; buildTerrainBitmap(() => { if (typeof drawMinimap === 'function') drawMinimap(true); }); }, 80); }
+  if (__ya()) yield;
   Music.setStyle(G.human >= 0 ? FACTIONS[G.human].key : 'neutral'); Music.start();
   UI.sel = null; UI.selTile = null; UI.cityOpen = null; UI.mode = null;
   resize();
@@ -11501,7 +11622,7 @@ function showSlots(fromStart) {
       document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const n = +b.dataset.sv; if (slotMeta(n) && !b.__ok) return ask(b, 'Overwrite this saved game?', 'Yes, overwrite', () => { b.__ok = 1; b.onclick(); }); const ok = doSave(n); $('sl-msg').textContent = ok ? "Game saved in slot " + n + '.' : "Could not save (storage full or blocked)."; $('sl-list').innerHTML = rows(); bind(); fitModal(); });
       document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const n = +b.dataset.dl; if (!b.__ok) return ask(b, 'Delete this saved game?', 'Yes, delete', () => { b.__ok = 1; b.onclick(); }); try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(slotKey(n) + '.meta'); } catch (e) { /* ok */ } $('sl-list').innerHTML = rows(); bind(); fitModal(); });
       document.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => { const n = b.dataset.ld === 'A' ? 'A' : +b.dataset.ld, str = (() => { try { return localStorage.getItem(slotKey(n)); } catch (e) { return null; } })();
-        closeModal(); __abriendo(() => { deserializeGame(str); initAfterLoad(); }, (e) => { console.error(e); showModal("<h2>Error</h2><p>That game could not be loaded.</p><div class=\"mrow\"><button class=\"btn primary\" id=\"m-close\">Close</button></div>", () => { $('m-close').onclick = closeModal; }); }); });
+        closeModal(); __abriendo(str, (e) => { console.error(e); showModal("<h2>Error</h2><p>That game could not be loaded.</p><div class=\"mrow\"><button class=\"btn primary\" id=\"m-close\">Close</button></div>", () => { $('m-close').onclick = closeModal; }); }); });
     };
     bind(); try { __slFile(fromStart, () => { $('sl-list').innerHTML = rows(); bind(); fitModal(); }); } catch (e) { console.error(e); } $('sl-back').onclick = () => { closeModal(); if (fromStart) showStart(); };/*partidas_archivo*/
   }, true);
@@ -11665,10 +11786,10 @@ function ruinsTurn() {
 (function () {
   const _atk = doAttack;
   doAttack = function (a, x, y) {
-    const before = unitsAt(gi(x, y)).filter(v => v.owner !== a.owner).length, humanDef = !__cH(a.owner) && unitsAt(gi(x, y)).some(v => __cH(v.owner)), res = _atk.apply(this, arguments);
+    const trof0 = window.__trofN, before = unitsAt(gi(x, y)).filter(v => v.owner !== a.owner).length, humanDef = !__cH(a.owner) && unitsAt(gi(x, y)).some(v => __cH(v.owner)), res = _atk.apply(this, arguments);
     try { const after = unitsAt(gi(x, y)).filter(v => v.owner !== a.owner && !v.dead).length;
       // victoria = el atacante humano elimina a los defensores (también en ciudades) o el humano rechaza un ataque enemigo
-      if (__cH(a.owner) && before && !after) { G.palace = G.palace || { items: [], wins: 0 }; G.palace.wins++; /* los restos salen de las bajas: [caidos] */ }
+      if (window.__trofN !== trof0) { /* [trofeos] ya contada */ } else if (__cH(a.owner) && before && !after) { G.palace = G.palace || { items: [], wins: 0 }; G.palace.wins++; /* los restos salen de las bajas: [caidos] */ }
       else if (humanDef && (a.dead || a.hp <= 0)) { G.palace = G.palace || { items: [], wins: 0 }; G.palace.wins++; }
     } catch (e) { /* ok */ }
     return res;
@@ -11821,7 +11942,7 @@ function palaceWings(f) {
   wings.push({ id: 'trofeos', n: "Trophy hall", d: "Banners and weapons from your victories in battle.", lv: lv(m.wins, [1, 6, 16, 40]), prog: `${m.wins} victories`, next: [1, 6, 16, 40].find(x => m.wins < x), unit: 'victorias', items: TROPHIES.slice(0, Math.min(TROPHIES.length, Math.ceil(m.wins / 4))), slots: TROPHIES.length });
   wings.push({ id: 'tesoros', n: "Treasure cabinet", d: "Finds from ancient ruins, battlefields and fallen cities.", lv: lv(P.items.length, [1, 4, 8, 14]), prog: `${P.items.length} piezas`, next: [1, 4, 8, 14].find(x => P.items.length < x), unit: 'piezas', items: P.items.map(i => [i.art, i.title]), slots: Math.max(8, P.items.length) });
   wings.push({ id: 'saber', n: "Library and cabinet", d: "They grow with science, schools and engineering works.", lv: lv(m.techs, [8, 20, 40, 65]), prog: `${m.techs} technologies`, next: [8, 20, 40, 65].find(x => m.techs < x), unit: "technologies", items: SCIENCE.slice(0, Math.min(SCIENCE.length, 1 + lv(m.techs, [8, 20, 40, 65]) + (m.libs >= 3 ? 1 : 0))), slots: SCIENCE.length });
-  wings.push({ id: 'capilla', n: "Chapel and wonders", d: "Temples of your faith and the great works you have raised.", lv: lv(m.wonders * 2 + m.temples, [2, 6, 12, 20]), prog: `${m.wonders} wonders · ${m.temples} temples`, next: [2, 6, 12, 20].find(x => m.wonders * 2 + m.temples < x), unit: 'obras', items: [['b_templo', 'Capilla real']].concat(Object.keys(G.wonders || {}).filter(k => G.cities.some(c => c.owner === f && c.id === G.wonders[k])).map(k => ['b_' + k, BUILDINGS[k].n])).concat(Object.keys(G.proj || {}).filter(id => G.proj[id] && G.proj[id].st === 'done' && G.proj[id].owner === f).map(id => ['b_' + id, (typeof PRJ_BY !== 'undefined' && PRJ_BY[id] && (PRJ_BY[id].n || PRJ_BY[id].name)) || id])).slice(0, 14), slots: 14 });
+  wings.push({ id: 'capilla', n: "Chapel and wonders", d: "Temples of your faith and the great works you have raised.", lv: lv(m.wonders * 2 + m.temples, [2, 6, 12, 20]), prog: `${m.wonders} wonders · ${m.temples} temples`, next: [2, 6, 12, 20].find(x => m.wonders * 2 + m.temples < x), unit: 'obras', items: [['b_templo', 'Capilla real']].concat(Object.keys(G.wonders || {}).filter(k => G.cities.some(c => c.owner === f && c.id === G.wonders[k])).map(k => ['b_' + k, BUILDINGS[k].n])).concat(Object.keys(G.proj || {}).filter(id => G.proj[id] && G.proj[id].st === 'done' && G.proj[id].owner === f && !(G.proj[id].hist && PRJ_BY[id] && PRJ_BY[id].wp && (window.__expDe || {})[id] !== FACTIONS[f].key)).map(id => ['b_' + id, (typeof PRJ_BY !== 'undefined' && PRJ_BY[id] && (PRJ_BY[id].n || PRJ_BY[id].name)) || id])).slice(0, 14), slots: 14 });
   return wings;
 }
 function palaceName(total) { return total >= 26 ? "Imperial palace" : total >= 18 ? "Grand palace" : total >= 10 ? "Palace" : total >= 4 ? "Manor house" : "Ruler's house"; }
@@ -12426,7 +12547,7 @@ function startRandomWorld(human, diff) {
 Goal: control half of the world's cities (at least 10) or be the last one standing. Found cities, research, trade and defend yourself.` });
 }
 
-(function () { const _ia = initAfterLoad; initAfterLoad = function (fresh) { if (!fresh && G) RAND.on = !!G.rand; return _ia.apply(this, arguments); }; })();
+(function () { const _ia = initAfterLoad; initAfterLoad = __paso(function* (fresh) { if (!fresh && G) RAND.on = !!G.rand; return (yield* __gi(_ia, this, arguments)); }); })();
 
 /* Edificios pintados para las eras moderna y contemporánea en la vista de ciudad (Zuujis, CC0 1.0). */
 'use strict';
@@ -12909,8 +13030,8 @@ function apply1492() {
 }
 (function () {
   const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { apply1492(); } catch (e) { console.error(e); } return r; };
-  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { apply1492(); } catch (e) { console.error(e); } return r; };
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { apply1492(); } catch (e) { console.error(e); } return r; }; }
+  const _et = endTurn; endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { apply1492(); } catch (e) { console.error(e); } return r; });
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); try { apply1492(); } catch (e) { console.error(e); } return r; }); }
 })();
 
 // ---- acontecimientos de 1492 a 1517 para cada civilización (los de lugar solo ocurren si una unidad tuya los vive) ----
@@ -13683,10 +13804,10 @@ function supportMod(u) { return 1 + (supportNear(u, 'monk') ? .08 : 0) + (suppor
   defenseStrength = function (d, a, x, y) { let s = _d.apply(this, arguments); s *= supportMod(d); if (G.__tact && G.__tact.du === d) s *= G.__tact.dmul || 1; return s; };
   // los médicos curan a los vecinos al final del turno (además de la curación normal)
   const _e = endTurn;
-  endTurn = function () {
+  endTurn = __paso(function* () {
     for (const m of G.units.filter(v => UNITS[v.type].healer && v.hp > 0)) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = m.x + dx, y = m.y + dy; if (!inB(x, y)) continue; for (const v of unitsAt(gi(x, y))) if (v.owner === m.owner && v.hp < HP_MAX && v.type !== 'medico') v.hp = Math.min(HP_MAX, v.hp + __medNivel(m.owner)); }
-    return _e.apply(this, arguments);
-  };
+    return (yield* __gi(_e, this, arguments));
+  });
 })();
 
 // figuras de batalla de las unidades nuevas: tinta y sepia, como las láminas
@@ -13904,7 +14025,7 @@ function coldTick() {
   if (y >= 1948 && y < 1991 && !C.over && G.turn % 40 === 0 && C.tension > 55 && G.rng() < .5) coldProxy();
 }
 function coldNews(t) { if (G.human >= 0) { note(G.human, t); try { showModal(`<h2>Sorpasso</h2><p style="font-size:19px">${t}</p><div class="mrow"><button class="btn primary" id="m-close">Got it</button></div>`, () => { $('m-close').onclick = () => closeModal(); }, true); } catch (e) { /* ok */ } } }
-(function () { const _e = endTurn; endTurn = function () { try { coldTick(); } catch (e) { console.error('coldTick', e); } return _e.apply(this, arguments); }; })();
+(function () { const _e = endTurn; endTurn = __paso(function* () { try { coldTick(); } catch (e) { console.error('coldTick', e); } return (yield* __gi(_e, this, arguments)); }); })();
 
 function showWorldPanel(f) {
   const C = G.cold; const w = worldPower(), mx = Math.max(1, w.usa, w.china, w.europe, w.rus), y = turnYear();
@@ -14471,7 +14592,7 @@ function minNavInject(active) {
   const sm = window.showModal; window.showModal = function () { const a = UI.mnav; UI.mnav = null; let r; __noFit = !!a; try { r = sm.apply(this, arguments); } finally { __noFit = false; } if (a) { minNavInject(a); try { fitModal(); } catch (e) { } } return r; };
 })();
 
-{ const _et2 = endTurn; endTurn = function () { G.__et = 1; try { return _et2.apply(this, arguments); } finally { if (G) G.__et = 0; } }; }
+{ const _et2 = endTurn; endTurn = __paso(function* () { G.__et = 1; try { return (yield* __gi(_et2, this, arguments)); } finally { if (G) G.__et = 0; } }); }
 document.addEventListener('contextmenu', e => { if (typeof G !== 'undefined' && G && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) e.preventDefault(); }, true);
 
 /* ============================================================
@@ -14563,7 +14684,7 @@ function envoyArrivals() {
     const keep = (G.envQ || []).filter(q => q.unit); G.envQ = (G.envQ || []).filter(q => !q.unit);
     const r = _w.apply(this, arguments); G.envQ = (G.envQ || []).concat(keep); envoyArrivals(); return r;
   };
-  const _s = startTurnOrders; startTurnOrders = function () { const r = _s.apply(this, arguments); envoyArrivals(); return r; };
+  const _s = startTurnOrders; startTurnOrders = __paso(function* () { const r = (yield* __gi(_s, this, arguments)); envoyArrivals(); return r; });
   // al terminar un movimiento del jugador también se comprueba la llegada
   const _ms = moveSelected; moveSelected = function () { const r = _ms.apply(this, arguments); try { envoyArrivals(); } catch (e) { /* ok */ } return r; };
 })();
@@ -14628,7 +14749,7 @@ function wonderTurn2() {
       const s = G.proj[id], p = PRJ_BY[id]; if (s.st !== 'done' || !p || p.kind !== 'W') continue;
       const [x, y] = prjTile(p); if (!G.explored[gi(x, y)] || !__obraEnCampo(id, ts) /*[carretas_obras]*/) continue;
       const cx = sx(x) + ts / 2, cy = sy(y) + ts / 2; if (cx < -40 || cy < -40 || cx > ctx.canvas.width / (window.__lq || 1) + 40 || cy > ctx.canvas.height / (window.__lq || 1) + 40) continue;
-      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const VO = window.__vcObra && window.__vcObra(im, ts), w = VO ? VO.w : Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth, ox = VO ? VO.ox * w : 0, oy = VO ? cy + ts * .3 - h * VO.y1 : cy - h * .72; WH.push({ id, cx, cy: VO ? oy + h * .55 : cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); { const a = __obraEnCampo(id, ts); if (a < 1) g.globalAlpha *= a; } /*[carretas_obras]*/ if (VO) g.filter = VO.f; else { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; } g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2 - ox, oy, w, h); g.restore(); }; if (!(VO ? VO.q(ctx, cx, cy + ts * .3, _wd) : window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); if (VO) continue; ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
+      { const im = typeof WON_IMG === 'function' && WON_IMG(id); if (im) { const VO = window.__vcObra && window.__vcObra(im, ts), w = VO ? VO.w * (1 - .36 * Math.max(0, Math.min(1, (ts - 54) / 14))) : Math.max(30, Math.min(190, ts * 1.6)), h = w * im.naturalHeight / im.naturalWidth, ox = VO ? VO.ox * w : 0, oy = VO ? cy + ts * .3 - h * VO.y1 : cy - h * .72; WH.push({ id, cx, cy: VO ? oy + h * .55 : cy - h * .22, r: Math.max(14, w * .45) }); const _wd = g => { g.save(); { const a = __obraEnCampo(id, ts); if (a < 1) g.globalAlpha *= a; } /*[carretas_obras]*/ if (VO) g.filter = VO.f; else { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5; } g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - w / 2 - ox, oy, w, h); g.restore(); }; if (!(VO ? VO.q(ctx, cx, cy + ts * .3, _wd) : window.__bbQ && window.__bbQ(ctx, cx, cy + h * .26, _wd))) _wd(ctx); if (VO) continue; ctx.save(); ctx.fillStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.fillRect(cx - w * .3, cy + h * .26, w * .6, 2); ctx.restore(); continue; } }
       const r = Math.max(10, Math.min(60, ts * .62)); WH.push({ id, cx, cy, r: r + 4 }); const ini = p.n.replace(/^(La |El |Los |Las )/, '').split(/\s+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || p.n[0];
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#17191e'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
       ctx.lineWidth = 2; ctx.strokeStyle = (FACTIONS[s.owner] || {}).color || '#d9a93f'; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = '#d9a93f'; ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, 7); ctx.stroke();
@@ -14795,7 +14916,7 @@ const WON_BLD = { piramides: 'piramides', gran_biblioteca: 'biblioteca_alej', fa
   for (const id in WON_ART) WON_IMG(id);
 })();
 
-const ART2={"city":{"greek_aldea":"img/5457f3ad8d0f0830.webp","greek_pueblo":"img/25279b960a2c9b3c.webp","greek_ciudad":"img/1053c348fa86734e.webp","arab_aldea":"img/d5ef082418f924c6.webp","arab_pueblo":"img/115ea9923e6178c1.webp","arab_ciudad":"img/35c1f3a5a8060a45.webp","maya_aldea":"img/2094a6ec6c7bfe41.webp","maya_pueblo":"img/8e0c1654b01dc874.webp","maya_ciudad":"img/3d06ffecd2e5e5db.webp","industrial_aldea":"img/550f3b6f881a880a.webp","industrial_pueblo":"img/f506dd3a0ff32d08.webp","industrial_ciudad":"img/670c396afd873d5b.webp","mali_aldea":"img/8800854d6ef111e9.webp","mali_pueblo":"img/0cb24defce454b02.webp","mali_ciudad":"img/e5f4df41a050b6d2.webp","mali_gran":"img/6673337a20024913.webp","mali_metro":"img/2219c8a51461d05a.webp"},"mali_bld":{"templo":"img/7d9139aea94d7310.webp","mercado":"img/bf863e19be9d5387.webp","biblioteca":"img/e61675b28b74f443.webp","palacio":"img/2f1bd57518e5fc64.webp"},"bld":{"antig_astillero":"img/4376394281df465c.webp","antig_observatorio":"img/24be537e0695f32d.webp","antig_forja":"img/b0f3a58d70a1436e.webp","antig_piramides":"img/0e4b694d0a2542cd.webp","media_astillero":"img/9ea4ec0776d7208e.webp","media_observatorio":"img/8b6e20d964bc4951.webp","media_forja":"img/da98d9579241ef5a.webp","media_piramides":"img/aa10acb25e22384e.webp","industrial_astillero":"img/16db13f14d46101f.webp","industrial_observatorio":"img/91e207ba53b8ab8d.webp","industrial_forja":"img/9c9886c5a3a14904.webp","industrial_piramides":"img/cbd1ed5ced5337f2.webp"},"terr":{"grass1":["img/2f238273232c596e.webp",0.5182],"grass2":["img/c60cef988722663c.webp",0.4955],"grass3":["img/7b094976c2b7b674.webp",0.5182],"wheat":["img/c4d347627a6d432c.webp",0.5182],"farm":["img/6a6185660a892bd1.webp",0.5182],"forest1":["img/5499d2b827f7833f.webp",0.5091],"forest2":["img/74a6d8e2f8efb32d.webp",0.5182],"jungle":["img/cb9c9509984651e6.webp",0.5364],"hills1":["img/dc0d93da0be2ed39.webp",0.5],"mount1":["img/290b5036875d2528.webp",0.5],"mount2":["img/5a5cab57c96e79b7.webp",0.5091],"mount3":["img/01e729fff29655e0.webp",0.5],"dunes":["img/4dd4c57263d6d999.webp",0.5],"mesa":["img/b8f796d70d8ecd2f.webp",0.5],"snow1":["img/1ab38884a35b9776.webp",0.4864],"snow2":["img/7dda98f2acee1808.webp",0.4909],"snow3":["img/2693fd1a9928db06.webp",0.4864],"swamp1":["img/75bb4eeed40c1f02.webp",0.4864],"coast":["img/c880cd3ba5721de3.webp",0.4909],"ocean":["img/21e5ad0aed9eba81.webp",0.4864]},"imp":{"cereal":["img/07a92a294b5f79b1.webp",0.4989],"plantacion":["img/2223dcdca7f02c92.webp",0.4977],"vinedo":["img/94606a06bbbc7f78.webp",0.4989],"olivar":["img/937629cbc594cb69.webp",0.4955],"mina":["img/2725f3af241dd744.webp",0.5011],"cantera":["img/72f11aa48677e856.webp",0.5],"aserradero":["img/38bac6f0ccf7ff83.webp",0.4808],"ganado":["img/81d279b8edbd1d79.webp",0.5],"pesca":["img/fc2a4c2f1d980ef8.webp",0.4898],"petroleo":["img/45f60918689e4adf.webp",0.5],"fuerte":["img/69dca19b02bb8417.webp",0.5011],"torre":["img/3e9f6b039e3b0f16.webp",0.5],"ferrocarril":["img/9062bc163f0a1d84.webp",0.4808],"aeropuerto":["img/4c9753417b2bbc28.webp",0.5],"presa":["img/d02433b4d97cf88e.webp",0.5011],"camino":["img/aade74cc8c9d404c.webp",0.4752]},"road":{"rectaJ":["img/56203c90f8a2cbea.webp",0.5182],"rectaI":["img/16b2f8514441c5f1.webp",0.5194],"curva1":["img/97f3467b284581d6.webp",0.5205],"curva2":["img/57a6d08982270434.webp",0.516],"tierra_c1":["img/b0248b3eecdf16ba.webp",0.5023],"tierra_c2":["img/71ab334246487054.webp",0.5046],"T1":["img/9f0eb69ab36bb1c9.webp",0.5],"T2":["img/214f2cce63ed5fa3.webp",0.5011],"T3":["img/56f4585322ab60bd.webp",0.5045],"T4":["img/d795c27eb01c608f.webp",0.5057],"cruce":["img/c7a88de196c6b832.webp",0.5057],"fin":["img/90ea263bc2d8251e.webp",0.5045],"puenteJ":["img/939d43deb3125ee6.webp",0.492],"puenteI":["img/7e33efadb66bf272.webp",0.492],"tierraJ":["img/5082ab674bee2e6f.webp",0.492],"piedraJ":["img/fb13fb79d172b924.webp",0.4943]},"col":[["img/04071c4d224d4fcd.webp",0.7398],["img/8f574dcf70ed7713.webp",0.7157],["img/8aa80665ccfe5820.webp",0.8101],["img/8bfec5b78f9fb207.webp",0.7947],["img/60d4b9869eef43a3.webp",0.9079]],"plq":{"greek":"img/129a98fda3a4a495.webp","arab":"img/adb3ae8fa4753a2c.webp","maya":"img/c9d3d9b5a988ffca.webp","industrial":"img/b8c74f02c29a7436.webp"},"ldr":{"ldr_isabel_fernando":"img/a9c143f8e82c9abd.webp","ldr_bayaceto":"img/17ca9391b74a4395.webp","ldr_hongzhi":"img/fb128fe2f07943a6.webp","ldr_federico3":"img/6fcc51f9d10dfc6a.webp","ldr_ahuizotl":"img/fde68316f6877e46.webp","ldr_eskender":"img/6874b514493030fc.webp","ldr_sikandar":"img/a3a2ff4bd92ad4c0.webp","ldr_carlos8":"img/c7025e41ef7cc42f.webp","ldr_enrique7":"img/dc73ea6668cb3f95.webp","ldr_yoshitane":"img/bf3d0d2c62109f5b.webp","ldr_inocencio8":"img/fc9a9b26268c2759.webp","ldr_patriarca":"img/0854c710ba40397d.webp","ldr_qaitbay":"img/b568f3cdb9c4f536.webp","ldr_nabucodonosor":"img/a6aeceff80647082.webp","ldr_le_thanh_tong":"img/84be97c0e90fbe4d.webp","ldr_ivan3":"img/5bb33a087ba825a6.webp","ldr_seongjong":"img/cb4aedcb4b075100.webp","ldr_juan2":"img/80432337fda033bd.webp","ldr_casimiro4":"img/b7229fa51b64a4d8.webp","ldr_guillermo":"img/ea0da271f61dbdb8.webp","ldr_washington":"img/2d62396f26ea7e93.webp","ldr_pedro2":"img/946a2cacfc2e1b6f.webp","ldr_mali_mansa":"img/a4f35364735aa460.webp","ldr_mali_reina":"img/0e29a84b40175695.webp","ldr_mali_sabio":"img/ff956abd95bbddc0.webp","ldr_mali_guerrero":"img/7ed451775c5b8d0e.webp"}};
+const ART2={"city":{"greek_aldea":"img/5457f3ad8d0f0830.webp","greek_pueblo":"img/25279b960a2c9b3c.webp","greek_ciudad":"img/1053c348fa86734e.webp","arab_aldea":"img/d5ef082418f924c6.webp","arab_pueblo":"img/115ea9923e6178c1.webp","arab_ciudad":"img/35c1f3a5a8060a45.webp","maya_aldea":"img/2094a6ec6c7bfe41.webp","maya_pueblo":"img/8e0c1654b01dc874.webp","maya_ciudad":"img/3d06ffecd2e5e5db.webp","industrial_aldea":"img/550f3b6f881a880a.webp","industrial_pueblo":"img/f506dd3a0ff32d08.webp","industrial_ciudad":"img/670c396afd873d5b.webp","mali_aldea":"img/8800854d6ef111e9.webp","mali_pueblo":"img/0cb24defce454b02.webp","mali_ciudad":"img/e5f4df41a050b6d2.webp","mali_gran":"img/6673337a20024913.webp","mali_metro":"img/2219c8a51461d05a.webp"},"mali_bld":{"templo":"img/7d9139aea94d7310.webp","mercado":"img/bf863e19be9d5387.webp","biblioteca":"img/e61675b28b74f443.webp","palacio":"img/2f1bd57518e5fc64.webp"},"bld":{"antig_astillero":"img/4376394281df465c.webp","antig_observatorio":"img/24be537e0695f32d.webp","antig_forja":"img/b0f3a58d70a1436e.webp","antig_piramides":"img/0e4b694d0a2542cd.webp","media_astillero":"img/9ea4ec0776d7208e.webp","media_observatorio":"img/8b6e20d964bc4951.webp","media_forja":"img/da98d9579241ef5a.webp","media_piramides":"img/aa10acb25e22384e.webp","industrial_astillero":"img/16db13f14d46101f.webp","industrial_observatorio":"img/91e207ba53b8ab8d.webp","industrial_forja":"img/9c9886c5a3a14904.webp","industrial_piramides":"img/cbd1ed5ced5337f2.webp"},"terr":{"grass1":["img/2f238273232c596e.webp",0.5182],"grass2":["img/c60cef988722663c.webp",0.4955],"grass3":["img/7b094976c2b7b674.webp",0.5182],"wheat":["img/c4d347627a6d432c.webp",0.5182],"farm":["img/6a6185660a892bd1.webp",0.5182],"forest1":["img/5499d2b827f7833f.webp",0.5091],"forest2":["img/74a6d8e2f8efb32d.webp",0.5182],"jungle":["img/cb9c9509984651e6.webp",0.5364],"hills1":["img/dc0d93da0be2ed39.webp",0.5],"mount1":["img/290b5036875d2528.webp",0.5],"mount2":["img/5a5cab57c96e79b7.webp",0.5091],"mount3":["img/01e729fff29655e0.webp",0.5],"dunes":["img/4dd4c57263d6d999.webp",0.5],"mesa":["img/b8f796d70d8ecd2f.webp",0.5],"snow1":["img/1ab38884a35b9776.webp",0.4864],"snow2":["img/7dda98f2acee1808.webp",0.4909],"snow3":["img/2693fd1a9928db06.webp",0.4864],"swamp1":["img/75bb4eeed40c1f02.webp",0.4864],"coast":["img/c880cd3ba5721de3.webp",0.4909],"ocean":["img/21e5ad0aed9eba81.webp",0.4864]},"imp":{"cereal":["img/07a92a294b5f79b1.webp",0.4989],"plantacion":["img/2223dcdca7f02c92.webp",0.4977],"vinedo":["img/94606a06bbbc7f78.webp",0.4989],"olivar":["img/937629cbc594cb69.webp",0.4955],"mina":["img/2725f3af241dd744.webp",0.5011],"cantera":["img/72f11aa48677e856.webp",0.5],"aserradero":["img/38bac6f0ccf7ff83.webp",0.4808],"ganado":["img/81d279b8edbd1d79.webp",0.5],"pesca":["img/fc2a4c2f1d980ef8.webp",0.4898],"petroleo":["img/45f60918689e4adf.webp",0.5],"fuerte":["img/69dca19b02bb8417.webp",0.5011],"torre":["img/3e9f6b039e3b0f16.webp",0.5],"ferrocarril":["img/9062bc163f0a1d84.webp",0.4808],"aeropuerto":["img/4c9753417b2bbc28.webp",0.5],"presa":["img/d02433b4d97cf88e.webp",0.5011],"camino":["img/aade74cc8c9d404c.webp",0.4752]},"road":{"rectaJ":["img/56203c90f8a2cbea.webp",0.5182],"rectaI":["img/16b2f8514441c5f1.webp",0.5194],"curva1":["img/97f3467b284581d6.webp",0.5205],"curva2":["img/57a6d08982270434.webp",0.516],"tierra_c1":["img/b0248b3eecdf16ba.webp",0.5023],"tierra_c2":["img/71ab334246487054.webp",0.5046],"T1":["img/9f0eb69ab36bb1c9.webp",0.5],"T2":["img/214f2cce63ed5fa3.webp",0.5011],"T3":["img/56f4585322ab60bd.webp",0.5045],"T4":["img/d795c27eb01c608f.webp",0.5057],"cruce":["img/c7a88de196c6b832.webp",0.5057],"fin":["img/90ea263bc2d8251e.webp",0.5045],"puenteJ":["img/939d43deb3125ee6.webp",0.492],"puenteI":["img/7e33efadb66bf272.webp",0.492],"tierraJ":["img/5082ab674bee2e6f.webp",0.492],"piedraJ":["img/fb13fb79d172b924.webp",0.4943]},"col":[["img/04071c4d224d4fcd.webp",0.7398],["img/8f574dcf70ed7713.webp",0.7157],["img/8aa80665ccfe5820.webp",0.8101],["img/8bfec5b78f9fb207.webp",0.7947],["img/60d4b9869eef43a3.webp",0.9079]],"plq":{"greek":"img/129a98fda3a4a495.webp","arab":"img/adb3ae8fa4753a2c.webp","maya":"img/c9d3d9b5a988ffca.webp","industrial":"img/b8c74f02c29a7436.webp"},"ldr":{"ldr_isabel_fernando":"img/a9c143f8e82c9abd.webp","ldr_bayaceto":"img/17ca9391b74a4395.webp","ldr_hongzhi":"img/fb128fe2f07943a6.webp","ldr_federico3":"img/6fcc51f9d10dfc6a.webp","ldr_ahuizotl":"img/fde68316f6877e46.webp","ldr_eskender":"img/6874b514493030fc.webp","ldr_sikandar":"img/a3a2ff4bd92ad4c0.webp","ldr_carlos8":"img/c7025e41ef7cc42f.webp","ldr_enrique7":"img/dc73ea6668cb3f95.webp","ldr_yoshitane":"img/bf3d0d2c62109f5b.webp","ldr_inocencio8":"img/fc9a9b26268c2759.webp","ldr_patriarca":"img/0854c710ba40397d.webp","ldr_qaitbay":"img/b568f3cdb9c4f536.webp","ldr_nabucodonosor":"img/a6aeceff80647082.webp","ldr_le_thanh_tong":"img/84be97c0e90fbe4d.webp","ldr_ivan3":"img/5bb33a087ba825a6.webp","ldr_seongjong":"img/cb4aedcb4b075100.webp","ldr_juan2":"img/80432337fda033bd.webp","ldr_casimiro4":"img/b7229fa51b64a4d8.webp","ldr_guillermo":"img/ea0da271f61dbdb8.webp","ldr_washington":"img/2d62396f26ea7e93.webp","ldr_brasil2":"arte/ldr_brasil2.webp","ldr_pedro2":"img/946a2cacfc2e1b6f.webp","ldr_mali_mansa":"img/a4f35364735aa460.webp","ldr_mali_reina":"img/0e29a84b40175695.webp","ldr_mali_sabio":"img/ff956abd95bbddc0.webp","ldr_mali_guerrero":"img/7ed451775c5b8d0e.webp"}};
 
 /* Segunda tanda de arte (art2_data.js): ciudades por cultura y de Malí, edificios, terrenos, mejoras, caminos, colonias, placas y retratos. */
 'use strict';
@@ -15486,7 +15607,7 @@ function lootButtons(u, row) {
     g.putImageData(d, 0, 0); c.complete = true; c.naturalWidth = w; c.naturalHeight = h; return c;
   }
   const tryClean = (o) => { if (o.done) return; const im = o.im; if (im && im.complete && im.naturalWidth) { try { const c = clean(im); if (c) { o.im = c; o.done = true; } } catch (e) { o.done = true; } } };
-  setInterval(() => { try { for (const t in SPR3_IMG) for (const o of SPR3_IMG[t]) tryClean(o); } catch (e) { /* ok */ } }, 700);
+  setInterval(() => { try { const t0 = performance.now(); for (const t in SPR3_IMG) for (const o of SPR3_IMG[t]) { if (performance.now() - t0 > 10) return; tryClean(o); } } catch (e) { /* ok */ } }, 700);
 })();
 
 // ====== variantes de mapa: carreteras de lámina + recursos y mejoras desde las láminas ======
@@ -15577,20 +15698,22 @@ function lootButtons(u, row) {
     }
     g.putImageData(im, 0, 0); return (DT[k] = c);
   }
+  window.__N1prep = () => Object.keys(SPEC).map((k, i) => DT[k] ? null : __encarga('detalle', { k }, i).then((r) => { if (DT[k]) return; const c = __lz(); c.width = c.height = PS; c.getContext('2d').putImageData(new ImageData(r.px, PS, PS), 0, 0); DT[k] = c; }));
   window.__N1detail = detail; window.__N1KEY = k => ({ [T.GRASS]: 'grass', [T.PLAINS]: 'grass', [T.FOREST]: 'forest', [T.JUNGLE]: 'jungle', [T.HILLS]: 'hills', [T.MOUNTAIN]: 'mountain', [T.DESERT]: 'desert', [T.TUNDRA]: 'snow', [T.SNOW]: 'snow' })[k];
   const KEY = { [T.GRASS]: 'grass', [T.PLAINS]: 'grass', [T.FOREST]: 'forest', [T.JUNGLE]: 'jungle', [T.HILLS]: 'hills', [T.MOUNTAIN]: 'mountain', [T.DESERT]: 'desert', [T.TUNDRA]: 'snow', [T.SNOW]: 'snow' };
   const BLEND = { grass: 'overlay', forest: 'overlay', jungle: 'overlay', hills: 'overlay', desert: 'overlay', mountain: 'soft-light', snow: 'soft-light' };
   const OFF = { cv: null, k: {} };
+  function __sueltaDet() { const t = performance.now(); let n = 0; for (const k in OFF.k) if (t - (OFF.k[k].t || t) > 15000 && (UI.cam.ts < 12 || OFF.k[k].t < OFF.u - 50)) { const E = OFF.k[k]; E.m.width = E.c.width = 0; delete OFF.k[k]; } else n++; if (n) setTimeout(__sueltaDet, 15000); }
   function drawDetail(ctx, x0, y0, x1, y1, sx, sy, ts) {
-    if (ts < 12) return;
+    if (ts < 12 || __enVacio) return;
     const nx = x1 - x0 + 1, ny = y1 - y0 + 1, dpr = window.devicePixelRatio || 1, VW = Math.ceil(nx * ts * dpr), VH = Math.ceil(ny * ts * dpr);
     const kinds = {}; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * MAP_W + x; if (!isExplored(i)) continue; const kk = KEY[G.terrain[i]]; if (kk) (kinds[kk] = kinds[kk] || []).push(x - x0, y - y0); }
     const k = Math.min(1, (ts - 12) / 22), tile = Math.min(ts * 3.2, 150) * dpr;   // a zoom cercano el detalle no se estira: el suelo sigue nítido
     const bl = Math.round(ts * dpr * .22), F = bl >= 12 ? 4 : bl >= 6 ? 2 : 1, mw = Math.ceil(VW / F), mh = Math.ceil(VH / F), px = ((sx(x0) * dpr) % tile + tile) % tile, py = ((sy(y0) * dpr) % tile + tile) % tile;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
     for (const kk in kinds) {
-      const L = kinds[kk], E = OFF.k[kk] || (OFF.k[kk] = { m: Object.assign(document.createElement('canvas'), { id: 'n1-m' }), c: Object.assign(document.createElement('canvas'), { id: 'n1-c' }) }); let hh = L.length; for (let q = 0; q < L.length; q++) hh = (Math.imul(hh, 31) + L[q]) | 0;
-      const mk = [nx, ny, VW, VH, F, bl, hh, __gpuEp].join(), ck = mk + '|' + px + '|' + py + '|' + tile, cv = E.c;
+      const L = kinds[kk], E = OFF.k[kk] || (setTimeout(__sueltaDet, 15000), OFF.k[kk] = { m: Object.assign(document.createElement('canvas'), { id: 'n1-m' }), c: Object.assign(document.createElement('canvas'), { id: 'n1-c' }) }); let hh = L.length; for (let q = 0; q < L.length; q++) hh = (Math.imul(hh, 31) + L[q]) | 0;
+      const mk = [nx, ny, VW, VH, F, bl, hh, __gpuEp].join(), ck = mk + '|' + px + '|' + py + '|' + tile, cv = E.c; E.t = OFF.u = performance.now();
       if (E.ck !== ck) {
         if (E.mk !== mk) {
           // máscara suave: 4 px por casilla, escalada con interpolación para que el cambio de terreno sea gradual
@@ -15625,8 +15748,12 @@ function lootButtons(u, row) {
       const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), sat = mx ? (mx - mn) / mx : 0;
       const ground = sat < .55 && (d[i + 1] >= d[i + 2]) ? 1 : 0;   // verde/ocre/hierba, no madera roja ni piedra gris azulada
       const hard = (k === 'mina' || k === 'aserradero')/*mej_coh*/, edge = Math.max(0, Math.min(1, (dd - (hard ? .8 : .5)) / (hard ? .2 : .45)));   // minas y aserraderos: peana menos borrada, se ven nítidos
-      d[i + 3] = Math.round(d[i + 3] * (1 - Math.pow(edge, hard ? 1 : .8) * (ground ? (hard ? .85 : 1) : (hard ? .35 : .5))));
+      d[i + 3] = Math.round(d[i + 3] * (1 - Math.pow(edge, hard ? 1 : .8) * (ground ? (hard ? .85 : 1) : (hard ? .35 : .22 /*[asiento]*/))));
     }
+    { const M = new Uint8Array(W * H), L = Math.max(4, Math.round(W * .022)); /* [asiento] */
+      for (let q = 0; q < W * H; q++) { const i = q * 4, l = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11, mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (d[i + 3] > 70 && (l < 74 || mx - mn < 34 || d[i] > d[i + 1] * 1.22)) M[q] = 1; }
+      for (let y = H - 1; y > 0; y--) for (let x = W - 1; x > 0; x--) { const q = y * W + x, i = q * 4; if (!d[i + 3]) continue; let n = 0; if (!M[q]) for (let e = 1; e <= L; e++) { const xx = x - e, yy = y - (e >> 1); if (xx < 0 || yy < 0) break; if (M[yy * W + xx]) n++; }
+        const u = x / W * .6 + y / H * .4, luz = (1.07 - .2 * Math.max(0, Math.min(1, (u - .2) / .7))) * (1 - .46 * Math.min(1, n / L * 2)); d[i] *= luz; d[i + 1] *= luz; d[i + 2] *= luz; } }
     g.putImageData(id, 0, 0);
     // contacto con el suelo: se tiñe un poco con el color medio del terreno de esa casilla
     const col = (typeof TERRAIN !== 'undefined' && TERRAIN[t]) ? TERRAIN[t].col : '#8a7a50'; g.globalCompositeOperation = 'source-atop'; g.globalAlpha = (k === 'mina' || k === 'aserradero') ? .08 : .22; g.fillStyle = col; g.fillRect(0, 0, W, H);
@@ -15658,7 +15785,7 @@ function lootButtons(u, row) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * MAP_W + x; if (!isExplored(i)) continue; const k = pieceKey(i); if (k) list.push([x, y, k, G.terrain[i]]); }
     ctx.save(); ctx.imageSmoothingQuality = 'high';
     for (const [x, y, k, t] of list) {
-      const mjc = k === 'mina' && window.__mjImg && window.__mjImg('mina'); let c = mjc || fused(k, t); if (!c) continue; if (k === 'aserradero' && window.__mjTone) c = window.__mjTone(c); const w = ts * 1.55 * ((window.N1V && window.N1V.pieces) || 1) * (/^colonia/.test(k) ? 1.35 : mjc ? .5 : (k === 'mina' || k === 'aserradero') ? .84 : 1), ox = 0, oy = 0;   /* mejoras_laminas */   /* bloque 14: minas y aserraderos más pequeños */   // la colonia es un poblado: algo mayor que una mina o una granja
+      const mjc = k === 'mina' && window.__mjImg && window.__mjImg('mina'); let c = mjc || fused(k, t); if (!c) continue; if (k === 'aserradero' && window.__mjTone) c = window.__mjTone(c); const w = ts * 1.55 * ((window.N1V && window.N1V.pieces) || 1) * (/^colonia/.test(k) ? 1.35 : k === 'ganado' ? 1.25 : mjc ? .5 : (k === 'mina' || k === 'aserradero') ? .84 : 1), ox = 0, oy = 0;   /* mejoras_laminas */   /* bloque 14: minas y aserraderos más pequeños */   // la colonia es un poblado: algo mayor que una mina o una granja
       const h = w * c.height / c.width, cx = sx(x) + ts / 2 + ox, cyy = sy(y) + ts * .55 + oy;
       ctx.fillStyle = 'rgba(20,14,6,.18)'; ctx.beginPath(); ctx.ellipse(cx, cyy + ts * .06, w * .30, ts * .17, 0, 0, 7); ctx.fill();
       const hard = false && (k === 'mina' || k === 'aserradero') && !(window.__vcPila && window.__vcPila(ts));   /* mejoras_laminas: sin realce */ /* [pulido4] */ if (hard && window.__p4hard) { const m = __p4hard(c, Math.max(2, ts * .05) * c.width / w); ctx.drawImage(m.c, cx - w / 2 - m.p * w / c.width, cyy - h * (ART2.imp[k][1] || .5) - m.p * h / c.height, w * m.c.width / c.width, h * m.c.height / c.height); continue; }
@@ -15756,7 +15883,7 @@ function lootButtons(u, row) {
   window.__cleanSprite = clean;
   const limpia = (ms) => { const t = performance.now(); try { for (const k in UNEW_IMG) { const L = UNEW_IMG[k]; for (let i = 0; i < L.length; i++) { const im = L[i]; if (im && !done.has(im) && im.complete && im.naturalWidth) { const c = clean(im); done.add(c); L[i] = c; if (performance.now() - t > ms) return true; } } } } catch (e) { /* ok */ } return false; };
   const turno = () => setTimeout(turno, limpia(10) ? 40 : 400); setTimeout(turno, 400);
-  setTimeout(() => { const o = window.initAfterLoad; if (typeof o === 'function') window.initAfterLoad = function () { limpia(1e9); return o.apply(this, arguments); }; }, 0);   // al entrar en la partida, todas limpias
+  setTimeout(() => { const o = window.initAfterLoad; if (typeof o === 'function') window.initAfterLoad = __paso(function* () { limpia(1e9); return (yield* __gi(o, this, arguments)); }); }, 0);   // al entrar en la partida, todas limpias
 })();
 
 // ====== estilo de mapa por defecto: N1 variante F3 (relieve marcado, color vivo y frío, carreteras finas) ======
@@ -17839,7 +17966,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
   function lamina(type) {
     const L = typeof UNEW_IMG !== 'undefined' && (UNEW_IMG[type] || UNEW_IMG[{ obus: 'canon_campo' }[type]]); if (!L) return null;
     const front = L[0], back = L[1] || L[0]; if (!front.complete || !front.naturalWidth) return null;
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
     const seed = 1 + [...type].reduce((a, ch) => a + ch.charCodeAt(0), 0), era = ERA_SKY(type);
     if (SEA(type)) { if (!seaPaint(g)) return null; afloat(g, front, W * .5, H * .9, H * .84); }
     else if (AIR(type)) { sky(g, seed, era); fig(g, front, W * .52, H * .78, H * .62, 0); if (type !== 'icbm') fig(g, front, W * .2, H * .42, H * .26, .25); }
@@ -17854,7 +17981,8 @@ const COVER_IMG="img/850f22f934236222.jpg";
   window.lam13 = lamina;
   function fill() {
     const L = Object.keys(UNITS).filter((k) => !HIST_IMG['u_' + k]); let left = 0, q = 0;
-    const una = () => { const t = performance.now(); while (q < L.length) { const k = L[q++]; if (HIST_IMG['u_' + k]) continue; const d = lamina(k); if (d) HIST_IMG['u_' + k] = d; else if (UNEW_IMG[k] || k === 'obus') left++; if (performance.now() - t > 8) return setTimeout(una, 30); }
+    const una = () => { const t = performance.now(); if (q < L.length && t - __uAct < 900 && (fill.t0 = fill.t0 || t) > t - 20000) return setTimeout(una, 300);   /* [lienzo] */
+      while (q < L.length) { const k = L[q++]; if (HIST_IMG['u_' + k]) continue; const d = lamina(k); if (d) HIST_IMG['u_' + k] = d; else if (UNEW_IMG[k] || k === 'obus') left++; if (performance.now() - t > 8) return setTimeout(una, 30); }
       if (left) setTimeout(fill, 800); else { try { _icoCache = {}; } catch (e) { } UI.dirty = true; } };
     una();
   }
@@ -18370,7 +18498,7 @@ if (typeof ART2 !== "undefined") Object.assign(ART2.imp, {
   function colonyFix() { if (!G.imp) return; const I = G.imp, n = I.length; for (let i = 0; i < n; i++) if (I[i] === 4) { const o = G.tileOwner[i]; if (o >= 0 && (G.tileCity[i] >= 0 || o !== G.impOwner[i])) { if (G.cmap.has(i)) continue; const t = G.terrain[i]; G.imp[i] = 7; if (__cH(G.impOwner[i]) && __cH(o) && G.__playT != null) note(G.human, "A colony has ended up inside your borders: it is now a resource site.", i % MAP_W, (i / MAP_W) | 0); G.impOwner[i] = o; } } }
   // las fronteras crecen con la ciudad: se recalculan cuando cambia el tamaño o los edificios
   const _cc = computeCity; computeCity = function (c) { const r = _cc.apply(this, arguments); try { const k = c.size + ':' + Object.keys(c.bld || {}).length + ':' + (c.__t0 >= 0 ? Math.min(6, (G.turn - c.__t0) >> 3) : 6); if (c.__bk !== k) { c.__bk = k; G.__terrDirty = 1; } } catch (e) { } return r; };
-  const _et = endTurn; endTurn = function () { if (G && G.__playT == null) G.__playT = G.turn; const fr = () => { if (G && G.__terrDirty) { G.__terrDirty = 0; try { computeTerritory(); colonyFix(); } catch (e) { console.error('fronteras', e); } } }; fr(); const r = _et.apply(this, arguments); fr(); return r; };
+  const _et = endTurn; endTurn = __paso(function* () { if (G && G.__playT == null) G.__playT = G.turn; const fr = () => { if (G && G.__terrDirty) { G.__terrDirty = 0; try { computeTerritory(); colonyFix(); } catch (e) { console.error('fronteras', e); } } }; fr(); const r = (yield* __gi(_et, this, arguments)); fr(); return r; });
 })();
 
 /* Bloque 23 · correcciones manuales de coordenadas reales (nombre → [lon, lat]) que prevalecen sobre las listas de partida */
@@ -19605,7 +19733,7 @@ function formImg(owner, type) { const k = formClass(type); if (k < 0) return nul
       const s = G.proj[id], p = PRJ_BY[id]; if (!p || p.kind !== 'W' || s.st !== 'done') continue;
       const [x, y] = prjTile(p), i = gi(x, y), o = G.tileOwner[i], suya = s.cid != null && G.cities.some(c => c.id === s.cid && c.owner === s.owner);
       if (o >= 0 && o !== s.owner && !suya) {
-        const old = s.owner; s.owner = o; s.held = true; s.cid = __obraCiudad(o, p);
+        const old = s.owner; if (s.hizo == null) s.hizo = old; s.owner = o; s.held = true; s.cid = __obraCiudad(o, p);
         if (!quiet) {
           if (__cH(o)) note(G.human, `${p.n} is now inside your borders: it is yours and you enjoy its effects!`, x, y);
           else if (__cH(old)) note(G.human, `You have lost ${p.n}: its lands now belong to ${FACTIONS[o].name}.`, x, y);
@@ -19967,7 +20095,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l68c";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l69";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -20318,12 +20446,12 @@ window.IMP_VERSION="24l68c";window.IMP_FORM={"action": "https://docs.google.com/
 
   function flush(gm) {
     const c = layer(), g = BB.g, dpr = window.devicePixelRatio || 1;
-    BB.hits = [];
+    BB.hits = []; BB.pr = gm ? (x, y) => proj(gm, x, y) : null;   /* [ladera] */
     if (!gm || !BB.on) { if (window.__FXH) window.__FXH.off(); if (c.width) { c.width = 0; c.height = 0; c.style.width = c.style.height = '0px'; } return; }
     const cw = Math.round(gm.W * dpr), ch = Math.round(gm.H * dpr);
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     c.style.left = gm.L + 'px'; c.style.top = gm.T + 'px'; c.style.width = gm.W + 'px'; c.style.height = gm.H + 'px';
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+    g.__vuelta = (g.__vuelta || 0) + 1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
     try { aro(g, gm, dpr); } catch (e) { }
     const __fx = window.__FXH ? window.__FXH.begin(gm, cw, ch, dpr) : null;
     const items = [];
@@ -20332,9 +20460,10 @@ window.IMP_VERSION="24l68c";window.IMP_FORM={"action": "https://docs.google.com/
       const q = proj(gm, ax + 10, ay), s = Math.hypot(q[0] - p[0], q[1] - p[1]) / 10;
       if (!(s > 0)) continue;
       const a = fade(gm, ay + (window.__panY || 0)); if (a <= .01) continue; if (it.hit && (p[0] < -it.hit.w * s * 1.5 || p[0] > gm.W + it.hit.w * s * 1.5)) continue;   /* solo lo que se ve */
-      items.push({ it, x: p[0], y: p[1], s, a });
+      const l = it.pisa && window.__ladera ? __ladera(it, ax, ay) : null; it.alto = l && l[2] ? 1 : 0;   /* [ladera] */
+      items.push({ it, x: p[0], y: p[1] - (l ? l[0] * s : 0), o: p[1] + ((l ? l[1] : 0) + (it.dz || 0)) * s, s, a });
     }
-    items.sort((A, B) => ((A.it.top || 0) - (B.it.top || 0)) || ((A.y + (A.it.dz || 0) * A.s) - (B.y + (B.it.dz || 0) * B.s)) || (A.it.n - B.it.n));   // de atrás adelante
+    items.sort((A, B) => ((A.it.top || 0) - (B.it.top || 0)) || (A.o - B.o) || (A.it.n - B.it.n));   // de atrás adelante
     window.__bbFlat = 1;
     try {
       for (const o of items) {
@@ -20347,6 +20476,7 @@ window.IMP_VERSION="24l68c";window.IMP_FORM={"action": "https://docs.google.com/
     } finally { window.__bbFlat = 0; if (__fx) __fx.end(); }
   }
 
+  BB.inclina = () => { const gm = geom(); if (!gm || !gm.M) return 1; const x = gm.W / 2, y = gm.H * .6, a = proj(gm, x, y - 20), b = proj(gm, x, y + 20), c = proj(gm, x + 20, y), d = proj(gm, x - 20, y); return (b[1] - a[1]) / (c[0] - d[0]); };   /* [ladera] */
   BB.vuelca = function () { const gm = geom(); if (!BB.lastOn || !active(gm)) return; BB.sig = gm.tf + gm.tilt + gm.W + 'x' + gm.H; flush(gm); };   /* [campo_vivo] */
   // ciclo de dibujo: se abre la cola antes y se vuelca en la capa después
   const _draw = draw;
@@ -20671,8 +20801,8 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
   // partida nueva: se ofrece sola si en este navegador aún no se ha hecho ni saltado
   if (typeof initAfterLoad === 'function') {
     const _ia = initAfterLoad;
-    initAfterLoad = function (fresh) {
-      const r = _ia.apply(this, arguments);
+    initAfterLoad = __paso(function* (fresh) {
+      const r = (yield* __gi(_ia, this, arguments));
       try {
         if (G) G.tut = -1;   // no arrancar el tutorial antiguo
         let seen = null; try { seen = localStorage.getItem('imp.guia'); } catch (e) { }
@@ -20681,9 +20811,10 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         else if (!fresh && G.guia && G.guia.on) setTimeout(() => start(false), 1200);
       } catch (e) { }
       return r;
-    };
+    });
   }
   // Ayuda y Menú: botón para (re)empezar la guía
+  window.__guiaYa = () => { closeModal(); start(true); };
   function addBtn(id, inside, text) {
     try {
       if (!G || hum() == null || $(id)) return;
@@ -21055,7 +21186,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         e === 0 ? M(it.contact, 1 + i, 'contactos') : e === 1 ? M(it.mkt, 1 + i, 'mkts') : M(it.socios, Math.min(6, 1 + i + ((e - 2) >> 1)), 'socios')];
       r.dip = [M(it.amigos, Math.min(5, 1 + i + (e >> 2)), 'amigos'),
         (e >= 2 && i === 2) ? M(it.ally, 1, 'ally')
-          : (e === 0 || !hasWriting(f)) ? I(it.paz, 8 + 4 * i, paz) : M(it.emb, Math.min(4, 1 + (i >> 1) + Math.floor(e / 4)), 'emb')];
+          : (e === 0 || !hasWriting(f)) ? I(it.paz, (8 + 4 * i) * (G.difficulty >= 2 && G.difficulty <= 4 ? 2 : 1), paz) : M(it.emb, Math.min(4, 1 + (i >> 1) + Math.floor(e / 4)), 'emb')];
       r.fe = [M(it.devotas, Math.min(6, 2 + i + (e >> 2)), 'devotas'),
         (e <= 1 || i === 0) ? M(it.sacer, 1 + i, 'sacer') : M(it.conv, Math.min(4, (i >> 1) + 1 + Math.floor((e - 2) / 3)), 'conv')];
       return r;
@@ -21145,7 +21276,7 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
         r.hitos = done;
         const g = r.last ? grandOf(era, r.stage) : null;
         if (g) { r.items.forEach(x => { if (!x.ok) { x.ok = true; x.t += ' — ' + TX.grand + TX.path[g].toLowerCase(); } }); r.via = g; }
-        else if (done.length) {
+        else if (done.length && !METAS.sinAtajo(era, r.stage)) {
           const fj = new Map(r.items.map((x, i) => [x, METAS.fijo(era, r.stage, i)])), bad = r.items.filter(x => !x.ok).sort((a, b) => fj.get(b) - fj.get(a) || a.have / a.need - b.have / b.need);
           let n = Math.min(done.length, bad.length);
           if (n && n === bad.length && !r.items.some(x => x.ok)) n--;   // al menos un requisito tiene que cumplirse por mérito propio
@@ -21297,15 +21428,15 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     };
     // aviso (una vez por ciudad y nivel de demanda) cuando a una ciudad del jugador le faltan lujos
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try {
         const h = G.human; if (h < 0 || G.over) return r; G.luxWarn = G.luxWarn || {};
         const v = luxVal(h);
         for (const c of G.cities) { if (c.owner !== h) continue; const d = demand(c); if (!d || v >= d) continue; const k = c.id + ':' + d; if (G.luxWarn[k]) continue; G.luxWarn[k] = 1; note(h, TX.missN.replace('{c}', c.name).replace('{n}', d).replace('{h}', v), c.x, c.y); break; }
       } catch (e) { }
       return r;
-    };
+    });
     // la IA valora más los lujos que le faltan para sus ciudades
     if (typeof tradeAssess === 'function') {
       const _ta = tradeAssess;
@@ -22012,7 +22143,9 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     ['hierro', { res: ['hierro'], t: L('Armadura de gala', 'Ceremonial armour'), d: L('Forjada con el hierro de tus minas para el desfile de la guardia.', 'Forged from the iron of your mines for the guard\'s parade.') }],
     ['piedra', { res: ['piedra'], t: L('Estatua de mármol', 'Marble statue'), d: L('Una sabia con su rollo, labrada por los escultores de tus canteras.', 'A woman scholar with her scroll, carved by the sculptors of your quarries.') }],
     ['salitre', { res: ['salitre'], t: L('Cañón de bronce ornamental', 'Ornamental bronze cannon'), d: L('El salitre de la pólvora también sirve para las salvas de honor.', 'Saltpetre for gunpowder also fires salutes of honour.') }],
-    ['carbon', { res: ['carbon', 'petroleo'], t: L('Maqueta de máquina de vapor', 'Model steam engine'), d: L('Una maqueta de latón celebra la fuerza del carbón.', 'A brass model celebrates the power of coal.') }],
+    ['petroleo', { res: ['petroleo'], t: L('Maqueta de torre de petróleo', 'Model oil derrick'), d: L('Torre de latón y un frasco del crudo que mueve los motores del reino.', 'A brass derrick and a flask of the crude that drives the realm\'s engines.') }],
+    ['uranio', { res: ['uranio'], t: L('Cristal de uranio', 'Uranium glass'), d: L('Jarrón y copas teñidos con uranio: brillan en verde bajo la luz ultravioleta.', 'A vase and goblets coloured with uranium: they glow green under ultraviolet light.') }],
+    ['carbon', { res: ['carbon'], t: L('Maqueta de máquina de vapor', 'Model steam engine'), d: L('Una maqueta de latón celebra la fuerza del carbón.', 'A brass model celebrates the power of coal.') }],
   ];
   const palRank = f => { const W = palaceWings(f), t = W.reduce((a, w) => a + w.lv, 0); return RANKS.filter(r => t >= r[0]).length - 1; };
   // cada pieza: { k (lámina HIST_IMG) | url, obj (recorte de PAL_OBJ), t, s, txt, on: 'wall' | 'floor' }
@@ -22032,11 +22165,11 @@ body.movil #guia{left:8px;right:auto;width:min(380px,52vw);top:auto;bottom:8px;m
     }
     else if (id === 'capilla') {
       for (const k of Object.keys(G.wonders || {})) { const c = G.cities.find(x => x.id === G.wonders[k]); if (!c || c.owner !== f || !BUILDINGS[k]) continue; out.push(Object.assign(wonArt(k), { t: BUILDINGS[k].n, s: c.name, txt: BUILDINGS[k].desc || '', on: 'wall' })); }
-      for (const pid of Object.keys(G.proj || {})) { const s = G.proj[pid], p = typeof PRJ_BY !== 'undefined' && PRJ_BY[pid]; if (!s || s.st !== 'done' || s.owner !== f || !p) continue; out.push(Object.assign(wonArt(pid), { t: p.n, s: L('Gran obra', 'Great work'), txt: p.d || '', on: 'wall' })); }
+      for (const pid of Object.keys(G.proj || {})) { const s = G.proj[pid], p = typeof PRJ_BY !== 'undefined' && PRJ_BY[pid]; if (!s || s.st !== 'done' || s.owner !== f || !p || (s.hist && p.wp && (window.__expDe || {})[pid] !== FACTIONS[f].key)) continue; out.push(Object.assign(wonArt(pid), { t: p.n, s: L('Gran obra', 'Great work'), txt: p.d || '', on: 'wall' })); }
       const tp = factionCities(f).filter(c => c.bld.templo); if (tp.length) out.push({ k: 'b_templo', t: L('Capilla real', 'Royal chapel'), s: L(`${tp.length} ${tp.length === 1 ? 'templo' : 'templos'} en tu reino`, `${tp.length} ${tp.length === 1 ? 'temple' : 'temples'} in your realm`), txt: tp.map(c => c.name).join(', '), on: 'floor', img: 1, url: ART + 'pz_candelabro.webp' });
     }
     else if (id === 'tesoros') {
-      for (const [k, tz] of TZS) if (tz.res.some(r => hasRes(f, r))) { const r = tz.res.find(x => hasRes(f, x)); out.push({ url: ART + 'tz_' + k + '.webp', t: tz.t, s: L(`De tu ${RES[r] ? RES[r].n.toLowerCase() : r}`, `From your ${RES[r] ? RES[r].n.toLowerCase() : r}`), txt: tz.d + ' ' + resOrigin(f, r), on: 'floor', img: 1 }); }
+      for (const [k, tz] of TZS) if (tz.res.some(r => hasRes(f, r))) { const r = tz.res.find(x => hasRes(f, x)); out.push({ url: ART + 'tz_' + k + '.webp', res: r, t: tz.t, s: L(`De tu ${RES[r] ? RES[r].n.toLowerCase() : r}`, `From your ${RES[r] ? RES[r].n.toLowerCase() : r}`), txt: tz.d + ' ' + resOrigin(f, r), on: 'floor', img: 1 }); }
       P.items.forEach((it, i) => out.push({ k: it.art, t: it.title, s: it.from ? (it.from + (it.yr ? ' · ' + it.yr : '')) : (it.kind === 'war' ? L('Campo de batalla', 'Battlefield') : it.kind === 'disaster' ? L('Entre escombros', 'From the rubble') : L('Ruinas antiguas', 'Ancient ruins')),
       txt: it.from ? L(`Hallado en ${it.from}.`, `Found at ${it.from}.`) : '', on: 'floor', obj: POOL.tesoros[(hs(it.art) + i) % POOL.tesoros.length] }));
     }
@@ -22564,13 +22697,217 @@ ${P} .p5-pg{position:absolute;z-index:2;left:var(--c);bottom:16px;transform:tran
     centerOn(x, y); UI.dirty = true; refreshPanel();
   });
   { const st = document.createElement('style'), P = '#modal-box .pl5'; st.id = 'pl5-ruinas-css'; st.textContent = `
-${P} .p5-seg{flex:1 0 100%;display:flex;gap:0}${P} .p5-seg .btn{flex:1;border-radius:0!important}${P} .p5-seg .btn:first-child{border-radius:6px 0 0 6px!important}${P} .p5-seg .btn:last-child{border-radius:0 6px 6px 0!important}
+${P} .p5-seg{flex:1 0 100%;display:flex;gap:0}${P} .p5-seg .btn{flex:1;min-height:44px!important;border-radius:0!important}${P} .p5-seg .btn:first-child{border-radius:6px 0 0 6px!important}${P} .p5-seg .btn:last-child{border-radius:0 6px 6px 0!important}
 ${P} .p5-seg .btn.on{background:#3a2d12!important;border-color:#c9a85c!important;color:#f3e0ab!important}
 ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter,"Segoe UI",sans-serif!important;letter-spacing:0!important;text-transform:none!important}
 #panel .ru-card h3{margin-bottom:2px}#panel .ru-u{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:10px;width:100%;margin-top:6px;padding:4px 10px 4px 4px;border:1px solid #3a3426;border-radius:6px;background:#ffffff08}
 #panel .ru-u:hover,#panel .ru-u:focus-visible{border-color:#c9a85c;background:#c9a85c1c}#panel .ru-u canvas{width:46px;height:38px;border-radius:4px;object-fit:cover}
 #panel .ru-u b{display:block;font-weight:500;color:#f1e6cb}#panel .ru-u small{display:block;font-size:13px;color:#a39a82}#panel .ru-u em{font-style:normal;color:#e8d5a0;white-space:nowrap}#panel .ru-u.va{border-color:#5f7d45;cursor:default}#panel .ru-u.va em{color:#b4da90}`; document.head.appendChild(st); }
   /* [/ruinas_palacio] */
+
+  /* [jardines_palacio] Jardines nuevos y recursos nuevos en el palacio (Hugo, 27-dic: «pon los recursos nuevos en palacio, sobre todo mejora el aspecto de los jardines»).
+     - Cada cultivo tiene su arriate (jd_*, todos con la misma base) en uno de los 18 sitios del césped; los altos, detrás. El ganado pasta en la pradera de abajo, a su talla.
+     - Dos fondos con el mismo trazado: pal_jardin5 (casa señorial, niveles 0 a 2) y pal_jardin5_4 (gran palacio, 3 y 4). Todo cabe en una página.
+     - Petróleo y uranio tienen pieza propia en el gabinete de tesoros; la ficha enseña la figura que el recurso tiene en el campo (rs_*).
+     Usa datos de [palacio_pleno] y va detrás de [ruinas_palacio]. En móvil sigue el jardín de antes. */
+  // arriates sobre los dos céspedes: [x, base, ancho] en % del fondo; el orden es el de llenado, del paseo hacia fuera
+  const CUADRO = [[36.8, 78.5, 12.6], [63.2, 78.5, 12.6], [27, 65.2, 12], [73, 65.2, 12], [23.6, 78.2, 12.6], [76.4, 78.2, 12.6], [13.6, 65.2, 12], [86.4, 65.2, 12], [40, 51, 9.6], [60, 51, 9.6],
+    [29.6, 51, 9.6], [70.4, 51, 9.6], [10, 78.2, 12.6], [90, 78.2, 12.6], [19.2, 51, 9.6], [80.8, 51, 9.6], [8.8, 51, 9.6], [91.2, 51, 9.6]];
+  // de más alto a más bajo
+  const ALTO = ['maiz', 'azucar', 'pimienta', 'incienso', 'nuez', 'cacao', 'madera', 'seda', 'clavo', 'vino', 'especias', 'tabaco', 'algodon', 'trigo', 'arroz', 'cafe', 'te'];
+  // ganado, agua y estatua: sitio fijo, para que nada cambie de lugar cuando llega un recurso nuevo
+  const PRADO = { caballos: [9.5, 96, 9.8], ovejas: [22.5, 92, 7], pieles: [31, 97, 6], cerdos: [38.8, 92.5, 5.6], marfil: [90, 98, 10.6], reses: [77.5, 93, 7.2], pesca: [64.6, 97.5, 13], atun: [64.6, 97.5, 13], ballenas: [50, 47.2, 5.6], piedra: [50, 97.5, 4] };
+  const fondoJ = () => `url(arte/pal_jardin5${curLv >= 3 ? '_4' : ''}.webp)`;
+  // la fuente está siempre en el centro de la plazoleta y crece con los acueductos: pozo, dos tazas, gran fuente
+  const FUENTE = [0, 11.4, 11.8, 14.4], fuenteDe = f => { const cs = factionCities(f), a = cs.filter(c => c.bld.acueducto); const n = a.length >= 4 ? 3 : a.length ? 2 : 1, cap = (capitalOf(f) || cs[0] || {}).name;
+    return { url: ART + 'fu_' + n + '.webp', on: 'fuente', nf: n, t: [L('Fuente del pozo', 'Well fountain'), L('Fuente de dos tazas', 'Two-tier fountain'), L('Gran fuente', 'Grand fountain')][n - 1],
+      s: a.length ? L(`${a.length} ${a.length === 1 ? 'acueducto' : 'acueductos'} en tu reino`, `${a.length} ${a.length === 1 ? 'aqueduct' : 'aqueducts'} in your realm`) : cap ? L(`Agua del pozo de ${cap}`, `Water from the well of ${cap}`) : L('Agua de manantial', 'Spring water'),
+      txt: [L('Con tu primer acueducto se levantará una fuente mayor.', 'Your first aqueduct will bring a larger fountain.'), L('El agua llega por tu acueducto. Con cuatro, será una gran fuente de mármol.', 'The water comes from your aqueduct. With four it becomes a grand marble fountain.'), L('El agua de tus acueductos salta en el centro del jardín.', 'The water of your aqueducts leaps at the heart of the garden.')][n - 1] }; };
+  // el arco de rosas florece mientras más de la mitad de las ciudades no tengan descontentos
+  const arcoDe = f => { const cs = factionCities(f), n = cs.filter(c => { try { return !cityHappiness(c).u; } catch (e) { return false; } }).length; return cs.length && n * 2 > cs.length ? { url: ART + 'fu_4.webp', on: 'arco', t: L('Arco de rosas', 'Rose arch'), s: L(`${n} de ${cs.length} ${cs.length === 1 ? 'ciudad' : 'ciudades'} sin descontento`, `${n} of ${cs.length} ${cs.length === 1 ? 'city' : 'cities'} with no unrest`), txt: L('Florece mientras tu pueblo vive contento.', 'It blooms while your people live content.') } : null; };
+  const _piecesJ = piecesOf;
+  piecesOf = function (w, f) {
+    const out = _piecesJ.apply(this, arguments);
+    if (w.id === 'jardines' && pleno()) for (const p of out) p.url = p.url.replace(ART + 'j_', ART + 'jd_');
+    if (w.id === 'jardines' && pleno()) out.push(...[fuenteDe(f), arcoDe(f)].filter(Boolean));
+    return out;
+  };
+  const _colocaJ = coloca;
+  coloca = function (id, pcs) {
+    if (id !== 'jardines') return _colocaJ.apply(this, arguments);
+    const P = [], pl = []; pcs.forEach((p, i) => { if (p.on === 'planta') pl.push(i); else { const s = p.on === 'fuente' ? [50, 66.6, FUENTE[p.nf]] : p.on === 'arco' ? [50, 85.4, 11] : PRADO[p.res]; if (s) P.push({ i, x: s[0], y: s[1], w: s[2], t: 's' }); } });
+    const sl = CUADRO.slice(0, pl.length).sort((a, b) => a[1] - b[1] || a[0] - b[0]), al = i => { const k = ALTO.indexOf(pcs[i].res); return k < 0 ? 99 : k; };
+    pl.sort((a, b) => al(a) - al(b)).forEach((i, j) => { const s = sl[j]; if (s) P.push({ i, x: s[0], y: s[1], w: s[2], t: 's' }); });
+    return [P];
+  };
+  const _cuelgaJ = cuelga;
+  cuelga = function (pcs, q) {
+    if (curRoom !== 'jardines') return _cuelgaJ.apply(this, arguments);
+    const [lo, hi] = visto(), x = Math.max(lo + q.w / 2, Math.min(hi - q.w / 2, q.x)), at = `style="left:${x}%;top:${q.y}%;width:${q.w}%;z-index:${Math.round(q.y)}"`;
+    const pc = pcs[q.i]; return `<button class="p5-pz s on-${pc.on}${q.i === selPiece ? ' sel' : ''}" data-pc="${q.i}" ${at}><img src="${pc.url}" alt=""><span class="cap">${pc.t}</span></button>`;
+  };
+  const _escenaJ = escena;
+  escena = function () {
+    const h = _escenaJ.apply(this, arguments);
+    return curRoom === 'jardines' ? h.replace(/background-image:url\([^)]*\)(,url\([^)]*\))*/g, 'background-image:' + fondoJ()) : h.replace('url(arte/pal_jardines.webp)', 'url(arte/pal_jardin5.webp)');
+  };
+  // la ficha enseña, en una esquina de la lámina, la figura del recurso tal como se ve en el campo
+  const RS = new Set('algodon arroz atun azucar ballenas cacao cafe carbon clavo especias hierro incienso madera maiz marfil nuez oro petroleo piedra pieles pimienta plata porcelana salitre seda tabaco te trigo uranio vino'.split(' '));
+  const _cartelaJ = cartela;
+  cartela = function (pc) { const h = _cartelaJ.apply(this, arguments); return pc && pc.res && RS.has(pc.res) ? h.replace('<div class="im">', `<div class="im"><img class="p5-rs" src="${ART}rs_${pc.res}.webp" alt="">`) : h; };
+  { const st = document.createElement('style'), P = '#modal-box .pl5'; st.id = 'pl5-jardines-css'; st.textContent = `
+${P} .r-jardines .p5-pz.s{filter:drop-shadow(3px 4px 3px rgba(24,18,0,.42))}
+${P} .r-jardines .p5-pz.s:hover,${P} .r-jardines .p5-pz.s.sel,${P} .r-jardines .p5-pz.s:focus-visible{filter:drop-shadow(0 0 5px #ffe9a8) drop-shadow(3px 4px 3px rgba(24,18,0,.42))}
+${P} .r-jardines .p5-pz.on-animal{filter:none}${P} .r-jardines .p5-pz.on-animal:hover,${P} .r-jardines .p5-pz.on-animal.sel{filter:drop-shadow(0 0 5px #ffe9a8)}
+${P} .r-jardines .p5-pz.on-animal::before{content:'';position:absolute;left:2%;right:-12%;bottom:-5%;height:24%;background:radial-gradient(closest-side,rgba(10,14,0,.8),rgba(10,14,0,.42) 60%,transparent);transform:skewX(24deg)}
+${P} .r-jardines .p5-pz.on-animal img{position:relative}
+${P} .p5-pza .im>.p5-rs{left:auto;top:auto;right:0;bottom:0;transform:none;width:54px;height:54px;padding:4px;box-sizing:border-box;border:1px solid #6b5a30;border-radius:6px;background:#0f110ccc}`; document.head.appendChild(st); }
+  // ---------- cada sala enseña lo conseguido en el mapa (Hugo, 27-dic: «el jardín muestra lo que ya has conseguido en el mapa… ídem para cada sala del palacio») ----------
+  // Biblioteca, trofeos y capilla: fondo pal_<sala>5 (niveles 0 a 2) y pal_<sala>5_4 (3 y 4), los dos con los mismos huecos.
+  const NUEVA = new Set(['saber', 'trofeos', 'capilla']);
+  // un objeto por familia de saber (sb_<n>), en su hornacina; aparece con la primera técnica
+  const SABER = [
+    [L('Tablilla y punzón', 'Tablet and stylus'), 'lenguaje escritura'], [L('Sílex y vasija', 'Flint and pot'), 'herramientas alfareria'], [L('El arado', 'The plough'), 'agricultura domesticacion pastoreo rueda agronomia'], [L('Bronce y hierro', 'Bronze and iron'), 'bronce metalurgia amalgama'],
+    [L('El arte de navegar', 'The art of sailing'), 'balsas remo navegacion construccion_naval navio'], [L('Filosofía', 'Philosophy'), 'mito filosofia humanismo ilustracion'], [L('Los números', 'Numbers'), 'matematicas calculo'], [L('La balanza del comercio', 'The scales of trade'), 'comercio gremios banca mercantilismo capitalismo'],
+    [L('Construir', 'Building'), 'construccion arquitectura ingenieria esclusas'], [L('Castillos y bastiones', 'Castles and bastions'), 'fortificacion asedio feudalismo castillos bastiones'], [L('Esfera armilar', 'Armillary sphere'), 'astronomia'], [L('Leyes y manuscritos', 'Laws and manuscripts'), 'derecho monasterios teologia universidades reforma'],
+    [L('Globo y brújula', 'Globe and compass'), 'cartografia brujula geografia correo'], [L('La imprenta', 'The printing press'), 'imprenta'], [L('La botica', 'The apothecary'), 'medicina inoculacion sanidad antibioticos'], [L('El telescopio', 'The telescope'), 'telescopio metodo fisica_clasica'],
+    [L('Montar a caballo', 'Horsemanship'), 'equitacion estribo arco_largo'], [L('La pólvora', 'Gunpowder'), 'polvora arcabuz artilleria mosquete bayoneta fusil artilleria_rayada'], [L('El reloj', 'The clock'), 'reloj telares'], [L('La máquina de vapor', 'The steam engine'), 'vapor siderurgia ferrocarril buque_vapor industrializacion'],
+    [L('Química', 'Chemistry'), 'quimica petroleo biotecnologia'], [L('Electricidad', 'Electricity'), 'electromagnetismo telegrafo electricidad radio'], [L('El motor y el vuelo', 'Engine and flight'), 'motor aviacion produccion_masa blindados infanteria_mec artilleria_pesada bombardeo marina_moderna'],
+    [L('El átomo y el espacio', 'The atom and space'), 'fisica nuclear electronica radar computacion cohetes satelites internet robotica renovables inteligencia_artificial']].map(q => [q[0], q[1].split(' ')]);
+  const HORN = [18.7, 27.7, 36.65, 45.6, 54.6, 63.4, 72.3, 81.05], BALDA = [36.4, 54.3, 72.2];
+  // trofeos (tr_<n>): [nombre, tropas, x, base, ancho, alto máximo]; cada clase de tropa tiene su pedestal
+  const TROF = [
+    [L('Lanzas y escudo', 'Spears and shield'), 'lancero piquero hoplita inmortal impi tercio colono obrero esclavo', 22.7, 47.6, 10, 25], [L('Arcos y ballestas', 'Bows and crossbows'), 'arquero ballestero arquero_largo arquero_kush chu_ko_nu hondero hondero_inca', 36.3, 47.6, 10.4, 25],
+    [L('Espadas y yelmo', 'Swords and helmet'), 'espadachin hombre_armas legionario samurai holkan guerrero_jaguar rajput conquistador jenizaro monje partisano medico', 12.5, 69, 10.4, 19], [L('Silla y sable', 'Saddle and sabre'), 'caballero jinete_arquero jinete_mandinga cosaco carro_guerra elefante', 24.9, 69, 10.4, 19],
+    [L('Armadura de caballero', "Knight's armour"), 'caballero_pesado husar_alado', 49.9, 47.6, 10, 27], [L('Mosquetes y tambor', 'Muskets and drum'), 'mosquetero fusilero granadero casaca_roja granadero_guardia fusilero_adua francotirador paracaidista infanteria_mec', 37.3, 69, 10.8, 19],
+    [L('Artillería tomada', 'Captured artillery'), 'canon canon_campo catapulta fundibulo obus icbm maquinaria', 49.7, 69, 11, 19], [L('Mascarón de proa', "Ship's figurehead"), 'carabela galeon fragata coca trirreme barco_tortuga nave_diplomatica nave_expedicion', 62, 69, 10, 19],
+    [L('Timón y campana', 'Helm and bell'), 'vapor destructor crucero portaaviones sub_nuc', 74.3, 69, 10.4, 19], [L('Bastón de mando', 'Baton of command'), 'general almirante diplomatico', 63.4, 47.6, 10.4, 23],
+    [L('Bandera pirata', 'Pirate flag'), 'pir_galera pir_drakkar pir_junco pir_galeota pir_coca pir_bergantin pir_lancha', 76.8, 47.6, 10.4, 25], [L('Hélice y oruga', 'Propeller and track'), 'tanque panzer mech caza bombardero dron', 86.5, 69, 10.6, 19]].map(q => [q[0], q[1].split(' '), ...q.slice(2)]);
+  const familia = k => { const i = TROF.findIndex(q => q[1].includes(k)); if (i >= 0) return i; const U = UNITS[k] || {}; return /^pir_/.test(k) ? 10 : U.kind === 'sea' ? 7 : U.kind === 'air' ? 11 : 2; };
+  // láminas de expediciones con fondo pintado: van enmarcadas; las demás maravillas son maquetas
+  const ESCENA = ['ponce_leon', 'balboa', 'orellana', 'hernando_soto', 'coronado', 'anibal_alpes', 'socorro_viena', 'la_salle', 'balmis'], enmarcada = u => typeof WON_ART !== 'undefined' && ESCENA.some(k => WON_ART[k] === u);
+  const lista = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + L(' y ', ' and ') + a[a.length - 1];
+  const _piezasS = piecesOf;
+  piecesOf = function (w, f) {
+    const id = w.id, P = G.palace || {}; if (!pleno()) return _piezasS.apply(this, arguments);
+    if (id === 'saber') {
+      const own = new Set(techList(f)), T = t => (TECHS[t] || {}).n || t, out = [];
+      SABER.forEach((q, i) => { const mias = q[1].filter(t => own.has(t)); if (i === 23) for (const t of own) if (!SABER.some(z => z[1].includes(t))) mias.push(t); if (!mias.length) return;
+        const d = mias.map(t => DISCOVERERS[t]).filter(Boolean).pop(); out.push({ url: ART + 'sb_' + (i + 1) + '.webp', on: 'obj', sitio: i, t: q[0], s: L(`${mias.length} ${mias.length === 1 ? 'técnica' : 'técnicas'} de ${q[1].length}`, `${mias.length} of ${q[1].length} ${q[1].length === 1 ? 'tech' : 'techs'}`), txt: lista(mias.map(T)) + '.' + (d ? ` ${d.name}${d.years ? ' (' + d.years + ')' : ''}${d.role ? ', ' + d.role : ''}.` : '') }); });
+      return out;
+    }
+    if (id === 'trofeos') {
+      const b = P.beat || {}, C = {}; for (const k in b) if (UNITS[k] && b[k] > 0) (C[familia(k)] = C[familia(k)] || []).push(k);
+      const ks = Object.keys(C), viejo = !ks.length && (P.wins || 0) > 0;   // partidas de antes de contar las bajas por tropa
+      if (viejo) w.items.forEach(it => { C[familia(String(it[0]).replace(/^u_/, ''))] = []; });
+      return Object.keys(C).map(Number).sort((x, y) => x - y).map(i => { const l = C[i].sort((x, y) => b[y] - b[x]), n = l.reduce((a, k) => a + b[k], 0);
+        return { url: ART + 'tr_' + (i + 1) + '.webp', on: 'obj', sitio: i, t: TROF[i][0], s: viejo ? L(`De tus ${P.wins} victorias`, `From your ${P.wins} victories`) : L(`${n} ${n === 1 ? 'vencido' : 'vencidos'}`, `${n} defeated`), txt: l.map(k => `${UNITS[k].n}: ${b[k]}`).join(' · ') }; });
+    }
+    const out = _piezasS.apply(this, arguments);
+    if (id === 'capilla') {
+      const n = factionCities(f).filter(c => c.bld.templo).length, cd = out.findIndex(p => p.on === 'floor'); let v = null; if (cd >= 0) { v = out.splice(cd, 1)[0]; }
+      for (const p of out) { p.maq = !!p.url && !enmarcada(p.url); p.on = 'obra'; }
+      if (v) out.push(Object.assign(v, { on: 'vela', velas: [1, 3, 8, 20, 40, 80].filter(x => n >= x).length, url: ART + 'fu_6.webp', txt: v.txt.split(', ').length > 12 ? v.txt.split(', ').slice(0, 12).join(', ') + L(` y ${n - 12} más.`, ` and ${n - 12} more.`) : v.txt }));
+    } else if (id === 'tesoros') for (const p of out) {
+      if (p.res) p.s = L('Gracias a tu recurso: ', 'Thanks to your resource: ') + (RES[p.res] ? RES[p.res].n.toLowerCase() : p.res);
+      else { const m = /^(un anticuario|an antique dealer)(.*)$/.exec(p.s || ''); if (m) { p.s = L('Comprado a un anticuario', 'Bought from an antique dealer') + m[2]; p.txt = ''; } }
+    }
+    return out;
+  };
+  // galería: el hueco hasta la cuenta del nivel se llena solo con lo hecho: descubridores, técnicas, primeros edificios y vistas de tus ciudades
+  relleno = function (f, out, n, H) {
+    const idk = k => (typeof HIST_ALIAS !== 'undefined' && !HIST_IMG[k] && HIST_ALIAS[k]) || k, ya = new Set(out.concat((H || []).filter(regalo)).map(p => p.k ? idk(p.k) : p.url)), mas = p => { if (out.length >= n || !p.k || !hasArt(p.k) || ya.has(idk(p.k))) return; ya.add(idk(p.k)); out.push(Object.assign({ on: 'wall' }, p)); };
+    const own = techList(f).slice().reverse(), T = t => (TECHS[t] || {}).n || t, cs = factionCities(f), nk = s => 'c_' + (x => PAL_ALIAS[x] || x)(String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim());
+    for (const t of own) { const d = DISCOVERERS[t]; if (d) mas({ k: d.img, t: d.name, s: L('Por tu técnica: ', 'For your tech: ') + T(t), txt: `${d.name} (${d.years}), ${d.role}.`, who: isPerson(d.img) ? 1 : 0 }); }
+    for (const c of cs) mas({ k: nk(c.name), t: L('Vista de ', 'View of ') + c.name, s: L('Ciudad de tu reino', 'City of your realm'), txt: '' });
+    for (const t of own) mas({ k: TECH_ART[t], t: T(t), s: L('Por el saber de tu reino', 'For the learning of your realm'), txt: '' });
+    for (const c of cs) for (const k in c.bld) if (c.bld[k] && BUILDINGS[k]) mas({ k: 'b_' + k, t: BUILDINGS[k].n, s: L('Levantado en ', 'Built in ') + c.name, txt: '' });
+  };
+  const _colocaS = coloca, VELA = [[7.6, 94, 5.6], [92.4, 94, 5.6], [16.2, 64, 4.4], [83.8, 64, 4.4], [21.3, 48.3, 3.7], [78.7, 48.3, 3.7]];
+  // gradas de la capilla: [base, x0, x1, alto máximo, cuántas caben]
+  const GRADA = [[48.2, 25.5, 74.5, 21, 5], [63.6, 20.5, 79.5, 16.5, 6], [79.8, 13, 87, 16.5, 7]];
+  coloca = function (id, pcs) {
+    if (!NUEVA.has(id)) return _colocaS.apply(this, arguments);
+    if (id === 'saber') return [pcs.map((p, i) => ({ i, x: HORN[p.sitio % 8], y: BALDA[Math.floor(p.sitio / 8)], w: 6.7, h: 12.4, t: 'o' }))];
+    if (id === 'trofeos') return [pcs.map((p, i) => { const q = TROF[p.sitio]; return { i, x: q[2], y: q[3], w: q[4], h: q[5], t: 'o' }; })];
+    const ob = [], P = []; let ve = -1; pcs.forEach((p, i) => { if (p.on === 'vela') ve = i; else ob.push(i); });
+    for (let k = 0; k < ob.length || !k; k += 18) { const l = ob.slice(k, k + 18), pg = [], n = l.length, a = Math.min(5, n), c = Math.min(6, n - a); let j = 0;
+      [a, c, n - a - c].forEach((m, g) => { const [y, x0, x1, h] = GRADA[g], paso = Math.min(15, (x1 - x0) / Math.max(1, m)); for (let q = 0; q < m; q++) pg.push({ i: l[j++], x: 50 + (q - (m - 1) / 2) * paso, y, w: Math.min(13, paso * .96), h, t: 'o' }); });
+      if (ve >= 0) VELA.slice(0, pcs[ve].velas).forEach(s => pg.push({ i: ve, x: s[0], y: s[1], w: s[2], h: 40, t: 'o' })); P.push(pg); }
+    return P;
+  };
+  // 'o' = objeto apoyado: cabe en ancho × alto (en % de la lámina 3:2) y se posa por abajo
+  const _cuelgaS = cuelga;
+  cuelga = function (pcs, q) {
+    if (q.t !== 'o') return _cuelgaS.apply(this, arguments);
+    const pc = pcs[q.i], [lo, hi] = visto(), x = Math.max(lo + q.w / 2, Math.min(hi - q.w / 2, q.x)), marco = pc.on === 'obra' && !pc.maq;
+    const im = marco ? `<span class="fr">${pc.url ? `<img src="${pc.url}" alt="">` : `<canvas class="p3-art" data-k="${pc.k}" width="220" height="150"></canvas>`}</span>` : `<img src="${pc.url}" alt="">`;
+    return `<button class="p5-pz o on-${pc.on}${marco ? ' marco' : ''}${q.i === selPiece ? ' sel' : ''}" data-pc="${q.i}" style="left:${x}%;top:${q.y}%;width:${q.w}%;height:${marco ? q.w * 1.02 : q.h}%;z-index:${Math.round(q.y)}">${im}<span class="cap">${pc.t}</span></button>`;
+  };
+  const _escenaS = escena;
+  escena = function () {
+    const h = _escenaS.apply(this, arguments); if (!NUEVA.has(curRoom)) return h;
+    return h.replace(/background-image:url\([^)]*\)(,url\([^)]*\))*/g, `background-image:url(arte/pal_${curRoom}5${curLv >= 3 ? '_4' : ''}.webp)`);
+  };
+  { const st = document.createElement('style'), P = '#modal-box .pl5'; st.id = 'pl5-salas-css'; st.textContent = `
+${P} .p5-pz.o{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:flex-end;justify-content:center;pointer-events:none;background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
+${P} .p5-pz.o>img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;object-position:50% 100%;pointer-events:auto;filter:drop-shadow(3px 4px 3px rgba(24,12,0,.5))}
+${P} .r-saber .p5-pz.o>img,${P} .r-trofeos .p5-pz.o>img,${P} .r-capilla .p5-pz.o:not(.on-vela)>img{width:100%;height:100%}
+${P} .p5-pz.o:hover>img,${P} .p5-pz.o.sel>img,${P} .p5-pz.o:focus-visible>img{filter:drop-shadow(0 0 5px #ffe9a8) drop-shadow(3px 4px 3px rgba(24,12,0,.5))}
+${P} .p5-pz.o.on-vela>img{width:100%}
+${P} .p5-pz.o.marco{display:block}${P} .p5-pz.o .fr{pointer-events:auto;width:100%;height:100%}${P} .p5-pz.o .fr>img{object-fit:cover;padding:0}`; document.head.appendChild(st); }
+  // trono: ninguna ciudad se queda sin estandarte; con más de diez, el último reúne a las demás y lleva su número
+  const ESTAND = [[34.8, 64.4, 4.7], [65.2, 64.4, 4.7], [29.3, 66.2, 5.1], [70.7, 66.2, 5.1], [23.3, 68.3, 5.6], [76.7, 68.3, 5.6], [16.7, 70.6, 6.2], [83.3, 70.6, 6.2], [9.4, 73.2, 6.8], [90.6, 73.2, 6.8]];
+  const _piezasT = piecesOf;
+  piecesOf = function (w, f) {
+    const out = _piezasT.apply(this, arguments); if (w.id !== 'trono' || !pleno()) return out;
+    const cap = capitalOf(f), cs = factionCities(f).slice().sort((a, b) => (b === cap) - (a === cap) || b.size - a.size), solo = cs.length > 10 ? 9 : cs.length, mas = cs.slice(solo), hab = c => c.size * (c.size + 1) * 900, H = n => n.toLocaleString(EN ? 'en-GB' : 'es-ES');
+    const pon = (t, s, txt, num) => ({ banner: 1, on: 'banner', col: FACTIONS[f].color, url: ART + 'pz_estandarte.webp', t, s, txt, num });
+    return out.filter(p => p.on !== 'banner').concat(cs.slice(0, solo).map(c => pon(c.name, (c === cap ? L('Tu capital', 'Your capital') : L('Ciudad de tu reino', 'City of your realm')) + L(` · ~${H(hab(c))} hab.`, ` · pop. ~${H(hab(c))}`), L('Su estandarte cuelga en el salón del trono.', 'Its banner hangs in the throne room.'))),
+      mas.length ? [pon(L(`${mas.length} ciudades más`, `${mas.length} more cities`), L(`~${H(mas.reduce((a, c) => a + hab(c), 0))} hab.`, `Pop. ~${H(mas.reduce((a, c) => a + hab(c), 0))}`), mas.length > 14 ? mas.slice(0, 14).map(c => c.name).join(', ') + L(` y ${mas.length - 14} más.`, ` and ${mas.length - 14} more.`) : lista(mas.map(c => c.name)) + '.', mas.length)] : []);
+  };
+  const _colocaT = coloca;
+  coloca = function (id, pcs) { const P = _colocaT.apply(this, arguments); if (id === 'trono') { let j = 0; for (const pg of P) for (const q of pg) if (pcs[q.i] && pcs[q.i].on === 'banner') { const s = ESTAND[j++ % 10]; q.x = s[0]; q.y = s[1]; q.w = s[2]; } } return P; };
+  // tesoros: junto a «Tesoros» y «Ruinas», las rutas de comercio; un cuadro por pueblo con lo que llega de él (figuras rs_*)
+  let enRutas = false;
+  const figura = k => k === 'venado' ? 'caza_ciervos' : RS.has(k) ? 'rs_' + k : k === 'pesca' || k === 'atun' ? 'jd_pesca' : JG[k] ? 'jd_' + JG[k][1] : null;
+  const rutasDe = f => { const M = new Map(); for (const d of G.deals || []) { if (d.a !== f && d.b !== f) continue; const yo = d.a === f, o = yo ? d.b : d.a, r = M.get(o) || { o, trae: [], lleva: [] }; for (const k of (yo ? d.rb : d.ra) || []) if (!r.trae.includes(k)) r.trae.push(k); for (const k of (yo ? d.ra : d.rb) || []) if (!r.lleva.includes(k)) r.lleva.push(k); if (r.trae.length || r.lleva.length) M.set(o, r); } return [...M.values()].sort((a, b) => b.trae.length - a.trae.length); };
+  const pasa = (a, b, k) => { try { return !resSupply(a, b, k); } catch (e) { return true; } };
+  const _piezasR = piecesOf;
+  piecesOf = function (w, f) {
+    if (!enRutas || w.id !== 'tesoros' || !pleno()) return _piezasR.apply(this, arguments);
+    const N = l => lista(l.map(k => RES[k] ? RES[k].n.toLowerCase() : k));
+    return rutasDe(f).map(r => { const abre = r.trae.some(k => pasa(r.o, f, k)) || r.lleva.some(k => pasa(f, r.o, k)), fig = (r.trae.length ? r.trae : r.lleva).map(figura).filter(Boolean).slice(0, 4);
+      return { on: 'wall', ar: 1.25, ruta: 1, fig, cortada: !abre, t: FACTIONS[r.o].name, s: abre ? L('Ruta de comercio', 'Trade route') : L('Ruta cortada', 'Route cut off'), txt: [r.trae.length ? L('Llega: ', 'Incoming: ') + N(r.trae) + '.' : '', r.lleva.length ? L('Sale: ', 'Outgoing: ') + N(r.lleva) + '.' : ''].filter(Boolean).join(' ') }; });
+  };
+  const figs = pc => `<span class="p5-ruta n${pc.fig.length}${pc.cortada ? ' no' : ''}">${pc.fig.map(u => `<img src="${ART}${u}.webp" alt="">`).join('')}</span>`;
+  const _cuelgaR = cuelga;
+  cuelga = function (pcs, q) {
+    const pc = pcs[q.i], h = _cuelgaR.apply(this, arguments); if (!pc) return h;
+    return pc.ruta ? h.replace(/<span class="fr">.*?<\/span>/, `<span class="fr">${figs(pc)}</span>`) : pc.num ? h.replace('<span class="cap">', `<b class="p5-num">+${pc.num}</b><span class="cap">`) : h;
+  };
+  const _cartelaR = cartela;
+  cartela = function (pc) {
+    if (curRoom === 'tesoros' && enRutas) { if (!pc) return `<div class="p5-pza vac"><p>${L('Aún no comercias con ningún pueblo. Ofrece un trato en Diplomacia.', 'You trade with no one yet. Offer a deal in Diplomacy.')}</p></div>`; if (pc.ruta) return _cartelaR.apply(this, arguments).replace('<div class="im"></div>', `<div class="im">${figs(pc)}</div>`); }
+    return _cartelaR.apply(this, arguments);
+  };
+  const _fichaR = ficha;
+  ficha = function (f) {
+    const h = _fichaR.apply(this, arguments); if (curRoom !== 'tesoros') return h;
+    return (enRutas ? h.replace(/class="btn on" data-ru="(\d)" aria-pressed="true"/, 'class="btn" data-ru="$1" aria-pressed="false"') : h).replace(/(<div class="p5-seg">.*?)<\/div>/, `$1<button class="btn${enRutas ? ' on' : ''}" data-rt="1" aria-pressed="${enRutas}">${L('Rutas', 'Routes')} · ${rutasDe(f).length}</button></div>`);
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#modal-box .pl5 [data-ru],#modal-box .pl5 [data-rt]'); if (!b || (b.dataset.rt && enRutas) || (b.dataset.ru && !enRutas)) return;
+    e.stopPropagation(); sfx('click'); enRutas = !!b.dataset.rt; enRuinas = b.dataset.ru === '1'; selPiece = 0; page = 0; pinta();
+  }, true);
+  { const st = document.createElement('style'), P = '#modal-box .pl5'; st.id = 'pl5-rutas-css'; st.textContent = `
+${P} .p5-num{position:absolute;left:-27%;right:0;top:34%;text-align:center;font:600 calc(var(--w)*.0165)/1 Georgia,serif;color:#fff3cf;text-shadow:0 1px 2px #000,0 0 4px #000;pointer-events:none}
+${P} .p5-seg .btn{padding-left:4px!important;padding-right:4px!important;white-space:nowrap}
+${P} .p5-ruta,${P} .p5-pz .fr>.p5-ruta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(0,1fr);width:100%;height:100%;box-sizing:border-box;padding:4%;gap:2%;background:radial-gradient(ellipse at 50% 40%,#f1e5c8,#cdb78c 75%,#a98f62)}
+${P} .p5-ruta.n1,${P} .p5-pz .fr>.p5-ruta.n1{grid-template-columns:minmax(0,1fr)}${P} .p5-ruta.n3>img:first-child{grid-column:1/3}
+${P} .p5-ruta>img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block}${P} .p5-ruta.no>img{filter:grayscale(1);opacity:.55}
+${P} .p5-pza .im>.p5-ruta{display:grid;width:min(100%,300px);height:min(100%,240px);border:1px solid #8a7038;border-radius:3px}`; document.head.appendChild(st); }
+  /* [/jardines_palacio] */
 
   // ---------- Ciudades: comprar lo que se produce desde la lista ----------
   const _sc = showCities;
@@ -23106,7 +23443,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
           g.drawImage(z, sx(x0), sy(y0), z.width * T, z.height * T); } } catch (e) { g.globalAlpha = 1; }
       if (G.human >= 0) try { drawFogMask(g, x0, y0, x1, y1, sx, sy, T); } catch (e) { }
     }
-    tine(b, getComputedStyle(m).filter);
+    tine(b, window.__mapFiltro || getComputedStyle(m).filter);   /* [lienzo] en el campo ese color ya va dentro del lienzo */
   }
   /* el color de #map (su filtro CSS) se da aquí una sola vez: un filtro sobre un lienzo tan ancho costaría en cada fotograma */
   function tine(b, f) { if (!f || f === 'none') return; const z = RS.z || (RS.z = __lz()); if (z.width !== b.width || z.height !== b.height) { z.width = b.width; z.height = b.height; } const g = z.getContext('2d'); g.globalCompositeOperation = 'copy'; g.filter = f; g.drawImage(b, 0, 0); g.filter = 'none'; const t = RS.base; RS.base = z; RS.z = t; }
@@ -23125,7 +23462,9 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
       });
     } catch (e) { quitaRes(); }
   }
+  VC.base = () => { const m = mapEl(); if (m && ON() && UI.cam.ts >= 56 && !VC.z && !PAN && m.classList.contains('trp')) baseRes(m); };
   function llevaCam(x, y) {
+    VC.tPan = performance.now();   /* [lienzo] */
     const m = mapEl(), ts = UI.cam.ts;
     if (VC.z && VC.zFin) VC.zFin();
     if (!m || !ON() || UI.cam.ts < 56 || !m.classList.contains('trp') || UI.polar) { VC.plega(); UI.cam.x = x; UI.cam.y = y; clampCam(); UI.dirty = true; return; }
@@ -23513,7 +23852,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
   { const p0 = pumpChunks; pumpChunks = function () { p0(); if (GR.queue.length || window.__mov || !(UI.cam.ts >= 24 && UI.cam.ts < 54) || UI.modal || !G) return; if (rocaG !== G) { rocaG = G; ROCA.clear(); NR.clear(); OFR.clear(); } if (GR.listo == null && texReady && SEA.ok) GR.listo = GR.gen || 0;
     for (const k of GR.cache.keys()) { const q = k.slice(k.indexOf(':') + 1); if (k.startsWith('20:') && !NR.has(q.split(',')[1] * 4096 + +q.split(',')[0]) && GR.listo != null && (GR.cache.get(k).__g || 0) >= GR.listo) { const [a, b] = q.split(','); noRoca(a * GR.C, b * GR.C); return; } } }; }
   VC.art = art; VC.roadGeo = roadGeo; /*[paisaje]*/ VC.mtnName = mtnName; VC.roca = (id, luz, x, y, w, h, nieve) => { if (rocaG !== G) { rocaG = G; ROCA.clear(); NR.clear(); OFR.clear(); }
-    const o = ROCA.get(id), of = OFR.get(id); if (o && o.__q >= 64 && of && (of[2] < 0 || of[2] === GR.px)) return o;   // ya hecha con el mejor suelo: nada que buscar
+    const o = ROCA.get(id), of = OFR.get(id); if (o) o.__t = performance.now(); if (o && o.__q >= 64 && of && (of[2] < 0 || of[2] === GR.px)) return o;   // ya hecha con el mejor suelo: nada que buscar
     // si la muestra pisa agua o llano, se toma de al lado, donde el mapa es más montaña: ni ríos ni prados subidos a la ladera
     const ped = (a, b) => { if (b < 0 || b >= MAP_H) return 9; a = nrmX(a); const n = b * MAP_W + a, t = G.terrain[n]; return (isWaterT(t) ? 6 : t === T.MOUNTAIN ? 0 : 1) + noRoca(a, b); };
     let mj = 1e9, ox = 0, oy = 0; if (of && (of[2] < 0 || of[2] === GR.px || GR.queue.length > 2 && performance.now() - of[3] < 900)) {   // con el suelo aún llegando, no se busca otra vez a cada trozo
@@ -23527,7 +23866,9 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     for (const [c, a, b] of P) g.drawImage(c, (a * C - X0) * e, (b * C - Y0) * e, C * e + .6, C * e + .6);
     const nv = nieve > .2 && art(luz.src.replace(/.*\/mr_(\w+)\.webp.*/, 'ms_$1')); if (nieve > .2 && !nv) cv.__q = 0; if (nv) { g.globalAlpha = Math.min(1, nieve * 1.25); g.drawImage(nv, 0, 0, W, H); g.globalAlpha = 1; }
     g.globalCompositeOperation = 'hard-light'; g.drawImage(luz, 0, 0, W, H); g.globalCompositeOperation = 'destination-in'; g.drawImage(luz, 0, 0, W, H);
-    ROCA.delete(id); ROCA.set(id, cv); if (ROCA.size > 500) ROCA.delete(ROCA.keys().next().value); prepMas(t0); return cv; };
+    ROCA.delete(id); ROCA.set(id, cv); cv.__t = t0; if (ROCA.size % 16 === 0 || ROCA.size > 500) { let px = 0; for (const r of ROCA.values()) px += r.width * r.height;
+      if (px > 24e6) for (const [k, r] of [...ROCA].sort((a, b) => a[1].__t - b[1].__t)) { if (px <= 20e6 || t0 - r.__t < 4000) break; ROCA.delete(k); px -= r.width * r.height; } } prepMas(t0); return cv; };
+  VC.suelos = () => { const l = [], v = GR.vis; if (!v) return l; const NX = MAP_W / GR.C; for (let cy = v[2] - 1; cy <= v[3] + 1; cy++) for (let q = v[0] - 1; q <= v[1] + 1; q++) { const c = GR.cache.get(v[4] + ':' + ((q % NX) + NX) % NX + ',' + cy); if (c) l.push(c); } return l; };   /* [lienzo] */
   VC.chunkOf = (a, b) => GR.cache.get(GR.R + ':' + a + ',' + b); VC.pump = pumpChunks; VC.GRq = () => [GR.queue.length, GR.cache.size];
   // clima (niebla, ventisca…): en la vista de campo tapaba el suelo como una sábana blanca; se deja como un velo
   if (typeof drawHazards === 'function') { const _dhz = drawHazards; drawHazards = function (ctx, sx, sy, ts) {
@@ -23626,7 +23967,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
       let RB = R1; if ((CNT[R1] || 0) < CELLS.length) for (const r2 of LV) if ((CNT[r2] || 0) > (CNT[RB] || 0)) RB = r2;
       for (const [cxr, cy, cxw] of CELLS) {
         let c = GR.cache.get(RB + ':' + cxw + ',' + cy); if (!c) for (const r2 of LV) { c = GR.cache.get(r2 + ':' + cxw + ',' + cy); if (c) break; } if (!c) continue;
-        if (!ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = true; ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6); if (window.__cvPais && c.__sot) ctx.drawImage(c.__sot, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);   /*[paisaje]*/
+        if (!ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = true; c.__fija = 0; ctx.drawImage(c, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6); if (window.__cvPais && c.__sot) ctx.drawImage(c.__sot, ox + cxr * C * ts, oy + cy * C * ts, C * ts + .6, C * ts + .6);   /*[paisaje]*/
         for (let yy = cy * C; yy < cy * C + C; yy++) for (let xx = cxr * C; xx < cxr * C + C; xx++) GR.ok.add(yy * 100000 + nrmX(xx));
       }
     }
@@ -23717,7 +24058,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
           o.fillStyle = gr; o.beginPath(); o.arc(0, 0, q[2], 0, 7); o.fill(); o.restore();
         }
       }
-      M.delete(key); M.set(key, c); if (M.size > 90) M.delete(M.keys().next().value);
+      M.delete(key); M.set(key, c); if (M.size > 45) M.delete(M.keys().next().value);
       g.drawImage(c, -wid / 2, -hgt * .94, wid, hgt);
     } catch (e) { plain(); }
   }
@@ -23742,9 +24083,9 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
   // caminos que pueden quedar tapados por los picos de esta casilla: el suyo y el de las casillas de detrás y de los lados
   // (un pico tapa hasta una casilla por encima de su pie)
   function roadNear(x, y) {
-    const own = G.road[gi(x, y)] ? roadGeo(x, y, true) : null, all = own ? own.slice() : [];
+    const own = G.road[gi(x, y)] && !(window.__sendaEn && __sendaEn(gi(x, y))) ? roadGeo(x, y, true) : null, all = own ? own.slice() : [];
     for (const dy of [-1, 0]) for (const dx of [-1, 0, 1]) {
-      if (!dx && !dy) continue; const X = x + dx, Y = y + dy; if (!inB(X, Y) || !G.road[gi(X, Y)]) continue;
+      if (!dx && !dy) continue; const X = x + dx, Y = y + dy; if (!inB(X, Y) || !G.road[gi(X, Y)] || window.__sendaEn && __sendaEn(gi(X, Y))) continue;
       for (const p of roadGeo(X, Y, false)) { const u = p[0] + dx, v = p[1] + dy; if (u > -.5 && u < 1.5 && v > -1.2 && v < 1) all.push([u, v]); }
     }
     const near = all.some(p => p[0] > -.1 && p[0] < 1.1 && p[1] > -.75 && p[1] < 1);
@@ -23798,6 +24139,21 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     g.drawImage = function (im, ...a) { if (im && (__esLz(im) || im instanceof HTMLImageElement) && (im.naturalWidth || im.width) >= 48) im = topFade(im); return di.call(this, im, ...a); };
     try { return f0(g); } finally { if (own) g.drawImage = di; else delete g.drawImage; }
   }
+  /* [ladera] sitio y talla de los picos de una casilla, en casillas: la cuenta de mtnArt, sin pintar */
+  VC.picos = function (xx, y) {
+    const i = y * MAP_W + xx, base = mtnName(xx, y), rr = mulberry32((i * 2246822519 >>> 0) % 1e9 + 29), l = []; let falta = 0;
+    const same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === T.MOUNTAIN; }, nb = (same(1, 0) ? 1 : 0) + (same(-1, 0) ? 1 : 0) + (same(0, 1) ? 1 : 0) + (same(0, -1) ? 1 : 0);
+    const RG = G.road ? roadNear(xx, y) : null, RP = RG && RG.near ? roadPass(RG.all) : null, cnt = (nb >= 2 && rr() < .6) || RP ? 2 : 1;
+    for (let k = 0; k < cnt; k++) {
+      const im = art(base + (1 + Math.floor(rr() * 4))) || art(base + '1'); if (!im) { falta = 1; continue; }
+      let fx = cnt === 1 ? .5 + (rr() - .5) * .2 : (k ? .7 : .3) + (rr() - .5) * .16, fy = cnt === 1 ? .66 + (rr() - .5) * .14 : (k ? .78 : .55) + (rr() - .5) * .1;
+      if (RP) { fx = RP[k][0] + (fx - (k ? .7 : .3)) * .5; fy = RP[k][1] + (fy - (k ? .78 : .55)) * .5; }
+      let w = cnt === 1 ? 2.6 + rr() * .55 : 2 + rr() * .5, h = w * im.naturalHeight / im.naturalWidth; const flip = rr() < .5;
+      if (window.__pasoTallaM) { const q = window.__pasoTallaM(xx, y, xx + fx, y + fy, w, h); if (!q) continue; w = q[0]; h = q[1]; }
+      const luz = mgCol(xx, y) ? art(im.src.replace(/.*\/mt_(\w+)\.webp.*/, 'mr_$1')) : null; if (!luz) falta = 1; l.push({ im, luz, fx, fy, w, h, flip });
+    }
+    return { l, falta };
+  };
   function mtnArt(ctx, i, xx, y, sx, sy, x, ts) {
     const base = mtnName(xx, y), rr = mulberry32((i * 2246822519 >>> 0) % 1e9 + 29), dim = !G.visible[i];
     const same = (dx, dy) => { const yy = y + dy; return yy >= 0 && yy < MAP_H && G.terrain[yy * MAP_W + nrmX(xx + dx)] === T.MOUNTAIN; };
@@ -24067,7 +24423,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
   { const _dtdE = drawTerrainDeco; drawTerrainDeco = function (ctx, t, px, py, ts, x, y) {
     const r = _dtdE.apply(this, arguments);
     try { if (exOn(ts) && x !== undefined) { const xx = nrmX(x), i = y * MAP_W + xx, k = isExplored(i) && exKind(i); if (k) { const c = exCv(i, xx, y, k), P = window.__mjOn && window.__mjOn(k) ? .95 : 1.44, O = (P - 1) / 2;   /* mejoras_laminas: tierra removida del tamaño de la mina */
-      const a0 = ctx.globalAlpha, q0 = ctx.imageSmoothingQuality; ctx.globalAlpha = k === 'cantera' ? .96 : .9; ctx.imageSmoothingQuality = 'high'; try { ctx.drawImage(c, px - O * ts, py - O * ts, P * ts, P * ts); } finally { ctx.globalAlpha = a0; ctx.imageSmoothingQuality = q0; } } } } catch (e) { }
+      const a0 = ctx.globalAlpha, q0 = ctx.imageSmoothingQuality; ctx.globalAlpha = k === 'cantera' ? .96 : .9; ctx.imageSmoothingQuality = 'high'; c.__fija = 0; try { ctx.drawImage(c, px - O * ts, py - O * ts, P * ts, P * ts); } finally { ctx.globalAlpha = a0; ctx.imageSmoothingQuality = q0; } } } } catch (e) { }
     return r;
   }; }
   // figuras pequeñas pintadas a mano (en pie): escombrera, frente de cantera, bloque, peña, pila de troncos, castillete. Luz del noroeste.
@@ -24307,7 +24663,8 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
           const f0 = f; it.f = (g) => paintFig(g, it, tag, f0);
           // la unidad se ordena por delante de los árboles y colinas de su propia casilla (así se ve encima de la colina,
           // no detrás); solo cambia el orden: la figura se pinta en el mismo sitio
-          if (tag.kind === 'unit') { it.sh = tag.ts * .16; it.ay += it.sh; it.mv = () => { const a = animOf(tag.u); return a ? [a.dx * tag.ts, a.dy * tag.ts] : null; }; }
+          if (tag.kind === 'unit' && ['land', 'civil'].includes((UNITS[tag.u.type] || {}).kind)) { it.pisa = 1; it.cam = [UI.cam.x, UI.cam.y, UI.cam.ts]; }   /* [ladera] */
+          if (tag.kind === 'unit') { it.sh = tag.ts * .16; it.ay += it.sh; const lado = window.__ladeado && window.__ladeado(it, tag.u, tag.ts); it.mv = () => { const a = animOf(tag.u); if (lado) return lado(a); return a ? [a.dx * tag.ts, a.dy * tag.ts] : null; };   /* [ladera] */ }
         }
       }
       return ok;
@@ -24375,23 +24732,33 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     const key = [E, u === UI.sel ? 1 + (UI.blink & 1) : 0, u.hp, ts.toFixed(2), z.toFixed(2), u.owner, u.type].join(); let c = SPN.get(u.id); const n = now();
     const k2 = [E, u === UI.sel ? 1 + (UI.blink & 1) : 0, u.hp, u.owner, u.type].join(), q2 = c && c.ts ? ts / c.ts : 0;   /* [fluidez] */
     if (c && (c.key === key && n < c.hasta || c.k2 === k2 && q2 > .6 && q2 < 1.5 && (c.ts !== ts ? n - c.hecho < 250 : n < c.hasta && n - c.hecho < 900 && Math.abs(z / c.z0 - 1) < .12))) { c.x = it.ax - c.ox * q2; c.y = by - c.oy * q2; c.w = c.ow * q2; c.h = c.oh * q2; c.z = c.L[0].width / c.w; return c; }
+    { const tf = Math.round(g.__vuelta || 0); if (SPN.vt !== tf) { SPN.vt = tf; SPN.n = 0; } if (c && ++SPN.n > (n - c.hecho > 700 ? 4 : 1) && c.ts && q2 > .6 && q2 < 1.5) { c.x = it.ax - c.ox * q2; c.y = by - c.oy * q2; c.w = c.ow * q2; c.h = c.oh * q2; c.z = c.L[0].width / c.w; VC.vivo = Math.max(VC.vivo || 0, n + 60); return c; } }   /* [lienzo] uno por fotograma; los demás esperan con el dibujo que tienen */
     if (!c) { if (SPN.size > 40) SPN.clear(); SPN.set(u.id, c = { L: [0, 1, 2, 3].map(() => __lz()) }); }
-    const nuevo = c.key !== key; if (c.E !== E) c.fin = n + 280; c.E = E; c.key = key; const W = Math.ceil(ts * 2.7 * z), H = Math.ceil(ts * 2.5 * z), px = W / 2, py = Math.ceil(ts * 2.1 * z);
-    const lim = (k) => { const l = c.L[k]; if (l.width !== W || l.height !== H) { l.width = W; l.height = H; } const q = l.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.filter = 'none'; q.globalAlpha = 1; q.clearRect(0, 0, W, H); l.__limpia = 1; return q; };
+    const nuevo = c.key !== key; if (c.E !== E) c.fin = n + 280; c.E = E; c.key = key; const W = Math.ceil(ts * (/^(porta|destr|cruc|vapor)/.test(E) ? 4.6 : 3.4) * z), H = Math.ceil(ts * 2.5 * z), WT = W, HT = H, Wb = Math.ceil(W * .4), Hb = Math.ceil(H * .4), px = W / 2, py = Math.ceil(ts * 2.1 * z);
+    const lim = (k) => { const l = c.L[k], W = k > 1 ? Wb : WT, H = k > 1 ? Hb : HT; if (l.width !== W || l.height !== H) { l.width = W; l.height = H; } const q = l.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.filter = 'none'; q.globalAlpha = 1; q.clearRect(0, 0, W, H); l.__limpia = 1; return q; };
     const s = lim(0); s.imageSmoothingQuality = 'high'; s.setTransform(z, 0, 0, z, px - it.ax * z, py - by * z); f0(s);
-    const pasa = (k, f) => { const q = lim(k); q.filter = f; q.drawImage(c.L[0], 0, 0); q.filter = 'none'; };
+    const pasa = (k, f) => { const q = lim(k); q.filter = f; q.drawImage(c.L[0], 0, 0, q.canvas.width, q.canvas.height); q.filter = 'none'; };
     pasa(1, 'sepia(.1) saturate(.9) brightness(.97)');
-    if (nuevo || n >= c.fin) { pasa(2, 'blur(' + (1.2 * z).toFixed(1) + 'px) brightness(.55) saturate(.55)'); pasa(3, 'blur(' + (.8 * z).toFixed(1) + 'px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'); }
+    if (nuevo || n >= c.fin) { pasa(2, 'blur(' + (.48 * z).toFixed(2) + 'px) brightness(.55) saturate(.55)'); pasa(3, 'blur(' + (.32 * z).toFixed(2) + 'px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'); }
     c.hasta = n < c.fin ? 0 : n + 4000; c.x = it.ax - px / z; c.y = by - py / z; c.w = W / z; c.h = H / z; c.z = z; c.k2 = k2; c.z0 = z; c.ts = ts; c.hecho = n; c.ox = px / z; c.oy = py / z; c.ow = c.w; c.oh = c.h; return c;
   }
+  /* [barcos_rumbo] rumbo en octavos de vuelta (0 este, 2 norte, 4 oeste, 6 sur): el barco vira pasando por las diagonales, nunca de un salto */
+  const OCT = new Map(), OCTV = { e: 0, ne: 1, n: 2, nw: 3, w: 4, sw: 5, s: 6, se: 7 };
+  function octavo(u) {
+    const tm = now(), a = animOf(u), dx = a ? a.dir : 0, dy = a ? a.dirY : 0; let o = dx || dy ? OCTV[(dy < 0 ? 'n' : dy > 0 ? 's' : '') + (dx > 0 ? 'e' : dx < 0 ? 'w' : '')] : OCTV[u.face || 'e'], r = OCT.get(u.id); if (o == null) o = 0;
+    if (!r || tm - r.t > 1500) { if (OCT.size > 300) OCT.clear(); OCT.set(u.id, r = { o, t: tm }); r.l = o > 2 && o < 6 ? -1 : 1; }
+    let d = ((o - r.o) % 8 + 12) % 8 - 4; const p = Math.max(0, tm - r.t) / 95; r.t = tm; r.o = Math.abs(d) <= p ? o : ((r.o + Math.sign(d) * p) % 8 + 8) % 8; if (r.o !== o && window.__VC) __VC.vivo = tm + 90;
+    const k = Math.round(r.o) % 8; if (k !== 2 && k !== 6) r.l = k > 2 && k < 6 ? -1 : 1; r.v = [-1, 1, 0, 1, -1, 2, 3, 2][k]; r.k = k; return r;
+  }
+  window.__octavo = octavo;
   function shipDraw(g, it, f0, ts, t, ph) {
     /* [barcos_campo] */
-    const uB = window.__anU, rB = rumbo(uB, now()), f9 = f0; f0 = (h) => { const F = uB.face, R = window.__rumbo; uB.face = 'e'; window.__rumbo = 1; try { return f9(h); } finally { uB.face = F; window.__rumbo = R; } };
-    { const y = it.ay - (it.sh || 0), lz = naveLz(g, it, uB, f0, ts, y); g.translate(it.ax, y); g.transform(rB.x, Math.abs(rB.x) * rB.y * .2, 0, 1, 0, 0); g.translate(-it.ax, -y);
-      if (lz) { const pon = (k) => (h) => { h.filter = 'none'; h.drawImage(lz.L[k], lz.x, lz.y, lz.w, lz.h); }; f0 = pon(1); f0.lz = lz; } }
+    const uB = window.__anU, vB = window.__anim && __anim.vistas && __anim.vistas(uB) ? octavo(uB) : null, rB = rumbo(uB, now()), f9 = f0;   /* [barcos_rumbo] */ f0 = (h) => { const F = uB.face, R = window.__rumbo; uB.face = 'e'; window.__rumbo = 1; try { return f9(h); } finally { uB.face = F; window.__rumbo = R; } };
+    { const y = it.ay - (it.sh || 0), lz = naveLz(g, it, uB, f0, ts, y); g.translate(it.ax, y); if (vB) g.scale(vB.l, 1); else g.transform(rB.x, Math.abs(rB.x) * rB.y * .2, 0, 1, 0, 0); g.translate(-it.ax, -y);
+      if (lz) { const pon = (k) => (h) => { h.filter = 'none'; h.imageSmoothingQuality = 'low'; h.drawImage(lz.L[k], lz.x, lz.y, lz.w, lz.h); }; f0 = pon(1); f0.lz = lz; } }
     const by = it.ay - (it.sh || 0), sink = ts * .07, roll = Math.sin(t * 1.1 + ph) * .04, bob = Math.sin(t * 1.6 + ph) * ts * .018, K = UNIT_K * SHIP_K;
     const place = (flip) => { if (flip) { g.translate(it.ax, by - ts * .2); g.scale(K, -K * .5); g.rotate(-roll); g.translate(-it.ax, -by); return; } g.translate(it.ax, by + bob); g.scale(K, K); g.rotate(roll); g.translate(0, sink / K); g.translate(-it.ax, -by); };
-    const W = ts * 1.6;
+    const W = ts * 2.6;
     // sombra de contacto: el agua se oscurece bajo el casco (lo ancla a la superficie)
     g.save(); g.translate(it.ax, by + ts * .02); g.scale(1, .22); const cg = g.createRadialGradient(0, 0, 0, 0, 0, ts * .42);
     cg.addColorStop(0, 'rgba(8,30,40,.42)'); cg.addColorStop(1, 'rgba(8,30,40,0)'); g.fillStyle = cg; g.beginPath(); g.arc(0, 0, ts * .42, 0, 7); g.fill(); g.restore();
@@ -24405,24 +24772,34 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
     const LZ = f0.lz;
     if (LZ) for (let k = 0; k < NS; k++) {   /* [barcos_campo] */
       const jx = Math.sin(t * 2.2 + k * 1.7 + ph) * ts * .035 + Math.sin(t * 3.7 + k * 2.9) * ts * .012, y0 = by + k * sh, al = sh * .75, e = K * .5, sy = by - (y0 + al - by + ts * .2) / e;
-      g.save(); g.filter = 'none'; g.globalAlpha *= .15 * (1 - k / NS); g.translate(it.ax + jx, y0 + al); g.scale(K, -1); g.drawImage(LZ.L[2], 0, (sy - LZ.y) * LZ.z, LZ.w * LZ.z, al / e * LZ.z, -LZ.w / 2, 0, LZ.w, al); g.restore();
+      g.save(); g.filter = 'none'; g.globalAlpha *= .15 * (1 - k / NS); g.translate(it.ax + jx, y0 + al); g.scale(K, -1); g.imageSmoothingQuality = 'low'; const fb = LZ.L[2].width / LZ.w; g.drawImage(LZ.L[2], 0, (sy - LZ.y) * fb, LZ.w * fb, al / e * fb, -LZ.w / 2, 0, LZ.w, al); g.restore();
     } else for (let k = 0; k < NS; k++) {
       const y0 = by + k * sh, jx = Math.sin(t * 2.2 + k * 1.7 + ph) * ts * .035 + Math.sin(t * 3.7 + k * 2.9) * ts * .012;
       g.save(); g.beginPath(); g.rect(it.ax - W, y0, W * 2, sh * .75); g.clip(); g.globalAlpha *= .15 * (1 - k / NS); g.filter = 'blur(1.2px) brightness(.55) saturate(.55)';
       g.translate(jx, 0); place(true); f0(g); g.restore();
     }
     // parte sumergida: turbia, del color del agua
-    if (LZ) { const a0 = ts * .25; g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts * .5); g.clip(); g.filter = 'none'; g.globalAlpha *= .22; place(false); g.drawImage(LZ.L[3], 0, (by - a0 - LZ.y) * LZ.z, LZ.w * LZ.z, (LZ.y + LZ.h - by + a0) * LZ.z, LZ.x, by - a0, LZ.w, LZ.y + LZ.h - by + a0); g.restore(); } else {   /* [barcos_campo] */
+    if (LZ) { const a0 = ts * .25; g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts * .5); g.clip(); g.filter = 'none'; g.globalAlpha *= .22; place(false); g.imageSmoothingQuality = 'low'; const fb = LZ.L[3].width / LZ.w; g.drawImage(LZ.L[3], 0, (by - a0 - LZ.y) * fb, LZ.w * fb, (LZ.y + LZ.h - by + a0) * fb, LZ.x, by - a0, LZ.w, LZ.y + LZ.h - by + a0); g.restore(); } else {   /* [barcos_campo] */
     g.save(); g.beginPath(); g.rect(it.ax - W, by, W * 2, ts); g.clip(); g.globalAlpha *= .22; g.filter = 'blur(.8px) sepia(.4) hue-rotate(150deg) saturate(.6) brightness(.8)'; place(false); f0(g); g.restore(); }
+    const estela = () => {   /* [barcos_rumbo] */
+    if (vB) { const w = vB.o * Math.PI / 4, ux = Math.abs(Math.cos(w)), uy = -Math.sin(w); g.save(); g.translate(it.ax, by); g.transform(ux, uy * .55, -uy / .55, ux, 0, 0); g.translate(-it.ax, -by); }
+    g.save(); g.globalAlpha = .5; g.strokeStyle = 'rgba(246,250,248,.85)'; g.lineWidth = Math.max(1, ts * .014); g.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { const q = (t * .6 + k / 3 + ph) % 1, x0 = it.ax + ts * .3 - q * ts * .75, sp = ts * (.03 + q * .09); g.globalAlpha = .45 * (1 - q);
+      g.beginPath(); g.moveTo(x0, by - sp * .25); g.quadraticCurveTo(x0 - ts * .08, by - sp * .5, x0 - ts * .16, by - sp * .3); g.moveTo(x0, by + sp * .3); g.quadraticCurveTo(x0 - ts * .08, by + sp * .55, x0 - ts * .16, by + sp * .4); g.stroke(); }
+    g.restore(); if (vB) g.restore(); };
+    if (vB && vB.k > 4) estela();
     // casco y velas por encima de la línea de flotación
     g.save(); g.beginPath(); g.rect(it.ax - W, by - ts * 3, W * 2, ts * 3 + ts * .005); g.clip(); g.filter = 'sepia(.1) saturate(.9) brightness(.97)'; place(false); f0(g); g.restore();
+    if (!vB || vB.k <= 4) estela();
+    if (0) {   /* la de antes */
     // ola de proa y estela: espuma que nace en la proa y se abre hacia popa
     g.save(); g.globalAlpha = .5; g.strokeStyle = 'rgba(246,250,248,.85)'; g.lineWidth = Math.max(1, ts * .014); g.lineCap = 'round';
     for (let k = 0; k < 3; k++) { const q = (t * .6 + k / 3 + ph) % 1, x0 = it.ax + ts * .3 - q * ts * .75, sp = ts * (.03 + q * .09); g.globalAlpha = .45 * (1 - q);
       g.beginPath(); g.moveTo(x0, by - sp * .25); g.quadraticCurveTo(x0 - ts * .08, by - sp * .5, x0 - ts * .16, by - sp * .3); g.moveTo(x0, by + sp * .3); g.quadraticCurveTo(x0 - ts * .08, by + sp * .55, x0 - ts * .16, by + sp * .4); g.stroke(); }
     g.restore();
+    }
     // espuma en la línea de flotación
-    g.save(); const sw = Math.sin(t * 2.3 + ph); g.globalAlpha = .28; g.fillStyle = 'rgba(236,246,244,.8)';
+    g.save(); const sw = Math.sin(t * 2.3 + ph); if (vB && vB.v >= 0) { const e = vB.v % 3 ? .75 : .5; g.translate(it.ax, 0); g.scale(e, 1); g.translate(-it.ax, 0); } g.globalAlpha = .28; g.fillStyle = 'rgba(236,246,244,.8)';
     g.beginPath(); g.ellipse(it.ax, by + ts * .005, ts * (.26 + sw * .015), ts * .016, roll, 0, 7); g.fill();
     g.globalAlpha = .18; g.beginPath(); g.ellipse(it.ax - ts * .38, by + ts * .01, ts * .14, ts * .025, 0, 0, 7); g.fill(); g.restore();
   }
@@ -24483,7 +24860,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
       if (ON() && U.kind !== 'sea' && U.kind !== 'air' && G.cmap.get(gi(u.x, u.y))) { const b1 = it.ay - (it.sh || 0); g.translate(it.ax + ts * .62, b1 + ts * .04); g.scale(.82, .82); g.translate(-it.ax, -b1); }
       if (U.kind === 'sea') { shipDraw(g, it, f0, ts, t, ph); g.restore(); return; }
       if (!ON() || U.kind === 'sea' || G.terrain[gi(u.x, u.y)] !== T.MOUNTAIN) castShadow(g, it, gg => { const b0 = it.ay - (it.sh || 0); gg.translate(it.ax, b0); gg.scale(UNIT_K, UNIT_K); gg.translate(-it.ax, -b0); unitSameH(gg, ts, vcUnitBody(f0, true)); }, 1, .26);
-      if (U.kind !== 'sea') seeMark(g, it.ax, it.ay - (it.sh || 0) - ts * .27, ts * .34, ts * .38);
+      if (U.kind !== 'sea' && !it.alto) seeMark(g, it.ax, it.ay - (it.sh || 0) - ts * .27, ts * .34, ts * .38);
       const by = it.ay - (it.sh || 0), fc = (FACTIONS[u.owner] || {}).color || '#888';
       // peana del color del bando con canto claro: la unidad se distingue del suelo y se sabe de quién es
       const inCity = !!G.cmap.get(gi(u.x, u.y));
@@ -24504,6 +24881,7 @@ ${P} .p5-ver{flex:none;margin:10px 0 0!important;height:38px;font:500 15px Inter
       }
       g.translate(it.ax, by); g.scale(UNIT_K, UNIT_K); if (U.kind === 'sea') g.scale(SHIP_K, SHIP_K);   // escala común: una persona algo más baja que un árbol
       if (U.kind === 'sea') { g.translate(0, Math.sin(t * 1.6 + ph) * ts * .025); g.rotate(Math.sin(t * 1.1 + ph) * .045); }
+      else if (U.kind === 'air' && window.__anim && __anim.vuela && (VC.alt = __anim.vuela(u, !!(a && a.moving)))) { const z = VC.alt; if (!z.suelo) { g.translate(0, -ts * z.h + Math.sin(t * 1.3 + ph) * ts * .02); g.rotate(Math.sin(t * .9 + ph) * .025); } }   /* [tropas_arte] */
       else if (U.kind === 'air') { const mv = a && a.moving; g.translate(mv ? 0 : Math.sin(t * .9 + ph) * ts * .035, -ts * (mv ? .06 + .1 * Math.sin(a.p * Math.PI) : .06) + Math.sin(t * 2 + ph) * ts * .03); g.rotate(mv ? -a.dir * .16 * Math.sin(a.p * Math.PI * 2) : Math.sin(t * .9 + ph + 1.2) * .05); }
       else if (a && a.moving) {
         const hop = Math.abs(Math.sin(a.p * Math.PI * 2)) * ts * .07 * pinK;
@@ -25770,8 +26148,8 @@ function vcResFormas(g, cut, k, B, W, H) {
     }
     window.cronista = chronicle;
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try {
         if (G && !G.over && G.human >= 0 && G.fac[G.human] && G.fac[G.human].alive && G.camp) {
           G.cron = G.cron || { n: {} }; G.cron.n = G.cron.n || {};
@@ -25782,7 +26160,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         }
       } catch (e) { console.error('cronista', e); }
       return r;
-    };
+    });
   } catch (e) { console.error('cronista', e); }
 })();
 
@@ -26306,8 +26684,8 @@ function vcResFormas(g, cut, k, B, W, H) {
       return _ec.apply(this, arguments);
     };
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try {
         for (let f = 0; f < G.fac.length; f++) {
           const fs = G.fac[f]; if (!fs || !fs.alive || !fs.eraPend) continue;
@@ -26317,7 +26695,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         }
       } catch (x) { console.error('arreglos/época', x); }
       return r;
-    };
+    });
   }
 
   // ---------- 8. nombres de ciudades al cambiar de época ----------
@@ -26344,7 +26722,7 @@ function vcResFormas(g, cut, k, B, W, H) {
   // ---------- al cargar: época adelantada, nombres repetidos, obras sin descubrir ----------
   if (typeof initAfterLoad === 'function') {
     const _ia = initAfterLoad;
-    initAfterLoad = function (fresh) {
+    initAfterLoad = __paso(function* (fresh) {
       if (!fresh) {
         try {
           for (let f = 0; f < G.fac.length; f++) {
@@ -26355,7 +26733,7 @@ function vcResFormas(g, cut, k, B, W, H) {
           }
         } catch (e) { console.error('arreglos/carga época', e); }
       }
-      const r = _ia.apply(this, arguments);
+      const r = (yield* __gi(_ia, this, arguments));
       if (!fresh) {
         try {
           for (let f = 0; f < G.fac.length; f++) {
@@ -26379,7 +26757,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         } catch (e) { console.error('arreglos/carga', e); }
       }
       return r;
-    };
+    });
   }
 
   // ---------- 2 y 7. panel de la ciudad: disturbios y lujos ----------
@@ -26546,14 +26924,14 @@ function vcResFormas(g, cut, k, B, W, H) {
   if (typeof applySkin === 'function') { const _as = applySkin; applySkin = function (f, era) { const r = _as.apply(this, arguments); try { if (typeof G !== 'undefined' && G && G.fac) mesName(f); } catch (e) { /* ok */ } return r; }; }
   if (typeof endTurn === 'function') {
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try { bogota(); } catch (e) { console.error('arreglos2/bogotá', e); }
       try { const f = FACTIONS.findIndex(F => F.key === 'mes'); if (f >= 0 && G.fac[f] && G.fac[f].alive && f !== H() && (G.fac[f].era | 0) === 5) { const y = yr(); if ((y >= 1810 && !G.__mes1810) || (y >= 1821 && !G.__mes1821)) { if (y >= 1821) G.__mes1821 = 1; G.__mes1810 = 1; applySkin(f, 5); } } } catch (e) { /* ok */ }
       return r;
-    };
+    });
   }
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function (fresh) { const r = _ia.apply(this, arguments); try { const f = FACTIONS.findIndex(F => F.key === 'mes'); if (f >= 0) mesName(f); bogota(); } catch (e) { /* ok */ } return r; }; }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* (fresh) { const r = (yield* __gi(_ia, this, arguments)); try { const f = FACTIONS.findIndex(F => F.key === 'mes'); if (f >= 0) mesName(f); bogota(); } catch (e) { /* ok */ } return r; }); }
 })();
 /* [/arreglos 24k7] */
 
@@ -28224,8 +28602,8 @@ function vcResFormas(g, cut, k, B, W, H) {
       return _oe.apply(this, arguments);
     };
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try {
         if (G && G.human >= 0 && G.l1b && G.l1b.q.length) {
           const b = G.l1b, keep = [];
@@ -28237,7 +28615,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         }
       } catch (er) { console.error('24l1', er); }
       return r;
-    };
+    });
   } catch (e) { console.error('arreglos 24l1', e); }
 })();
 
@@ -28432,11 +28810,11 @@ function vcResFormas(g, cut, k, B, W, H) {
     }
     window.pilaWake = pilaWake;
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try { pilaWake(); } catch (e) { console.error('pila centinela', e); }
       return r;
-    };
+    });
   } catch (e) { console.error('pila', e); }
 })();
 
@@ -28700,7 +29078,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       return r;
     };
     const _et = endTurn;
-    endTurn = function () { const r = _et.apply(this, arguments); try { granada(); } catch (e) { console.error('mapa1492/granada', e); } return r; };
+    endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { granada(); } catch (e) { console.error('mapa1492/granada', e); } return r; });
   } catch (e) { console.error('mapa1492', e); }
 })();
 
@@ -28806,6 +29184,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       if (/conquistadas|conquered/i.test(t)) return L('¿Quién se impondrá por las armas?', 'Who will prevail by force of arms?');
       if (/Lujos|luxuries/i.test(t)) return L('¿Quién reunirá las riquezas del mundo?', 'Who will gather the riches of the world?');
       if (/Oro acumulado|Gold accumulated/i.test(t)) return L('¿Quién hará fortuna con el comercio?', 'Who will make a fortune from trade?');
+      if (/^(Una gran obra tuya|A great work of your own|Grandes obras tuyas|Great works of your own)$/.test(t)) return L('¿Qué dejarás en pie para siempre?', 'What will you leave standing for ever?');
       if (/en total|in total/i.test(t)) return L('¿Hasta dónde llegarán tus fronteras?', 'How far will your borders reach?'); if (/^(Ciudades en|Cities in) (?!total)/.test(t)) return L(`¿Cuántas ciudades tendrás en ${t.replace(/^Ciudades en /, '')}?`, `How many cities will you have in ${t.replace(/^Cities in /, '')}?`);
       if (/^(Ciudades con|Cities with)/i.test(t)) {
         if (/templo|iglesia|santuario|catedral|capilla|pagoda|pirámide|temple|church|shrine|cathedral|chapel|pyramid/i.test(t)) return L('¿Arraigará la fe en tus ciudades?', 'Will faith take root in your cities?');
@@ -28868,7 +29247,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       const same = ps.filter((p) => p.hist).length, n = ps.length;
       return { same, n, pct: n ? Math.round(100 * same / n) : 0 };
     }
-    function addRaw(p) { const C = S(), i = C.pages.findIndex((x) => x.id === p.id); if (i >= 0) C.pages[i] = p; else C.pages.push(p); return p; }
+    function addRaw(p) { p.text = String(p.text || '').replace(/([Cc]\.)\./g, '$1'); const C = S(), i = C.pages.findIndex((x) => x.id === p.id); if (i >= 0) C.pages[i] = p; else C.pages.push(p); return p; }
 
     // página rellenada de una pregunta del capítulo
     function fillPage(e, k, i, x, opts) {
@@ -28879,7 +29258,7 @@ function vcResFormas(g, cut, k, B, W, H) {
       const have = x ? Math.min(x.have, x.need) : it.need;
       let text = pre ? L(`Ya era así al abrirse el capítulo (${yr(G.turn)}).`, `It was already so when the chapter opened (${yr(G.turn)}).`)
         : L(`${civ()} lo consiguió en ${yr(G.turn)}`, `${civ()} achieved it in ${yr(G.turn)}`) + (via ? ' ' + VIA[via] : '') + '.';
-      text += via ? ` · ${t}` : ` ${have}/${it.need} · ${t}`;
+      text += via ? ` · ${t}` : ` ${have}/${Math.max(it.need, x ? x.need : 0)} · ${t}`;
       addRaw({ id, kind: 'q', era: e, ch: k, turn: G.turn, title: question(it.t), text, hist: cf ? false : !via, histText: cf ? L('No llegó a ocurrir.', 'It never happened.') : L(`Ocurrió antes de ${st.year}.`, `It happened before ${st.year}.`), via: via || null, item: t });
     }
     function missPage(e, k, i) {
@@ -29081,6 +29460,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         C.acts.push({ t: G.turn, e, k: kind || '', txt }); if (C.acts.length > ACT_MAX) C.acts.splice(0, C.acts.length - ACT_MAX);
       } catch (er) { }
     }
+    LB.acta = addAct;
     // lo que el juego ya le cuenta al jugador (note) se pasa al diario cuando es un hecho de su historia
     const ACT_RX = [
       [/^Has fundado (.+)\.$/, (m) => L(`Fundaste ${m[1]}.`, `You founded ${m[1]}.`), 'city'],
@@ -29118,7 +29498,7 @@ function vcResFormas(g, cut, k, B, W, H) {
         try {
           if (ok() && !was && G.warSince[a][b] > 0 && !isNeutral(a) && !isNeutral(b)) {
             if (__cH(a)) addAct(L(`${FACTIONS[b].name}: le declaraste la guerra.`, `${FACTIONS[b].name}: you declared war on them.`), 'war');
-            else if (__cH(b)) addAct(L(`${FACTIONS[a].name} te declaró la guerra.`, `${FACTIONS[a].name} declared war on you.`), 'war');
+            else if (__cH(b) && !(window.__balDe && __balDe(a))) addAct(L(`${FACTIONS[a].name} te declaró la guerra.`, `${FACTIONS[a].name} declared war on you.`), 'war');
           }
         } catch (er) { }
         return r;
@@ -30758,7 +31138,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       return out;
     }
     const _et = endTurn;
-    endTurn = function () { const r = _et.apply(this, arguments); sefTick(); try { if (typeof apply1492 === 'function') apply1492(); } catch (e) { } return r; };
+    endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); sefTick(); try { if (typeof apply1492 === 'function') apply1492(); } catch (e) { } return r; });
     const _sa = showAdvisors;
     showAdvisors = function () {
       sefTick();
@@ -30780,7 +31160,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     function vtMark() { try { const p = G.pul = G.pul || {}; if (G.firsts && G.firsts.vuelta != null && p.vt == null) p.vt = G.turn; } catch (e) { } }
     const vtFix = (o) => { try { if (o && (o.title === VT_ES || o.title === VT_EN) && G.pul && G.pul.vt != null && G.pul.vt < G.turn) o.title = L('Elcano completa la vuelta al mundo', 'Elcano completes the voyage around the world'); } catch (e) { } return o; };
     const _et2 = endTurn;
-    endTurn = function () { vtMark(); const r = _et2.apply(this, arguments); vtMark(); return r; };
+    endTurn = __paso(function* () { vtMark(); const r = (yield* __gi(_et2, this, arguments)); vtMark(); return r; });
     try { if (window.CRONICA && CRONICA.addPage) { const _ap = CRONICA.addPage; CRONICA.addPage = function (pg) { vtFix(pg); return _ap.apply(this, arguments); }; } } catch (e) { }
 
     // ---------- 6. Rótulos de las ciudades por encima de las ciudades vecinas: la de Zaragoza tapaba «Pamplona 2»
@@ -30829,7 +31209,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     const WT = {};
     function wtSnap() { try { if (G && G.dec && G.dec.wq) for (const w of G.dec.wq) if (WT[w.title] == null || WT[w.title] > w.t) WT[w.title] = w.t; } catch (e) { } }
     const _et3 = endTurn;
-    endTurn = function () { wtSnap(); const r = _et3.apply(this, arguments); wtSnap(); return r; };
+    endTurn = __paso(function* () { wtSnap(); const r = (yield* __gi(_et3, this, arguments)); wtSnap(); return r; });
     const art = (n) => { const s = String(n).toLowerCase(); if (/(as|es)$/.test(s) && !/(és|ás)$/.test(s)) return { de: 'de las', lo: 'las', el: 'ellas' }; if (/a$/.test(s) && !/(día|mapa)$/.test(s)) return { de: 'de la', lo: 'la', el: 'ella' }; return { de: 'del', lo: 'lo', el: 'él' }; };
     window.__pulLo = (k, up) => { try { const a = art(RES[k].n).lo; return up ? a[0].toUpperCase() + a.slice(1) : a; } catch (e) { return up ? 'Lo' : 'lo'; } };
     const _ep = evPush;
@@ -31103,8 +31483,8 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     // se cerraría solo; se le sube la página «Ciudades en total» (se guarda en G.p2bump para que valga al cargar)
     if (typeof initAfterLoad === 'function') {
       const _ia2 = initAfterLoad;
-      initAfterLoad = function (fresh) {
-        const r = _ia2.apply(this, arguments);
+      initAfterLoad = __paso(function* (fresh) {
+        const r = (yield* __gi(_ia2, this, arguments));
         try {
           if (G && G.human >= 0 && on92() && typeof CAMP !== 'undefined') {
             const S = (CAMP[hk()] || {}).stages || [];
@@ -31118,7 +31498,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
           }
         } catch (e) { console.error('pulido2/p2bump', e); }
         return r;
-      };
+      });
     }
     if (typeof computeCity === 'function') {
       const _cc = computeCity;
@@ -31251,7 +31631,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       } catch (er) { }
       if (typeof endTurn === 'function' && typeof apply1492 === 'function') {
         const _et92 = endTurn;
-        endTurn = function () { const r = _et92.apply(this, arguments); try { if (on92()) apply1492(); } catch (er) { } return r; };
+        endTurn = __paso(function* () { const r = (yield* __gi(_et92, this, arguments)); try { if (on92()) apply1492(); } catch (er) { } return r; });
       }
     }
 
@@ -31531,7 +31911,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
   // ---------- 1. partidas guardadas ----------
   try {
     const _ds = deserializeGame;
-    deserializeGame = function (str) {
+    deserializeGame = __paso(function* (str) {
       try {
         const s = JSON.parse(str), miss = FACTIONS.length - ((s && Array.isArray(s.fac)) ? s.fac.length : FACTIONS.length);
         let add = null;
@@ -31542,8 +31922,8 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
           if (idx.length === add.length) { for (const i of idx) impMigrateFac(s, i); str = JSON.stringify(s); }
         }
       } catch (e) { console.error('civs_nuevas/carga', e); }
-      return _ds.call(this, str);
-    };
+      return (yield* __gi(_ds, this, [str]));
+    });
   } catch (e) { console.error('civs_nuevas/carga', e); }
 
   // ---------- 2. mapa de 1492 ----------
@@ -31645,11 +32025,11 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     UI.dirty = true;
   }
   try { const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { if (G) { G.cnAlt = {}; altInit(); } } catch (e) { } try { noShips(); } catch (e) { } try { refreshPanel(); } catch (e) { } return r; }; } catch (e) { }
-  try { if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); altInit(); return r; }; } } catch (e) { }
+  try { if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); altInit(); return r; }); } } catch (e) { }
   try {
     const _et = endTurn;
-    endTurn = function () {
-      const r = _et.apply(this, arguments);
+    endTurn = __paso(function* () {
+      const r = (yield* __gi(_et, this, arguments));
       try {
         G.cnAlt = G.cnAlt || {};
         for (const k of KEYS) {
@@ -31666,7 +32046,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
         }
       } catch (e) { console.error('civs_nuevas/fechas', e); }
       return r;
-    };
+    });
   } catch (e) { console.error('civs_nuevas/endTurn', e); }
 
   // ---------- 5. unidades propias y caballos ----------
@@ -31778,7 +32158,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     if (typeof closeModal === 'function' && !closeModal.__p4) { const _cm = closeModal; closeModal = function () { const r = _cm.apply(this, arguments); upd(); return r; }; closeModal.__p4 = 1; }
     if (typeof refreshPanel === 'function' && !refreshPanel.__p4) { const _rp = refreshPanel; refreshPanel = function () { const r = _rp.apply(this, arguments); upd(); return r; }; refreshPanel.__p4 = 1; }
     if (typeof startGame === 'function' && !startGame.__p4) { const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); [50, 600, 2000, 4000].forEach(t => setTimeout(upd, t)); return r; }; startGame.__p4 = 1; }
-    if (typeof initAfterLoad === 'function' && !initAfterLoad.__p4) { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); [50, 600, 2000].forEach(t => setTimeout(upd, t)); return r; }; initAfterLoad.__p4 = 1; }
+    if (typeof initAfterLoad === 'function' && !initAfterLoad.__p4) { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); [50, 600, 2000].forEach(t => setTimeout(upd, t)); return r; }); initAfterLoad.__p4 = 1; }
     setInterval(() => { try { if (typeof G !== 'undefined' && G && !document.hidden) upd(); } catch (e) { } }, 2500);
 
     // ---- 4. Guía «Primeros pasos»: con la vista de ciudad abierta tapaba comida, producción y la guarnición.
@@ -31909,7 +32289,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
           const ax = Math.max(0, Math.floor((x0 - 3) / 8) * 8), bx = Math.min(MAP_W, (Math.floor((x1 + 4) / 8) + 1) * 8), ay = Math.max(0, Math.floor((y0 - 3) / 8) * 8), by = Math.min(MAP_H, (Math.floor((y1 + 4) / 8) + 1) * 8);
           if (bx <= ax || by <= ay) return;
           let K = ts >= 54 ? 12 : ts >= 24 ? 8 : 5; while (K > 3 && (bx - ax) * (by - ay) * K * K > 420000) K--;
-          const cv = fogCanvas(ax, ay, bx, by, K);
+          const cv = fogCanvas(ax, ay, bx, by, K); cv.__sinTono = 1;   /* [lienzo] casi negra: el color no la cambia */
           ctx.save(); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(cv, sx(ax), sy(ay), (bx - ax) * ts, (by - ay) * ts); ctx.restore();
         } catch (e) { try { ctx.restore(); } catch (e2) { } return _fog.apply(this, arguments); }
@@ -32030,13 +32410,13 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
     };
     // los centinelas de la pila (al empezar el turno) no despiertan a quien va a bordo
     const _et = endTurn;
-    endTurn = function () {
+    endTurn = __paso(function* () {
       let keep = [];
       try { keep = G.units.filter(u => !u.dead && __cH(u.owner) && u.sleep && isLandU(u) && onWater(u) && !(G.lk && G.lk[gi(u.x, u.y)])); } catch (e) { keep = []; }
-      const r = _et.apply(this, arguments);
+      const r = (yield* __gi(_et, this, arguments));
       try { for (const u of keep) if (!u.dead && onWater(u) && !u.order) u.sleep = true; } catch (e) { }
       return r;
-    };
+    });
 
     // ---------- 3) barco a una casilla de tierra: navegar al lado y preguntar ----------
     const Q = []; window.__dsbQ = Q;
@@ -32637,7 +33017,7 @@ body:not(.movil):has(#guia:not(.inm):not([style*="none"])) #log{left:392px}
       return r;
     };
     const _et = endTurn;
-    endTurn = function () { try { pagina(); } catch (e) { } return _et.apply(this, arguments); };
+    endTurn = __paso(function* () { try { pagina(); } catch (e) { } return (yield* __gi(_et, this, arguments)); });
   } catch (e) { console.error('[granada]', e); }
 })();
 
@@ -33640,18 +34020,18 @@ try { (function () {
   };
   // partidas ya empezadas: una sola vez, sin tocar lo que ya es de alguien salvo para mejorarlo
   const _dg = deserializeGame;
-  deserializeGame = function () {
-    const r = _dg.apply(this, arguments);
+  deserializeGame = __paso(function* () {
+    const r = (yield* __gi(_dg, this, arguments));
     try {
       if (G && G.terrain && !G.rand && !G.mreal && G.terrain.length === MAP_W * MAP_H) {
         G.mreal = 1; const b = G.tbase || G.terrain, viejo = Uint8Array.from(b), nu = corrige(viejo, (i, seca) => !(G.tmod && G.tmod[i]) && !G.cmap.has(i) && !G.umap.has(i) && !(G.imp && G.imp[i]) && !(G.res && G.res[i]) && !(seca && (G.tileOwner[i] >= 0 || G.road[i])));
         const ter = G.terrain.slice(); let n = 0;
         for (let i = 0; i < nu.length; i++) if (nu[i] !== viejo[i]) { if (G.tbase) G.tbase[i] = nu[i]; if (ter[i] === viejo[i] || ter[i] === T.DESERT || ter[i] === T.SNOW) { ter[i] = nu[i]; n++; } }
-        if (n) { G.terrain = ter; G.terrV = (G.terrV || 0) + 1; G._rc = null; G._ts = null; G._crs = null; for (const f of G.fac) if (f) { f.siteTurn = -99; f.siteCache = null; f.seaTurn = -99; } for (const c of G.cities) { try { computeCity(c); } catch (e) { /* ok */ } } }
+        if (n) { G.terrain = ter; G.terrV = (G.terrV || 0) + 1; G._rc = null; G._ts = null; G._crs = null; for (const f of G.fac) if (f) { f.siteTurn = -99; f.siteCache = null; f.seaTurn = -99; } for (const c of G.cities) { if (__ya()) yield; try { computeCity(c); } catch (e) { /* ok */ } } }
       }
     } catch (e) { console.error('[mundo_real] cargar', e); }
     return r;
-  };
+  });
   const _ng = newGame; newGame = function () { const r = _ng.apply(this, arguments); try { if (G && !G.rand) G.mreal = 1; } catch (e) { /* ok */ } return r; };
   // dónde se puede vivir: por el clima real y no por la latitud
   const _cw = climateWhy;
@@ -33760,11 +34140,11 @@ try { (function () {
   };
   // partidas ya empezadas: una vez, los bosques de su año en tierra sin dueño
   const _dg = deserializeGame;
-  deserializeGame = function () {
-    const r = _dg.apply(this, arguments);
+  deserializeGame = __paso(function* () {
+    const r = (yield* __gi(_dg, this, arguments));
     try { if (G && !G.rand && G.vy0 == null && G.tbase) { G._vegYa = 1; try { applyClimateDrift(true); } finally { delete G._vegYa; } } } catch (e) { console.error('[vegetacion_epocas] cargar', e); }
     return r;
-  };
+  });
 })();
 /* [/vegetacion_epocas] */
 /* [ciudades_siguen] el cambio de terreno no puede dejar fuera a ninguna ciudad que ya salía al empezar cada época (24l64).
@@ -34678,6 +35058,7 @@ uMgungundlovu:64zul,429,247,8,1
         let lf = 0;   // casilla sin tierra en 3×3: el campo queda < .5 seguro (agua lejos de la orilla), no hace falta calcularlo
         if (rq === 1) { } else if (!big) { BS(lfx, bx); BS(lfy, by); let s = 0, qb = q00 - TW - 1; for (let jj = 0; jj < 4; jj++, qb += TW) s += by[jj] * (bx[0] * tl[qb] + bx[1] * tl[qb + 1] + bx[2] * tl[qb + 2] + bx[3] * tl[qb + 3]); lf = s; }
         else lf = bil(tl, q00, lux, luy, TW);
+        const lfr = lf;   /* [costas69] sin el ruido: 1 en el borde de las casillas sin mar alrededor */
         const hx = (i + .5) / S1, hy = (j + .5) / S1, hix = Math.floor(hx), hiy = Math.floor(hy);
         if (rq === 2) { lf += gi4(gQ1, i + .5, j + .5) * .55 + (bil(z61, hiy * N1 + hix, hx - hix, hy - hiy, N1) - .5) * .16;
         for (const K of CN) { const d0 = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0); if (d0 > 1.5) continue; const d = d0 + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) lf = lf + bump; } } if (lf > lfMax) continue; }
@@ -34723,7 +35104,7 @@ uMgungundlovu:64zul,429,247,8,1
           const bw = (tr * .36 + te * .24 * (1 - rocky) + de * .8 + co * .13) * (1 - cf) * (.45 + 1.1 * nA * nA) * (MF ? 2 : 1); /* campo_proporciones */
           if (bw > .015 && dn < bw) {
             const sr = SAND.tr[0] * tr + SAND.te[0] * te + SAND.de[0] * de + SAND.co[0] * co, sg = SAND.tr[1] * tr + SAND.te[1] * te + SAND.de[1] * de + SAND.co[1] * co, sb = SAND.tr[2] * tr + SAND.te[2] * te + SAND.de[2] * de + SAND.co[2] * co;
-            const ws = (1 - sst(bw * (.45 - de * .3), bw, dn)) * (.88 - co * .15 - de * .2);
+            const ws = (1 - sst(bw * (.45 - de * .3), bw, dn)) * (.88 - co * .15 - de * .2) * (1 - sst(.72, .98, lfr));
             const nC = HT[((i * 7 + cx * 13) & 255) << 8 | ((j * 5 + cy * 11) & 255)];
             let k = 1 + (nB - .5) * .1 + (nC - .5) * .06;
             // dunas: crestas onduladas con cara iluminada y cara en sombra
@@ -35794,6 +36175,7 @@ uMgungundlovu:64zul,429,247,8,1
         });
         if (it) {
           // el ancla se mueve con la carreta: cada volcado de la capa la proyecta donde está ahora (orden de profundidad incluido)
+          if (r.kind === 'cart') { it.pisa = 2; it.cam = [UI.cam.x, UI.cam.y, UI.cam.ts]; }   /* [ladera] */
           if (r.kind === 'cart' && window.__trfDelante) Object.defineProperty(it, 'dz', { configurable: true, get() { return window.__trfDelante(pos()) * ts; } });
           Object.defineProperty(it, 'ax', { configurable: true, get() { return P(pos()).X; }, set() { } });
           Object.defineProperty(it, 'ay', { configurable: true, get() { return P(pos()).Y; }, set() { } });
@@ -35903,7 +36285,7 @@ uMgungundlovu:64zul,429,247,8,1
   function fade(im, k) { const c = __lz(); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
     g.globalCompositeOperation = 'destination-out'; const f = k === 'volcan' ? .1 : .06, gr = g.createLinearGradient(0, c.height * (1 - f), 0, c.height);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.92)'); g.fillStyle = gr; g.fillRect(0, c.height * (1 - f), c.width, c.height * f); return c; }
-  for (const k of K) { const im = new Image(); im.onload = () => { try { IM[k] = fade(im, k); } catch (e) { IM[k] = im; } UI.dirty = true; }; im.src = 'arte/' + (k === 'volcan' ? 'mj_' : 'mj2_') + k + '.webp'; }
+  for (const k of K) { const im = new Image(); im.onload = () => { try { IM[k] = fade(im, k); IM[k].__o = im; } catch (e) { IM[k] = im; } UI.dirty = true; }; im.src = 'arte/' + (k === 'volcan' ? 'mj_' : 'mj2_') + k + '.webp'; }
   const ON = (ts) => ts >= 54 && window.__BB && window.__BB.on;
   window.__mjImg = (k) => IM[k] || null;
   // aserradero en la vista de mapa: menos saturado y algo más oscuro (se calcula una vez por lámina)
@@ -35943,7 +36325,7 @@ uMgungundlovu:64zul,429,247,8,1
   const SZ = { mina: [.5, .96], cantera: [.58, .95], ovejas: [.5, .95], reses: [.52, .95], cerdos: [.46, .95], caballos: [.54, .95], volcan: [2.3, .92] };   // láminas sin gente: tamaño parecido a una unidad
   function queue(ctx, ax, ay, f) {
     const VC = window.__VC, t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
-    try { if (!(window.__bbQ && window.__bbQ(ctx, ax, ay, f, null))) {} } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
+    try { const Q = window.__BB && window.__BB.Q, n = Q && Q.length; if (window.__bbQ && window.__bbQ(ctx, ax, ay, f, null) && Q && Q.length > n) { const it = Q[Q.length - 1]; it.pisa = 3; it.cam = [UI.cam.x, UI.cam.y, UI.cam.ts]; }   /* [ladera] */ } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
   }
   function smoke(g, X, Y, w, t, seed) {
     g.save();
@@ -35959,12 +36341,12 @@ uMgungundlovu:64zul,429,247,8,1
       if (!V.has(i) && nearCity(xx, y)) continue;   // junto a la ciudad la lámina la taparía: queda solo la huella en el suelo
       let k = null; if (V.has(i) && IM.volcan) k = 'volcan'; else { k = kindAt(i); if (k && !IM[k]) k = null; }
       if (!k) continue;
-      const im = IM[k], [wT, foot] = SZ[k], w = ts * wT * (.94 + hs(i, 3) * .12), h = w * (im.naturalHeight || im.height) / (im.naturalWidth || im.width), flip = k !== 'volcan' && hs(i, 5) < .5;
+      const im = IM[k], [wT, foot] = SZ[k], w = ts * (window.__escalaCampo ? __escalaCampo(k, wT) : wT) * (.97 + hs(i, 3) * .06), h = w * (im.naturalHeight || im.height) / (im.naturalWidth || im.width), flip = k !== 'volcan' && hs(i, 5) < .5;
       const X = sx(x) + ts * (.5 + (hs(i, 7) - .5) * .16), Y = sy(y) + ts * (k === 'volcan' ? .86 : .8), dim = !G.visible[i];
       if (k === 'volcan') { ctx.save(); ctx.globalAlpha = .24; ctx.fillStyle = '#1e160e'; ctx.beginPath(); ctx.ellipse(X + w * .04, Y - w * .02, w * .46, w * .12, 0, 0, 7); ctx.fill(); ctx.restore(); }
       const top = Y - h * foot, seed = hs(i, 11);
       queue(ctx, X, Y, (g) => {
-        g.save(); if (dim) g.globalAlpha *= .8; g.translate(X, Y); if (flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -h * foot, w, h); g.restore();
+        g.save(); if (dim) g.globalAlpha *= .8; g.translate(X, Y); g.imageSmoothingQuality = 'high'; if (k === 'volcan' || !window.__asienta || !__asienta(g, im.__o || im, k, i, flip, -w / 2, -h * foot, w, h)) { if (flip) g.scale(-1, 1); g.drawImage(im, -w / 2, -h * foot, w, h); } g.restore();
         if (k === 'volcan' && !dim) smoke(g, X - w * .02, top + h * .2, w, performance.now(), seed);
       });
     }
@@ -36271,10 +36653,10 @@ try { (function () {
     return (gp = out.filter(agua));
   }
   // las cuentas de fin de turno preguntan miles de veces si un recurso llega por mar: dentro de ellas, la respuesta se guarda y al acabar se olvida
-  let memo = null;
+  let memo = null; window.__memoSup = (x) => { const m = memo; memo = x; return m; };
   function deprisa() {
     if (typeof worldUpdate !== 'function' || typeof resSupply !== 'function' || resSupply.__ce) return;
-    const _wu = worldUpdate; worldUpdate = function () { const m0 = memo; memo = new Map(); try { return _wu.apply(this, arguments); } finally { memo = m0; } };
+    const _wu = worldUpdate; worldUpdate = __paso(function* () { const m0 = memo; memo = new Map(); try { return (yield* __gi(_wu, this, arguments)); } finally { memo = m0; } });
     const _rs = resSupply; resSupply = function (from, to, key) { if (!memo) return _rs.apply(this, arguments); const k = from + ':' + to + ':' + key; if (memo.has(k)) return memo.get(k); const r = _rs.apply(this, arguments); memo.set(k, r); return r; };
     resSupply.__ce = 1;
   }
@@ -36831,10 +37213,10 @@ try { (function () {
     }
     if (typeof UI !== 'undefined' && UI) UI.dirty = true;
   }
-  const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (ini == null) todos(); } catch (e) { console.error('regimenes', e); } return r; };
-  const _et = endTurn; endTurn = function () { const a = G ? turnYear() : 0, r = _et.apply(this, arguments); try { const b = turnYear(); if (a !== b && b >= 1517) todos(b > 1517); } catch (e) { console.error('regimenes', e); } return r; };
+  const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); try { if (ini == null) todos(); } catch (e) { console.error('regimenes', e); } return r; });
+  const _et = endTurn; endTurn = __paso(function* () { const a = G ? turnYear() : 0, r = (yield* __gi(_et, this, arguments)); try { const b = turnYear(); if (a !== b && b >= 1517) todos(b > 1517); } catch (e) { console.error('regimenes', e); } return r; });
   // el gobernante que se ve en Diplomacia es el de ese año; con retrato pintado si lo hay
-  const RET = { 'Carlos V': 'carlos', 'Solimán el Magnífico': 'soliman', 'Selim I': 'selim', 'Emperador Jiajing': 'jiajing', 'Francisco I': 'francisco', 'Enrique VIII': 'enrique', 'Guillermo de Orange': 'ldr_guillermo', 'George Washington': 'ldr_washington', 'Pedro el Grande': 'ldr_pedro2', 'León X': 'medici', 'Ashikaga Yoshitane': 'ldr_yoshitane' };
+  const RET = { 'Carlos V': 'carlos', 'Solimán el Magnífico': 'soliman', 'Selim I': 'selim', 'Emperador Jiajing': 'jiajing', 'Francisco I': 'francisco', 'Enrique VIII': 'enrique', 'Guillermo de Orange': 'ldr_guillermo', 'George Washington': 'ldr_washington', 'Pedro el Grande': 'ldr_pedro2', 'Pedro II de Brasil': 'ldr_brasil2', 'León X': 'medici', 'Ashikaga Yoshitane': 'ldr_yoshitane' };
   if (typeof leaderOf === 'function') {
     const _lo = leaderOf;
     leaderOf = function (k) { try { const f = FACTIONS.findIndex((F) => F.key === k), r = f >= 0 ? deFac(f) : null; if (r) return { k: RET[r.w] ? [RET[r.w]] : [], n: r.l, t: r.t }; } catch (e) { console.error('regimenes', e); } return _lo.apply(this, arguments); };
@@ -36958,7 +37340,7 @@ try { (function () {
   if (typeof minNavInject === 'function') { const _m = minNavInject; minNavInject = function () { const r = _m.apply(this, arguments); setTimeout(() => { try { const n = document.querySelector('#mz > .min-nav'), o = n && n.querySelector('.mn-b.on'); if (!o || n.scrollWidth <= n.clientWidth) return; const x = n.querySelector('.sg-x'), w = n.clientWidth - (x ? x.offsetWidth : 0); n.scrollLeft = o.offsetLeft - n.offsetLeft - (w - o.offsetWidth) / 2; } catch (e) { } }, 60); return r; }; }
 })(); } catch (e) { console.error('repaso_movil', e); }
 /* [/repaso_movil] */
-/* [nombres_en] */ { const N = {"Abidos":"Abydos","Acad":"Akkad","Adrianópolis":"Adrianople","Adén":"Aden","Alepo":"Aleppo","Altún Ha":"Altun Ha","Antioquía":"Antioch","Arcángel":"Arkhangelsk","Argel":"Algiers","Arlés":"Arles","Astracán":"Astrakhan","Asuán":"Aswan","Asiut":"Asyut","Augsburgo":"Augsburg","Balj":"Balkh","Basilea":"Basel","Basora":"Basra","Benarés":"Benares","Benín":"Benin City","Berlín":"Berlin","Berna":"Bern","Bisáu":"Bissau","Bolonia":"Bologna","Brasilia":"Brasília","Breslavia":"Breslau","Brujas":"Bruges","Búfalo":"Buffalo","Cabo Francés":"Cap-Français","Cayena":"Cayenne","Cebú":"Cebu","Chengdú":"Chengdu","Cnosos":"Knossos","Colonia":"Cologne","Coptos":"Koptos","Corfú":"Corfu","Corinto":"Corinth","Coímbra":"Coimbra","Ctesifonte":"Ctesiphon","Cumas":"Cumae","Damieta":"Damietta","Dedán":"Dedan","Delfos":"Delphi","Dresde":"Dresden","Dublín":"Dublin","Dánzig":"Danzig","Ekaterimburgo":"Yekaterinburg","Esparta":"Sparta","Estajr":"Istakhr","Estadacona":"Stadacona","Florencia":"Florence","Fráncfort":"Frankfurt","Groninga":"Groningen","Génova":"Genoa","Halicarnaso":"Halicarnassus","Hamadán":"Hamadan","Hamburgo":"Hamburg","Hanói":"Hanoi","Hawái":"Hawaii","Heliópolis":"Heliopolis","Heraclión":"Heraklion","Hermópolis":"Hermopolis","Isfahán":"Isfahan","Isla de Mozambique":"Island of Mozambique","Itálica":"Italica","Janina":"Ioannina","Jaybar":"Khaybar","Kairuán":"Kairouan","Katmandú":"Kathmandu","Kazán":"Kazan","Kermán":"Kerman","Kostromá":"Kostroma","Larisa":"Larissa","Los Ángeles":"Los Angeles","Lutecia":"Lutetia","Madrás":"Madras","Madurái":"Madurai","Magdeburgo":"Magdeburg","Maguncia":"Mainz","Manaos":"Manaus","Micenas":"Mycenae","Middelburgo":"Middelburg","Mileto":"Miletus","Milán":"Milan","Mineápolis":"Minneapolis","Mogadiscio":"Mogadishu","Módena":"Modena","Múnich":"Munich","Najrán":"Najran","Narbona":"Narbonne","Nicea":"Nicaea","Nimega":"Nijmegen","Nimes":"Nîmes","Nizhni Nóvgorod":"Nizhny Novgorod","Numancia":"Numantia","Nápoles":"Naples","Nóvgorod":"Novgorod","Núremberg":"Nuremberg","Ojotsk":"Okhotsk","Olimpia":"Olympia","Oporto":"Porto","Ormuz":"Hormuz","Oxirrinco":"Oxyrhynchus","Panamá":"Panama","París":"Paris","Pavía":"Pavia","Pelusio":"Pelusium","Persépolis":"Persepolis","Perusa":"Perugia","Pionyang":"Pyongyang","Pérgamo":"Pergamon","Pondichéry":"Pondicherry","Puerto Príncipe":"Port-au-Prince","Qazvín":"Qazvin","Rangún":"Rangoon","Ratisbona":"Regensburg","Riazán":"Ryazan","Rodas":"Rhodes","Ruan":"Rouen","Rávena":"Ravenna","Río de Janeiro":"Rio de Janeiro","Róterdam":"Rotterdam","Sagunto":"Saguntum","Saigón":"Saigon","Salvador de Bahía":"Salvador da Bahia","Salzburgo":"Salzburg","Salónica":"Thessaloniki","Samarcanda":"Samarkand","San Agustín":"St. Augustine","San Juan de Terranova":"St. John’s","San Luis":"St. Louis","San Petersburgo":"Saint Petersburg","Sana":"Sanaa","Sarátov":"Saratov","Segú":"Ségou","Siracusa":"Syracuse","Spira":"Speyer","Stalingrado":"Stalingrad","Sídney":"Sydney","Tahití":"Tahiti","Tarento":"Taranto","Taskent":"Tashkent","Teherán":"Tehran","Tombuctú":"Timbuktu","Trebisonda":"Trebizond","Tréveris":"Trier","Trípoli":"Tripoli","Tucsón":"Tucson","Turín":"Turin","Tánger":"Tangier","Túnez":"Tunis","Vientián":"Vientiane","Vladímir":"Vladimir","Volgogrado":"Volgograd","Vorónezh":"Voronezh","Zanzíbar":"Zanzibar","Zúrich":"Zurich","Éfeso":"Ephesus","Cuzco":"Cusco","Tenochtitlán":"Tenochtitlan","Karakórum":"Karakorum","Marrakech":"Marrakesh","Axum":"Aksum","Brunéi":"Brunei","Candía":"Candia","Calecute":"Calicut","Bugía":"Bougie","Cochim":"Cochin","Cartago Nova":"Carthago Nova","Chajar":"Chahar","Leópolis":"Lviv","Macau":"Macao","Mombaça":"Mombasa","Moçambique":"Mozambique","Multán":"Multan","Orán":"Oran","Sofía":"Sofia","Tremecén":"Tlemcen","Vilna":"Vilnius","Vólogda":"Vologda","Orleans":"Orléans"}, _ia = initAfterLoad; initAfterLoad = function () { try { for (const c of G.cities) if (N[c.name] && !G.cities.some((q) => q.name === N[c.name])) c.name = N[c.name]; } catch (e) { console.error('nombres', e); } return _ia.apply(this, arguments); }; } /* [/nombres_en] */
+/* [nombres_en] */ { const N = {"Abidos":"Abydos","Acad":"Akkad","Adrianópolis":"Adrianople","Adén":"Aden","Alepo":"Aleppo","Altún Ha":"Altun Ha","Antioquía":"Antioch","Arcángel":"Arkhangelsk","Argel":"Algiers","Arlés":"Arles","Astracán":"Astrakhan","Asuán":"Aswan","Asiut":"Asyut","Augsburgo":"Augsburg","Balj":"Balkh","Basilea":"Basel","Basora":"Basra","Benarés":"Benares","Benín":"Benin City","Berlín":"Berlin","Berna":"Bern","Bisáu":"Bissau","Bolonia":"Bologna","Brasilia":"Brasília","Breslavia":"Breslau","Brujas":"Bruges","Búfalo":"Buffalo","Cabo Francés":"Cap-Français","Cayena":"Cayenne","Cebú":"Cebu","Chengdú":"Chengdu","Cnosos":"Knossos","Colonia":"Cologne","Coptos":"Koptos","Corfú":"Corfu","Corinto":"Corinth","Coímbra":"Coimbra","Ctesifonte":"Ctesiphon","Cumas":"Cumae","Damieta":"Damietta","Dedán":"Dedan","Delfos":"Delphi","Dresde":"Dresden","Dublín":"Dublin","Dánzig":"Danzig","Ekaterimburgo":"Yekaterinburg","Esparta":"Sparta","Estajr":"Istakhr","Estadacona":"Stadacona","Florencia":"Florence","Fráncfort":"Frankfurt","Groninga":"Groningen","Génova":"Genoa","Halicarnaso":"Halicarnassus","Hamadán":"Hamadan","Hamburgo":"Hamburg","Hanói":"Hanoi","Hawái":"Hawaii","Heliópolis":"Heliopolis","Heraclión":"Heraklion","Hermópolis":"Hermopolis","Isfahán":"Isfahan","Isla de Mozambique":"Island of Mozambique","Itálica":"Italica","Janina":"Ioannina","Jaybar":"Khaybar","Kairuán":"Kairouan","Katmandú":"Kathmandu","Kazán":"Kazan","Kermán":"Kerman","Kostromá":"Kostroma","Larisa":"Larissa","Los Ángeles":"Los Angeles","Lutecia":"Lutetia","Madrás":"Madras","Madurái":"Madurai","Magdeburgo":"Magdeburg","Maguncia":"Mainz","Manaos":"Manaus","Micenas":"Mycenae","Middelburgo":"Middelburg","Mileto":"Miletus","Milán":"Milan","Mineápolis":"Minneapolis","Mogadiscio":"Mogadishu","Módena":"Modena","Múnich":"Munich","Najrán":"Najran","Narbona":"Narbonne","Nicea":"Nicaea","Nimega":"Nijmegen","Nimes":"Nîmes","Nizhni Nóvgorod":"Nizhny Novgorod","Numancia":"Numantia","Nápoles":"Naples","Nóvgorod":"Novgorod","Núremberg":"Nuremberg","Ojotsk":"Okhotsk","Olimpia":"Olympia","Oporto":"Porto","Ormuz":"Hormuz","Oxirrinco":"Oxyrhynchus","Panamá":"Panama","París":"Paris","Pavía":"Pavia","Pelusio":"Pelusium","Persépolis":"Persepolis","Perusa":"Perugia","Pionyang":"Pyongyang","Pérgamo":"Pergamon","Pondichéry":"Pondicherry","Puerto Príncipe":"Port-au-Prince","Qazvín":"Qazvin","Rangún":"Rangoon","Ratisbona":"Regensburg","Riazán":"Ryazan","Rodas":"Rhodes","Ruan":"Rouen","Rávena":"Ravenna","Río de Janeiro":"Rio de Janeiro","Róterdam":"Rotterdam","Sagunto":"Saguntum","Saigón":"Saigon","Salvador de Bahía":"Salvador da Bahia","Salzburgo":"Salzburg","Salónica":"Thessaloniki","Samarcanda":"Samarkand","San Agustín":"St. Augustine","San Juan de Terranova":"St. John’s","San Luis":"St. Louis","San Petersburgo":"Saint Petersburg","Sana":"Sanaa","Sarátov":"Saratov","Segú":"Ségou","Siracusa":"Syracuse","Spira":"Speyer","Stalingrado":"Stalingrad","Sídney":"Sydney","Tahití":"Tahiti","Tarento":"Taranto","Taskent":"Tashkent","Teherán":"Tehran","Tombuctú":"Timbuktu","Trebisonda":"Trebizond","Tréveris":"Trier","Trípoli":"Tripoli","Tucsón":"Tucson","Turín":"Turin","Tánger":"Tangier","Túnez":"Tunis","Vientián":"Vientiane","Vladímir":"Vladimir","Volgogrado":"Volgograd","Vorónezh":"Voronezh","Zanzíbar":"Zanzibar","Zúrich":"Zurich","Éfeso":"Ephesus","Cuzco":"Cusco","Tenochtitlán":"Tenochtitlan","Karakórum":"Karakorum","Marrakech":"Marrakesh","Axum":"Aksum","Brunéi":"Brunei","Candía":"Candia","Calecute":"Calicut","Bugía":"Bougie","Cochim":"Cochin","Cartago Nova":"Carthago Nova","Chajar":"Chahar","Leópolis":"Lviv","Macau":"Macao","Mombaça":"Mombasa","Moçambique":"Mozambique","Multán":"Multan","Orán":"Oran","Sofía":"Sofia","Tremecén":"Tlemcen","Vilna":"Vilnius","Vólogda":"Vologda","Orleans":"Orléans"}, _ia = initAfterLoad; initAfterLoad = __paso(function* () { try { for (const c of G.cities) if (N[c.name] && !G.cities.some((q) => q.name === N[c.name])) c.name = N[c.name]; } catch (e) { console.error('nombres', e); } return (yield* __gi(_ia, this, arguments)); }); } /* [/nombres_en] */
 /* Idioma · selector ES/EN (se añade a juego.js y a juego-en.js) */
 (function () {
   const EN = window.IMP_LANG === 'en';
@@ -37404,10 +37786,11 @@ try { (function () {
   }
   window.__whiteClean = whiteClean;
   function pass() {
-    if (typeof UNEW_IMG === 'undefined') return;
-    for (const k in UNEW_IMG) { const L = UNEW_IMG[k]; for (let i = 0; i < L.length; i++) { const im = L[i]; if (!im || done.has(im)) continue; if (!(im.complete || im.getContext) || !(im.naturalWidth || im.width)) continue; const c = whiteClean(im); if (c) { done.add(c); L[i] = c; } else done.add(im); } }
+    if (typeof UNEW_IMG === 'undefined') return; const t0 = performance.now(); let queda = false;
+    for (const k in UNEW_IMG) { const L = UNEW_IMG[k]; for (let i = 0; i < L.length; i++) { const im = L[i]; if (!im || done.has(im)) continue; if (!(im.complete || im.getContext) || !(im.naturalWidth || im.width)) continue; if (performance.now() - t0 > 10) { queda = true; continue; } const c = whiteClean(im); if (c) { done.add(c); L[i] = c; } else done.add(im); } }
     // ---------- 3. obrero: vistas de espaldas recortadas en la lámina → se usan las de frente ----------
     const O = UNEW_IMG.obrero; if (O && O.length >= 4 && O[0] && O[1]) { O[2] = O[0]; O[3] = O[1]; }
+    if (queda) setTimeout(() => { try { pass(); } catch (e) { } }, 40);
   }
   // el limpiador antiguo cambia las láminas por lienzos durante los primeros segundos: se repasa unas cuantas veces
   let n = 0; const t = setInterval(() => { try { pass(); } catch (e) { } if (++n > 40) clearInterval(t); }, 750);
@@ -37968,7 +38351,7 @@ try { (function () {
     { andanada: ['Salva', 'Salva de la artillería principal. Vence a los torpedos y a cruzar la T; pierde ante la evasión.'], abordaje: ['Torpedos', 'Acercarse y lanzar torpedos. Vence a quien maniobra; la salva lo frena.'], barlovento: ['Maniobra evasiva', 'Zigzag a toda máquina. Vence a la salva; pierde ante los torpedos.'], cruzar_t: ['Cruzar la T', 'El almirante atraviesa su proa con toda la línea. Vence a la evasión y a los torpedos; una salva la rompe.'] },
   ];
   const navEra = owner => { let e = 0; try { e = eraOf(owner); } catch (er) { } return e <= 2 ? 0 : e <= 5 ? 1 : 2; };
-  function setNavNames(owner) { const N = NAV[navEra(owner)]; for (const k of SEA_ORD) { ORDER_NAME[k] = N[k][0]; ORDER_HELP[k] = N[k][0] + ': ' + N[k][1]; TACT[k].n = N[k][0]; TACT[k].d = N[k][1]; } }
+  let navE = 0; function setNavNames(owner) { const N = NAV[navE = navEra(owner)]; for (const k of SEA_ORD) { ORDER_NAME[k] = N[k][0]; ORDER_HELP[k] = N[k][0] + ': ' + N[k][1]; TACT[k].n = N[k][0]; TACT[k].d = N[k][1]; } }
   setNavNames(-1);
   const isSea = type => UNITS[type] && UNITS[type].kind === 'sea';
   const _bof = btOrdersFor;
@@ -37991,6 +38374,9 @@ try { (function () {
     return { pick, fav };
   };
   const _doi = drawOrderIcon;
+  /* [batalla_pulido] hojas pintadas: bandera blanca de retirada y órdenes de los barcos de acero */
+  const HOJA = {}; for (const [k, f] of [['b', 'batalla_iconos'], ['m', 'batalla_iconos2']]) { HOJA[k] = new Image(); HOJA[k].src = 'arte/' + f + '.webp'; }
+  const casilla = (g, im, x, y, cx, cy, s) => { const q = 1.12 * s; g.save(); g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, 128, 128, cx - q / 2, cy - q / 2, q, q); g.restore(); };
   // iconos pintados de las órdenes de mar (arte/o_<orden>.webp); si no han cargado, se dibujan a mano
   const ICO = {}; for (const k of SEA_ORD) { const im = new Image(); im.onload = () => { ICO[k] = im; }; im.src = 'arte/o_' + k + '.webp'; }
   drawOrderIcon = function (g, id, cx, cy, s, ink, gold) {
@@ -37998,6 +38384,8 @@ try { (function () {
       g.save(); g.translate(cx, cy); g.scale(s, s); g.fillStyle = gold || '#e6c15a'; g.strokeStyle = gold || '#e6c15a'; g.lineCap = 'round'; g.lineWidth = .07;
       g.beginPath(); g.arc(0, -.16, .11, 0, 7); g.fill(); g.beginPath(); g.moveTo(-.13, .3); g.lineTo(-.1, .02); g.quadraticCurveTo(0, -.04, .1, .02); g.lineTo(.13, .3); g.closePath(); g.fill();
       g.beginPath(); g.arc(0, .02, .4, -2.6, .9); g.stroke(); const ax = .4 * Math.cos(.9), ay = .02 + .4 * Math.sin(.9); g.beginPath(); g.moveTo(ax + .1, ay - .13); g.lineTo(ax, ay); g.lineTo(ax - .15, ay - .04); g.stroke(); g.restore(); return; }
+    if (id === 'retirada' && HOJA.b.naturalWidth) return casilla(g, HOJA.b, 640, 256, cx, cy, s);
+    if (navE === 2 && HOJA.m.naturalWidth && SEA_ORD.includes(id)) { const q = { andanada: [128, 0], abordaje: [256, 0], barlovento: [0, 128], cruzar_t: [128, 128] }[id]; return casilla(g, HOJA.m, q[0], q[1], cx, cy, s); }
     if (!SEA_ORD.includes(id)) return _doi.apply(this, arguments);
     if (ICO[id]) { const im = ICO[id], k = 1.08 * s / Math.max(im.naturalWidth, im.naturalHeight); g.save(); g.imageSmoothingQuality = 'high'; g.drawImage(im, cx - im.naturalWidth * k / 2, cy - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k); g.restore(); return; }
     g.save(); g.translate(cx, cy); g.scale(s, s); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = ink; g.fillStyle = gold; g.lineWidth = .075;
@@ -38118,10 +38506,10 @@ try { (function () {
     return fixed;
   };
   // al cargar: fuera unidades de tipo desconocido antes de reconstruir (si no, la carga falla entera)
-  const _ds = deserializeGame; deserializeGame = function (str) {
+  const _ds = deserializeGame; deserializeGame = __paso(function* (str) {
     try { if (typeof str === 'string' && str.indexOf('"units"') >= 0) { const o = JSON.parse(str); if (o && o._wc) { delete o._wc; str = JSON.stringify(o); } if (o && Array.isArray(o.units)) { const n = o.units.length; o.units = o.units.filter((u) => u && UNITS[u.type] && Number.isFinite(u.x) && Number.isFinite(u.y)); if (o.units.length !== n) { console.warn('[saneado] fuera', n - o.units.length, 'unidades imposibles'); str = JSON.stringify(o); } } } } catch (e) { }
-    return _ds.call(this, str);
-  };
+    return (yield* __gi(_ds, this, [str]));
+  });
   // G._wc (reserva de casillas de obreros, un Map) se guardaba en la partida y volvía como objeto plano:
   // «c.m.get is not a function» en wTaken al pasar turno con una partida guardada a mitad de turno (captura de Sofía, 24l13)
   if (typeof serializeGame === 'function') { const _sz = serializeGame; serializeGame = function () { const w = G && G._wc; if (G) delete G._wc; try { return _sz.apply(this, arguments); } finally { if (G && w) G._wc = w; } }; }
@@ -38129,9 +38517,9 @@ try { (function () {
     if (typeof wTaken === 'function') { const _wt = wTaken; wTaken = function () { fixWc(); return _wt.apply(this, arguments); }; }
     if (typeof wClaim === 'function') { const _wcl = wClaim; wClaim = function () { fixWc(); return _wcl.apply(this, arguments); }; } }
   // al cargar
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { try { impSanear('carga'); } catch (e) { console.error('[saneado]', e); } const r = _ia.apply(this, arguments); try { impSanear('carga2'); } catch (e) { } return r; }; }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { try { impSanear('carga'); } catch (e) { console.error('[saneado]', e); } const r = (yield* __gi(_ia, this, arguments)); try { impSanear('carga2'); } catch (e) { } return r; }); }
   // al empezar cada turno
-  const _et = endTurn; endTurn = function () { let r; try { r = _et.apply(this, arguments); } catch (e) { console.error('[turno]', e); setTimeout(() => showErr(e), 0); } try { impSanear('turno'); } catch (e) { console.error('[saneado]', e); } return r; };
+  const _et = endTurn; endTurn = __paso(function* () { let r; try { r = (yield* __gi(_et, this, arguments)); } catch (e) { console.error('[turno]', e); setTimeout(() => showErr(e), 0); } try { impSanear('turno'); } catch (e) { console.error('[saneado]', e); } return r; });
   // una unidad que no se puede dibujar no pide órdenes
   const _no = needsOrders; needsOrders = function (u) { if (!u || !UNITS[u.type]) return false; return _no.apply(this, arguments); };
   // siguiente unidad: nunca se queda colgado
@@ -38144,7 +38532,7 @@ try { (function () {
   }
   window.impShowErr = showErr;
   // vigía: el botón de turno nunca se queda apagado si no hay turno en marcha; una ventana cerrada a medias no bloquea
-  let etRun = 0; { const _e2 = endTurn; endTurn = function () { etRun = Date.now(); try { return _e2.apply(this, arguments); } finally { etRun = 0; } }; }
+  let etRun = 0; { const _e2 = endTurn; endTurn = __paso(function* () { etRun = Date.now(); try { return (yield* __gi(_e2, this, arguments)); } finally { etRun = 0; } }); }
   let offSince = 0;
   setInterval(() => { try {
     if (!G || !G.started) return; const b = document.getElementById('btn-end'), m = document.getElementById('modal');
@@ -38177,8 +38565,8 @@ try { (function () {
   }
   const _dw = declareWar; declareWar = function (a, b) { const r = _dw.apply(this, arguments); try { if (r && G.__wSeen && __cH(b)) G.__wSeen[a] = G.warSince[a][b]; } catch (e) { } return r; };
   const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { G.__wSeen = {}; snap(); } catch (e) { } return r; };
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { if (!G.__wSeen) { G.__wSeen = {}; snap(); } } catch (e) { } return r; }; }
-  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { check(); } catch (e) { console.error('[avisos_guerra]', e); } return r; };
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); try { if (!G.__wSeen) { G.__wSeen = {}; snap(); } } catch (e) { } return r; }); }
+  const _et = endTurn; endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { check(); } catch (e) { console.error('[avisos_guerra]', e); } return r; });
 })();
 /* [/avisos_guerra] */
 
@@ -38327,8 +38715,8 @@ try { (function () {
 
   // ---------- rutas: una expedición hecha (por el panel o por una decisión) abre sus corrientes a su dueño ----------
   function rutasHechas() { if (!G || !G.proj || typeof openRoute !== 'function') return; for (const id in G.proj) { const st = G.proj[id], p = PRJ_BY[id]; if (st && st.st === 'done' && st.owner >= 0 && p && p.opens && G.fac[st.owner] && G.fac[st.owner].alive) for (const z of p.opens) if (!routeOpen(st.owner, z)) openRoute(st.owner, z, true); } }
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
-  { const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { rutasHechas(); } catch (e) { } return r; }; }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); try { rutasHechas(); } catch (e) { } return r; }); }
+  { const _et = endTurn; endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { rutasHechas(); } catch (e) { } return r; }); }
   // ---------- cámara: cada aviso de hito lleva la cámara a su sitio cuando aparece ----------
   if (typeof window.expFlush === 'function') {
     window.expFlush = function () {
@@ -38816,8 +39204,8 @@ try { (function () {
   // con mucho oro guardado, la IA compra lo que está haciendo (antes solo con >400 y casi nunca, porque todo era Riqueza)
   if (typeof aiTurn === 'function') {
     const _at = aiTurn;
-    aiTurn = function (f) {
-      const r = _at.apply(this, arguments);
+    aiTurn = __paso(function* (f) {
+      const r = (yield* __gi(_at, this, arguments));
       try {
         const fs = G.fac[f]; if (!fs || !fs.alive || __cH(f)) return r;
         const cs = G.cities.filter(c => c.owner === f && c.build && c.build.kind !== 'wealth');
@@ -38825,7 +39213,7 @@ try { (function () {
         for (const c of cs.sort((a, b) => buyCost(a) - buyCost(b))) { if (fs.gold - reserve <= 0) break; const bc = buyCost(c); if (bc > 0 && bc <= fs.gold - reserve) buyBuild(c); }
       } catch (e) { console.warn('[ia_activa]', e); }
       return r;
-    };
+    });
   }
 })();
 /* [/ia_activa] */
@@ -40197,7 +40585,7 @@ body.movil #dec-mis{max-width:230px;font-size:12px}`;
     } catch (e) { }
   }
   window.__minasSanear = sanear;
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { sanear(); return _ia.apply(this, arguments); }; }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { sanear(); return (yield* __gi(_ia, this, arguments)); }); }
 })();
 /* [/minas_realistas] */
 /* [avisos_historial] avisos que se pliegan, historial con cámara e «Hilos abiertos» plegable */
@@ -40515,7 +40903,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       if (seats(G.human).length >= MINSEATS) S.pend = true;
     }
     const _et = endTurn;
-    endTurn = function () { const r = _et.apply(this, arguments); try { check(); } catch (e) { console.error('[consejo]', e); } return r; };
+    endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { check(); } catch (e) { console.error('[consejo]', e); } return r; });
     const _sa = showAdvice;
     showAdvice = function () {
       const r = _sa.apply(this, arguments);
@@ -41658,6 +42046,14 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     heal: SV('<path d="M13 5 H19 V13 H27 V19 H19 V27 H13 V19 H5 V13 H13 Z"/>'),
     later: SV('<path d="M11 8 V24 M21 8 V24"/>')
   };
+  /* [iconos_batalla] una sola hoja, 6x4 casillas de 128 */
+  const IC_P = {}, IC_H = new Image(); IC_H.src = 'arte/batalla_iconos.webp';
+  'attack cover pica melee tiro asedio jinete flank jaque limite clava gen emb fal res presos heal huye caido noche arenga convert oro laurel'.split(' ').forEach((k, i) => { const x = i % 6 * 128, y = (i / 6 | 0) * 128; IC_P[k] = [x, y]; ICON[k] = `<svg viewBox="${x} ${y} 128 128" width="34" height="34"><image href="arte/batalla_iconos.webp" width="768" height="512"/></svg>`; });
+
+  /* [batalla_pulido] segunda hoja, 3x2: carro y catapulta en tierra; las otras cuatro, en el mar */
+  const IC_H2 = new Image(); IC_H2.src = 'arte/batalla_iconos2.webp';
+  for (const [k, x, y] of [['carro', 0, 0], ['catapulta', 256, 128]]) { IC_P[k] = [x, y, IC_H2]; ICON[k] = `<svg viewBox="${x} ${y} 128 128" width="34" height="34"><image href="arte/batalla_iconos2.webp" width="384" height="256"/></svg>`; }
+  const icC = f => { try { if (__anim.dispara(f)) return 'carro'; } catch (e) { } return f.c === 'asedio' && eraU(f.u) <= 2 ? 'catapulta' : f.c; };   // el icono sigue a la lámina que se ve
 
   // ---------------- tipo de tropa y lámina propia ----------------
   const eraU = u => { try { return eraOf(u.owner); } catch (e) { return 0; } };
@@ -41798,9 +42194,9 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     for (const k in IC2) if (!ICON[k]) ICON[k] = SV(IC2[k]); ICON.perseguir = ICON.jinete; ICON.cura = ICON.heal;
     const BI = (k, t) => `<i class="bi"${t ? ` title="${t}"` : ''}>${ICON[k] || ''}</i>`, pon = (e, t) => { if (e.__t !== t) { e.__t = t; e.title = t; } };
     function mini(f) {   /* la tropa, en su propia lámina */
-      const n = UNITS[f.u.type].n, im = formImg(f.u.owner, f.u.type); if (!im) return `<span class="tc-mi" title="${n}">${ICON[f.c] || ''}</span>`; const M = window.__tcMi || (window.__tcMi = new Map()); let s = M.get(im);
+      const n = UNITS[f.u.type].n, im = formImg(f.u.owner, f.u.type); if (!im) return `<span class="tc-mi" title="${n}">${ICON[icC(f)] || ''}</span>`; const M = window.__tcMi || (window.__tcMi = new Map()); let s = M.get(im);
       if ((FORM_IMG[5] || []).includes(im) && window.__anim && __anim.ficha) { const v = __anim.ficha(f.u.type, im, f.u.owner); if (v) return `<img class="tc-mi" alt="${n}" title="${n}" src="${v}">`; if (!f.__fi) { f.__fi = 1; let k = 0; const z = setInterval(() => { const w = __anim.ficha(f.u.type, im, f.u.owner), c = cards.get(f), e = c && c.querySelector('img.tc-mi'); if (w && e) e.src = w; if (w || ++k > 40) clearInterval(z); }, 250); } } /*[barcos]*/
-      if (!s) { const c = document.createElement('canvas'), w = im.naturalWidth || im.width, h1 = im.naturalHeight || im.height, k = Math.min(168 / w, 88 / h1); c.width = Math.round(w * k); c.height = Math.round(h1 * k); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(im, 0, 0, c.width, c.height); try { s = c.toDataURL('image/png'); } catch (e) { return `<span class="tc-mi" title="${n}">${ICON[f.c] || ''}</span>`; } M.set(im, s); }
+      if (!s) { const c = document.createElement('canvas'), w = im.naturalWidth || im.width, h1 = im.naturalHeight || im.height, k = Math.min(168 / w, 88 / h1); c.width = Math.round(w * k); c.height = Math.round(h1 * k); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(im, 0, 0, c.width, c.height); try { s = c.toDataURL('image/png'); } catch (e) { return `<span class="tc-mi" title="${n}">${ICON[icC(f)] || ''}</span>`; } M.set(im, s); }
       return `<img class="tc-mi" alt="${n}" title="${n}" src="${s}">`;
     }
     // despliegue automático (el enemigo y la propuesta inicial del jugador)
@@ -41882,6 +42278,14 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const ESC = clamp(LW / 950, .4, 1);   /*filas*/ /* depende solo de la pantalla: ni el número de tropas ni los caídos cambian el tamaño */
     /* [batalla_ritmo] fila que se ve: quien cae guarda su sitio hasta que se retira y luego avanzan los de atrás; quien ataca desde atrás pasa delante mientras golpea */
     const CAE = 1000, filaVista = (side, lane) => F.filter(f => f.side === side && f.lane === lane && !f.oc && (!f.dead || (!f.huyo && clk - f.deadT < CAE))).sort((p, q) => ((q.fwd ? 1 : 0) - (p.fwd ? 1 : 0)) || ((p.rear ? 1 : 0) - (q.rear ? 1 : 0)) || (p.order - q.order));
+    /* [batalla_pulido] la fila que tiene debajo jinetes o carros se corre hacia su borde lo que haga falta para que se vea, hasta donde haya sitio */
+    const alto = f => f.c === 'jinete' || icC(f) === 'carro';
+    function abre(sd, l, r, R) {
+      if (l > 1 || !r.xs.length || r.xs.some(o => alto(o.q))) return 0;
+      const V = filaVista(sd, l + 1); if (!V.length || !alto(V[0])) return 0;
+      const q = layLane(V, kOfLane(l + 1), ESC); let z = 0; for (const o of q.xs) { if (!alto(o.q)) break; z = o.off + o.w / 2; }
+      const a = r.xs[0]; return Math.max(0, Math.min(R - r.ext, z - (a.off - a.w * .42)));
+    }
     function pos(f) {   /* en fila desde el centro; si no caben, primero se adelanta la fila y luego se juntan las tropas, una de cada dos un paso más atrás */
       const l = f.lane, k = kOfLane(l), d = dirOf(f.side), r = layLane(filaVista(f.side, l), k, ESC), X = r.xs, R = roomOf(f.side), i = X.findIndex(o => o.q === f); f.fit = ESC;
       let off = i < 0 ? 150 * k : X[i].off, atras = 0;
@@ -41889,12 +42293,13 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
         const a = X[0], z = X[X.length - 1], fin = R - z.w / 2, ini = Math.max(Math.min(a.off, 62 * k * ESC + a.w / 2), a.off - (r.ext - R));
         if (X.length === 1) off = Math.max(a.w / 2, Math.min(a.off, fin)); else { const q = Math.max(.1, (fin - ini) / (z.off - a.off)); off = ini + (off - a.off) * q; if (q < .9 && i % 2) atras = 20 * k * ESC; }
       }
+      if (i >= 0) { off += abre(f.side, l, r, R); if (alto(f) && X.some(o => !alto(o.q))) atras = Math.max(atras, 24 * k * ESC); }   // en la misma fila, el jinete un paso más atrás: el de a pie queda delante y se ve
       return [cx - d * (off - (f.lx || 0)), yOfLane(l) - atras, k];
     }
     /* general, monje y médicos: en columna junto al borde de su bando, entre el frente de arriba y el de abajo, por encima de las fichas y a la escala de las tropas de su altura */
     function sitioApoyo(s) {
       const L = SUP.filter(q => q.side === s.side), n = L.length, i = L.indexOf(s), t = n > 1 ? i / (n - 1) : .5;
-      return { x: cx - dirOf(s.side) * (LW / 2 - LW * (n > 2 && i % 2 ? .078 : .032)), y: LY[0] + (LY[2] - 4 - LY[0]) * t, k: (LK[0] + (LK[2] - LK[0]) * t) * ESC };
+      return { x: cx - dirOf(s.side) * (LW / 2 - LW * (s.k === 'gen' ? .05 : n > 2 && i % 2 ? .078 : .032)), y: LY[0] + (LY[2] - 4 - LY[0]) * t, k: (LK[0] + (LK[2] - LK[0]) * t) * ESC };
     }
     // reparto suave: las tropas se deslizan a su sitio
     for (const f of F) { const [x, y] = pos(f, t0); f.x = x - dirOf(f.side) * 380; f.y = y; }
@@ -42002,7 +42407,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
           pon(c, nm + '. ' + (o.k === 'gen' ? TX.gen + '. ' + TX.genD : o.k === 'monk' ? TX.arengaD + ' ' + TX.convertD : TX.healD)); pinta1(c, `<div class="m">${o.k === 'gen' ? BI('gen') : o.k === 'monk' ? BI('arenga') + BI('convert') : BI('heal')}</div><div class="atb"><div style="width:${Math.round(100 * clamp(o.bar, 0, 1))}%"></div></div>`); continue; }
         const f = o; clase(c, 'frx-card' + (f.dead ? ' dead' : '') + (selDeploy === f || menuFor === f || selMove === f ? ' sel' : '') + (f.ready && !f.dead ? ' ready' : ''));
         const st = f.oc ? '◌' : f.st.hedge ? ICON.pica : f.st.cover ? ICON.cover : '';
-        pon(c, UNITS[f.u.type].n + '. ' + TX.lanes[f.lane] + '. ' + (f.oc ? TCT.oculta + '. ' : '') + quien(f.c) + L(`\nVerde: vida, ${Math.max(0, f.u.hp)} de ${HP_MAX}. Azul: cuánto falta para su turno. Naranja: el golpe límite, que se llena al recibir daño.`, `\nGreen: life, ${Math.max(0, f.u.hp)} of ${HP_MAX}. Blue: time to its turn. Orange: the limit break, filled by damage taken.`) + (noOrd() || f.dead ? '' : phase === 'deploy' ? L('\nPúlsala y luego pulsa el sitio donde la quieres.', '\nClick it, then click the spot where you want it.') : L('\nPúlsala y luego otro frente para moverla.', '\nClick it, then another front to move it.'))); pinta1(c, `<div class="m">${mini(f).replace(/ title="[^"]*"/, '')}</div><div class="l">${laneIco(f.lane)}${ICON[f.c] || ''}${st}${f.u.lvl ? '★'.repeat(f.u.lvl) : ''}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div><div class="lim"><div style="width:${Math.round(100 * clamp(f.lim || 0, 0, 1))}%"></div></div>`); c.classList.toggle('lleno', f.lim >= 1 && !f.dead);
+        pon(c, UNITS[f.u.type].n + '. ' + TX.lanes[f.lane] + '. ' + (f.oc ? TCT.oculta + '. ' : '') + quien(f.c) + L(`\nVerde: vida, ${Math.max(0, f.u.hp)} de ${HP_MAX}. Azul: cuánto falta para su turno. Naranja: el golpe límite, que se llena al recibir daño.`, `\nGreen: life, ${Math.max(0, f.u.hp)} of ${HP_MAX}. Blue: time to its turn. Orange: the limit break, filled by damage taken.`) + (noOrd() || f.dead ? '' : phase === 'deploy' ? L('\nPúlsala y luego pulsa el sitio donde la quieres.', '\nClick it, then click the spot where you want it.') : L('\nPúlsala y luego otro frente para moverla.', '\nClick it, then another front to move it.'))); pinta1(c, `<div class="m">${mini(f).replace(/ title="[^"]*"/, '')}</div><div class="l">${laneIco(f.lane)}${ICON[icC(f)] || ''}${st}${f.u.lvl ? '★'.repeat(f.u.lvl) : ''}</div><div class="hp"><div style="width:${Math.round(100 * Math.max(0, f.u.hp) / HP_MAX)}%;background:${f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'}"></div></div><div class="atb"><div style="width:${Math.round(100 * clamp(f.bar, 0, 1))}%"></div></div><div class="lim"><div style="width:${Math.round(100 * clamp(f.lim || 0, 0, 1))}%"></div></div>`); c.classList.toggle('lleno', f.lim >= 1 && !f.dead);
       }
     }
     // ---------------- despliegue ----------------
@@ -42265,7 +42670,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       if (p === 'emb' ? nTurno >= 6 || mal : p === 'fal' ? mal || nTurno >= 9 : n <= N * .6 || mal || nTurno >= 12) usaPlan(sd);
     }
     // ---- lo que se ve
-    const PTH = {}; function icono(k, x, y, s, c) { const P = PTH[k] || (PTH[k] = [...String(ICON[k] || '').matchAll(/ d="([^"]+)"/g)].map(m => new Path2D(m[1]))); g.save(); g.translate(x - 16 * s, y - 16 * s); g.scale(s, s); g.strokeStyle = c; g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round'; for (const p of P) g.stroke(p); g.restore(); }
+    const PTH = {}; function icono(k, x, y, s, c) { const h = IC_P[k]; if (h) { const H = h[2] || IC_H; if (!H.naturalWidth) return; const q = 38 * s, m = g.imageSmoothingQuality; g.imageSmoothingQuality = 'high'; g.drawImage(H, h[0], h[1], 128, 128, x - q / 2, y - q / 2, q, q); g.imageSmoothingQuality = m; return; } const P = PTH[k] || (PTH[k] = [...String(ICON[k] || '').matchAll(/ d="([^"]+)"/g)].map(m => new Path2D(m[1]))); g.save(); g.translate(x - 16 * s, y - 16 * s); g.scale(s, s); g.strokeStyle = c; g.lineWidth = 3.2; g.lineCap = g.lineJoin = 'round'; for (const p of P) g.stroke(p); g.restore(); }
     const PE = clamp(1.12 / K, .8, 1.6), MINI = window.innerWidth < 700 || window.innerHeight < 520;   /* el rótulo se lee igual de grande en móvil que en ordenador */
     function pastilla(x, y, ic, s, c, brd) { g.save(); g.font = '700 13px Georgia,serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; const w = (ic ? 20 : 0) + (s ? g.measureText(s).width : 0) + 10; x = clamp(x, w * PE / 2 + 4, LW - w * PE / 2 - 4); g.translate(x, y); g.scale(PE, PE); x = y = 0; g.fillStyle = 'rgba(14,15,18,.86)'; g.strokeStyle = brd || c; g.lineWidth = 1.2; g.beginPath(); if (g.roundRect) g.roundRect(x - w / 2, y - 10, w, 20, 5); else g.rect(x - w / 2, y - 10, w, 20); g.fill(); g.stroke(); if (ic) icono(ic, x - w / 2 + 13, y, .5, c); g.fillStyle = c; g.fillText(s, x - w / 2 + (ic ? 25 : 5), y + 1); g.restore(); }
     function pintaTerreno() {   /* arboledas y lomas pintadas, en el hueco del centro y en los bordes: marcan el frente sin tapar a nadie */
@@ -42284,7 +42689,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     function pintaIc(x, a) {   /* aviso con dibujo: grande en el centro (plan u orden) o pequeño sobre un frente */
       const gr = x.side != null, T1 = gr ? 1900 : 1300; if (a > T1) return false; if (a < 0) return true; const q = a / T1, R1 = gr ? 44 : 19, c = gr ? (x.side === hs ? '#ffd36a' : '#ff7a5a') : x.c; g.save(); g.globalAlpha = q < .1 ? q / .1 : q > .7 ? (1 - q) / .3 : 1; g.translate(gr ? LW / 2 : x.x, gr ? LH * .33 : x.y - a * .02); const e = PE * (gr ? .8 + .2 * Math.min(1, q / .1) : 1); g.scale(e, e); g.fillStyle = 'rgba(18,14,8,.88)'; g.strokeStyle = c; g.lineWidth = gr ? 4 : 2.5; g.beginPath(); g.arc(0, 0, R1, 0, 7); g.fill(); g.stroke(); icono(x.ic, 0, 0, R1 / 16 * .72, c); g.restore(); return true;
     }
-    const icoDe = (f, p) => p.id === 'cover' ? 'cover' : p.id === 'jaque' ? 'jaque' : p.id === 'move' ? 'flank' : p.id === 'spec' && f.lim >= 1 ? 'limite' : p.id === 'spec' ? f.c : p.id === 'flank' ? 'flank' : RANGED(f.c) ? f.c : 'attack';
+    const icoDe = (f, p) => p.id === 'cover' ? 'cover' : p.id === 'jaque' ? 'jaque' : p.id === 'move' ? 'flank' : p.id === 'spec' && f.lim >= 1 ? 'limite' : p.id === 'spec' ? icC(f) : p.id === 'flank' ? 'flank' : RANGED(f.c) ? icC(f) : 'attack';
     function pintaIntencion(items) {
       if (phase !== 'fight' || saltando) return; const E = items.filter(i => i.f && !i.caido && !i.f.dead && !i.f.oc), elige = turno && turno.st === 'elige';
       const prox = E.filter(i => i.f.side === fs && i.f.plan).sort((p, q) => (1 - p.f.bar) / p.f.spd - (1 - q.f.bar) / q.f.spd)[0], cuenta = new Map();
@@ -42378,7 +42783,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     const enGeneral = (x, y) => { const s = elGen(fs); if (!s) return false; const q = sitioApoyo(s); return Math.abs(x - q.x) < 45 * q.k + 10 && y > q.y - 135 * q.k && y < q.y + 14; };
     // ---- lo que se ve: solo cuando hace falta
     function pintaGeneral(s, it, now) {
-      if (phase !== 'fight' || MATE[s.side]) return; const n = golpesG[s.side], ame = amenazado(s.side).length, k = it.k, y = it.y - 132 * k; if (!n && !ame) return; zona('ge' + s.side, it.x, y - 8 * PE, 44, 46 * PE, () => (s.side === hs ? L('Tu general está en peligro', 'Your general is in danger') : L('El general enemigo', 'The enemy general')) + L(`: aguanta ${GUARDIA - n} golpe${GUARDIA - n > 1 ? 's' : ''} más. Cuando no le quede ninguno, su ejército huye.`, `: can take ${GUARDIA - n} more hit${GUARDIA - n > 1 ? 's' : ''}. When none are left, his army flees.`) + (ame ? (s.side === hs ? L(' Tapa el frente vacío para protegerlo.', ' Cover the empty front to protect him.') : L(' Hay un frente vacío por donde llegar hasta él.', ' There is an empty front that leads to him.')) : ''));
+      if (phase !== 'fight' || MATE[s.side]) return; const n = golpesG[s.side], ame = amenazado(s.side).length, k = it.k, y = it.y - (window.__anim && (__anim.TIRA[__anim.nombre('general')] || {}).c === 'cab' ? 172 : 132) * k; if (!n && !ame) return; zona('ge' + s.side, it.x, y - 8 * PE, 44, 46 * PE, () => (s.side === hs ? L('Tu general está en peligro', 'Your general is in danger') : L('El general enemigo', 'The enemy general')) + L(`: aguanta ${GUARDIA - n} golpe${GUARDIA - n > 1 ? 's' : ''} más. Cuando no le quede ninguno, su ejército huye.`, `: can take ${GUARDIA - n} more hit${GUARDIA - n > 1 ? 's' : ''}. When none are left, his army flees.`) + (ame ? (s.side === hs ? L(' Tapa el frente vacío para protegerlo.', ' Cover the empty front to protect him.') : L(' Hay un frente vacío por donde llegar hasta él.', ' There is an empty front that leads to him.')) : ''));
       g.save(); if (ame) { g.globalAlpha = .55 + .35 * Math.sin(now / 160); g.strokeStyle = '#ff5a3a'; g.lineWidth = 3; g.beginPath(); g.ellipse(it.x, it.y + 2, 30, 10, 0, 0, 7); g.stroke(); g.globalAlpha = 1; icono('jaque', it.x, y - 14 * PE, .7 * PE, '#ff7a5a'); }
       for (let i = 0; i < GUARDIA; i++) { g.fillStyle = i < GUARDIA - n ? '#ffd36a' : 'rgba(0,0,0,.65)'; g.strokeStyle = '#1a1206'; g.lineWidth = 1.5; g.beginPath(); g.arc(it.x + (i - (GUARDIA - 1) / 2) * 11, y + 4, 4, 0, 7); g.fill(); g.stroke(); } g.restore();
       if (s.fl && now - s.fl < 260) { g.save(); g.globalAlpha = .5; g.fillStyle = '#ff5a3a'; g.beginPath(); g.ellipse(it.x, it.y - 55 * k, 26 * k, 60 * k, 0, 0, 7); g.fill(); g.restore(); }
@@ -42411,7 +42816,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
     function rotulo(f, id, t) {
       if (saltando) return; const mio = f.side === hs; caja.className = 'br-turno ' + (mio ? 'mio' : 'suyo'); caja.style.display = ''; sitio();
       const verbo = id === 'cover' || id === 'move' ? RT.cubre : id === 'jaque' ? JG.jaque[0] : id === 'spec' && f.lim >= 1 ? JG.lim[0] : id === 'spec' && f.c === 'pica' ? SPEC.pica(eraU(f.u))[0] : id === 'spec' ? SPEC[f.c](eraU(f.u))[0] : id === 'flank' ? RT.flanquea : RANGED(f.c) ? RT.dispara : RT.ataca;
-      caja.innerHTML = '<div class="q"><b>' + nomb(f) + '</b> <i>' + verbo + '</i>' + (t && id !== 'cover' && !(id === 'spec' && (f.c === 'pica' || f.c === 'tiro')) ? ' <b class="e">' + nomb(t) + '</b>' : '') + '</div>';
+      caja.innerHTML = '<div class="q"><b>' + nomb(f) + '</b> <i>' + verbo + '</i>' + (t && t.u && id !== 'cover' && !(id === 'spec' && (f.c === 'pica' || f.c === 'tiro')) ? ' <b class="e">' + nomb(t) + '</b>' : '') + '</div>';
     }
     function empieza(f) {
       nTurno++; if (nTurno > MAXT) { noche(); return; }
@@ -42420,7 +42825,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       f.ready = true; const A = blancos(f); if (!A.L.length) { turno = null; checkEnd(clk); return; }
       if (f.side === hs && !auto && !saltando && !f.forceSpec) {
         const ops = [{ id: 'attack', k: 'a', n: TX.attack + (A.k === 'flank' ? ' ↪ +35 %' : ''), d: A.k === 'flank' ? L('Entra por el costado de otro frente: +35 %.', 'Hits another front from the side: +35%.') : '', ic: A.k === 'flank' ? ICON.flank : ICON.attack }];
-        { const sp = SPEC[f.c] && SPEC[f.c](eraU(f.u)); if (f.lim >= 1) ops.push({ id: 'spec', k: 's', n: JG.lim[0], d: JG.lim[1], ic: ICON.limite }); else if (sp) ops.push({ id: 'spec', k: 's', n: sp[0], d: sp[1], ic: ICON[f.c] || ICON.melee, no: f.cd > 0 ? L(`Ahora no: acaba de usarlo. Listo dentro de ${f.cd} turno${f.cd > 1 ? 's' : ''} suyo${f.cd > 1 ? 's' : ''}.`, `Not now: just used. Ready in ${f.cd} of its turns.`) : f.c === 'pica' ? (puedeCubrirse(f) ? '' : NOCUB) : RANGED(f.c) || reach(f).length ? '' : L('Ahora no: solo sirve contra el enemigo que tiene enfrente, y su frente está libre.', 'Not now: it only works on the enemy facing it, and its front is clear.') }); ops.push({ id: 'cover', k: 'd', n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.'), ic: ICON.cover, no: puedeCubrirse(f) ? '' : NOCUB }); } if (puedeJaque(f)) ops.push({ id: 'jaque', k: 'w', n: JG.jaque[0], d: JG.jaque[1], ic: ICON.jaque });
+        { const sp = SPEC[f.c] && SPEC[f.c](eraU(f.u)); if (f.lim >= 1) ops.push({ id: 'spec', k: 's', n: JG.lim[0], d: JG.lim[1], ic: ICON.limite }); else if (sp) ops.push({ id: 'spec', k: 's', n: sp[0], d: sp[1], ic: ICON[icC(f)] || ICON.melee, no: f.cd > 0 ? L(`Ahora no: acaba de usarlo. Listo dentro de ${f.cd} turno${f.cd > 1 ? 's' : ''} suyo${f.cd > 1 ? 's' : ''}.`, `Not now: just used. Ready in ${f.cd} of its turns.`) : f.c === 'pica' ? (puedeCubrirse(f) ? '' : NOCUB) : RANGED(f.c) || reach(f).length ? '' : L('Ahora no: solo sirve contra el enemigo que tiene enfrente, y su frente está libre.', 'Not now: it only works on the enemy facing it, and its front is clear.') }); ops.push({ id: 'cover', k: 'd', n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.'), ic: ICON.cover, no: puedeCubrirse(f) ? '' : NOCUB }); } if (puedeJaque(f)) ops.push({ id: 'jaque', k: 'w', n: JG.jaque[0], d: JG.jaque[1], ic: ICON.jaque });
         turno = { f, st: 'elige', ok: A.L, t: A.L[0], ops: ops.filter(q => !q.no) }; encima = false;
         caja.className = 'br-turno mio elige'; caja.style.display = ''; sitio(); caja.innerHTML = '<div class="q">' + RT.toca + ' <b>' + nomb(f) + '</b> → <b class="e">' + nomb(A.L[0]) + '</b></div><div class="o"></div>';
         const o = caja.querySelector('.o'); ops.forEach((q, i) => { const b = el('button', i ? '' : 'pri', q.ic + '<span>' + q.n + '</span><kbd>' + q.k.toUpperCase() + '</kbd>'); b.dataset.br = q.id; b.title = q.n + ' (' + q.k.toUpperCase() + ')' + (q.d ? '. ' + q.d : '') + (q.id === 'attack' ? '. ' + golpeTxt(f, A.L[0]) : '') + (q.no ? '\n' + q.no : ''); if (q.no) { b.classList.add('no'); b.setAttribute('aria-disabled', 'true'); } b.onclick = ev => { ev.stopPropagation(); if (q.no) { try { sfx('error'); } catch (e) { } return; } ordena(q.id, null); }; if (q.id === 'jaque' || (q.id === 'spec' && f.lim >= 1)) b.classList.add('jg'); if (q.id === 'attack') { const m = []; if (clavos(A.L[0], f)) m.push(JG.clava[0] + ': +' + 20 * clavos(A.L[0], f) + ' %. ' + JG.clava[1]); if (f.c === 'asedio') m.push(pantalla(f) ? JG.pant[0] : JG.pant[1]); if (m.length) b.title += '. ' + m.join(' '); } if (!q.no && q.id !== 'cover' && !(q.id === 'spec' && f.c === 'pica' && !(f.lim >= 1))) b.appendChild(el('em', 'tc-p', pct(f, q.id === 'attack' ? modo(f, A.L[0]) : q.id, A.L[0]) + ' %')); b.onmouseenter = () => { TC.sob = q.no ? null : q.id; const av = caja.querySelector('.av'); if (av) av.remove(); }; b.onmouseleave = () => { TC.sob = null; }; o.appendChild(b); }); TC.sob = null;
@@ -42495,7 +42900,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       const e = eraU(f.u), R = reach(f), FL = flankTargets(f), sp = SPEC[f.c] ? SPEC[f.c](e) : null;
       const it = [];
       it.push({ id: 'attack', ic: ICON.attack, n: TX.attack, d: R.length ? (RANGED(f.c) ? L('Pulsa un objetivo de cualquier frente.', 'Pick a target on any front.') : L('Contra la vanguardia de su frente: ', 'Against the front troop of its front: ') + UNITS[R[0].u.type].n) : TX.empty, off: !R.length });
-      if (sp) it.push({ id: 'spec', ic: ICON[f.c] || ICON.melee, n: sp[0], d: f.cd > 0 ? TX.cd + ' (' + f.cd + ')' : sp[1], off: f.cd > 0 || (f.c !== 'pica' && f.c !== 'tiro' && !R.length) });
+      if (sp) it.push({ id: 'spec', ic: ICON[icC(f)] || ICON.melee, n: sp[0], d: f.cd > 0 ? TX.cd + ' (' + f.cd + ')' : sp[1], off: f.cd > 0 || (f.c !== 'pica' && f.c !== 'tiro' && !R.length) });
       if (FL.length) it.push({ id: 'flank', ic: ICON.flank, n: TX.flank, d: L('Entra por el costado de otro frente: +35 %.', 'Hit another front from the side: +35%.') });
       it.push({ id: 'cover', ic: ICON.cover, n: TX.cover, d: L('Defensa +50 % hasta su próximo turno.', 'Defence +50% until its next turn.') });
       for (const l of (f.c === 'jinete' ? [0, 1, 2] : [f.lane - 1, f.lane + 1])) if (l >= 0 && l <= 2 && l !== f.lane) it.push({ id: 'move', arg: l, ic: l < f.lane ? (f.lane - l > 1 ? ICON.up2 : ICON.up) : (l - f.lane > 1 ? ICON.down2 : ICON.down), n: TX.move + ': ' + laneName(l), d: L('Pasa a ese frente.', 'Moves to that front.') });
@@ -42649,9 +43054,9 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
       for (const it of items) {
         if (it.caido && it.f.__f5 && it.f.__f5.C.length) continue;
         if (it.caido) { const f = it.f, pie = formImg(f.u.owner, f.u.type); if (pie && f.hh) __caido.tropa(g, { pie, type: f.u.type, owner: f.u.owner, x: it.x, y: it.y, dir: dirOf(f.side), hh: f.hh, ww: f.ww, age: now - f.deadT }); continue; }
-        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { if (!window.__anim || !__anim.apoyo(g, s, it.x, it.y, it.k, dirOf(s.side) < 0, now)) drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.k === 'gen') pintaGeneral(s, it, now); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - 128 * it.k); g.restore(); zona('su' + SUP.indexOf(s), it.x, it.y - 132 * it.k, 26, 24, UNITS[s.u.type].n + '. ' + (s.k === 'gen' ? TX.genD : s.k === 'monk' ? TX.arengaD : TX.healD)); } continue; }
+        if (it.s) { const s = it.s, U = UNITS[s.u.type]; g.save(); g.globalAlpha = .3; g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, 22, 7, 0, 0, 7); g.fill(); g.restore(); try { if (!window.__anim || !__anim.apoyo(g, s, it.x, it.y, it.k, dirOf(s.side) < 0, now)) drawRot(g, s.u.type, dirOf(s.side) > 0 ? 'e' : 'w', it.x, it.y, 0, 3.1 * it.k, 1, null, 0); } catch (e) { }  if (s.k === 'gen') pintaGeneral(s, it, now); if (s.bar >= 1 && phase === 'fight' && !(s.k === 'gen' && s.used)) { g.save(); g.fillStyle = '#ffd36a'; g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText('★', it.x, it.y - (s.k === 'gen' ? (window.__anim && (__anim.TIRA[__anim.nombre('general')] || {}).c === 'cab' ? 172 : 132) - 4 : 128) * it.k); g.restore(); zona('su' + SUP.indexOf(s), it.x, it.y - 132 * it.k, 26, 24, UNITS[s.u.type].n + '. ' + (s.k === 'gen' ? TX.genD : s.k === 'monk' ? TX.arengaD : TX.healD)); } continue; }
         const f = it.f, fim = typeof formImg === 'function' ? formImg(f.u.owner, f.u.type) : null;
-        let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; if (f.c === 'asedio' && hh > 118 * it.k) { ww *= 118 * it.k / hh; hh = 118 * it.k; }   /* catapultas y trabuquetes: máquinas grandes pero no gigantes */ f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
+        let hh = fim ? (fim.__P ? 132 * it.k * (258 / 300) * fim.naturalHeight / fim.__P : 132 * it.k * (window.__formK ? __formK(fim, f.u.type) : 1) * (fim === (FORM_IMG[2] || [])[0] ? 1.1 : 1)) : 110 * it.k,   /* misma altura de persona en todas las láminas */ ww = fim ? hh * fim.naturalWidth / fim.naturalHeight : hh * .8; if (f.c === 'asedio' && hh > 118 * it.k) { ww *= 118 * it.k / hh; hh = 118 * it.k; }   /* catapultas y trabuquetes: máquinas grandes pero no gigantes */ const cab = f.c === 'jinete' && window.__anim && (__anim.TIRA[__anim.nombreB(f.u.type, fim, f.u.owner)] || {}).c === 'cab'; if (cab) ww = Math.max(ww, 132 * .86 * it.k * 2.95); f.wb = ww; f.hh = hh *= (f.fit || 1); f.ww = ww *= (f.fit || 1); if (cab) f.hh = Math.max(hh, 132 * .86 * it.k * (f.fit || 1) * 1.4); /* sin estrechar la lámina; si el frente va lleno, la tropa encoge un poco */
         const tq = phase === 'fight' && turno && turno.st !== 'apoyo' && turno.id !== 'jaque' && turno.id !== 'move' ? turno : null, sel = (selDeploy === f) || (selMove === f) || (tq && tq.f === f), tg = tq && f !== tq.f && !f.dead && (tq.st === 'elige' ? tq.ok.includes(f) : tq.id !== 'cover' && tq.t === f), hov = hoverF === f || (tg && tq.t === f);
         // sombra y anillo
         g.save(); g.globalAlpha = .28 * (f.dead ? .5 : 1); g.fillStyle = '#000'; g.beginPath(); g.ellipse(it.x, it.y + 2, ww * .42, 14 * it.k, 0, 0, 7); g.fill(); if (!f.dead) { g.globalAlpha = .75; g.strokeStyle = col(f.side); g.lineWidth = 2.5; g.stroke(); } g.restore();
@@ -42663,7 +43068,7 @@ body.movil #modal-box .cj-seat .btn{min-width:0;flex:1 1 100%}`;
         g.restore();
         // estado y barra encima
         if (!f.dead) {
-          const by = it.y - hh - 6, bw = Math.max(46, ww * .32);
+          const by = it.y - f.hh - 6, bw = Math.max(46, ww * .32);
           g.save(); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 9, bw, 4); g.fillStyle = f.u.hp / HP_MAX > .5 ? '#6fbf5a' : f.u.hp / HP_MAX > .25 ? '#e0b43a' : '#d24b3a'; g.fillRect(it.x - bw / 2, by - 9, bw * f.u.hp / HP_MAX, 4);
           if (phase === 'fight') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(it.x - bw / 2, by - 3, bw, 3); g.fillStyle = f.ready ? '#ffd36a' : '#7fb8ff'; g.fillRect(it.x - bw / 2, by - 3, bw * clamp(f.bar, 0, 1), 3); }
           g.fillStyle = col(f.side); g.fillRect(it.x - bw / 2 - 7, by - 9, 4, 9);
@@ -43269,7 +43674,7 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
   // el fin de turno: el anfitrión espera al invitado; el invitado manda su partida y espera la nueva
   function hookEndTurn() {
     if (_endTurn) return; _endTurn = endTurn;
-    endTurn = function () {
+    endTurn = __paso(function* () {
       if (C.role === 'host' && C.conn && C.conn.open && C.mate >= 0 && G && G.coop) {
         C.hostDone = true; bar();
         if (!C.guestState) {
@@ -43286,8 +43691,8 @@ window.armyRad = function (f, g) { return 1 + (__gTech(f, 'radio') ? 1 : 0) + (g
         waitBox(true, T(`Turno enviado. Esperando a ${FACTIONS[C.mate].name}…`, `Turn sent. Waiting for ${FACTIONS[C.mate].name}…`));
         return;
       }
-      return _endTurn.apply(this, arguments);
-    };
+      return (yield* __gi(_endTurn, this, arguments));
+    });
   }
 
   // ---------- anfitrión ----------
@@ -43460,7 +43865,7 @@ function __slExport() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'causa_mundi_partidas.json';
   document.body.appendChild(a); a.click(); setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 4000); return true;
 }
-function __slPlay(str) { closeModal(); __abriendo(() => { deserializeGame(str); initAfterLoad(); }, (e) => { console.error(e); showModal('<h2>Error</h2><p>' + (window.IMP_LANG === 'en' ? 'That game could not be loaded.' : 'No se pudo cargar esa partida.') + '</p><div class="mrow"><button class="btn primary" id="m-close">OK</button></div>', () => { $('m-close').onclick = closeModal; }); }); }
+function __slPlay(str) { closeModal(); __abriendo(str, (e) => { console.error(e); showModal('<h2>Error</h2><p>' + (window.IMP_LANG === 'en' ? 'That game could not be loaded.' : 'No se pudo cargar esa partida.') + '</p><div class="mrow"><button class="btn primary" id="m-close">OK</button></div>', () => { $('m-close').onclick = closeModal; }); }); }
 function __slImport(txt, done) {
   const T = __slT(); let o = null;
   try { o = JSON.parse(txt); } catch (e) { return done(T.bad); }
@@ -43847,7 +44252,7 @@ try { (function () {
   function diario() {
     const C = G.cro; if (!C || G.human < 0) return; const v = C.vis = C.vis || {}, viejo = !C.vis0; C.vis0 = 1;
     const pon = (key, txt, t, k) => { if (v[key]) return; v[key] = 1; if (!(t > 0) || (G.t0 && t < G.t0)) return; const r = capAt(t); if (!r) return; C.acts = C.acts || []; if (!C.acts.some((a) => a.txt === txt)) { C.acts.push({ t, e: r.e, k, txt }); C.acts.sort((a, b) => a.t - b.t); if (C.acts.length > 240) C.acts.shift(); } };
-    for (const id in G.proj || {}) { const s = G.proj[id], p = PRJ_BY[id]; if (p && p.wp && s.st === 'done' && __cH(s.owner)) pon('p:' + id, tz(`Completaste la expedición: ${p.n}.`, `You completed the expedition: ${p.n}.`), s.turn, 'sea'); }
+    for (const id in G.proj || {}) { const s = G.proj[id], p = PRJ_BY[id]; if (p && p.wp && s.st === 'done' && __cH(s.owner) && !s.hist && (s.hizo == null || __cH(s.hizo))) pon('p:' + id, tz(`Completaste la expedición: ${p.n}.`, `You completed the expedition: ${p.n}.`), s.turn, 'sea'); }
     for (const id in PRIM) { const f = (G.firsts || {})[id]; if (f != null && __cH(f)) pon('f:' + id, tz(PRIM[id][0], PRIM[id][1]) + (viejo ? tz(' (fecha aproximada)', ' (approximate date)') : ''), G.turn, 'sea'); }
   }
   // ¿puede el Libro afirmar que no ocurrió? Solo si llevaba la cuenta desde que se abrió su época; en partidas guardadas de antes, no lo sabe
@@ -43885,7 +44290,7 @@ try { (function () {
   { const _c = campTurn; campTurn = function () { try { mira(true); } catch (e) { console.error('[barcos_cronica] crónica', e); } return _c.apply(this, arguments); }; }
   if (typeof window.openLibro === 'function') { const _o = window.openLibro; window.openLibro = function () { try { mira(false); } catch (e) { } return _o.apply(this, arguments); }; }
   if (typeof window.showCronica === 'function') { const _s = window.showCronica; window.showCronica = function () { try { mira(false); } catch (e) { } return _s.apply(this, arguments); }; }
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { expediciones(false); } catch (e) { console.error('[barcos_cronica] carga', e); } try { mira(false); } catch (e) { console.error('[barcos_cronica] carga', e); } return r; }; }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); try { expediciones(false); } catch (e) { console.error('[barcos_cronica] carga', e); } try { mira(false); } catch (e) { console.error('[barcos_cronica] carga', e); } return r; }); }
 })();
 /* [/barcos_cronica] */
 /* [ritmo_epocas] Ritmo histórico de la ciencia y de las épocas, obras más lentas, y unidades y edificios en su época (ES/EN).
@@ -44025,8 +44430,8 @@ try { (function () {
     return Math.min(te, fl);
   };
   const _et = endTurn;
-  endTurn = function () {
-    const r = _et.apply(this, arguments);
+  endTurn = __paso(function* () {
+    const r = (yield* __gi(_et, this, arguments));
     try {
       for (let f = 0; f < G.fac.length; f++) {
         const fs = G.fac[f]; if (!fs || !fs.alive || !fs.tech || isNeutral(f)) continue;
@@ -44034,10 +44439,10 @@ try { (function () {
       }
     } catch (e) { console.error('[ritmo_epocas] época', e); }
     return r;
-  };
+  });
   const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { G.ritmo = 1; } catch (e) { } return r; };
   const _ia = initAfterLoad;
-  initAfterLoad = function (fresh) {
+  initAfterLoad = __paso(function* (fresh) {
     try {
       if (fresh) G.ritmo = 1;
       else if (!G.ritmo) {   // partida de antes: lo ganado se queda (época y técnicas)
@@ -44046,8 +44451,8 @@ try { (function () {
         G.ritmo = 1;
       }
     } catch (e) { console.error('[ritmo_epocas] carga', e); }
-    return _ia.apply(this, arguments);
-  };
+    return (yield* __gi(_ia, this, arguments));
+  });
 
   // ---------- 4. producción ----------
   // edificios y tropas: recargo que crece con la ciudad (una ciudad grande produce más, pero sus obras también son mayores)
@@ -44297,7 +44702,7 @@ try { (function () {
     // las obras nuevas no son de un pueblo: las levanta quien tiene su tierra (regla de lugar), como las demás
     const mot = MOT[p.id], falta = {};
     let city = null;
-    if (p.kind === 'W' || p.kind === 'C' || p.kind === 'B') { const sc = siteCity(f, p); if (!sc.c || sc.d > NEAR()) return null; city = sc.c; if (!siteLand(f, p)) { if (!isH(f)) return null; falta.ciudad = tz('que la tierra de la obra sea tuya', 'the land of the work must be yours'); } if (p.kind === 'W' && (city.size < SZ() || sc.d > KS(16))) falta.ciudad = tz(`una ciudad de tamaño ${SZ()} a menos de ${KS(16)} casillas`, `a size-${SZ()} city within ${KS(16)} tiles`); if (p.kind !== 'W' && sc.d > KS(30)) falta.ciudad = tz('una ciudad cerca del lugar', 'a city near the site'); }
+    if (p.kind === 'W' || p.kind === 'C' || p.kind === 'B') { const sc = siteCity(f, p); if (!sc.c || sc.d > NEAR()) return null; city = sc.c; if (!siteLand(f, p)) { if (!isH(f)) return null; falta.ciudad = tz('que la tierra de la obra sea tuya', 'its site inside your borders'); } if (p.kind === 'W' && (city.size < SZ() || sc.d > KS(16))) falta.ciudad = tz(`una ciudad de tamaño ${SZ()} a menos de ${KS(16)} casillas`, `a size-${SZ()} city within ${KS(16)} tiles`); if (p.kind !== 'W' && sc.d > KS(30)) falta.ciudad = tz('una ciudad cerca del lugar', 'a city near the site'); }
     else { if (!p.wp) return null; const cs = sig(f).cs; if (!cs.length) return null;
       const tx = lonToX(p.wp[0][1]), ty = latToY(p.wp[0][2]); let bd = 1e9;
       for (const c of cs) { if (p.kind === 'S' && !isCoastal(c.x, c.y)) continue; const d = cheb(c.x, c.y, tx, ty); if (d < bd) { bd = d; city = c; } }
@@ -44315,6 +44720,7 @@ try { (function () {
     { const y0 = YR[p.id], yf = FIN[p.id]; let gate = y0 != null ? y0 - LEAD(y0) : null; if (yf != null) gate = Math.max(gate == null ? -1e9 : gate, yf - FINM(yf) + 3); const yS = y0 != null ? Math.max(y0, gate) : gate; if (gate != null && turnYear(G.turn) < gate) falta.fecha = tz(`su tiempo aún no ha llegado (hacia ${yS < 0 ? -yS + ' a. C.' : yS})`, `its time has not come yet (around ${yS < 0 ? -yS + ' BC' : yS})`); }
     try { const pm = window.prjMissing && window.prjMissing(p.id); if (pm) falta.antes = (PRJ_BY[pm] || {}).n || pm; } catch (e) { }
     let v = motScore(f, mot, city); if (p.id === 'capitolio' && FACTIONS[f].key === 'usa') v = Math.max(v, NEED[mot]); if (v < NEED[mot]) falta[mot] = why(f, mot, v);
+    if (!isH(f) && 'WCB'.includes(p.kind) && !Object.keys(falta).length && !prjActive(f).includes(p.id) && G.human >= 0 && civGoals(G.human).includes(p.id)) { G.czw = G.czw || {}; const R = G.czw.__rv = G.czw.__rv || {}; if (R[p.id] == null) R[p.id] = G.turn; if (G.turn - R[p.id] < 60 || prjActive(G.human).includes(p.id)) falta.tuya = 1; }
     const coste = p.kind === 'W' ? Math.round(p.gold * 0.15) : (p.kind === 'S' || p.kind === 'L') ? prjCost(f, p) : Math.round(p.gold * 0.15);
     if (G.fac[f].gold < coste) falta.oro = coste - Math.floor(G.fac[f].gold);
     let goal = 0; try { goal = civGoals(f).includes(p.id) ? 1 : 0; } catch (e) { }
@@ -44414,10 +44820,10 @@ try { (function () {
     prjPanelHTML = function (f, kinds) {
       let h = _pp.apply(this, arguments);
       try {
-        for (const p of PRJ) { if (prjState(p.id).st !== 'open') continue; const tag = `<b>${p.n}</b>`, i = h.indexOf(tag); if (i < 0) continue;
+        for (const p of PRJ) { if (prjState(p.id).st !== 'open') continue; const tag = h.includes(`★ ${p.n}</b>`) ? `★ ${p.n}</b>` : `<b>${p.n}</b>`, i = h.indexOf(tag); if (i < 0) continue;
           const o = optPRJ(f, p), m = MOT[p.id]; let line;
           if (!o) line = tz(`Motivo: ${MNAME[m]} · fuera de tu alcance o de su época`, `Reason: ${MNAME[m]} · out of your reach or past its age`);
-          else { const fm = o.falta.fe || o.falta.comercio || o.falta.poder || o.falta.salud; line = o.falta.fecha ? o.falta.fecha : fm ? tz('Aún no hay motivo: ', 'No reason yet: ') + fm : tz(`Motivo: ${MNAME[m]} ${o.pct} % ✓`, `Reason: ${MNAME[m]} ${o.pct}% ✓`); }
+          else { const fm = o.falta.fe || o.falta.comercio || o.falta.poder || o.falta.salud; line = o.falta.fecha && !'WCB'.includes(p.kind) ? o.falta.fecha : Object.keys(o.falta).length && 'WCB'.includes(p.kind) ? METAS.faltaObra(p.id, o) : fm ? tz('Aún no hay motivo: ', 'No reason yet: ') + fm : tz(`Motivo: ${MNAME[m]} ${o.pct} % ✓`, `Reason: ${MNAME[m]} ${o.pct}% ✓`); }
           h = h.slice(0, i + tag.length) + `<div class="czm-mot ${o && !(o.falta.fe || o.falta.comercio || o.falta.poder || o.falta.salud) ? 'ok' : ''}">${esc(line)}</div>` + h.slice(i + tag.length); }
       } catch (e) { }
       return h;
@@ -44473,6 +44879,8 @@ try { (function () {
   try { if (PRJ_BY.beagle && TECHS.navio) PRJ_BY.beagle.tech = 'navio'; } catch (e) { }
   // el zigurat de Ur y el Gran Baño de Mohenjo-Daro son obras de ladrillo (adobe y cocido), no de escritura ni de ingeniería
   try { if (TECHS.alfareria) for (const k of ['zigurat_ur', 'mohenjo_bano']) if (PRJ_BY[k]) PRJ_BY[k].tech = 'alfareria'; } catch (e) { }
+  // Guiza se alzó con herramientas de piedra y cobre, y Karnak creció con sus dioses: ni bronce ni construcción romana
+  try { if (TECHS.alfareria && PRJ_BY.piramides) PRJ_BY.piramides.tech = 'alfareria'; if (TECHS.mito && PRJ_BY.karnak) PRJ_BY.karnak.tech = 'mito'; } catch (e) { }
   const techFor = (o) => { const p = PRJ_BY[o.id]; if (p) return p.tech; const B = BUILDINGS[o.id]; return B && B.tech; };
   function firstAvail(f, id, d) { if (!id || !TECHS[id] || hasTech(f, id) || d > 6) return null; if (techAvailable(f, id)) return id; for (const r of (TECHS[id].req || [])) { const x = firstAvail(f, r, d + 1); if (x) return x; } return null; }
   function wantTech(f) {
@@ -44582,7 +44990,7 @@ try { (function () {
       for (let q = 0; q <= n; q++) { const x = nrmX(Math.round(x0 + (x1 - x0) * q / n)), y = Math.round(y0 + (y1 - y0) * q / n); if (inB(x, y) && !isWaterT(G.terrain[gi(x, y)])) __mw(G.rail)[gi(x, y)] = 1; } }
       UI.dirty = true; } catch (e) { console.error('[cronica_motor] raíles', e); } }
   // partidas guardadas: al cargar, los nombres puestos por el mapa (ferrocarril, travesías, vacuna) y la guarda del «primero» vuelven en el acto
-  if (typeof deserializeGame === 'function') { const _dg = deserializeGame; deserializeGame = function () { const r = _dg.apply(this, arguments); try { railApply(); balmisApply(); bbApply(); window.__czGuardFirsts && __czGuardFirsts(); firstsTick(1); bbTick(); } catch (e) { console.error('[cronica_motor] cargar', e); } return r; }; }
+  if (typeof deserializeGame === 'function') { const _dg = deserializeGame; deserializeGame = __paso(function* () { const r = (yield* __gi(_dg, this, arguments)); try { railApply(); balmisApply(); bbApply(); window.__czGuardFirsts && __czGuardFirsts(); firstsTick(1); bbTick(); } catch (e) { console.error('[cronica_motor] cargar', e); } return r; }); }
   window.__czMap = { railTick: () => railTick(), balmisMove: (u) => balmisMove(u), medTick: () => medTick(), campTick: () => campTick(), reachCheck: (u) => reachCheck(u), DEST: () => DEST, bbTick: () => bbTick(), bbList: () => bbList, bbStorm: () => bbStorm(), risk: (b) => bridgeRisk(b) };
   function claimByMap(f, pid, place, how, own) {
     const s = prjState(pid), p = PRJ_BY[pid]; if (!p || s.st !== 'open' || f == null || f < 0 || !G.fac[f] || !G.fac[f].alive) return false;
@@ -44781,7 +45189,7 @@ try { (function () {
   // ---------- el primer ferrocarril es el primero que une dos ciudades en el mapa ----------
   const RAILP = PRJ_BY.liverpool_manchester;
   // quien hace un viaje que en la historia hizo otro pueblo le da su propio nombre (la crónica cuenta la partida, no el libro)
-  const NATIVE = { colon: 'cat', ruta_cabo: 'por', balboa: 'cat', vuelta_mundo: 'cat', marco_polo: 'ita', zheng_he: 'bud', odisea: 'gre', periplo: 'car', anabasis: 'gre', anibal_alpes: 'car', socorro_viena: 'pol', ruta_guinea: 'por', tornaviaje: 'cat', golfo_retorno: 'cat',
+  const NATIVE = window.__expDe = { colon: 'cat', ruta_cabo: 'por', balboa: 'cat', vuelta_mundo: 'cat', marco_polo: 'ita', zheng_he: 'bud', odisea: 'gre', periplo: 'car', anabasis: 'gre', anibal_alpes: 'car', socorro_viena: 'pol', ruta_guinea: 'por', tornaviaje: 'cat', golfo_retorno: 'cat',
     cook: 'ing', lewis_clark: 'usa', beagle: 'ing', ponce_leon: 'cat', orellana: 'cat', hernando_soto: 'cat', coronado: 'cat', cartier: 'fra', bering_exp: 'rus', condamine: 'fra', malaspina: 'cat', humboldt: 'pro', la_salle: 'fra', cable_atlantico: 'ing', vuelo_atlantico: 'ing', transcontinental: 'usa', transiberiano: 'rus', panamericana: 'usa' };
 
   // de quién fue cada viaje en la historia, y si el de la partida es el mismo (mismo pueblo y a menos de 150 años)
@@ -44805,7 +45213,7 @@ try { (function () {
   const ORIG = {}; for (const id of [...Object.keys(NATIVE), 'liverpool_manchester', 'balmis']) { const p = PRJ_BY[id]; if (p) ORIG[id] = { n: p.n, lon: p.lon, lat: p.lat }; }
   function nameReset() { for (const id in ORIG) Object.assign(PRJ_BY[id], ORIG[id]); }
   if (typeof startGame === 'function') { const _sg = startGame; startGame = function () { nameReset(); return _sg.apply(this, arguments); }; }
-  if (typeof deserializeGame === 'function') { const _dg = deserializeGame; deserializeGame = function () { nameReset(); return _dg.apply(this, arguments); }; }
+  if (typeof deserializeGame === 'function') { const _dg = deserializeGame; deserializeGame = __paso(function* () { nameReset(); return (yield* __gi(_dg, this, arguments)); }); }
   { const _pz = prjComplete; prjComplete = function (f, id) {   // la expedición que se encarga y se termina, sin pasar por claimByMap
     if (id === 'balmis' && G.fac[f] && FACTIONS[f].key !== 'cat' && !(G.czw && G.czw.__balN) && prjState(id).st === 'open') { G.czw = G.czw || {}; G.czw.__balN = tz(`Expedición de la vacuna de ${fnm(f)}`, `${fnm(f)} vaccine expedition`); balmisApply(); }
     const p = PRJ_BY[id]; if (!NATIVE[id] || NOMAP.has(id) || !p || window.__czVia || prjState(id).st !== 'open' || !G.fac[f]) return _pz.apply(this, arguments);
@@ -44885,8 +45293,9 @@ try { (function () {
     // la obra que pide tu pueblo
     let ops = []; inside++; try { ops = window.czOptions(h); } finally { inside--; }
     const ready = ops.find((o) => o.listo && !o.enCiudad), near = ops.find((o) => !o.listo && !o.enCiudad && Object.keys(o.falta).length === 1);
-    const ob = ready || near || ops.find((o) => !o.enCiudad);
-    if (ob) out.push({ ic: ob.motivo === 'fe' ? '⛪' : ob.motivo === 'comercio' ? '⚖' : '🛡', t: ob.n, w: ready ? tz(`tu ${MNAME[ob.motivo]} la pide (${ob.pct} %) · puedes empezarla`, `your ${MNAME[ob.motivo]} calls for it (${ob.pct}%) · you can start it`) : faltaTxt(ob.falta), go: ob.tipo === 'expedicion' ? 'exp' : 'obras' });
+    const enc = prjActive(h).find((id) => 'WCB'.includes(PRJ_BY[id].kind)), mio = !ready && !enc && METAS.obraCerca(h), ob = enc ? null : ready || (mio && mio.o) || near || ops.find((o) => !o.enCiudad);
+    if (enc) { const n = G.units.filter((u) => u.owner === h && !u.dead && u.type === 'obrero' && prjUnitNear(u, PRJ_BY[enc])).length; out.push({ ic: '⛏', t: `${PRJ_BY[enc].n} · ${METAS.obraPct(h, enc)} %`, w: n ? '' : tz('manda un obrero', 'send a worker'), go: 'obras' }); }
+    if (ob) out.push({ ic: ob.motivo === 'fe' ? '⛪' : ob.motivo === 'comercio' ? '⚖' : '🛡', t: ob.n, w: ready ? tz(`tu ${MNAME[ob.motivo]} la pide (${ob.pct} %) · puedes empezarla`, `your ${MNAME[ob.motivo]} calls for it (${ob.pct}%) · you can start it`) : 'WCB'.includes((PRJ_BY[ob.id] || {}).kind) ? METAS.faltaObra(ob.id, ob) : faltaTxt(ob.falta), go: ob.tipo === 'expedicion' ? 'exp' : 'obras' });
     // la carrera con un rival
     const rv = window.czRival(h).find((r) => (G.contact && G.contact[h] && G.contact[h][r.quien]) && r.pct >= 50);
     if (rv) { const nm = rv.hecho ? (CZ.FICHA[rv.id] || {}).n : (PRJ_BY[rv.id] || {}).n; out.push({ ic: '⚑', t: tz(`${fnm(rv.quien)} va al ${rv.pct} %`, `${fnm(rv.quien)} is at ${rv.pct}%`), w: '«' + nm + '»', go: rv.hecho ? 'libro' : 'obras' }); }
@@ -44894,19 +45303,19 @@ try { (function () {
   }
   function hudHTML() {
     const M0 = METAS.hud(), L0 = hudLines().slice(0, M0 ? 2 : 3); if (!L0.length) return M0 ? `<div class="czm-hud">${M0}</div>` : '';
-    return `<div class="czm-hud">${M0}<b class="${M0 ? 'mt-z' : ''}">${tz('La Crónica', 'The Chronicle')}</b>` + L0.map((x) => `<div class="gch-th czm-l" data-czgo="${x.go}"><i>${x.ic}</i><div><em>${esc(x.t)}</em>${x.w ? `<span>${esc(x.w)}</span>` : ''}</div></div>`).join('') + '</div>';
+    return `<div class="czm-hud">${M0}<b class="${M0 ? 'mt-z' : ''}">${tz('La Crónica', 'The Chronicle')}</b>` + L0.map((x) => `<div class="gch-th czm-l" title="${esc(METAS.notaCro(x))}" data-czgo="${x.go}"><i>${x.ic}</i><div><em>${esc(x.t)}</em>${x.w ? `<span>${esc(x.w)}</span>` : ''}</div></div>`).join('') + '</div>';
   }
-  let hudCache = '', hudTurn = -1;
+  let hudCache = '', hudTurn = -1, hudNodo = null;
   function paint() {
     try {
       if (!G || G.human < 0) return;
-      if (hudTurn !== G.turn) { hudTurn = G.turn; hudCache = hudHTML(); }
+      const fi = METAS.firma(); if (hudTurn !== fi) { hudTurn = fi; hudCache = hudHTML(); }
       let el = document.getElementById('dec-mis');
       if (!el) { el = document.createElement('div'); el.id = 'dec-mis'; el.className = 'gch-on'; document.body.appendChild(el); }
       if (!hudCache) { const x = el.querySelector('.czm-hud'); if (x) x.remove(); return; }
       if (el.style.display === 'none') { el.innerHTML = ''; el.style.display = ''; el.classList.add('gch-on'); }
       let x = el.querySelector('.czm-hud'); if (x && x.__t === hudTurn) return;
-      if (x) x.remove(); el.insertAdjacentHTML('afterbegin', hudCache); x = el.querySelector('.czm-hud'); if (x) x.__t = hudTurn;
+      if (x) x.remove(); if (hudNodo && hudNodo.__t === hudTurn) { el.prepend(hudNodo); return; } el.insertAdjacentHTML('afterbegin', hudCache); hudNodo = x = el.querySelector('.czm-hud'); if (x) x.__t = hudTurn;
     } catch (e) { }
   }
   let obs = null, painting = false;
@@ -44942,11 +45351,11 @@ try { (function () {
   // corre dentro del turno del motor de causas (CZ.tick), después de que la IA haya movido
   const _tk = CZ.tick;
   CZ.tick = function () { const r = _tk ? _tk.apply(this, arguments) : undefined; try { turn(); } catch (e) { } return r; };
-  setInterval(() => { try { if (G && G.human >= 0) { watch(); if (hudTurn !== G.turn || (hudCache && document.getElementById('dec-mis').style.display === 'none')) paint(); } } catch (e) { } }, 1500);
+  setInterval(() => { try { if (G && G.human >= 0) { watch(); if (hudTurn !== METAS.firma() || (hudCache && document.getElementById('dec-mis').style.display === 'none')) paint(); } } catch (e) { } }, 1500);
   const css = document.createElement('style');
   css.textContent = '.czm-hud{margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(212,175,55,.35)}.czm-hud .czm-l{cursor:pointer}.czm-hud .czm-l:hover em{text-decoration:underline}.czm-mot{font-size:.82em;color:#b9a27a;margin:2px 0}.czm-mot.ok{color:#d4af37}';
   document.head.appendChild(css);
-  window.CZM = { MOT, MOTB, sig, motScore, optPRJ, optCity, aiTick, hudLines, NEED };
+  window.CZM = { MOT, MOTB, sig, motScore, optPRJ, optCity, aiTick, hudLines, NEED, SZ };
 })();
 /* [/cronica_motor] */
 /* [eventos_reales] Lo que pasa es lo que se cuenta; lo que se decide es lo que pasa (Sofía, 23-dic: «que no haya eventos ni
@@ -46029,17 +46438,17 @@ try { (function () {
     return _sb.apply(this, arguments);
   };
   const _at = aiTurn;
-  aiTurn = function (f) {
+  aiTurn = __paso(function* (f) {
     try {
       if (!__cH(f) && G.fac[f] && G.fac[f].alive) {
         count(f);   // y lo que las ciudades siguieran repitiendo por inercia, se vuelve a pensar (lo acumulado se conserva)
         for (const c of G.cities) if (c.owner === f && c.build && c.build.kind === 'unit' && over(c, c.build.key)) c.build = null;
       }
     } catch (e) { console.warn('[freno_ia]', e); }
-    const r = _at.apply(this, arguments);
+    const r = (yield* __gi(_at, this, arguments));
     try { spend(f); } catch (e) { console.warn('[freno_ia]', e); }
     return r;
-  };
+  });
   // El oro que a la IA ya no le hace falta: instruye tropas (hasta veteranas, como un cuartel) y el resto se le va en corte y fortalezas.
   // Sin esto, los intereses del banco (1-3 % del tesoro) lo hacían crecer solo: China llegaba a 131.000 de oro en 1551.
   function spend(f) {
@@ -46211,7 +46620,7 @@ try { (function () {
     const cuando = P.n < 1 ? T('El próximo turno no habrá oro para pagar', 'Next turn there will be no gold to pay') : P.n === 1 ? T('Queda oro para un turno', 'There is gold for one more turn') : T(`Queda oro para ${P.n} turnos`, `There is gold for ${P.n} more turns`);
     ventana(f, cuando, T(`Tienes ${P.g} ${ORO} y pierdes ${-P.q.s} por turno. Cuando no puedas pagar, se irán tropas, obreros y barcos: cuanto más falte, más se irán.`, `You have ${P.g} ${ORO} and lose ${-P.q.s} per turn. When you cannot pay, troops, workers and ships will leave: the more you are short, the more will go.`), P.q);
   }
-  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { if (G) avisa(); } catch (e) { console.error('[tesoro]', e); } return r; };
+  const _et = endTurn; endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { if (G) avisa(); } catch (e) { console.error('[tesoro]', e); } return r; });
 
   // ---------- la barra: en rojo mientras el tesoro se acaba ----------
   const css = document.createElement('style'); css.textContent = '#tb-gold.tes-mal{color:#ff9a8a!important;font-weight:700}'; document.head.appendChild(css);
@@ -46267,7 +46676,7 @@ try { (function () {
     const NB = NBS(), D = new Uint8Array(N).fill(255), q = new Int32Array(N); let a = 0, b = 0;
     for (let i = 0; i < N; i++) if (!isWaterT(G.terrain[i])) { D[i] = 0; q[b++] = i; }
     while (a < b) { const i = q[a++], d = D[i] + 1; if (d > CERCA) break; for (let k = 0; k < 8; k++) { const j = NB[i * 8 + k]; if (D[j] === 255) { D[j] = d; q[b++] = j; } } }
-    const C = new Uint8Array(N); for (let i = 0; i < N; i++) if (D[i]) C[i] = clase(i % MAP_W, (i / MAP_W) | 0, D[i]);
+    const C = new Uint8Array(N); for (let i = 0; i < N; i++) if (D[i]) C[i] = M && M.D[i] === D[i] ? M.C[i] : clase(i % MAP_W, (i / MAP_W) | 0, D[i]);
     const V = M && igual(M.D, D) && igual(M.C, C) ? M : null; return (M = { h, D, C, lab: V ? V.lab : new Map(), boca: new Map(), riesgo: new Map() });
   }
   function mares(m, ok) {   // mares navegables para quien puede cruzar las clases ok
@@ -46275,7 +46684,7 @@ try { (function () {
     const NB = NBS(), A = new Int32Array(N), q = [], sz = [0]; let n = 0;
     for (let i = 0; i < N; i++) { if (A[i] || !ok[m.C[i]]) continue; A[i] = ++n; sz[n] = 0; q.push(i);
       while (q.length) { const c = q.pop(); sz[n]++; for (let k = 0; k < 8; k++) { const j = NB[c * 8 + k]; if (!A[j] && ok[m.C[j]]) { A[j] = n; q.push(j); } } } }
-    R = { A, sz, port: new Map(), ruta: new Map() }; if (m.lab.size > 40) m.lab.clear(); m.lab.set(s, R); return R;
+    R = { A, sz, s, port: new Map(), ruta: new Map() }; if (m.lab.size > 40) m.lab.clear(); m.lab.set(s, R); return R;
   }
   const todo = () => CL.map((c, i) => i ? 1 : 0);
   const altura = (f) => hasTech(f, UNITS.carabela.tech);
@@ -46335,10 +46744,15 @@ try { (function () {
     return null;
   }
   const PASO = DIRS8.map(([x, y]) => (x && y ? 14 : 10)), mismas = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  let RG = { h: '', L: new Map() }, RGt = 0, RGn = 0, RGm = null, RGh = '';
+  const abreR = (f) => { try { const r = indexedDB.open('causa-mundi-rutas', 1); r.onupgradeneeded = () => r.result.createObjectStore('r'); r.onsuccess = () => f(r.result); r.onerror = r.onblocked = () => f(null); } catch (e) { f(null); } };
+  abreR((d) => { if (!d) return; try { const q = d.transaction('r').objectStore('r').get('rutas'); q.onsuccess = () => { d.close(); const v = q.result; if (v && v.L instanceof Map && !RG.L.size) RG = v; }; q.onerror = () => d.close(); } catch (e) { d.close(); } });
+  function sabida(R, a, b) { const m = mapa(); if (RGm !== m) { RGm = m; RGh = N + ':' + __hashA(m.D, 7) + ':' + __hashA(m.D, 131) + ':' + __hashA(m.C, 7) + ':' + __hashA(m.C, 131); } if (RG.h !== RGh) RG = { h: RGh, L: new Map() }; return { L: RG.L, k: R.s + '|' + a.join() + '>' + b.join() }; }
+  function apunta() { RGn++; if (RGt) return; RGt = setTimeout(() => { RGt = 0; if (RG.L.size > 6000) RG.L.clear(); abreR((d) => { if (!d) return; try { const t = d.transaction('r', 'readwrite'); t.objectStore('r').put(RG, 'rutas'); t.oncomplete = t.onerror = t.onabort = () => d.close(); } catch (e) { d.close(); } }); }, 8000); }
   function camino(R, c, d) {   // casillas de agua de c a d, en orden; prefiere la costa al mar abierto
     const k = c.id + '>' + d.id, a = bocas(c), b = bocas(d), ya = R.ruta.get(k); if (ya && mismas(ya.a, a) && mismas(ya.b, b)) return ya.p;
-    const A = R.A, P = a.filter((i) => A[i] && b.some((j) => A[j] === A[i])), S = P.length ? busca(R, P, b) : null;
-    let p = null; if (S) { p = []; for (let i = S.t; i >= 0; i = S.PV[i]) p.push(i); p.reverse(); }
+    const A = R.A, P = a.filter((i) => A[i] && b.some((j) => A[j] === A[i])), q = P.length ? sabida(R, a, b) : null; let p = q && q.L.get(q.k); if (p) p = Array.from(p); else { p = null; const S = P.length ? busca(R, P, b) : null;
+      if (S) { p = []; for (let i = S.t; i >= 0; i = S.PV[i]) p.push(i); p.reverse(); if (q) { q.L.set(q.k, Int32Array.from(p)); apunta(); } } }
     if (R.ruta.size > 4000) R.ruta.clear(); R.ruta.set(k, { a, b, p }); return p;
   }
   function ruta(c, d, f) {   // f: solo con los barcos de f; sin f, los de cualquiera de los dos dueños
@@ -46419,7 +46833,7 @@ try { (function () {
     for (const x of G.fac) if (x.alive) mira(x.id, x.id); for (const d of G.deals || []) mira(d.a, d.b);
     G.mares.l = l; G._ti = null; G.__rrN = null;
   }
-  if (typeof deserializeGame === 'function') { const _dg = deserializeGame; deserializeGame = function () { const r = _dg.apply(this, arguments); try { if (G && G.terrain && golfos(G.terrain)) { G.terrV = (G.terrV || 0) + 1; G.landId = labelRegions(G.terrain, MAP_W, MAP_H, false).lab; } vieja(); perdon(); } catch (e) { console.error('[mares] cargar', e); } return r; }; }
+  if (typeof deserializeGame === 'function') { const _dg = deserializeGame; deserializeGame = __paso(function* () { const r = (yield* __gi(_dg, this, arguments)); try { if (G && G.terrain && golfos(G.terrain)) { G.terrV = (G.terrV || 0) + 1; G.landId = labelRegions(G.terrain, MAP_W, MAP_H, false).lab; } vieja(); perdon(); } catch (e) { console.error('[mares] cargar', e); } return r; }); }
 
   // ---------- barcos: el océano y el mar helado hunden los que no están hechos para ellos (Hugo, 24-dic: «no es realista que un trirreme llegue al polo norte o a Canadá») ----------
   // El riesgo se corre en cada casilla. Los remos (Trirreme) solo aguantan junto a la costa; la vela cruza el océano, mejor con la ruta abierta, y sufre en el hielo; el vapor casi no corre riesgo y los buques modernos ninguno.
@@ -46679,7 +47093,7 @@ try { (function () {
 
   // ================= el turno =================
   function migra() { for (const f of G.fac) if (f && f.cuarentena) { delete f.cuarentena; const i = G.fac.indexOf(f); for (const c of G.cities) if (c.owner === i && !c.qua && peligro(c)) cerrar(c, true); } }   // partidas con el decreto antiguo
-  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = function () { const r = _ia.apply(this, arguments); try { migra(); } catch (e) { console.error('[epidemias] carga', e); } return r; }; }
+  if (typeof initAfterLoad === 'function') { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { const r = (yield* __gi(_ia, this, arguments)); try { migra(); } catch (e) { console.error('[epidemias] carga', e); } return r; }); }
   tradeDiseaseTurn = function () { };   // los tratos contagian por su ruta, como las demás
   const _et = epidemicTurn; epidemicTurn = function () {
     let antes = [];
@@ -47517,7 +47931,7 @@ try { (function () {
     note(h, L('Hay ciervos y jabalíes en los bosques: un obrero puede montar un campamento de caza.', 'There are deer and boar in the forests: a worker can set up a hunting camp.') + (quit ? L(` El bosque ha vuelto a crecer en ${quit} aserraderos donde no trabajaba nadie.`, ` The forest has grown back over ${quit} sawmills where nobody worked.`) : ''), ...(a >= 0 ? [a % MAP_W, (a / MAP_W) | 0] : []));
   }
   window.__faunaMigra = migra;
-  { const _ia = initAfterLoad; initAfterLoad = function () { try { migra(); } catch (e) { err('carga', e); } return _ia.apply(this, arguments); }; }
+  { const _ia = initAfterLoad; initAfterLoad = __paso(function* () { try { migra(); } catch (e) { err('carga', e); } return (yield* __gi(_ia, this, arguments)); }); }
 
   // ---------- 7. figuras: ciervos y jabalíes sueltos; campamento de caza cuando está hecho ----------
   const IM = {};
@@ -47543,7 +47957,7 @@ try { (function () {
     for (const [i, x, y, k] of L) {
       const im = IM[k], camp = k === 'campamento', [wT, foot] = SZ[k], w = ts * (window.__escalaCampo ? __escalaCampo(k, wT) : wT), h = w * im.naturalHeight / im.naturalWidth, flip = hs(i, 5) < .5, dim = !G.visible[i];
       const lado = camp ? .5 : hs(i, 7) < .5 ? .36 : .64, X = sx(x) + ts * lado, Y = sy(y) + ts * (camp ? .84 : .8);
-      const f = (g) => { g.save(); if (dim) g.globalAlpha *= .8; g.fillStyle = 'rgba(30,22,12,.24)'; g.beginPath(); g.ellipse(X, Y - h * .03, w * .4, w * .08, 0, 0, 7); g.fill(); g.translate(X, Y); if (flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; if (camp) { const m = document.getElementById('cv-iso') ? .85 : Math.max(0, Math.min(1, (66 - ts) / 24)), a = g.globalAlpha; if (m < 1) g.drawImage(campa('campo'), -w / 2, -h * foot, w, h); if (m > 0) { g.globalAlpha = a * m; g.drawImage(campa('mapa'), -w / 2, -h * foot, w, h); } } else g.drawImage(im, -w / 2, -h * foot, w, h); g.restore(); };
+      const f = (g) => { g.save(); if (dim) g.globalAlpha *= .8; g.imageSmoothingQuality = 'high'; if (!camp && window.__asienta && __asienta(g, im, k, i, flip, X - w / 2, Y - h * foot, w, h)) { g.restore(); return; } g.fillStyle = 'rgba(30,22,12,.24)'; g.beginPath(); g.ellipse(X, Y - h * .03, w * .4, w * .08, 0, 0, 7); g.fill(); g.translate(X, Y); if (flip) g.scale(-1, 1); if (camp) { const m = document.getElementById('cv-iso') ? .85 : Math.max(0, Math.min(1, (66 - ts) / 24)), a = g.globalAlpha; if (m < 1) g.drawImage(campa('campo'), -w / 2, -h * foot, w, h); if (m > 0) { g.globalAlpha = a * m; g.drawImage(campa('mapa'), -w / 2, -h * foot, w, h); } } else g.drawImage(im, -w / 2, -h * foot, w, h); g.restore(); };
       const VC = window.__VC, t0 = VC && VC.tag, c0 = VC && VC.cur; if (VC) { VC.tag = null; VC.cur = null; }
       try { if (!(window.__bbQ && window.__bbQ(ctx, X, Y, f, null))) f(ctx); } finally { if (VC) { VC.tag = t0; VC.cur = c0; } }
     }
@@ -48146,7 +48560,7 @@ ${P}#log{bottom:58px!important}
     return r;
   };
   // el lienzo sigue al ancho del mapa (al entrar en la partida, al pasar de móvil a ordenador)
-  if (window.ResizeObserver) new ResizeObserver(() => { try { const d = window.devicePixelRatio || 1; if (typeof G !== 'undefined' && G && map.clientWidth && (map.width !== Math.floor(map.clientWidth * d * lq) || map.height !== Math.floor(map.clientHeight * d * lq))) resize(); } catch (e) { } }).observe(map);
+  if (window.ResizeObserver) new ResizeObserver(() => { try { const d = window.devicePixelRatio || 1; if (window.__lienzoBien && __lienzoBien()) return;   /* [lienzo] */ if (typeof G !== 'undefined' && G && map.clientWidth && (map.width !== Math.floor(map.clientWidth * d * lq) || map.height !== Math.floor(map.clientHeight * d * lq))) resize(); } catch (e) { } }).observe(map);
   let eraOn = on(); new MutationObserver(() => { if (on() !== eraOn) { eraOn = on(); try { if (typeof G !== 'undefined' && G) refreshPanel(); } catch (e) { } } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   sync();
 })();
@@ -48249,7 +48663,7 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
   }
 
   // ---------- suelo nítido: se pinta con lo que haya y se repasa cuando terminan de llegar los trozos y las láminas
-  window.__cvSuelo = c => { const e = window.__cvE, ya = window.__cvFino || !window.__cvGuardado ? null : __cvGuardado(c); if (ya) { rep = { k: c.id + ':' + G.turn, n: 9, pie: 0 }; listo = rep.k; __cvAdelanta(c); return ya; } const pv = window.__cvFino || !window.__cvPrevia ? null : __cvPrevia(c); if (pv) return pv; try { return cvIsoTexture(c); } finally { window.__cvE = e; } };
+  window.__cvSuelo = c => { const e = window.__cvE, ya = window.__cvFino || !window.__cvGuardado ? null : __cvGuardado(c); if (ya) { rep = { k: c.id + ':' + G.turn, n: 9, pie: 0 }; listo = rep.k; __cvAdelanta(c); return ya; } const pv = window.__cvFino || !window.__cvPrevia ? null : __cvPrevia(c); if (pv) return pv; if (!window.__cvFino && window.__cvPronto) { const t = __cvPronto(c); if (t) return t; } try { return cvIsoTexture(c); } finally { window.__cvE = e; } };
   window.__cvBorde = (b, tex, N) => {   // el suelo se funde con la lejanía en vez de acabar en un filo; fuera del rombo, algo más oscuro
     const bk = [b.canvas.width, b.canvas.height, ...Object.values(b.getTransform().toJSON()).slice(0, 6)].join(); if (tex.__bor && tex.__bor.k === bk) { b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(tex.__bor.o, 0, 0); b.restore(); return; }
     const o = __lz(); tex.__bor = { k: bk, o }; o.width = b.canvas.width; o.height = b.canvas.height; const g = o.getContext('2d'), m = tex.width / 2, W = tex.width, e = tex.__e * tex.__ts, w = N * tex.__ts;
@@ -48827,7 +49241,7 @@ body:not(.movil):has(#modal:not(.hidden) .cvp) :is(#guia,#guia.inm,#guia-pill){l
 (function () {
   if (typeof histCanvas !== 'function' || typeof HIST_IMG === 'undefined') return;
   // clave: [título es, título en, autor es, autor en, fecha es, fecha en]
-  const OBRAS = window.__OBRAS = {"b_aserradero":["Aserradero","Sawmill","Johan Nielssen","Johan Nielssen","1892","1892"],"b_colonia":["La factoría holandesa de Hugli, en Bengala","The Dutch Trading Post at Hooghly, Bengal","Hendrik van Schuylenburgh","Hendrik van Schuylenburgh","1665","1665"],"b_fuerte":["Nonnberg y la fortaleza de Hohensalzburg","Nonnberg and Hohensalzburg Fortress","Domenico Quaglio el Joven","Domenico Quaglio the Younger","1819","1819"],"b_riego":["Casa de huerta, Valencia","Farmhouse, Valencia","Joaquín Sorolla","Joaquín Sorolla","1908","1908"],"b_acueducto":["Conducto del Agua Virgen","Conduit of the Aqua Virgo","Giovanni Battista Piranesi","Giovanni Battista Piranesi","1756","1756"],"b_biblioteca":["San Jerónimo en su estudio","Saint Jerome in His Study","seguidor de Marinus van Reymerswaele","follower of Marinus van Reymerswaele","siglo XVII","17th century"],"b_fabrica":["Coalbrookdale de noche","Coalbrookdale by Night","Philip James de Loutherbourg","Philip James de Loutherbourg","1801","1801"],"b_granero":["Los cosechadores","The Harvesters","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1565","1565"],"u_obrero":["Los cosechadores (detalle)","The Harvesters (detail)","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1565","1565"],"b_mercado":["Escena de mercado","Market Scene","Joachim Beuckelaer","Joachim Beuckelaer","hacia 1565","c. 1565"],"b_murallas":["El asedio de Malta: La Valeta, 13 de septiembre de 1565","The Siege of Malta: Valetta, 13 September 1565","Matteo Pérez d'Aleccio","Matteo Perez d'Aleccio","finales del siglo XVI","late 16th century"],"b_puerto":["Puerto con el embarque de santa Úrsula","Seaport with the Embarkation of Saint Ursula","Claudio de Lorena","Claude Lorrain","1641","1641"],"b_riqueza":["El cambista y su mujer","The Moneylender and His Wife","Quentin Massys","Quentin Massys","1514","1514"],"b_taller":["Herrero en su fragua","Blacksmith at His Forge","hermanos Le Nain","Le Nain Brothers","hacia 1640","c. 1640"],"b_universidad":["Una lección en la universidad","A University Lecture","Laurentius de Voltolina","Laurentius de Voltolina","segunda mitad del siglo XIV","second half of the 14th century"],"r_azucar":["Plantación de azúcar en Maui","Maui Sugar Plantation","Jules Tavernier","Jules Tavernier","1885","1885"],"r_caballos":["Caballo asustado por un león","Horse Frightened by a Lion","George Stubbs","George Stubbs","1770","1770"],"r_piedra":["La colina de Montmartre con cantera","The Hill of Montmartre with Stone Quarry","Vincent van Gogh","Vincent van Gogh","1886","1886"],"r_te":["Escena china, mujeres preparando té","Chinese Scene, Women Making Tea","George Chinnery","George Chinnery","",""],"r_vino":["Bodegón de flores con uvas","A Flower Still Life with Grapes","Amalie Kaercher","Amalie Kaercher","1857","1857"],"r_seda":["Tejiendo la seda","Weaving the Silk","atribuido a Liang Kai","attributed to Liang Kai","siglo XIII","13th century"],"r_tabaco":["La planta del tabaco","The Tobacco Plant","libro de Nicolás Monardes","from the book by Nicolás Monardes","1574","1574"],"u_fragata":["Navío de línea entrando en Plymouth","Ship of the Line Heading into Plymouth Sound","Thomas Buttersworth","Thomas Buttersworth","",""],"u_mosquetero":["Oficiales de la milicia de arcabuceros de Haarlem","Officers of the Haarlem Cloveniers Civic Guard","Pieter Soutman","Pieter Soutman","1642","1642"],"u_vapor":["El vapor británico «City of Cambridge» en aguas chinas","The British Steamer “City of Cambridge” in Chinese Waters","escuela china","Chinese School","siglo XIX","19th century"],"u_arquero":["La batalla de Crécy (detalle)","The Battle of Crécy (detail)","Loyset Liédet","Loyset Liédet","siglo XV","15th century"],"u_caballero":["El caballero, la Muerte y el diablo","Knight, Death, and the Devil","Alberto Durero","Albrecht Dürer","1513","1513"],"u_colono":["Las muy ricas horas del duque de Berry: marzo","Très Riches Heures du Duc de Berry: March","hermanos Limbourg","Limbourg brothers","década de 1410","1410s"],"u_galeon":["Combate naval entre barcos holandeses y españoles","A Naval Encounter between Dutch and Spanish Warships","Cornelis Verbeeck","Cornelis Verbeeck","hacia 1618-1620","c. 1618–1620"],"u_lancero":["Escena de batalla","Battle Scene","Hans Holbein el Joven","Hans Holbein the Younger","hacia 1524","c. 1524"],"ev_cometa":["El gran cometa de 1577 sobre Praga","The Great Comet of 1577 over Prague","Jiří Daschitzský","Jiří Daschitzský","1577","1577"],"ev_concilio":["El concilio de Trento","The Council of Trent","Pasquale Cati","Pasquale Cati","1588","1588"],"ev_hambre":["Los mendigos","The Beggars","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1568","1568"],"ev_incendio":["El gran incendio de Londres de 1666","The Great Fire of London in the Year 1666","William Russell Birch","William Russell Birch","1792","1792"],"ev_magallanes":["Fernando de Magallanes","Ferdinand Magellan","autor desconocido","unknown artist","hacia 1550-1625","c. 1550–1625"],"ev_olimpiadas":["El combate entre don Carnaval y doña Cuaresma","The Fight between Carnival and Lent","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1559","1559"],"ev_peste":["El triunfo de la Muerte","The Triumph of Death","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","hacia 1562","c. 1562"],"ev_terremoto":["El terremoto de Lisboa de 1755","The 1755 Lisbon Earthquake","autor desconocido","unknown artist","1755","1755"],"ev_torneo":["Torneo de caballeros","Knights' Tournament","Zygmunt Ajdukiewicz","Zygmunt Ajdukiewicz","1912","1912"],"ev_tsunami":["La gran ola de Kanagawa","The Great Wave off Kanagawa","Katsushika Hokusai","Katsushika Hokusai","hacia 1830-1832","c. 1830–1832"],"ev_volcan":["La erupción del Vesubio","The Eruption of Vesuvius","Pierre-Jacques Volaire","Pierre-Jacques Volaire","hacia 1771","c. 1771"],"ev_vuelta":["Maris Pacifici, mapa del Pacífico","Maris Pacifici, Map of the Pacific","Abraham Ortelius","Abraham Ortelius","1589","1589"],"ev_colon":["El desembarco de Colón","Landing of Columbus","John Vanderlyn","John Vanderlyn","1847","1847"],"abelardo":["Pedro Abelardo","Peter Abelard","Antoni Oleszczyński","Antoni Oleszczyński","no posterior a 1841","no later than 1841"],"aristoteles":["Busto de Aristóteles","Bust of Aristotle","copia romana de Lisipo","Roman copy after Lysippos","original hacia 330 a. C.","original c. 330 BC"],"avicena":["Avicena, busto de perfil","Avicenna, Bust in Profile","","","1952","1952"],"caboto":["Sebastián Caboto","Sebastian Cabot","Samuel Rawle, según Hans Holbein el Joven","Samuel Rawle, after Hans Holbein the Younger","1824","1824"],"cailun":["Cai Lun","Cai Lun","autor desconocido","unknown artist","siglo XVIII","18th century"],"copernico":["Nicolás Copérnico","Nicolaus Copernicus","autor desconocido","unknown artist","hacia 1580","c. 1580"],"durero":["Autorretrato","Self-Portrait","Alberto Durero","Albrecht Dürer","1500","1500"],"ebussuud":["Libro de oraciones de Ebussuud Efendi","Prayer Book by Ebussuud Efendi","copia de Muhammad Amin al-Husayni al-Tirmidhi","copied by Muhammad Amin al-Husayni al-Tirmidhi","1599-1600","1599–1600"],"elcano":["Juan Sebastián Elcano","Juan Sebastián Elcano","autor desconocido","unknown artist","siglo XIX","19th century"],"enrique":["Paneles de San Vicente (detalle)","Saint Vincent Panels (detail)","Nuno Gonçalves","Nuno Gonçalves","siglo XV","15th century"],"erasmo":["Erasmo de Róterdam","Erasmus of Rotterdam","Hans Holbein el Joven","Hans Holbein the Younger","1523","1523"],"fugger":["Jakob Fugger","Jakob Fugger","Alberto Durero","Albrecht Dürer","hacia 1518-1520","c. 1518–1520"],"gama":["Supuesto retrato de Vasco da Gama","Supposed Portrait of Vasco da Gama","autor desconocido","unknown artist","siglo XVI","16th century"],"gengis":["Gengis Kan, álbum de los emperadores Yuan","Genghis Khan, Album of Yuan Emperors","autor desconocido","unknown artist","siglo XIV","14th century"],"gran_capitan":["Gonzalo Fernández de Córdoba, el Gran Capitán","Gonzalo Fernández de Córdoba, the Great Captain","Eduardo Carrió","Eduardo Carrió","hacia 1877","c. 1877"],"gresham":["Sir Thomas Gresham","Sir Thomas Gresham","Antonio Moro","Anthonis Mor","hacia 1560-1565","c. 1560–1565"],"ibrahim":["Ibrahim Pachá sofoca una rebelión, Süleymanname (detalle)","Ibrahim Pasha Suppresses a Rebellion, Süleymanname (detail)","","","1558","1558"],"leonardo":["Retrato de Leonardo da Vinci","Portrait of Leonardo da Vinci","atribuido a Francesco Melzi","attributed to Francesco Melzi","hacia 1515-1517","c. 1515–1517"],"li":["Li Shizhen","Li Shizhen","autor desconocido","unknown artist","",""],"lutero":["Martín Lutero","Martin Luther","Lucas Cranach el Viejo","Lucas Cranach the Elder","1528","1528"],"medici":["Cosme de Médici","Cosimo de' Medici","taller de Bronzino","workshop of Bronzino","hacia 1565-1569","c. 1565–1569"],"melanchthon":["Philipp Melanchthon","Philipp Melanchthon","taller de Lucas Cranach el Viejo","workshop of Lucas Cranach the Elder","1543","1543"],"miguel_angel":["Miguel Ángel Buonarroti","Michelangelo Buonarroti","atribuido a Daniele da Volterra","attributed to Daniele da Volterra","hacia 1545","c. 1545"],"ptolomeo":["Ptolomeo","Ptolemy","Justo de Gante y Pedro Berruguete","Justus van Gent and Pedro Berruguete","hacia 1476","c. 1476"],"sinan":["Mimar Sinan","Mimar Sinan","dibujo de Hasan Rıza","drawn by Hasan Rıza","publicado en 1927","published in 1927"],"taqi":["El observatorio de Taqi al-Din en Estambul","Taqi al-Din's Observatory in Istanbul","Ala ad-Din Mansur-Shirazi","Ala ad-Din Mansur-Shirazi","hacia 1574-1595","c. 1574–1595"],"vasa":["Gustavo Vasa","Gustav Vasa","Jacob Binck","Jacob Binck","1542","1542"],"vauban":["Retrato del marqués de Vauban","Portrait of the Marquis de Vauban","taller de Hyacinthe Rigaud","studio of Hyacinthe Rigaud","siglo XVII","17th century"],"wang":["Retrato de Wang Yangming","Portrait of Wang Yangming","Shen Junhui","Shen Junhui","dinastía Ming","Ming dynasty"],"atahualpa":["Atahualpa, inca XIV","Atahualpa, Inca XIV","autor desconocido","unknown artist","siglo XIX","19th century"],"carlos":["Carlos V sentado","Portrait of Charles V Seated","Tiziano","Titian","1548","1548"],"jiajing":["Retrato del emperador Jiajing","Portrait of the Jiajing Emperor","autor desconocido","unknown artist","dinastía Ming","Ming dynasty"],"mansa":["Mansa Musa, Atlas catalán (detalle)","Mansa Musa, Catalan Atlas (detail)","atribuido a Abraham Cresques","attributed to Abraham Cresques","1375","1375"],"moscu":["Iván III de Rusia","Ivan III of Russia","«Cosmografía» de André Thevet","“Cosmography” by André Thevet","1575","1575"],"tenoch":["Códice Mendoza, primera página","Codex Mendoza, First Page","escriba nahua desconocido","unknown Nahua scribe","hacia 1541","c. 1541"],"venecia":["Procesión en la plaza de San Marcos","Procession in Piazza San Marco","Gentile Bellini","Gentile Bellini","1496","1496"],"c_amberes":["Amberes, Civitates orbis terrarum","Antwerp, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","1572-1594","1572–1594"],"c_ayutthaya":["Vista de Ayutthaya, capital de Siam","View of Ayutthaya, Capital of Siam","Johannes Vingboons","Johannes Vingboons","hacia 1662-1663","c. 1662–1663"],"c_bagdad":["Bagdad, Beyan-ı Menazil","Baghdad, Beyan-ı Menazil","Matrakçı Nasuh","Matrakçı Nasuh","1537","1537"],"c_cairo":["El Cairo, Civitates orbis terrarum","Cairo, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","siglo XVI","16th century"],"c_cuzco":["Cusco, Civitates orbis terrarum","Cusco, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","1572","1572"],"c_estambul":["Estambul, barrio de Gálata (detalle)","Istanbul, Galata Quarter (detail)","Matrakçı Nasuh","Matrakçı Nasuh","1537","1537"],"c_kioto":["Escenas de Kioto y sus alrededores","Scenes in and around Kyoto","Iwasa Matabei","Iwasa Matabei","hacia 1615","c. 1615"],"c_lisboa":["Lisboa, Civitates orbis terrarum","Lisbon, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","siglo XVI","16th century"],"c_londres":["Londres, Civitates orbis terrarum","London, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","1572","1572"],"c_lubeck":["Lübeck, Crónica de Núremberg","Lübeck, Nuremberg Chronicle","Michael Wolgemut y Wilhelm Pleydenwurff","Michael Wolgemut and Wilhelm Pleydenwurff","1493","1493"],"c_paris":["París, Crónica de Núremberg","Paris, Nuremberg Chronicle","Michael Wolgemut y Wilhelm Pleydenwurff","Michael Wolgemut and Wilhelm Pleydenwurff","1493","1493"],"c_pekin":["Funcionario ante la Ciudad Prohibida","Official in front of the Forbidden City","Zhu Bang","Zhu Bang","siglo XVI","16th century"],"c_roma":["Roma, Crónica de Núremberg","Rome, Nuremberg Chronicle","Hartmann Schedel","Hartmann Schedel","1493","1493"],"c_sevilla":["Sevilla, Civitates orbis terrarum","Seville, Civitates Orbis Terrarum","Georg Braun, Frans Hogenberg y Joris Hoefnagel","Georg Braun, Frans Hogenberg and Joris Hoefnagel","",""],"c_tenoch":["Tenochtitlan y el golfo de México","Tenochtitlan and the Gulf of Mexico","cartas de Hernán Cortés","letters of Hernán Cortés","1524","1524"],"c_venecia":["Venecia, Crónica de Núremberg","Venice, Nuremberg Chronicle","Hartmann Schedel","Hartmann Schedel","1493","1493"],"c_wittenberg":["Vista de Wittenberg","View of Wittenberg","Matthäus Merian","Matthäus Merian","1650","1650"],"adv_up1":["Erasmo de Róterdam escribiendo","Erasmus of Rotterdam Writing","Hans Holbein el Joven","Hans Holbein the Younger","1523","1523"],"adv_up3":["Chanakya","Chanakya","autor desconocido","unknown artist","1915","1915"],"adv_up4":["El cardenal Thomas Wolsey","Cardinal Thomas Wolsey","autor desconocido","unknown artist","1585-1596","1585–1596"],"cuzco":["Sacsayhuamán, Cusco","Sacsayhuamán, Cusco","foto de Diego Delso","photo by Diego Delso","2015, CC BY-SA 4.0","2015, CC BY-SA 4.0"],"jerus":["La Cúpula de la Roca, Jerusalén","Dome of the Rock, Jerusalem","foto de Andrew Shiva / Wikipedia","photo by Andrew Shiva / Wikipedia","2013, CC BY-SA 4.0","2013, CC BY-SA 4.0"],"kilwa":["Kilwa Kisiwani y Songo Mnara","Kilwa Kisiwani and Songo Mnara","foto de Karalyn Monteil","photo by Karalyn Monteil","CC BY-SA 3.0 IGO","CC BY-SA 3.0 IGO"],"kioto":["Kinkaku-ji, Kioto","Kinkaku-ji, Kyoto","foto de Martin Falbisoner","photo by Martin Falbisoner","2016, CC BY-SA 4.0","2016, CC BY-SA 4.0"],"malaca":["A Famosa, Malaca","A Famosa, Malacca","foto de CEphoto, Uwe Aranas","photo by CEphoto, Uwe Aranas","2014, CC BY-SA 3.0","2014, CC BY-SA 3.0"],"timbuk":["Mezquita de Djinguereber, Tombuctú","Djinguereber Mosque, Timbuktu","foto de Ondřej Havelka","photo by Ondřej Havelka","2020, CC BY-SA 4.0","2020, CC BY-SA 4.0"],"zhenghe":["Estatua de Zheng He, Malaca","Statue of Zheng He, Malacca","foto de Marcin Konsek / Wikimedia Commons","photo by Marcin Konsek / Wikimedia Commons","2016, CC BY-SA 4.0","2016, CC BY-SA 4.0"],"piri":["Estatua de Piri Reis, Karaman","Statue of Piri Reis, Karaman","foto de Karamanli86","photo by Karamanli86","2010, CC BY-SA 4.0","2010, CC BY-SA 4.0"],"yu":["Busto de Yu Dayou, Quanzhou","Bust of Yu Dayou, Quanzhou","foto de Perinbaba","photo by Perinbaba","2023, CC BY-SA 4.0","2023, CC BY-SA 4.0"],"biringuccio":["Medallón de Vannoccio Biringuccio","Medallion of Vannoccio Biringuccio","foto de sailko","photo by sailko","2009, CC BY 2.5","2009, CC BY 2.5"],"jwarizmi":["Monumento a Al-Juarismi, Madrid","Monument to al-Khwarizmi, Madrid","foto de Zarateman","photo by Zarateman","2022, CC0","2022, CC0"],"adv_up2":["Escultura de Malintzin, Ciudad de México","Sculpture of Malintzin, Mexico City","foto de ProtoplasmaKid","photo by ProtoplasmaKid","2026, CC BY 4.0","2026, CC BY 4.0"],"r_nuez":["Nuez moscada","Nutmeg","foto de Terrence Coombes","photo by Terrence Coombes","2011, CC BY-SA 4.0","2011, CC BY-SA 4.0"],"r_clavo":["Clavo, canela y anís estrellado","Cloves, Cinnamon and Star Anise","foto de Friedrich Haag","photo by Friedrich Haag","2024, CC BY-SA 4.0","2024, CC BY-SA 4.0"],"r_pimienta":["Pimienta negra","Black Pepper","foto de K Hari Krishnan","photo by K Hari Krishnan","2012, CC BY-SA 3.0","2012, CC BY-SA 3.0"],"r_porcelana":["Cuenco Ming de Jingdezhen, 1403-1424","Ming Bowl from Jingdezhen, 1403–1424","foto de World Imaging","photo by World Imaging","2009, CC BY-SA 3.0","2009, CC BY-SA 3.0"],"r_incienso":["Resina de incienso","Frankincense Resin","foto de Peter Presslein","photo by Peter Presslein","2005, CC BY-SA 3.0","2005, CC BY-SA 3.0"],"r_salitre":["Salitre de Tarapacá, Chile","Niter from Tarapacá, Chile","foto de Shannon Heinle","photo by Shannon Heinle","2001, CC0","2001, CC0"],"r_cafe":["Granos de café tostado","Roasted Coffee Beans","foto de MarkSweep","photo by MarkSweep","dominio público","public domain"],"r_plata":["Mineral de plata","Silver Ore","foto de Романвер","photo by Романвер","2010, dominio público","2010, public domain"],"delhi":["Jardines de Lodi, Delhi","Lodi Gardens, Delhi","foto de AsikBinRahim","photo by AsikBinRahim","2019, CC BY-SA 4.0","2019, CC BY-SA 4.0"]};
+  const OBRAS = window.__OBRAS = {"ldr_brasil2":["Don Pedro II","Dom Pedro II","Delfim da Câmara","Delfim da Câmara","1875","1875"],"b_aserradero":["Aserradero","Sawmill","Johan Nielssen","Johan Nielssen","1892","1892"],"b_colonia":["La factoría holandesa de Hugli, en Bengala","The Dutch Trading Post at Hooghly, Bengal","Hendrik van Schuylenburgh","Hendrik van Schuylenburgh","1665","1665"],"b_fuerte":["Nonnberg y la fortaleza de Hohensalzburg","Nonnberg and Hohensalzburg Fortress","Domenico Quaglio el Joven","Domenico Quaglio the Younger","1819","1819"],"b_riego":["Casa de huerta, Valencia","Farmhouse, Valencia","Joaquín Sorolla","Joaquín Sorolla","1908","1908"],"b_acueducto":["Conducto del Agua Virgen","Conduit of the Aqua Virgo","Giovanni Battista Piranesi","Giovanni Battista Piranesi","1756","1756"],"b_biblioteca":["San Jerónimo en su estudio","Saint Jerome in His Study","seguidor de Marinus van Reymerswaele","follower of Marinus van Reymerswaele","siglo XVII","17th century"],"b_fabrica":["Coalbrookdale de noche","Coalbrookdale by Night","Philip James de Loutherbourg","Philip James de Loutherbourg","1801","1801"],"b_granero":["Los cosechadores","The Harvesters","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1565","1565"],"u_obrero":["Los cosechadores (detalle)","The Harvesters (detail)","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1565","1565"],"b_mercado":["Escena de mercado","Market Scene","Joachim Beuckelaer","Joachim Beuckelaer","hacia 1565","c. 1565"],"b_murallas":["El asedio de Malta: La Valeta, 13 de septiembre de 1565","The Siege of Malta: Valetta, 13 September 1565","Matteo Pérez d'Aleccio","Matteo Perez d'Aleccio","finales del siglo XVI","late 16th century"],"b_puerto":["Puerto con el embarque de santa Úrsula","Seaport with the Embarkation of Saint Ursula","Claudio de Lorena","Claude Lorrain","1641","1641"],"b_riqueza":["El cambista y su mujer","The Moneylender and His Wife","Quentin Massys","Quentin Massys","1514","1514"],"b_taller":["Herrero en su fragua","Blacksmith at His Forge","hermanos Le Nain","Le Nain Brothers","hacia 1640","c. 1640"],"b_universidad":["Una lección en la universidad","A University Lecture","Laurentius de Voltolina","Laurentius de Voltolina","segunda mitad del siglo XIV","second half of the 14th century"],"r_azucar":["Plantación de azúcar en Maui","Maui Sugar Plantation","Jules Tavernier","Jules Tavernier","1885","1885"],"r_caballos":["Caballo asustado por un león","Horse Frightened by a Lion","George Stubbs","George Stubbs","1770","1770"],"r_piedra":["La colina de Montmartre con cantera","The Hill of Montmartre with Stone Quarry","Vincent van Gogh","Vincent van Gogh","1886","1886"],"r_te":["Escena china, mujeres preparando té","Chinese Scene, Women Making Tea","George Chinnery","George Chinnery","",""],"r_vino":["Bodegón de flores con uvas","A Flower Still Life with Grapes","Amalie Kaercher","Amalie Kaercher","1857","1857"],"r_seda":["Tejiendo la seda","Weaving the Silk","atribuido a Liang Kai","attributed to Liang Kai","siglo XIII","13th century"],"r_tabaco":["La planta del tabaco","The Tobacco Plant","libro de Nicolás Monardes","from the book by Nicolás Monardes","1574","1574"],"u_fragata":["Navío de línea entrando en Plymouth","Ship of the Line Heading into Plymouth Sound","Thomas Buttersworth","Thomas Buttersworth","",""],"u_mosquetero":["Oficiales de la milicia de arcabuceros de Haarlem","Officers of the Haarlem Cloveniers Civic Guard","Pieter Soutman","Pieter Soutman","1642","1642"],"u_vapor":["El vapor británico «City of Cambridge» en aguas chinas","The British Steamer “City of Cambridge” in Chinese Waters","escuela china","Chinese School","siglo XIX","19th century"],"u_arquero":["La batalla de Crécy (detalle)","The Battle of Crécy (detail)","Loyset Liédet","Loyset Liédet","siglo XV","15th century"],"u_caballero":["El caballero, la Muerte y el diablo","Knight, Death, and the Devil","Alberto Durero","Albrecht Dürer","1513","1513"],"u_colono":["Las muy ricas horas del duque de Berry: marzo","Très Riches Heures du Duc de Berry: March","hermanos Limbourg","Limbourg brothers","década de 1410","1410s"],"u_galeon":["Combate naval entre barcos holandeses y españoles","A Naval Encounter between Dutch and Spanish Warships","Cornelis Verbeeck","Cornelis Verbeeck","hacia 1618-1620","c. 1618–1620"],"u_lancero":["Escena de batalla","Battle Scene","Hans Holbein el Joven","Hans Holbein the Younger","hacia 1524","c. 1524"],"ev_cometa":["El gran cometa de 1577 sobre Praga","The Great Comet of 1577 over Prague","Jiří Daschitzský","Jiří Daschitzský","1577","1577"],"ev_concilio":["El concilio de Trento","The Council of Trent","Pasquale Cati","Pasquale Cati","1588","1588"],"ev_hambre":["Los mendigos","The Beggars","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1568","1568"],"ev_incendio":["El gran incendio de Londres de 1666","The Great Fire of London in the Year 1666","William Russell Birch","William Russell Birch","1792","1792"],"ev_magallanes":["Fernando de Magallanes","Ferdinand Magellan","autor desconocido","unknown artist","hacia 1550-1625","c. 1550–1625"],"ev_olimpiadas":["El combate entre don Carnaval y doña Cuaresma","The Fight between Carnival and Lent","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1559","1559"],"ev_peste":["El triunfo de la Muerte","The Triumph of Death","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","hacia 1562","c. 1562"],"ev_terremoto":["El terremoto de Lisboa de 1755","The 1755 Lisbon Earthquake","autor desconocido","unknown artist","1755","1755"],"ev_torneo":["Torneo de caballeros","Knights' Tournament","Zygmunt Ajdukiewicz","Zygmunt Ajdukiewicz","1912","1912"],"ev_tsunami":["La gran ola de Kanagawa","The Great Wave off Kanagawa","Katsushika Hokusai","Katsushika Hokusai","hacia 1830-1832","c. 1830–1832"],"ev_volcan":["La erupción del Vesubio","The Eruption of Vesuvius","Pierre-Jacques Volaire","Pierre-Jacques Volaire","hacia 1771","c. 1771"],"ev_vuelta":["Maris Pacifici, mapa del Pacífico","Maris Pacifici, Map of the Pacific","Abraham Ortelius","Abraham Ortelius","1589","1589"],"ev_colon":["El desembarco de Colón","Landing of Columbus","John Vanderlyn","John Vanderlyn","1847","1847"],"abelardo":["Pedro Abelardo","Peter Abelard","Antoni Oleszczyński","Antoni Oleszczyński","no posterior a 1841","no later than 1841"],"aristoteles":["Busto de Aristóteles","Bust of Aristotle","copia romana de Lisipo","Roman copy after Lysippos","original hacia 330 a. C.","original c. 330 BC"],"avicena":["Avicena, busto de perfil","Avicenna, Bust in Profile","","","1952","1952"],"caboto":["Sebastián Caboto","Sebastian Cabot","Samuel Rawle, según Hans Holbein el Joven","Samuel Rawle, after Hans Holbein the Younger","1824","1824"],"cailun":["Cai Lun","Cai Lun","autor desconocido","unknown artist","siglo XVIII","18th century"],"copernico":["Nicolás Copérnico","Nicolaus Copernicus","autor desconocido","unknown artist","hacia 1580","c. 1580"],"durero":["Autorretrato","Self-Portrait","Alberto Durero","Albrecht Dürer","1500","1500"],"ebussuud":["Libro de oraciones de Ebussuud Efendi","Prayer Book by Ebussuud Efendi","copia de Muhammad Amin al-Husayni al-Tirmidhi","copied by Muhammad Amin al-Husayni al-Tirmidhi","1599-1600","1599–1600"],"elcano":["Juan Sebastián Elcano","Juan Sebastián Elcano","autor desconocido","unknown artist","siglo XIX","19th century"],"enrique":["Paneles de San Vicente (detalle)","Saint Vincent Panels (detail)","Nuno Gonçalves","Nuno Gonçalves","siglo XV","15th century"],"erasmo":["Erasmo de Róterdam","Erasmus of Rotterdam","Hans Holbein el Joven","Hans Holbein the Younger","1523","1523"],"fugger":["Jakob Fugger","Jakob Fugger","Alberto Durero","Albrecht Dürer","hacia 1518-1520","c. 1518–1520"],"gama":["Supuesto retrato de Vasco da Gama","Supposed Portrait of Vasco da Gama","autor desconocido","unknown artist","siglo XVI","16th century"],"gengis":["Gengis Kan, álbum de los emperadores Yuan","Genghis Khan, Album of Yuan Emperors","autor desconocido","unknown artist","siglo XIV","14th century"],"gran_capitan":["Gonzalo Fernández de Córdoba, el Gran Capitán","Gonzalo Fernández de Córdoba, the Great Captain","Eduardo Carrió","Eduardo Carrió","hacia 1877","c. 1877"],"gresham":["Sir Thomas Gresham","Sir Thomas Gresham","Antonio Moro","Anthonis Mor","hacia 1560-1565","c. 1560–1565"],"ibrahim":["Ibrahim Pachá sofoca una rebelión, Süleymanname (detalle)","Ibrahim Pasha Suppresses a Rebellion, Süleymanname (detail)","","","1558","1558"],"leonardo":["Retrato de Leonardo da Vinci","Portrait of Leonardo da Vinci","atribuido a Francesco Melzi","attributed to Francesco Melzi","hacia 1515-1517","c. 1515–1517"],"li":["Li Shizhen","Li Shizhen","autor desconocido","unknown artist","",""],"lutero":["Martín Lutero","Martin Luther","Lucas Cranach el Viejo","Lucas Cranach the Elder","1528","1528"],"medici":["Cosme de Médici","Cosimo de' Medici","taller de Bronzino","workshop of Bronzino","hacia 1565-1569","c. 1565–1569"],"melanchthon":["Philipp Melanchthon","Philipp Melanchthon","taller de Lucas Cranach el Viejo","workshop of Lucas Cranach the Elder","1543","1543"],"miguel_angel":["Miguel Ángel Buonarroti","Michelangelo Buonarroti","atribuido a Daniele da Volterra","attributed to Daniele da Volterra","hacia 1545","c. 1545"],"ptolomeo":["Ptolomeo","Ptolemy","Justo de Gante y Pedro Berruguete","Justus van Gent and Pedro Berruguete","hacia 1476","c. 1476"],"sinan":["Mimar Sinan","Mimar Sinan","dibujo de Hasan Rıza","drawn by Hasan Rıza","publicado en 1927","published in 1927"],"taqi":["El observatorio de Taqi al-Din en Estambul","Taqi al-Din's Observatory in Istanbul","Ala ad-Din Mansur-Shirazi","Ala ad-Din Mansur-Shirazi","hacia 1574-1595","c. 1574–1595"],"vasa":["Gustavo Vasa","Gustav Vasa","Jacob Binck","Jacob Binck","1542","1542"],"vauban":["Retrato del marqués de Vauban","Portrait of the Marquis de Vauban","taller de Hyacinthe Rigaud","studio of Hyacinthe Rigaud","siglo XVII","17th century"],"wang":["Retrato de Wang Yangming","Portrait of Wang Yangming","Shen Junhui","Shen Junhui","dinastía Ming","Ming dynasty"],"atahualpa":["Atahualpa, inca XIV","Atahualpa, Inca XIV","autor desconocido","unknown artist","siglo XIX","19th century"],"carlos":["Carlos V sentado","Portrait of Charles V Seated","Tiziano","Titian","1548","1548"],"jiajing":["Retrato del emperador Jiajing","Portrait of the Jiajing Emperor","autor desconocido","unknown artist","dinastía Ming","Ming dynasty"],"mansa":["Mansa Musa, Atlas catalán (detalle)","Mansa Musa, Catalan Atlas (detail)","atribuido a Abraham Cresques","attributed to Abraham Cresques","1375","1375"],"moscu":["Iván III de Rusia","Ivan III of Russia","«Cosmografía» de André Thevet","“Cosmography” by André Thevet","1575","1575"],"tenoch":["Códice Mendoza, primera página","Codex Mendoza, First Page","escriba nahua desconocido","unknown Nahua scribe","hacia 1541","c. 1541"],"venecia":["Procesión en la plaza de San Marcos","Procession in Piazza San Marco","Gentile Bellini","Gentile Bellini","1496","1496"],"c_amberes":["Amberes, Civitates orbis terrarum","Antwerp, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","1572-1594","1572–1594"],"c_ayutthaya":["Vista de Ayutthaya, capital de Siam","View of Ayutthaya, Capital of Siam","Johannes Vingboons","Johannes Vingboons","hacia 1662-1663","c. 1662–1663"],"c_bagdad":["Bagdad, Beyan-ı Menazil","Baghdad, Beyan-ı Menazil","Matrakçı Nasuh","Matrakçı Nasuh","1537","1537"],"c_cairo":["El Cairo, Civitates orbis terrarum","Cairo, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","siglo XVI","16th century"],"c_cuzco":["Cusco, Civitates orbis terrarum","Cusco, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","1572","1572"],"c_estambul":["Estambul, barrio de Gálata (detalle)","Istanbul, Galata Quarter (detail)","Matrakçı Nasuh","Matrakçı Nasuh","1537","1537"],"c_kioto":["Escenas de Kioto y sus alrededores","Scenes in and around Kyoto","Iwasa Matabei","Iwasa Matabei","hacia 1615","c. 1615"],"c_lisboa":["Lisboa, Civitates orbis terrarum","Lisbon, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","siglo XVI","16th century"],"c_londres":["Londres, Civitates orbis terrarum","London, Civitates Orbis Terrarum","Georg Braun y Frans Hogenberg","Georg Braun and Frans Hogenberg","1572","1572"],"c_lubeck":["Lübeck, Crónica de Núremberg","Lübeck, Nuremberg Chronicle","Michael Wolgemut y Wilhelm Pleydenwurff","Michael Wolgemut and Wilhelm Pleydenwurff","1493","1493"],"c_paris":["París, Crónica de Núremberg","Paris, Nuremberg Chronicle","Michael Wolgemut y Wilhelm Pleydenwurff","Michael Wolgemut and Wilhelm Pleydenwurff","1493","1493"],"c_pekin":["Funcionario ante la Ciudad Prohibida","Official in front of the Forbidden City","Zhu Bang","Zhu Bang","siglo XVI","16th century"],"c_roma":["Roma, Crónica de Núremberg","Rome, Nuremberg Chronicle","Hartmann Schedel","Hartmann Schedel","1493","1493"],"c_sevilla":["Sevilla, Civitates orbis terrarum","Seville, Civitates Orbis Terrarum","Georg Braun, Frans Hogenberg y Joris Hoefnagel","Georg Braun, Frans Hogenberg and Joris Hoefnagel","",""],"c_tenoch":["Tenochtitlan y el golfo de México","Tenochtitlan and the Gulf of Mexico","cartas de Hernán Cortés","letters of Hernán Cortés","1524","1524"],"c_venecia":["Venecia, Crónica de Núremberg","Venice, Nuremberg Chronicle","Hartmann Schedel","Hartmann Schedel","1493","1493"],"c_wittenberg":["Vista de Wittenberg","View of Wittenberg","Matthäus Merian","Matthäus Merian","1650","1650"],"adv_up1":["Erasmo de Róterdam escribiendo","Erasmus of Rotterdam Writing","Hans Holbein el Joven","Hans Holbein the Younger","1523","1523"],"adv_up3":["Chanakya","Chanakya","autor desconocido","unknown artist","1915","1915"],"adv_up4":["El cardenal Thomas Wolsey","Cardinal Thomas Wolsey","autor desconocido","unknown artist","1585-1596","1585–1596"],"cuzco":["Sacsayhuamán, Cusco","Sacsayhuamán, Cusco","foto de Diego Delso","photo by Diego Delso","2015, CC BY-SA 4.0","2015, CC BY-SA 4.0"],"jerus":["La Cúpula de la Roca, Jerusalén","Dome of the Rock, Jerusalem","foto de Andrew Shiva / Wikipedia","photo by Andrew Shiva / Wikipedia","2013, CC BY-SA 4.0","2013, CC BY-SA 4.0"],"kilwa":["Kilwa Kisiwani y Songo Mnara","Kilwa Kisiwani and Songo Mnara","foto de Karalyn Monteil","photo by Karalyn Monteil","CC BY-SA 3.0 IGO","CC BY-SA 3.0 IGO"],"kioto":["Kinkaku-ji, Kioto","Kinkaku-ji, Kyoto","foto de Martin Falbisoner","photo by Martin Falbisoner","2016, CC BY-SA 4.0","2016, CC BY-SA 4.0"],"malaca":["A Famosa, Malaca","A Famosa, Malacca","foto de CEphoto, Uwe Aranas","photo by CEphoto, Uwe Aranas","2014, CC BY-SA 3.0","2014, CC BY-SA 3.0"],"timbuk":["Mezquita de Djinguereber, Tombuctú","Djinguereber Mosque, Timbuktu","foto de Ondřej Havelka","photo by Ondřej Havelka","2020, CC BY-SA 4.0","2020, CC BY-SA 4.0"],"zhenghe":["Estatua de Zheng He, Malaca","Statue of Zheng He, Malacca","foto de Marcin Konsek / Wikimedia Commons","photo by Marcin Konsek / Wikimedia Commons","2016, CC BY-SA 4.0","2016, CC BY-SA 4.0"],"piri":["Estatua de Piri Reis, Karaman","Statue of Piri Reis, Karaman","foto de Karamanli86","photo by Karamanli86","2010, CC BY-SA 4.0","2010, CC BY-SA 4.0"],"yu":["Busto de Yu Dayou, Quanzhou","Bust of Yu Dayou, Quanzhou","foto de Perinbaba","photo by Perinbaba","2023, CC BY-SA 4.0","2023, CC BY-SA 4.0"],"biringuccio":["Medallón de Vannoccio Biringuccio","Medallion of Vannoccio Biringuccio","foto de sailko","photo by sailko","2009, CC BY 2.5","2009, CC BY 2.5"],"jwarizmi":["Monumento a Al-Juarismi, Madrid","Monument to al-Khwarizmi, Madrid","foto de Zarateman","photo by Zarateman","2022, CC0","2022, CC0"],"adv_up2":["Escultura de Malintzin, Ciudad de México","Sculpture of Malintzin, Mexico City","foto de ProtoplasmaKid","photo by ProtoplasmaKid","2026, CC BY 4.0","2026, CC BY 4.0"],"r_nuez":["Nuez moscada","Nutmeg","foto de Terrence Coombes","photo by Terrence Coombes","2011, CC BY-SA 4.0","2011, CC BY-SA 4.0"],"r_clavo":["Clavo, canela y anís estrellado","Cloves, Cinnamon and Star Anise","foto de Friedrich Haag","photo by Friedrich Haag","2024, CC BY-SA 4.0","2024, CC BY-SA 4.0"],"r_pimienta":["Pimienta negra","Black Pepper","foto de K Hari Krishnan","photo by K Hari Krishnan","2012, CC BY-SA 3.0","2012, CC BY-SA 3.0"],"r_porcelana":["Cuenco Ming de Jingdezhen, 1403-1424","Ming Bowl from Jingdezhen, 1403–1424","foto de World Imaging","photo by World Imaging","2009, CC BY-SA 3.0","2009, CC BY-SA 3.0"],"r_incienso":["Resina de incienso","Frankincense Resin","foto de Peter Presslein","photo by Peter Presslein","2005, CC BY-SA 3.0","2005, CC BY-SA 3.0"],"r_salitre":["Salitre de Tarapacá, Chile","Niter from Tarapacá, Chile","foto de Shannon Heinle","photo by Shannon Heinle","2001, CC0","2001, CC0"],"r_cafe":["Granos de café tostado","Roasted Coffee Beans","foto de MarkSweep","photo by MarkSweep","dominio público","public domain"],"r_plata":["Mineral de plata","Silver Ore","foto de Романвер","photo by Романвер","2010, dominio público","2010, public domain"],"delhi":["Jardines de Lodi, Delhi","Lodi Gardens, Delhi","foto de AsikBinRahim","photo by AsikBinRahim","2019, CC BY-SA 4.0","2019, CC BY-SA 4.0"]};
   const MIN = 200;   // por debajo de este ancho en pantalla es una miniatura: sin pie
   const st = document.createElement('style');
   st.textContent = '.pie-obra{box-sizing:border-box;margin:14px 0 0;padding:0 2px;zoom:.8;width:0;min-width:100%;font:400 14px/1.35 var(--serif);color:#a8a18d;text-align:left;letter-spacing:.01em}.pie-obra i{color:#cbc3ac}#modal-box .cz-book .pie-obra,#modal-box #cr-ban .pie-obra{margin:7px 0 0;color:#6b5636}#modal-box .cz-book .pie-obra i,#modal-box #cr-ban .pie-obra i{color:#4a3820}#pie-ficha{flex:none;width:auto;min-width:0;margin:0;padding:8px 16px 7px}@media(max-height:700px){#pie-ficha{display:none}}';
@@ -49160,7 +49574,9 @@ try { (function () {
    - Si la tira falta o no ha llegado, se dibuja lo de siempre. Las tiras se piden la primera vez que hacen falta. */
 (function () {
   'use strict';
-  const TIRA = /*TIRAS*/{"legionario":{"H":240,"c":"pie"},"jinete_antiguo":{"H":240,"c":"cab","m":1.2},"arquero":{"H":240,"c":"pie","t":1},"catapulta":{"H":240,"c":"maq","p":0.68,"m":1.2},"lancero":{"H":240,"c":"pie"},"piquero":{"H":240,"c":"pie","cu":1},"espadachin":{"H":240,"c":"pie"},"caballero_pesado":{"H":240,"c":"cab","m":1.2},"hombre_armas":{"H":240,"c":"pie"},"hondero":{"H":240,"c":"pie","t":1},"ballestero":{"H":240,"c":"pie","t":1},"arquero_largo":{"H":240,"c":"pie","t":1},"fusilero":{"H":240,"c":"pie","t":1},"partisano":{"H":240,"c":"pie","t":1},"mosquetero":{"H":240,"c":"pie","t":1},"conquistador":{"H":240,"c":"cab","m":1.2},"canon":{"H":240,"c":"maq","p":1.15,"m":0.85},"fundibulo":{"H":240,"c":"maq","p":0.63,"m":1.45},"canon_campo":{"H":240,"c":"maq","p":1.12,"m":0.85},"husar_alado":{"H":240,"c":"cab","m":1.2},"jinete_dragon":{"H":240,"c":"cab","m":1.2},"jinete_arquero":{"H":240,"c":"cab","t":1,"m":1.2},"cosaco":{"H":240,"c":"cab","m":1.2},"hoplita":{"H":240,"c":"pie"},"inmortal":{"H":240,"c":"pie"},"arquero_kush":{"H":240,"c":"pie","t":1},"carro_guerra":{"H":240,"c":"maq","m":1.3,"p":0.62,"k":1.2},"samurai":{"H":240,"c":"pie","dup":[[6,8]]},"chu_ko_nu":{"H":240,"c":"pie","t":1},"guerrero_jaguar":{"H":240,"c":"pie"},"hondero_inca":{"H":240,"c":"pie","t":1},"rajput":{"H":240,"c":"pie"},"tercio":{"H":240,"c":"pie"},"jinete_mandinga":{"H":240,"c":"cab","m":1.2},"jenizaro":{"H":240,"c":"pie","t":1},"casaca_roja":{"H":240,"c":"pie","t":1},"tanque":{"H":240,"c":"maq","m":1.3,"p":0.54,"v":1,"k":1.4},"obus":{"H":240,"c":"maq","m":1.3,"p":0.72,"k":1.25},"fusilero_adua":{"H":240,"c":"pie","t":1},"granadero_guardia":{"H":240,"c":"pie","t":1},"panzer":{"H":240,"c":"maq","m":1.3,"p":0.56,"v":1,"k":1.4},"elefante":{"H":240,"c":"maq","m":1.3,"p":0.46,"k":1.45},"colono":{"H":240,"c":"pie"},"infanteria_mec":{"H":240,"c":"pie","t":1},"paracaidista":{"H":240,"c":"pie","t":1},"obrero":{"H":240,"c":"obra"},"diplomatico":{"H":240,"c":"pie"},"sanador":{"H":240,"c":"pie"},"maquinaria":{"H":240,"c":"obra"},"medico":{"H":240,"c":"pie"},"monje":{"H":240,"c":"pie"},"general":{"H":240,"c":"pie"},"trirreme":{"H":240,"c":"mar","r":1},"pir_galera":{"H":240,"c":"mar","r":1},"carabela":{"H":240,"c":"mar"},"fragata":{"H":240,"c":"mar"},"pir_galeota":{"H":240,"c":"mar","r":1},"pir_coca":{"H":240,"c":"mar"},"barco_tortuga":{"H":240,"c":"mar","r":1},"pir_junco":{"H":240,"c":"mar"},"vapor":{"H":240,"c":"mar","v":1},"destructor":{"H":240,"c":"mar","v":1},"galeon":{"H":240,"c":"mar"},"portaaviones":{"H":240,"c":"mar","v":1},"pir_drakkar":{"H":240,"c":"mar","r":1},"coca":{"H":240,"c":"mar"},"crucero":{"H":240,"c":"mar","v":1},"pir_bergantin":{"H":240,"c":"mar"},"holkan":{"H":240,"c":"pie"},"impi":{"H":240,"c":"pie"},"pir_lancha":{"H":110,"c":"mar","v":1,"alto":110},"cirujano":{"H":240,"c":"pie"},"mech":{"H":240,"c":"maq","m":1.3,"p":0.53,"v":1,"k":1.5},"fijo_0_ib":{"H":227,"c":"pie","fijo":1},"fijo_1_is":{"H":269,"c":"pie","fijo":1},"fijo_2_is":{"H":271,"c":"pie","fijo":1},"fijo_4_2":{"H":276,"c":"cab","fijo":1,"m":1.2},"fijo_4_0":{"H":240,"c":"pie","fijo":1,"t":1,"n":4},"fijo_0_1":{"H":212,"c":"pie","fijo":1,"t":1}}/*FIN*/, SUELTO = /*CAIDOS*/{"0_0":[0,0,289,81,284],"0_1":[293,0,228,76,270],"1_0":[525,0,239,113,270],"1_1":[768,0,231,79,270],"2_0":[0,117,247,95,297],"2_1":[251,117,226,96,270],"3_0":[481,117,223,57,310],"3_1":[708,117,293,110,273],"4_0":[0,231,221,85,320],"4_1":[225,231,229,119,299],"5_0":[458,231,286,120,326],"0_2":[0,355,318,172,215],"1_2":[322,355,307,186,238],"2_2":[633,355,307,199,255],"3_2":[0,558,307,196,261],"4_2":[311,558,322,195,240],"jin":[637,558,298,219,285],"mon":[0,781,297,228,285]}/*FINC*/, IM = {}, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hs = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const TIRA = /*TIRAS*/{"guerrero_ibero":{"H":240,"c":"pie"},"guerrero_andalusi":{"H":240,"c":"pie"},"guerrero_otomano":{"H":240,"c":"pie"},"ming_sable":{"H":240,"c":"pie"},"ming_lanza":{"H":240,"c":"pie"},"jinete_1880":{"H":240,"c":"cab","m":1.2},"infante_1880":{"H":240,"c":"pie"},"artilleria_1936":{"H":240,"c":"maq","m":1.3,"p":0.6,"v":1,"k":1.35},"obrero_antiguo":{"H":240,"c":"obra"},"obrero_1880":{"H":240,"c":"obra"},"obrero_moderno":{"H":240,"c":"obra"},"esclavo":{"H":240,"c":"obra"},"caza":{"H":174,"c":"aire","campo":1,"largo":62},"bombardero":{"H":135,"c":"aire","campo":1,"largo":80},"dron":{"H":200,"c":"aire","campo":1,"largo":54},"icbm":{"H":174,"c":"aire","campo":1,"largo":62,"suelo":1},"sub_nuc":{"H":124,"c":"mar","v":1,"campo":1,"largo":.86},"legionario":{"H":240,"c":"pie"},"jinete_antiguo":{"H":240,"c":"cab","m":1.2},"arquero":{"H":240,"c":"pie","t":1},"catapulta":{"H":240,"c":"maq","p":0.68,"m":1.2},"lancero":{"H":240,"c":"pie"},"piquero":{"H":240,"c":"pie","cu":1},"espadachin":{"H":240,"c":"pie"},"caballero_pesado":{"H":240,"c":"cab","m":1.2},"hombre_armas":{"H":240,"c":"pie"},"hondero":{"H":240,"c":"pie","t":1},"ballestero":{"H":240,"c":"pie","t":1},"arquero_largo":{"H":240,"c":"pie","t":1},"fusilero":{"H":240,"c":"pie","t":1},"partisano":{"H":240,"c":"pie","t":1},"mosquetero":{"H":240,"c":"pie","t":1},"conquistador":{"H":240,"c":"cab","m":1.2},"canon":{"H":240,"c":"maq","p":1.15,"m":0.85},"fundibulo":{"H":240,"c":"maq","p":0.63,"m":1.45},"canon_campo":{"H":240,"c":"maq","p":1.12,"m":0.85},"husar_alado":{"H":240,"c":"cab","m":1.2},"jinete_dragon":{"H":240,"c":"cab","m":1.2},"jinete_arquero":{"H":240,"c":"cab","t":1,"m":1.2},"cosaco":{"H":240,"c":"cab","m":1.2},"hoplita":{"H":240,"c":"pie"},"inmortal":{"H":240,"c":"pie"},"arquero_kush":{"H":240,"c":"pie","t":1},"carro_guerra":{"H":240,"c":"maq","m":1.3,"p":0.62,"k":1.2},"samurai":{"H":240,"c":"pie","dup":[[6,8]]},"chu_ko_nu":{"H":240,"c":"pie","t":1},"guerrero_jaguar":{"H":240,"c":"pie"},"hondero_inca":{"H":240,"c":"pie","t":1},"rajput":{"H":240,"c":"pie"},"tercio":{"H":240,"c":"pie"},"jinete_mandinga":{"H":240,"c":"cab","m":1.2},"jenizaro":{"H":240,"c":"pie","t":1},"casaca_roja":{"H":240,"c":"pie","t":1},"tanque":{"H":240,"c":"maq","m":1.3,"p":0.54,"v":1,"k":1.4},"obus":{"H":240,"c":"maq","m":1.3,"p":0.72,"k":1.25},"fusilero_adua":{"H":240,"c":"pie","t":1},"granadero_guardia":{"H":240,"c":"pie","t":1},"panzer":{"H":240,"c":"maq","m":1.3,"p":0.56,"v":1,"k":1.4},"elefante":{"H":240,"c":"maq","m":1.3,"p":0.46,"k":1.45},"colono":{"H":240,"c":"pie"},"infanteria_mec":{"H":240,"c":"pie","t":1},"paracaidista":{"H":240,"c":"pie","t":1},"obrero":{"H":240,"c":"obra"},"diplomatico":{"H":240,"c":"pie"},"sanador":{"H":240,"c":"pie"},"maquinaria":{"H":240,"c":"obra"},"medico":{"H":240,"c":"pie"},"monje":{"H":240,"c":"pie"},"general":{"H":240,"c":"pie"},"trirreme":{"H":240,"c":"mar","r":1},"pir_galera":{"H":240,"c":"mar","r":1},"carabela":{"H":240,"c":"mar"},"fragata":{"H":240,"c":"mar"},"pir_galeota":{"H":240,"c":"mar","r":1},"pir_coca":{"H":240,"c":"mar"},"barco_tortuga":{"H":240,"c":"mar","r":1,"largo":0.68},"pir_junco":{"H":240,"c":"mar"},"vapor":{"H":240,"c":"mar","v":1},"destructor":{"H":240,"c":"mar","v":1},"galeon":{"H":240,"c":"mar"},"portaaviones":{"H":240,"c":"mar","v":1},"pir_drakkar":{"H":240,"c":"mar","r":1},"coca":{"H":240,"c":"mar"},"crucero":{"H":240,"c":"mar","v":1},"pir_bergantin":{"H":240,"c":"mar"},"holkan":{"H":240,"c":"pie"},"impi":{"H":240,"c":"pie"},"pir_lancha":{"H":110,"c":"mar","v":1,"alto":110},"cirujano":{"H":240,"c":"pie"},"mech":{"H":240,"c":"maq","m":1.3,"p":0.53,"v":1,"k":1.5},"fijo_0_ib":{"H":227,"c":"pie","fijo":1},"fijo_1_is":{"H":269,"c":"pie","fijo":1},"fijo_2_is":{"H":271,"c":"pie","fijo":1},"fijo_4_2":{"H":276,"c":"cab","fijo":1,"m":1.2},"fijo_4_0":{"H":240,"c":"pie","fijo":1,"t":1,"n":4,"marcha":"infante_1880"},"fijo_0_1":{"H":212,"c":"pie","fijo":1,"t":1}}/*FIN*/, SUELTO = /*CAIDOS*/{"0_0":[0,0,289,81,284],"0_1":[293,0,228,76,270],"1_0":[525,0,239,113,270],"1_1":[768,0,231,79,270],"2_0":[0,117,247,95,297],"2_1":[251,117,226,96,270],"3_0":[481,117,223,57,310],"3_1":[708,117,293,110,273],"4_0":[0,231,221,85,320],"4_1":[225,231,229,119,299],"5_0":[458,231,286,120,326],"0_2":[0,355,318,172,215],"1_2":[322,355,307,186,238],"2_2":[633,355,307,199,255],"3_2":[0,558,307,196,261],"4_2":[311,558,322,195,240],"jin":[637,558,298,219,285],"mon":[0,781,297,228,285]}/*FINC*/, IM = {}, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hs = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  /* [jinetes_talla] m: campo; k: mapa y generales; b: batalla (allí ya van a 1,12). Todo jinete nuevo (c: 'cab') necesita aquí su altura en la tira */
+  { const ALTO = {"jinete_antiguo":246,"caballero_pesado":218,"conquistador":216,"husar_alado":200,"jinete_dragon":236,"jinete_arquero":238,"cosaco":238,"jinete_mandinga":207,"jinete_1880":260,"fijo_4_2":268}; for (const n in TIRA) { const d = TIRA[n]; if (d.c === 'cab') { d.m = d.k = 1.36 * d.H / (ALTO[n] || d.H * .95); d.b = d.k / 1.12; } } if (TIRA.carro_guerra) TIRA.carro_guerra.m = TIRA.carro_guerra.k = 1.5; if (TIRA.elefante) TIRA.elefante.m = TIRA.elefante.k = 1.9; }
   const U = t => UNITS[t] || {};
   /* qué tira usa cada tipo: la suya; el Jinete cambia con el año, como su lámina */
   /*[general]*/
@@ -49179,32 +49595,47 @@ try { (function () {
   }
   function nombre(type) {
     type = window.__nv ? __nv(type) : type;
-    if (type === 'caballero') { let y = -1; try { y = turnYear(); } catch (e) { } if (typeof y !== 'number') { try { y = eraOf(G.human) >= 4 ? 1700 : eraOf(G.human) === 3 ? 1500 : 0; } catch (e) { y = 0; } } const n = y >= 1650 ? 'jinete_dragon' : y >= 1492 ? 'conquistador' : 'jinete_antiguo'; return TIRA[n] ? n : null; }
+    if (type === 'caballero') { let y = -1; try { y = turnYear(); } catch (e) { } if (typeof y !== 'number') { try { y = eraOf(G.human) >= 4 ? 1700 : eraOf(G.human) === 3 ? 1500 : 0; } catch (e) { y = 0; } } const n = y >= 1880 && y < 1965 ? 'jinete_1880' : y >= 1650 ? 'jinete_dragon' : y >= 1492 ? 'conquistador' : 'jinete_antiguo'; return TIRA[n] ? n : null; }
     if (type === 'general') return generalDe();
+    if (type === 'obrero') { let y = 1000; try { y = turnYear(); } catch (e) { } return y < 500 ? 'obrero_antiguo' : y >= 1950 ? 'obrero_moderno' : y >= 1850 ? 'obrero_1880' : 'obrero'; }
     if (type === 'medico') { let k = 3; try { k = __medNivel(G.human); } catch (e) { } const n = ['sanador', 'cirujano', 'medico'][clamp(k, 1, 3) - 1]; return TIRA[n] ? n : null; }
     if (type === 'nave_diplomatica' || type === 'nave_expedicion') return null;
     return TIRA[type] ? type : null;
   }
   /* en batalla manda la formación que le toca por época y pueblo (formImg): 0 Antigüedad … 5 siglo XX. Si no hay tira de esa época o de ese pueblo, se queda la lámina */
   const EPOCA = { lancero: [0, 0], legionario: [0, 0], hondero: [0, 0], arquero: [1, 1], espadachin: [1, 2], hombre_armas: [1, 2], piquero: [1, 2], arquero_largo: [1, 2], ballestero: [1, 2], mosquetero: [2, 2], fusilero: [3, 3], partisano: [4, 5], paracaidista: [4, 5], infanteria_mec: [5, 5], caballero_pesado: [1, 2], catapulta: [0, 0], fundibulo: [1, 1], canon: [2, 2], canon_campo: [3, 3], obus: [4, 5], tanque: [4, 5], granadero: [9, 9], francotirador: [9, 9] },
-    TOCA = [['lancero', 'fijo_0_1', 'jinete_antiguo', 'catapulta'], ['hombre_armas', 'arquero_largo', 'caballero_pesado', 'fundibulo'], ['piquero', 'mosquetero', 'conquistador', 'canon'], ['fusilero', 'fusilero', 'jinete_dragon', 'canon_campo'], ['fijo_4_0', 'fijo_4_0', 'fijo_4_2', 'obus'], ['infanteria_mec', 'infanteria_mec', 'tanque', null]];
+    TOCA = [['lancero', 'fijo_0_1', 'jinete_antiguo', 'catapulta'], ['hombre_armas', 'arquero_largo', 'caballero_pesado', 'fundibulo'], ['piquero', 'mosquetero', 'conquistador', 'canon'], ['fusilero', 'fusilero', 'jinete_dragon', 'canon_campo'], ['fijo_4_0', 'fijo_4_0', 'jinete_1880', 'obus'], ['infanteria_mec', 'infanteria_mec', 'tanque', null]];
   /* antes de 1965 la tropa de la última época es la de los años 40, no la de hoy */
   const antes65 = () => { try { const y = turnYear(); return typeof y === 'number' && y < 1965; } catch (e) { return false; } };
   /* fuera de Europa, en la Edad Media y en 1492: cada pueblo con su propio guerrero, no con capucha, chaleco ni morrión */
-  const MELE = { jap: 'samurai', ind: 'rajput', mes: 'guerrero_jaguar', may: 'holkan', inc: 'holkan', zul: 'impi', afr: 'impi', mal: 'impi' };
+  const MELE = { jap: 'samurai', ind: 'rajput', mes: 'guerrero_jaguar', may: 'holkan', inc: 'holkan', zul: 'impi', afr: 'impi', mal: 'impi' }, MING = /^(bud|kor|vie|mon|sea)$/;
   const ARCO = /^(bud|jap|ind|sea|vie|kor|mon|mes|may|inc|usa|bra|afr|mal|zul|egy|car)$/;   /* por clave: el nombre de la región cambia en inglés */
   function deAqui(type, owner, e) {
     if (e < 1 || e > 2 || owner == null) return null; const f = FACTIONS[owner] || {}, k = f.key || f.civ;
     if (/^(arquero|arquero_largo)$/.test(type)) return ARCO.test(k) ? 'fijo_0_1' : null;
-    return /^(lancero|piquero|espadachin|hombre_armas)$/.test(type) ? MELE[k] || null : null;
+    return /^(lancero|piquero|espadachin|hombre_armas)$/.test(type) ? MELE[k] || (MING.test(k) ? /^(lancero|piquero)$/.test(type) ? 'ming_lanza' : 'ming_sable' : null) : null;
   }
   function nombreB(type, im, owner) {
-    const src = im && im.src || ''; const fj = /f_espada_(0_ib|._is)/.exec(src); if (fj) return TIRA['fijo_' + fj[1]] ? 'fijo_' + fj[1] : null;
+    const src = im && im.src || ''; const fj = /f_espada_(0_ib|._is)/.exec(src); if (fj) return { '0_ib': 'guerrero_ibero', '1_is': 'guerrero_andalusi', '2_is': 'guerrero_otomano' }[fj[1]];   /* [tropas_arte] */
     if (type === 'caballero' && /f_jinete(_2)?\.webp/.test(src)) { const n = /_2\.webp/.test(src) ? 'conquistador' : 'jinete_antiguo'; return TIRA[n] ? n : null; }
-    const r = EPOCA[type]; if (!r && type !== 'caballero') return nombre(type);
+    const r = EPOCA[type]; if (!r && type !== 'caballero') { const n = nombre(type); return n && TIRA[n].c === 'aire' ? null : n; }
     let e = -1, c = -1; for (let i = 0; i < 6 && e < 0; i++) { c = (FORM_IMG[i] || []).indexOf(im); if (c >= 0) e = i; }
     { const a = deAqui(type, owner, e); if (a && TIRA[a]) return a; }
-    if (e < 0 || r && e >= r[0] && e <= r[1]) return nombre(type); const n = e === 5 && c < 2 && antes65() ? 'paracaidista' : TOCA[e][c]; return n && TIRA[n] ? n : null;
+    if (e < 0 || r && e >= r[0] && e <= r[1]) return nombre(type); const n = e === 5 && c < 2 && antes65() ? 'paracaidista' : e === 5 && c === 3 && antes65() ? 'artilleria_1936' : TOCA[e][c]; return n && TIRA[n] ? n : null;
+  }
+  /* [tropas_arte] en el campo, cada pueblo con el mismo guerrero que saca en batalla, y la ropa de su año. Sin dueño conocido, lo de siempre */
+  const PROPIO = new Set(['guerrero_ibero', 'guerrero_andalusi', 'guerrero_otomano', 'ming_sable', 'ming_lanza', 'samurai', 'rajput', 'guerrero_jaguar', 'holkan', 'impi']), DEQ = new Map(); let deqK = '', deqG = null;
+  function nombreU(type, owner) {
+    const t = window.__nv ? __nv(type) : type; if (t === 'fusilero') { let y = 0; try { y = turnYear(); } catch (e) { } if (y >= 1880 && y < 1965) return 'infante_1880'; }
+    if (owner == null || !/^(lancero|legionario|espadachin|hombre_armas|piquero)$/.test(t)) return nombre(type);
+    if (deqG !== G || deqK !== G.turn) { DEQ.clear(); deqG = G; deqK = G.turn; } const id = t + owner; if (DEQ.has(id)) return DEQ.get(id) || nombre(type);
+    let r = null; try { const im = formImg(owner, type); if (!im) return nombre(type); const n = nombreB(type, im, owner); if (PROPIO.has(n)) r = n; } catch (e) { } DEQ.set(id, r); return r || nombre(type);
+  }
+  /* aviones: vuelan más alto al moverse y dan vueltas bajas mientras esperan. El lanzamisiles va por el suelo */
+  const ALTO = new Map();
+  function vuela(u, mv) {
+    const n = nombre(u.type), d = n && TIRA[n]; if (!d || d.c !== 'aire' || !tira(n)) return null; const t = performance.now(), m = d.suelo ? 0 : mv ? .46 : .24; let r = ALTO.get(u.id);
+    if (!r || t - r.t > 1500) { if (ALTO.size > 300) ALTO.clear(); ALTO.set(u.id, r = { h: m, t }); } r.h += (m - r.h) * (1 - Math.exp(-(t - r.t) / 260)); r.t = t; if (Math.abs(m - r.h) > .01 && window.__VC) __VC.vivo = t + 90; r.suelo = !!d.suelo; return r;
   }
   /* corta la tira en 8 figuras ajustadas; ox, oy: del punto de apoyo (cadera y suelo) a la esquina */
   function corta(im, d) {
@@ -49226,9 +49657,18 @@ try { (function () {
   /* tropa del fondo algo más oscura: da profundidad y evita que todos parezcan el mismo */
   const OSC = new WeakMap();
   function tono(f, k) { let o = OSC.get(f.c); if (!o) OSC.set(f.c, o = []); if (!o[k]) { const c = __lz(); c.width = f.w; c.height = f.h; const g = c.getContext('2d'); g.filter = ['none', 'brightness(.86) saturate(.92)', 'brightness(1.05) saturate(.88) hue-rotate(-7deg)', 'brightness(.93) saturate(1.05) hue-rotate(6deg)', 'brightness(.5) saturate(.5)'][k]; g.drawImage(f.c, 0, 0); o[k] = c; } return o[k]; }
+  /* [barcos_rumbo] */
+  const VISTAS = new Set(["caza","bombardero","dron","icbm","barco_tortuga","carabela","coca","crucero","destructor","fragata","galeon","pir_bergantin","pir_coca","pir_drakkar","pir_galeota","pir_galera","pir_junco","pir_lancha","portaaviones","sub_nuc","trirreme","vapor"]);
+  function ponVistas(n, q) {
+    if (!VISTAS.has(n)) return; const im = new Image(); im.decoding = 'async'; im.onerror = () => { }; im.src = 'arte/vi_' + n + '.webp';
+    im.onload = () => { try { const w = im.naturalWidth / 4, h = im.naturalHeight, A = q.F[0], R = [];
+      for (let k = 0; k < 4; k++) { const c = __lz(); c.width = w; c.height = h; c.getContext('2d').drawImage(im, k * w, 0, w, h, 0, 0, w, h); c.__limpia = 1; const ox = q.d.c === 'aire' ? -w / 2 : A.ox + A.w / 2 - w / 2, oy = A.oy + A.h - h; c.__bb = q.d.c === 'aire' ? { x0: -ox / w, x1: -ox / w, y1: -oy / h, y0: (-oy - q.d.H) / h } : A.c.__bb; R.push({ c, ox, oy, w, h }); }
+      q.F.push(...R); if (typeof UI !== 'undefined') UI.dirty = true; } catch (e) { console.error('[barcos_rumbo]', n, e); } };
+  }
+  const vistas = (u) => { const n = nombre(u.type), q = n && VISTAS.has(n) ? tira(n) : null; return !!(q && q.F.length > 8); };
   function tira(n) {
     if (!n) return null; let q = IM[n];
-    if (!q) { q = IM[n] = { d: TIRA[n], F: null }; const im = new Image(); im.decoding = 'async'; im.onload = () => { try { q.F = corta(im, q.d); if (typeof UI !== 'undefined') UI.dirty = true; } catch (e) { q.F = null; console.error('[animacion]', n, e); } }; im.onerror = () => { }; im.src = 'arte/an_' + n + '.webp'; }
+    if (!q) { q = IM[n] = { d: TIRA[n], F: null }; const im = new Image(); im.decoding = 'async'; im.onload = () => { try { q.F = corta(im, q.d); ponVistas(n, q); if (typeof UI !== 'undefined') UI.dirty = true; } catch (e) { q.F = null; console.error('[animacion]', n, e); } }; im.onerror = () => { }; im.src = 'arte/an_' + n + '.webp'; }
     return q.F ? q : null;
   }
   const pon = (g, q, k, x, y, s, t) => { const f = q.F[k]; g.drawImage(t ? tono(f, t) : f.c, x + f.ox * s, y + f.oy * s, f.w * s, f.h * s); };
@@ -49258,10 +49698,12 @@ try { (function () {
     const V = window.__VC, a = V && V.animOf ? V.animOf(u) : null, t = performance.now(), c = q.d.c;
     if (c === 'mar') {   /* boga o navega; quieto, la vela flamea despacio; fondeado si está en puerto o fortificado; averiado con poca vida */
       const nav = q.d.r ? Math.floor(t / 210) % 4 : q.d === TIRA.vapor ? Math.floor(t / 1500) % 2 * 2 : 0;   /* [barcos_campo] solo cambian los remos y el humo */
-      if (a && a.moving) return nav; const h = GOLPE.get(u.id), z = h == null ? -1 : t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return z < 420 ? 5 : z < 900 ? 6 : 0;
+      const vi = q.F.length > 8 && window.__octavo ? __octavo(u).v : -1, nv = vi < 0 ? nav : 8 + vi;   /* [barcos_rumbo] */
+      if (a && a.moving) return nv; const h = GOLPE.get(u.id), z = h == null ? -1 : t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return z < 420 ? 5 : z < 900 ? 6 : 0;
       if (u.hp != null && typeof HP_MAX !== 'undefined' && u.hp < HP_MAX * .35) return 7; if (u.fort || u.fortified || u.sleep || (G.cmap && G.cmap.has(gi(u.x, u.y)))) return 4;
-      return q.d.r ? 1 : nav;
+      return vi >= 0 ? nv : q.d.r ? 1 : nav;
     }
+    if (c === 'aire') { const vi = q.F.length > 8 && window.__octavo ? __octavo(u).v : -1; return vi >= 0 ? 8 + vi : a && a.moving ? 0 : 4; }   /* [tropas_arte] */
     if (a && a.moving) return Math.min(3, Math.floor(q.ph = a.ph));
     const h = GOLPE.get(u.id); if (h != null) { const z = t - h; if (z > 1100) GOLPE.delete(u.id); else if (z >= 0) return c === 'cab' ? (z < 350 ? 6 : z < 800 ? 7 : 4) : z < 380 ? 5 : z < 760 ? 6 : 4; }
     if (c === 'obra' && u.order && /road|rail|terra|imp|obra|enlace/.test(u.order.t || '')) { const z = (t / 260 + u.id * 1.7) % 4; return z < 1.4 ? 5 : z < 2.4 ? 6 : 7; }
@@ -49309,15 +49751,15 @@ try { (function () {
     if (!window.__mapUnit) {   /* figuras sueltas en batalla (mandos y apoyo) */
       const q = window.__btSmooth && TIRA[nombre(type)] && (type === 'general' || TIRA[nombre(type)].c === 'pie') ? tira(nombre(type)) : null; if (!q) return _d.apply(this, arguments);
       g.save(); g.globalAlpha = alpha == null ? 1 : alpha; if (tint) g.filter = 'brightness(1.3) sepia(.35) saturate(1.5)'; g.translate(cx, by); if (/w/.test(dir || '')) g.scale(-1, 1); g.imageSmoothingQuality = 'high';
-      pon(g, q, (window.__btAct || 0) > .05 ? Math.floor(performance.now() / 190) % 4 : 4, 0, 0, 36 * sc / q.d.H); g.restore(); return true;
+      pon(g, q, (window.__btAct || 0) > .05 ? Math.floor(performance.now() / 190) % 4 : 4, 0, 0, 36 * sc / q.d.H * (q.d.k || 1)); g.restore(); return true;
     }
-    const q = tira(nombre(type)); if (!q) return _d.call(this, g, type, dir, cx, by, sc * (type === 'sub_nuc' ? 1.15 : UNITS[type] && UNITS[type].kind === 'sea' ? 1.5 : 1), alpha, tint); /*[barcos]*/
+    const q = tira(nombreU(type, window.__skinOwner)) || tira(nombre(type)); if (!q) return _d.call(this, g, type, dir, cx, by, sc * (type === 'sub_nuc' ? 1.15 : UNITS[type] && UNITS[type].kind === 'sea' ? 1.5 : 1), alpha, tint); /*[barcos]*/
     const V = window.__VC, id = window.__mapSeed, u = V && V.cur && V.cur.u && V.cur.u.id === id ? V.cur.u : window.__anU && __anU.id === id ? __anU : null;
-    q.ph = -1; const k = u ? pasoCampo(u, q) : 4, ph = q.ph, now = performance.now(), a = u && V && V.animOf ? V.animOf(u) : null, mar = q.d.c === 'mar', izq = mar && window.__rumbo ? false : a && a.dir ? a.dir < 0 : /w/.test(dir || ''), s = mar ? eslora(type, sc, q.F[0]) / q.F[0].w : 36 * sc / q.d.H * (q.d.k || 1);
+    q.ph = -1; const k = u ? pasoCampo(u, q) : 4, ph = q.ph, now = performance.now(), a = u && V && V.animOf ? V.animOf(u) : null, mar = q.d.c === 'mar', aire = q.d.c === 'aire', izq = mar && window.__rumbo ? false : aire && u && window.__octavo ? __octavo(u).l < 0 : a && a.dir ? a.dir < 0 : /w/.test(dir || ''), s = mar ? eslora(type, sc, q.F[0]) * (q.d.largo || 1) / q.F[0].w : 36 * sc / q.d.H * (q.d.k || 1);   /* aviones: H ya lleva su eslora */
     window.__skinOwner = null; g.save(); g.globalAlpha = alpha == null ? 1 : alpha; g.translate(cx, by); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.shadowColor = 'rgba(12,9,5,.9)'; g.shadowBlur = Math.max(2, sc * 1.4); const x0 = mar ? -(q.F[0].ox + q.F[0].w / 2) * s : 0;
-    if (u && q.d === TIRA.obrero && sc >= .95) { if (cuadrilla(g, q, u, a, s, now, GOLPE.has(u.id) ? k : 0) && V) V.vivo = now + 90; } else   /* [obreros] de lejos, uno solo */
-    if (u) { let K = PASO.get(u.id); if (!K || now - K.v > 600) PASO.set(u.id, K = {}); K.v = now; if (PASO.size > 300) PASO.clear(); if (ph >= 0 && q.d.c === 'cab') g.rotate(Math.sin(ph * Math.PI / 2) * .03); funde(g, q, K, k, ph >= 0 ? junta(ph) : 0, x0, 0, s, 0, now, ph >= 0 ? 55 : mar ? q.d.r ? 90 : 260 : 130); if (now - K.t < 300 && V) V.vivo = now + 90; } else pon(g, q, k, x0, 0, s);
+    if (u && q.d.c === 'obra' && q.d !== TIRA.maquinaria && sc >= .95) { if (cuadrilla(g, q, u, a, s, now, GOLPE.has(u.id) ? k : 0) && V) V.vivo = now + 90; } else   /* [obreros] de lejos, uno solo */
+    if (u) { let K = PASO.get(u.id); if (!K || now - K.v > 600) PASO.set(u.id, K = {}); K.v = now; if (PASO.size > 300) PASO.clear(); if (ph >= 0 && q.d.c === 'cab') g.rotate(Math.sin(ph * Math.PI / 2) * .03); funde(g, q, K, k, ph >= 0 ? junta(ph) : 0, x0, 0, s, 0, now, ph >= 0 ? 55 : mar ? q.d.r || q.F.length > 8 && (k > 7 || K.a > 7) ? 90 : 260 : 130); if (now - K.t < 300 && V) V.vivo = now + 90; } else pon(g, q, k, x0, 0, s);
     g.restore(); return true;
   };
   { const _a = doAttack; doAttack = function (a, x, y) { try { const t = performance.now(); if (a && a.id != null) GOLPE.set(a.id, t); const L = G.umap.get(gi(x, y)) || []; for (const v of L.slice(0, 1)) if (v && v.owner !== a.owner) GOLPE.set(v.id, t + 260); if (GOLPE.size > 60) GOLPE.clear(); } catch (e) { } return _a.apply(this, arguments); }; }
@@ -49331,9 +49773,10 @@ try { (function () {
   }, ORDEN = [4, 2, 0, 3, 1], sua = q => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
   const persona = (im, type) => !im ? .86 : im.__P ? im.__P / im.naturalHeight : 258 / 300 / ((window.__formK ? __formK(im, type) : 1) || 1);
   /* la artillería de motor no tiene tira: su propia lámina hace de máquina */
-  const ENT = new Map(), entera = im => { let q = ENT.get(im); if (!q) { const w = im.naturalWidth, h = im.naturalHeight; if (!w) return null; ENT.set(im, q = { d: { H: h, c: 'maq', p: .6, fijo: 1, v: 1 }, F: Array(8).fill({ c: im, ox: -w / 2, oy: -h, w, h }) }); } return q; };
+  const ENT = new Map(), entera = im => { let q = ENT.get(im); if (!q) { const w = im.naturalWidth, h = im.naturalHeight; if (!w) return null; ENT.set(im, q = { d: { H: h, c: 'maq', p: .8, fijo: 1, v: 1 }, F: Array(8).fill({ c: im, ox: -w / 2, oy: -h, w, h }) }); } return q; };
   const claveC = (type, im, owner) => { let k = null; try { k = __caido.clave('cd_', im, type, owner); } catch (e) { } k = k ? k.slice(3) : '0_0'; return k[0] === '5' && antes65() && !(im && im === (FORM_IMG[5] || [])[3] && type !== 'obus') ? '4' + k.slice(1) : k; };
-  const cual = (q, j) => q.F.V ? q.F.V[[1, 0, 2, 3, 1][j]] : q;
+  const andan = q => { const z = tira(q.d.marcha); if (z) { q.anda = 1; for (const v of q.F.V) for (let k = 0; k < 4; k++) v.F[k] = z.F[k]; } };
+  const cual = (q, j) => (q.F.V && q.d.marcha && !q.anda && andan(q), q.F.V) ? q.F.V[[1, 0, 2, 3, 1][j]] : q;
   const DOTA = ['hondero', 'arquero_largo', 'mosquetero', 'fusilero', 'paracaidista', 'infanteria_mec'];
   function dotacion(type, k) { return tira(type === 'elefante' || type === 'carro_guerra' ? 'lancero' : type === 'mech' || type === 'icbm' ? 'infanteria_mec' : +k[0] === 4 && !antes65() || +k[0] === 4 && turnYear() < 1914 ? 'fijo_4_0' : DOTA[+k[0] || 0]); }
   let ATL = null, IMC = {};
@@ -49350,7 +49793,7 @@ try { (function () {
       while (L.length < 4) L.push(null);
       L.push({ q, x: x0, y: 0, tn: 0, per: per0, gran: 1 });
     } else {
-      const per = per0 * (cab ? 1.12 : 1), an = clamp(o.ww, per * (cab ? 1.9 : 1.25), per * (cab ? 2.7 : 1.9));
+      const per = per0 * (cab ? 1.12 : 1), an = clamp(o.ww, per * (cab ? 2.2 : 1.25), per * (cab ? 2.8 : 1.9));
       PUESTO[cab ? 'cab' : 'pie'].forEach(([px, py, tn], j) => { const r = hs(j + sd), r2 = hs(j * 7.3 + sd); L.push({ q: cual(q, j), x: px * an + (r - .5) * per * .07, y: py * per + (r2 - .5) * per * .03, tn, per }); });
     }
     /* quién sigue en pie */
@@ -49418,13 +49861,13 @@ try { (function () {
   /* general, monje y médico en la batalla de frentes: esperan y, al actuar (s.anT), arengan, bendicen o curan */
   function apoyo(g, s, x, y, k, izq, now) {
     window.__genDe = s.u.owner; window.__skinOwner = null; const q = tira(nombre(s.u.type)); if (!q || q.d.c !== 'pie' && s.u.type !== 'general') return false; const z = s.anT ? now - s.anT : 9e9, gen = s.k === 'gen', r = (now + (s.u.id || 0) * 1300) % 9000;
-    const f = z < 700 ? (gen ? 6 : 5) : z < 2600 ? (gen ? 7 : 6) : gen && r < 2600 ? 5 : s.k === 'monk' && r < 1800 ? 7 : 4, e = 111 * k / q.d.H * (1 + (f === 4 ? Math.sin(now / 820 + (s.u.id || 0)) * .004 : 0));
+    const f = z < 700 ? (gen ? 6 : 5) : z < 2600 ? (gen ? 7 : 6) : gen && r < 2600 ? 5 : s.k === 'monk' && r < 1800 ? 7 : 4, e = 111 * k / q.d.H * (q.d.k || 1) * (1 + (f === 4 ? Math.sin(now / 820 + (s.u.id || 0)) * .004 : 0));
     g.save(); g.translate(x, y); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; pon(g, q, f, 0, 0, e); g.restore(); return true;
   }
   /* barcos en batalla: el lienzo del fotograma que toca, con las medidas del primero para que el casco no se mueva */
   const ESL = { coca: .8, barco_tortuga: .9 };
   function barco(f, now) {
-    const q = tira(nombre(f.type)); if (!q || q.d.c !== 'mar') return null; const r = q.d.r, sd = (f.seed || 0) * 137 + (f.dir < 0 ? 90 : 0), ac = f.act || 0;
+    const q = tira(nombre(f.type)); if (!q || q.d.c !== 'mar' || q.d.campo) return null; const r = q.d.r, sd = (f.seed || 0) * 137 + (f.dir < 0 ? 90 : 0), ac = f.act || 0;
     const k = f.caido != null ? 7 : f.flash ? 6 : ac > .02 ? (q.d.v && ac > .75 ? 6 : Math.floor((now + sd) / (r ? 150 : 240)) % 4) : f.hpf != null && f.hpf < .45 ? 7 : Math.floor((now + sd) / (r ? 330 : 620)) % 4, F0 = q.F[0];
     const id = 'b' + sd + f.type; let K = PASO.get(id); if (!K || Math.abs(now - K.v) > 600) PASO.set(id, K = {}); K.v = now;
     return { K, now, complete: true, naturalWidth: F0.w, naturalHeight: F0.h, __an: 1, q, k, L: ESL[f.type] || (window.__PIRL || {})[f.type] || 0 };
@@ -49432,14 +49875,14 @@ try { (function () {
   const ponBarco = (g, a, Lh, hh) => { const F0 = a.q.F[0], s = Lh / F0.w; funde(g, a.q, a.K, a.k, 0, -(F0.ox + F0.w / 2) * s, -(F0.oy + F0.h) * s, s, 0, a.now, 200); };
   /*[barcos]*/ const FICHA = {};
   function ficha(type, im, owner) {
-    const n = nombreB(type, im, owner), q = n && tira(n); if (!q || TIRA[n].fijo) return null; if (FICHA[n]) return FICHA[n];
+    const n = nombreB(type, im, owner), q = n && tira(n); if (!q || TIRA[n].fijo || TIRA[n].campo) return null; if (FICHA[n]) return FICHA[n];
     const F = q.F[4], maq = q.d.c === 'maq', L = maq ? [[0, 0, 1]] : [[-.3, -.1, .94], [.3, -.08, .94], [0, 0, 1]], k = 88 / (F.h * 1.06), c = document.createElement('canvas'); c.width = Math.round(Math.min(168, (F.w + (maq ? 0 : q.d.H * .7)) * k)); c.height = 88;
     const g = c.getContext('2d'), e = Math.min(k, maq ? c.width / F.w : k); g.imageSmoothingQuality = 'high'; for (const [x, y, z] of L) g.drawImage(F.c, c.width / 2 - F.w * e * z / 2 + x * q.d.H * k, 88 - F.h * e * z + y * 30, F.w * e * z, F.h * e * z);
     try { return FICHA[n] = c.toDataURL('image/png'); } catch (x) { return null; }
   }
   /* [barcos_campo] qué dibujo toca ahora (o null si no hay tira) */
   const enMar = (u) => { const n = nombre(u.type), q = n && TIRA[n] && TIRA[n].c === 'mar' ? tira(n) : null; return q ? n + pasoCampo(u, q) : null; };
-  window.__anim = { enMar, golpe: (id, t) => GOLPE.set(id, t), ficha, dispara, suelo, muere, pideB, nombreB, apoyo, barco, ponBarco,  tropa, tiene: t => { const n = nombre(t); return !!(n && IM[n] && IM[n].F); }, pide: t => tira(nombre(t)), nombre, TIRA, IM };
+  window.__anim = { vuela, nombreU, vistas, enMar, golpe: (id, t) => GOLPE.set(id, t), ficha, dispara, suelo, muere, pideB, nombreB, apoyo, barco, ponBarco,  tropa, tiene: t => { const n = nombre(t); return !!(n && IM[n] && IM[n].F); }, pide: t => tira(nombre(t)), nombre, TIRA, IM };
 })();
 /* [/animacion] */
 /* [tactica] estilos de la batalla por frentes: plan del general, probabilidad y decisión al ganar */
@@ -49455,14 +49898,14 @@ try { (function () {
   .frx .br-turno{background:rgba(14,16,22,.8);padding:6px 8px}.frx .br-turno:not(.elige){display:none!important}.br-turno .q,.br-turno .av,.br-turno .o span,.br-turno .o kbd{display:none}.br-turno .o{margin-top:0}
   .frx .br-turno .o button{min-width:92px;min-height:44px;padding:3px 10px;justify-content:center;gap:6px}.br-turno .o em.tc-p{font:700 15px Georgia,serif;color:#ffe9a8;white-space:nowrap}
   .frx .frx-cmd .frx-card{flex:0 1 96px;padding:4px 6px}.frx .frx-cmd .frx-card.sup{flex:0 0 76px}.frx-card .m{height:42px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}.tc-mi{height:100%;max-width:100%;object-fit:contain;object-position:50% 100%}span.tc-mi{display:inline-flex}.frx-card.sup .bi{width:auto;height:100%}span.tc-mi svg{height:100%;width:auto}
-  .frx .frx-card .l{display:flex;align-items:center;gap:4px;height:15px;color:#ffd36a}.frx .frx-card .l svg:not([viewBox="0 0 22 14"]){width:15px;height:15px}
+  .frx .frx-card .l{display:flex;align-items:center;gap:4px;height:15px;color:#ffd36a}.frx .frx-card .l svg:not([viewBox="0 0 22 14"]){width:19px;height:19px;margin:-2px 0}
   .frx .br-bots{grid-template-columns:auto auto}.frx .br-bots button{width:48px;height:44px;padding:0;text-align:center;font:700 16px Georgia,serif}.br-bots .bi{width:26px;height:26px}
   .frx .frx-end{min-width:0;padding:12px 22px 16px;max-width:calc(100% - 24px);box-sizing:border-box}.frx-end h2 .bi{width:52px;height:52px}
   .tc-ba{display:flex;gap:18px;align-items:center;border-left:5px solid;padding:3px 0 3px 10px;margin:6px 0;flex-wrap:wrap}.tc-ba .g{display:flex;align-items:center;gap:6px;height:40px}.tc-ba b{font-size:19px;color:#efe6cf}.tc-ba .bi{width:28px;height:28px}.tc-ba .tc-mi{height:38px;max-width:64px}
   .tc-fin{display:flex;gap:12px;justify-content:center;margin-top:12px}.frx .frx-end .tc-fin button{width:112px;margin:0;color:#ffe9a8;background:linear-gradient(#3a3020,#211b10);border:1px solid #8f7b45;padding:8px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font:700 18px Georgia,serif}.tc-fin button:hover{border-color:#ffd36a!important;filter:brightness(1.15)}.tc-fin b{display:flex;align-items:center;gap:3px}.tc-fin b svg{width:18px;height:18px}
   .tc-res{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:22px;color:#ffe9a8}.tc-res .mal{color:#ff9a7a}.frx .tc-si{padding:4px 26px}
   .tc-nota{position:fixed;z-index:99999;max-width:min(300px,calc(100vw - 16px));background:rgba(14,15,18,.96);border:1px solid #8f7b45;color:#efe6cf;font:14px/1.35 Georgia,serif;padding:8px 12px;pointer-events:none}
-  #bt-ov .btx-info .l1{display:flex;align-items:center;gap:6px;font-size:20px}#bt-ov .btx-info canvas{width:40px;height:40px}#bt-ov .btx-info{padding:4px 12px}#bt-ov .br-velmar,#bt-ov .bt-au{min-width:44px;min-height:40px;font-size:16px!important}#bt-ov .br-velmar{bottom:54px}
+  #bt-ov .btx-info .l1{display:flex;align-items:center;gap:6px;font-size:20px}#bt-ov .btx-info canvas{width:40px;height:40px}#bt-ov .btx-info{padding:4px 12px}#bt-ov .br-velmar,#bt-ov .bt-au{min-width:44px;min-height:44px;font-size:16px!important}#bt-ov .br-velmar{bottom:54px}
   /* con el móvil de pie, un teléfono que gira recuerda unos segundos que la batalla se ve mejor apaisada */
   @keyframes tc-gira{0%,15%{transform:rotate(0)}50%,85%{transform:rotate(-90deg)}100%{transform:rotate(-90deg)}}@keyframes tc-fuera{0%,82%{opacity:1}100%{opacity:0;visibility:hidden}}
   @media (orientation:portrait) and (max-width:640px){.frx::after{content:'';position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;z-index:9;pointer-events:none;border-radius:50%;background:rgba(18,14,8,.9) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23ffd36a' stroke-width='2' stroke-linecap='round'%3E%3Crect x='11' y='7' width='10' height='18' rx='2'/%3E%3Cpath d='M15 22h2'/%3E%3C/svg%3E") center/84px no-repeat;box-shadow:0 0 0 2px #ffd36a;animation:tc-gira 1.6s ease-in-out 2,tc-fuera 3.4s linear forwards}}
@@ -49820,6 +50263,98 @@ try { (function () {
     } catch (e) { err('pérdidas', e); }
     return r;
   }
+  // G.meta.dm['época_capítulo'] = { v, n: {requisito: cifra}, x: expediciones, o: pide gran obra }. Un capítulo que ya estaba abierto al llegar este parche no cambia.
+  const OBRA = /^(Una gran obra tuya|A great work of your own|Grandes obras tuyas|Great works of your own)$/, esDif = () => vivo() && !enRand() && G.difficulty >= 2 && G.difficulty <= 4;
+  const expDone = (f) => PRJ.filter((p) => (p.kind === 'S' || p.kind === 'L') && prjState(p.id).st === 'done' && prjState(p.id).owner === f).length;
+  const T_OBRA = L('Una gran obra tuya', 'A great work of your own'), tObra = (n) => (n > 1 ? L('Grandes obras tuyas', 'Great works of your own') : T_OBRA);
+  // épocas en las que ningún viaje llega a tiempo porque su técnica es de la siguiente (Antigüedad): en Difícil se pide una gran obra más en su lugar
+  const sinViaje = (e) => !PRJ.some((p) => p.wp && (p.kind === 'S' || p.kind === 'L') && (!p.tech || !TECHS[p.tech] || (TECHS[p.tech].era || 0) <= e));
+  const obrasHechas = () => Object.entries(G.proj || {}).filter(([id, s]) => s.st === 'done' && s.owner === G.human && !s.hist && (s.hizo == null || s.hizo === G.human) && PRJ_BY[id] && 'WCB'.includes(PRJ_BY[id].kind) && s.turn >= (((G.cro || {}).vol || {})[campEra(G.human)] || { t0: 0 }).t0).length;   // en esta época
+  // obras de tu alcance: sitio y época buenos, y técnica que no sea de una época posterior
+  let obT = '', obC = null, obN = 0, obL = 0;
+  // una obra cuyo tiempo no ha llegado cuenta si llega con margen antes de que acabe la época
+  function llega(e, txt) { const m = /(\d+(?: a\. C\.| BC)?)\)?$/.exec(txt), d = miDef(e), y = m && yNum(m[1]), f = d && yNum(d.stages[d.stages.length - 1].year), h = turnYear(G.turn); return y != null && f != null && f > h && y - h < (f - h) * .6; }
+  // obN: con técnicas de la época; obL: también las que piden una técnica de la siguiente a la que se llega pronto (Cnosos y la navegación)
+  const cerca = (p, e) => { const n = p.tech && TECHS[p.tech] ? TECHS[p.tech].era || 0 : 0; return n <= e ? 1 : n === e + 1 && faltanTec(p.tech).length <= 5 ? 2 : 0; };
+  // turno en que la tendrías acabada, de verdad: tus técnicas a tu ritmo de ciencia (primero las que pide el capítulo), su fecha, el sitio y los obreros
+  const turnoDe = (y) => { let t = G.turn; while (t < G.turn + 400 && turnYear(t) < y) t++; return t; };
+  function turnoTec(ids) {
+    const f = G.human, fs = G.fac[f]; let s = Math.max(1, fs.sci || factionScience(f)), b = fs.stash || 0, t = G.turn; const q = [...ids]; if (fs.research === q[0]) b += fs.rp || 0;
+    while (q.length && t < G.turn + 400) { t++; b += s; s *= 1.01; const c = Math.max(5, techBaseCost(q[0], f) * techEraMul(q[0], f, t)); if (b >= c) { b -= c; q.shift(); } }
+    return t;
+  }
+  function turnoObra(p, o) {
+    const f = G.human, F = o.falta; let t = G.turn, tt = 0;
+    if (F.tech && TECHS[p.tech]) { const d = miDef(campEra(f)), st = d && d.stages[(G.camp.sg || {})[campEra(f)] || 0], v = new Set(); for (const it of (st && st.items) || []) { const id = clase(clean(it.t)) === 'tec' && tecDe(clean(it.t)); if (id) for (const x of faltanTec(id)) v.add(x); } for (const x of faltanTec(p.tech)) v.add(x); t = tt = turnoTec(v); }
+    const m = F.fecha && /(\d+(?: a\. C\.| BC)?)\)?$/.exec(F.fecha), y = m ? yNum(m[1]) : null; if (y != null) t = Math.max(t, turnoDe(y));
+    if (F.ciudad) { const [x, z] = prjTile(p), w = G.tileOwner[gi(x, z)], lejos = !ownCities(f).some((c) => cheb(c.x, c.y, x, z) <= 8), otro = w >= 0 && w !== f; if (lejos && otro && !isNeutral(w)) return { t: 1e9, tt }; t = Math.max(t, G.turn + (otro ? 40 : lejos ? 30 : 10)); }   // en tierra de otro pueblo, solo con una guerra
+    if (F.fe || F.comercio || F.poder || F.salud || F.antes) t = Math.max(t, G.turn + 15);
+    return { t: t + 8 + Math.ceil(Math.max(0, p.work - ((prjState(p.id).prog || {})[f] || 0)) / (prjEra(f) <= 1 ? 6 : 2)), tt };
+  }
+  // ¿se acaba antes de que cierre el capítulo que la pide? Donde ningún viaje llega (Antigüedad), la obra es la única salida y se mira turno a turno
+  const cierreDe = (e) => { const d = miDef(e), k = Math.min(d.stages.length - 1, Math.max(1, (G.camp.sg || {})[e] || 0)); return turnoDe(yNum(d.stages[k].year)); };
+  const aTiempo = (p, o, e, margen) => !sinViaje(e) || prjActive(G.human).includes(p.id) || turnoObra(p, o).t <= cierreDe(e) + (margen || 0);
+  function obraPosible(e, margen) {
+    const t = (margen || 0) + '|' + G.turn + '|' + ((G.camp.sg || {})[e] || 0) + '|' + e + '|' + PRJ.reduce((n, p) => n + (prjState(p.id).st === 'done' ? 1 : 0), 0);
+    if (obT !== t || obC !== G.fac) { obT = t; obC = G.fac; obN = obL = 0; for (const p of PRJ) { if (!'WCB'.includes(p.kind)) continue; const c = cerca(p, e); if (!c) continue; const o = CZM.optPRJ(G.human, p); if (!o || (o.falta.fecha && !llega(e, o.falta.fecha)) || !aTiempo(p, o, e, margen)) continue; if (c === 1) obN++; else obL++; } }
+    return obN > 0;
+  }
+  const quedanObras = (e) => { obraPosible(e, 10); return obN + obL; }, esObra = (p, e) => !!cerca(p, e);
+  // sin ninguna obra a tu alcance, el capítulo pide otra cosa en su lugar: nunca se cierra solo porque otro pueblo se la haya llevado
+  function enSuLugar(D, st) {
+    const f = G.human, tuyas = ownCities(f).length, i = st.items.findIndex((it) => clase(clean(it.t)) === 'total'); if (i >= 0) { const n = Math.max(2, Math.ceil(tuyas / 4)); D.n[i] = D.en ? Math.max(st.items[i].need, tuyas + 2) : Math.max(st.items[i].need, tuyas) + n; D.en = 1; /* la segunda vez no se vuelve a sumar */ return L(`${D.n[i]} ciudades`, `${D.n[i]} cities`); }
+    const j = st.items.findIndex((it) => clase(clean(it.t)) === 'edif'); if (j >= 0) { D.n[j] = Math.max(st.items[j].need, st.items[j].have(f)) + 2; return clean(st.items[j].t) + ': ' + D.n[j]; }
+    return '';
+  }
+  function dificil(e, k) {
+    if (montando || !esDif()) return null; const m = S(), key = e + '_' + k; m.dm = m.dm || {};
+    if (!m.dm[key]) {
+      const rec = ((G.cro || {}).ch || {})[key], d = miDef(e), st = d && d.stages[k]; if (!st) return null; if (rec && rec.t0 !== G.turn) { m.dm[key] = { v: 0 }; return null; }
+      const D = { v: 1, n: {} }, f = G.human, mas = Math.max(3, Math.ceil(ownCities(f).length / 4)) + (G.difficulty - 2), iT = st.items.findIndex((it) => clase(clean(it.t)) === 'total');
+      st.items.forEach((it, i) => { const c = clase(clean(it.t)), hv = it.have(f); if (c === 'total') D.n[i] = ownCities(f).length + mas; else if (c === 'edif' && hv >= it.need) D.n[i] = hv + 2; else if (c === 'region' && hv >= it.need) D.n[i] = hv + 2; });
+      if (k > 0) D.x = expDone(f) + 1; D.o = k === d.stages.length - 1 && (obrasHechas() > 0 || obraPosible(e)) ? 1 : 0; if (k > 0 && sinViaje(e)) { const h = obrasHechas(); obraPosible(e); D.sv = 1; D.o = Math.min(k, h + Math.max(obN, obL ? 1 : 0)); if (!D.o) enSuLugar(D, st); } m.dm[key] = D;
+    }
+    return m.dm[key].v ? m.dm[key] : null;
+  }
+  const sinAtajo = (e, k) => !!dificil(e, k);
+  const dmDe = (e, k, i) => { const D = G && G.meta && G.meta.dm && G.meta.dm[e + '_' + k]; return D && D.v && D.n ? D.n[i] || 0 : 0; };
+  dmDe.viejo = (e, k) => { const D = G && G.meta && G.meta.dm && G.meta.dm[e + '_' + k]; return !!D && !D.v; };
+  // la partida nueva abre su primer capítulo antes de saber lo que tienes: se corrige aquí
+  function abreDificil() {
+    const e = campEra(G.human), k = (G.camp.sg || {})[e] || 0; if (!dificil(e, k)) return; ajusta(); const r = ((G.cro || {}).ch || {})[e + '_' + k], p = campProgress(G.human); if (!r || p.stage !== k) return;
+    const no = r.pre.filter((i) => p.items[i] && p.items[i].have < p.items[i].need); r.pre = r.pre.filter((i) => !no.includes(i)); G.cro.pages = G.cro.pages.filter((q) => !no.some((i) => q.id === 'q:' + e + ':' + k + ':' + i));
+  }
+  {
+    const _cp = campProgress;
+    campProgress = function (f) {
+      const r = _cp.apply(this, arguments);
+      try {
+        if (!r || !r.items || f !== G.human) return r; const e = campEra(f), D = dificil(e, r.stage); if (!D) return r; const st = miDef(e).stages[r.stage];
+        r.items.forEach((x, i) => { if (st.items[i] && D.n[i]) { x.need = st.items[i].need; if (clase(clean(x.t)) === 'total') x.have = ownCities(f).length; } /* solo las tuyas: ni socios ni aliados */ else if (D.x && EXPED.test(clean(x.t))) x.need = Math.max(x.need, D.x); x.ok = x.have >= x.need; });
+        const iv = D.sv ? r.items.findIndex((x) => EXPED.test(clean(x.t))) : -1; if (iv >= 0) r.items.splice(iv, 1);
+        if (D.o) {
+          const n = obrasHechas();
+          const hay = Math.max(quedanObras(e), prjActive(f).filter((id) => 'WCB'.includes(PRJ_BY[id].kind)).length);
+          if (n + hay < D.o) {   // otros pueblos se llevaron las que quedaban: no se pide lo que ya no se puede hacer
+            const q = enSuLugar(D, st); if (q) { D.o = n + hay; r.items.forEach((x, i) => { if (st.items[i] && D.n[i]) { x.need = st.items[i].need; x.ok = x.have >= x.need; } }); note(f, L(`Ya no quedan grandes obras a tu alcance para lo que se pedía: el capítulo te pide ahora ${q}.`, `Too few great works are left within your reach: the chapter now asks you for ${q}.`)); }
+          }
+          if (D.o) r.items.push({ t: tObra(D.o), need: D.o, have: Math.min(n, D.o), ok: n >= D.o });
+        }
+        // el capítulo de la crónica se abre con la lista de antes: aquí toma la que se pide de verdad, y una página ya puesta que hablaba de otra cosa se quita
+        const q = ((G.cro || {}).ch || {})[e + '_' + r.stage];
+        if (q && q.t1 == null && q.items) {
+          const nt = r.items.map((x) => ({ t: String(x.t).split(' — ')[0], need: x.need }));
+          if (JSON.stringify(nt) !== JSON.stringify(q.items)) {
+            const otra = (i) => !nt[i] || !q.items[i] || clean(nt[i].t) !== clean(q.items[i].t) && !(OBRA.test(nt[i].t) && OBRA.test(q.items[i].t)) || nt[i].need > q.items[i].need && !r.items[i].ok, mal = new Set(); for (let i = 0; i < Math.max(nt.length, q.items.length); i++) if (otra(i)) mal.add(i);
+            q.pre = (q.pre || []).filter((i) => !mal.has(i) || (r.items[i] && r.items[i].ok)); q.items = nt;
+            G.cro.pages = G.cro.pages.filter((p) => !(p.kind === 'q' && p.era === e && p.ch === r.stage && mal.has(+String(p.id).split(':')[3])));
+          }
+        }
+        r.done = r.items.every((x) => x.ok);
+      } catch (er) { err('difícil', er); }
+      return r;
+    };
+  }
   const _em = emergenceTurn;
   emergenceTurn = function () { return sinPerdidas(() => _em.apply(this, arguments)); };
   const ganada = (f, need, s0) => (__cH(f) ? Math.min(Math.ceil(need * 0.35), Math.max(0, esfera(f) - s0)) : 0);
@@ -49845,6 +50380,7 @@ try { (function () {
         }
         // dos requisitos contaban edificios que no existen: vías y minas se construyen en el mapa
         if (/(ferrocarril|railway)$/i.test(t)) n.have = conVia; else if (/(mina|mine)$/i.test(t)) n.have = conMina;
+        const get0 = get; get = () => (mia() ? Math.max(get0(), dmDe(e, k, i)) : get0());
         Object.defineProperty(n, 'need', { enumerable: true, configurable: true, get, set: (v) => { it.need = v; } });   // [pulido2] sube alguna meta de 1492
         return n;
       });
@@ -50055,8 +50591,8 @@ try { (function () {
   const _sg = startGame;
   startGame = function () { montando = true; let r; try { r = _sg.apply(this, arguments); } finally { montando = false; } try { if (vivo() && !enRand()) { S().ini = 1; base(campEra(G.human)); ajusta(); } } catch (e) { err('inicio', e); } return r; };
   const _ia = initAfterLoad;
-  initAfterLoad = function (fresh) {
-    const r = _ia.apply(this, arguments);
+  initAfterLoad = __paso(function* (fresh) {
+    const r = (yield* __gi(_ia, this, arguments));
     try {
       netoT = -1;
       if (!fresh && !montando && vivo() && !enRand()) {
@@ -50068,19 +50604,20 @@ try { (function () {
       }
     } catch (e) { err('carga', e); }
     return r;
-  };
+  });
 
   // ---------- lo que pide cada requisito, en palabras ----------
   const LUGAR = /^(.+?) (?:en tu poder|bajo tu protección|bajo la Media Luna|in your hands|under your protection|under the Crescent)$/;
   const EXPED = /^(Expediciones y travesías|Expeditions and voyages)/;
   const TEMPLO = /templo|iglesia|santuario|catedral|capilla|pagoda|pirámide|temple|church|shrine|cathedral|chapel|pyramid/i;
   function clase(t) {
+    if (OBRA.test(t)) return 'obra';
     if (/en total$|in total$/i.test(t)) return 'total'; if (/^(Oro|Gold) /.test(t)) return 'oro'; if (/^(Lujos|Different luxuries)/i.test(t)) return 'lujo';
     if (/conquistadas$|conquered$/i.test(t)) return 'conq'; if (EXPED.test(t)) return 'exped'; if (LUGAR.test(t)) return 'lugar'; if (/^(Ciudades con|Cities with) /i.test(t)) return 'edif'; if (/^(Ciudades en|Cities in) /i.test(t)) return 'region'; return 'tec';
   }
   function pide(t0, need) {
     const t = clean(t0), c = clase(t);
-    if (c === 'tec') return L('Descubrir ', 'Discover ') + t; if (c === 'lugar') return t;
+    if (c === 'tec') return L('Descubrir ', 'Discover ') + t; if (c === 'lugar' || (c === 'obra' && need < 2)) return t;
     if (c === 'exped') return need === 1 ? L('1 expedición o travesía completada', '1 expedition or voyage completed') : `${need} ` + t.charAt(0).toLowerCase() + t.slice(1);
     if (c === 'oro') return L(`Ingresar ${num(need)} de oro`, `Take in ${num(need)} gold`);
     return `${need} ` + (need === 1 ? t.replace(/^Ciudades/, 'ciudad').replace(/^Cities/, 'city') : t.charAt(0).toLowerCase() + t.slice(1));
@@ -50113,6 +50650,7 @@ try { (function () {
         return visto ? `${esc(q.name)} ${esc(quien)}. ${boton(`xy:${q.x}:${q.y}`, L('Ver en el mapa', 'Show on map'))}` : L(`${esc(n)}: aún no la has encontrado. Explora.`, `${esc(n)}: you have not found it yet. Explore.`);
       }).filter(Boolean).join(' ');
     }
+    if (c === 'obra') { const h = METAS.obraHint(f)[0]; return (h ? esc(h) + '. ' : '') + boton('obr', L('Ver obras', 'See works')); }
     const b = edifDe(t); if (!b) return '';
     if (b === 'via') return hasTech(f, 'ferrocarril') ? L('Un obrero tiende la vía hasta la ciudad.', 'A worker lays the track to the city.') : comoTec('ferrocarril');
     if (b === 'mina') return L('Un obrero abre una mina en las colinas o montañas junto a la ciudad.', 'A worker opens a mine in the hills or mountains by the city.');
@@ -50141,12 +50679,16 @@ try { (function () {
     const deVia = (x) => L(`Lo cubre tu camino ${{ com: 'del comercio', dip: 'de la diplomacia', fe: 'de la fe' }[x.via] || 'elegido'}: cuenta en este capítulo aunque todavía no lo tengas.`, `Covered by your path of ${{ com: 'trade', dip: 'diplomacy', fe: 'faith' }[x.via] || 'choice'}: it counts in this chapter although you do not have it yet.`);
     const filas = p.items.slice().sort((a, b) => a.ok - b.ok).map((x) => fila(x.ok, pide(x.t, x.need), x.have, x.need, x.ok ? (x.have < x.need ? deVia(x) : '') : como(x.t, x))).join('');
     return `<section class="mt"><h3>${last ? L('Completa este capítulo y ganas', 'Complete this chapter and you win') : L('Para ganar, completa el capítulo III', 'To win, complete chapter III')}</h3>
-      <p class="mt-p"><b>${L(`Capítulo ${ROM(k + 1)}: ${hechos} de ${tot} objetivos.`, `Chapter ${ROM(k + 1)}: ${hechos} of ${tot} goals.`)}</b> ${esc(plazo)}${p.wait ? ' ' + L(`Todo cumplido: se cierra en ${p.wait} turnos.`, `All met: it closes in ${p.wait} turns.`) : ''}${!last && n != null ? ' ' + L('Si se pasa la fecha, sigues con el siguiente pero pierdes su premio.', 'If the date passes you move on to the next, but lose its prize.') : ''}</p>
+      <p class="mt-p"><b>${L(`Capítulo ${ROM(k + 1)}: ${hechos} de ${tot} objetivos.`, `Chapter ${ROM(k + 1)}: ${hechos} of ${tot} goals.`)}</b> ${esc(plazo)}${p.wait ? ' ' + L(`Todo cumplido: se cierra en ${p.wait} ${p.wait === 1 ? 'turno' : 'turnos'}.`, `All met: it closes in ${p.wait} ${p.wait === 1 ? 'turn' : 'turns'}.`) : ''}${!last && n != null ? ' ' + L('Si se pasa la fecha, sigues con el siguiente pero pierdes su premio.', 'If the date passes you move on to the next, but lose its prize.') : ''}</p>
       <ol class="mt-l">${filas}</ol>
       <div class="mt-pr"><b>${L('Premios', 'Prizes')}</b><span>${L('Cada objetivo', 'Each goal')}: +${premioPag()} ${L('de oro', 'gold')}</span><span>${last ? L('Victoria', 'Victory') + ': ' + L(`★, +40 de influencia, campañas nuevas y una edad de oro de ${ORO_T} turnos (+20 % de oro, ciencia y producción)`, `★, +40 influence, new campaigns and a golden age of ${ORO_T} turns (+20% gold, science and production)`) : L('Capítulo', 'Chapter') + ': ' + premio + L(' y un legado permanente a elegir (+5 % de oro, ciencia o producción)', ' and a permanent legacy of your choice (+5% gold, science or production)')}</span></div></section>`;
   }
   // los capítulos II y III piden además expediciones: las añade el juego al abrirlos (misma cuenta que campProgress)
   function conExped(items, e, k) {
+    if (k > 0 && esDif() && !dmDe.viejo(e, k)) { const u = k === (miDef(e) || { stages: [] }).stages.length - 1, o = [{ t: T_OBRA, need: 1 }]; if (sinViaje(e)) return items.filter((x) => !EXPED.test(x.t)).concat(o); if (u) return conExped0(items, e, k).concat(o); }
+    return conExped0(items, e, k);
+  }
+  function conExped0(items, e, k) {
     if (k < 1 || items.some((x) => EXPED.test(x.t))) return items;
     const n = PRJ.filter((p) => (p.kind === 'S' || p.kind === 'L') && p.wp && (p.era || 0) <= e + 1).length;
     return items.concat([{ t: L('Expediciones y travesías completadas', 'Expeditions and voyages completed'), need: Math.min(k, Math.max(1, Math.floor(n / 3))) }]);
@@ -50156,7 +50698,7 @@ try { (function () {
     const b = ev.target && ev.target.closest && ev.target.closest('[data-mtgo]'); if (!b) return; const [q, a, c] = b.dataset.mtgo.split(':');
     try {
       sfx('click'); closeModal();
-      if (q === 'tec') showTech(); else if (q === 'rec') showResources(); else if (q === 'dip') showDiplomacy(); else if (q === 'exp') showExpeditions();
+      if (q === 'libro') openLibro(); else if (q === 'obr') showWorks(); else if (q === 'tec') showTech(); else if (q === 'rec') showResources(); else if (q === 'dip') showDiplomacy(); else if (q === 'exp') showExpeditions();
       else if (q === 'ciu') { const x = G.cities.find((z) => String(z.id) === a); if (x) { centerOn(x.x, x.y); openCityView(x); } } else if (q === 'xy') { centerOn(+a, +c); UI.dirty = true; }
     } catch (e) { err('botón', e); }
   });
@@ -50169,7 +50711,7 @@ try { (function () {
       const e = campEra(G.human), m = S(); if ((G.camp.eraWon || {})[e]) return m.oro > G.turn ? cab(L('★ Campaña ganada', '★ Campaign won'), L(`Edad de oro: ${m.oro - G.turn} turnos`, `Golden age: ${m.oro - G.turn} turns`)) : '';
       const d = miDef(e); if (!d || !d.stages) return ''; const p = campProgress(G.human), n = quedan(p.st), pend = p.items.filter((x) => !x.ok);
       const s = L(`Capítulo ${ROM(p.stage + 1)} de ${ROM(d.stages.length)}`, `Chapter ${ROM(p.stage + 1)} of ${ROM(d.stages.length)}`) + (n > 0 ? L(` · quedan ${n} años`, ` · ${n} years left`) : '');
-      return cab(L('Para ganar', 'To win'), s) + (pend.length ? pend.slice(0, 4).map((x) => { const t = clean(x.t), c = clase(t); return lin(c === 'tec' ? L('Descubrir ', 'Discover ') + t : t, x.need > 1 ? `${num(x.have)}/${num(x.need)}` : ''); }).join('') : lin(L(`Todo cumplido: se cierra en ${p.wait || 1} turnos`, `All met: it closes in ${p.wait || 1} turns`)));
+      return cab(L('Para ganar', 'To win'), s) + (pend.length ? pend.slice(0, 4).map((x) => { const t = clean(x.t), c = clase(t); return lin(c === 'tec' ? L('Descubrir ', 'Discover ') + t : t, x.need > 1 ? `${num(x.have)}/${num(x.need)}` : ''); }).join('') : lin(L(`Todo cumplido: se cierra en ${p.wait || 1} ${(p.wait || 1) === 1 ? 'turno' : 'turnos'}`, `All met: it closes in ${p.wait || 1} ${(p.wait || 1) === 1 ? 'turn' : 'turns'}`)));
     } catch (e) { err('mapa', e); return ''; }
   }
 
@@ -50194,7 +50736,7 @@ try { (function () {
   }
   { const r = STORY.find((s) => s.id === 'st_reglas'); if (r) r.text = REGLA + '\n\n' + L('Si nadie lo logra antes del final, gana quien haya completado más capítulos. Funda ciudades, abre caminos, investiga y vigila a tus vecinos: tus asesores te sugerirán qué producir y qué estudiar.', 'If nobody manages it before the end, whoever has completed the most chapters wins. Found cities, open roads, research and watch your neighbours: your advisors will suggest what to produce and what to study.'); }
 
-  window.METAS = { cierre, tarde, panel, futuro, hud, intro, inicio, regla: REGLA, pide, abre2, viaja, vuelve, fijo };
+  window.METAS = { clase, esObra, aTiempo, turnoObra, tecDe, edifDe, faltanTec, conExped, miDef, quedan, abreDificil, dificil, sinAtajo, cierre, tarde, panel, futuro, hud, intro, inicio, regla: REGLA, pide, abre2, viaja, vuelve, fijo };
 
   const css = document.createElement('style');
   css.textContent = `
@@ -50234,7 +50776,7 @@ try { (function () {
   const SERIF = 'Georgia, "Times New Roman", serif';
   const ROM = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][n] || String(n);
   const anio = (t) => String(yearStr(turnYear(t)));
-  const limpio = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+  const limpio = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\s+/g, ' ').replace(/([Cc]\.)\./g, '$1').trim();
   const lista = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + L(' y ', ' and ') + a[a.length - 1]);
   const corta = (s, n) => { if (s.length <= n) return s; const t = s.slice(0, n), i = Math.max(t.lastIndexOf('. '), t.lastIndexOf('; ')); return i > n * 0.4 ? t.slice(0, i) + '.' : t.slice(0, t.lastIndexOf(' ')) + '…'; };
   const defDe = (e) => { const k = FACTIONS[G.human].key; return (e === 3 ? CAMP[k] : (ERA_CAMP[k] || [])[e]) || null; };
@@ -50248,7 +50790,7 @@ try { (function () {
     const o = obras.find((x) => txt.includes(x[0])); return o ? o[1] : null;
   }
   // varias acciones iguales del mismo año se cuentan en una frase
-  const JUNTA = EN ? [[/^You founded (.+)\.$/, (a) => `You founded ${a}.`], [/^You conquered (.+)\.$/, (a) => `You conquered ${a}.`]] : [[/^Fundaste (.+)\.$/, (a) => `Fundaste ${a}.`], [/^Conquistaste (.+)\.$/, (a) => `Conquistaste ${a}.`]];
+  const JUNTA = EN ? [[/^You founded (.+)\.$/, (a) => `You founded ${a}.`], [/^You conquered (.+)\.$/, (a) => `You conquered ${a}.`], [/^You took back (.+)\.$/, (a) => `You took back ${a}.`]] : [[/^Fundaste (.+)\.$/, (a) => `Fundaste ${a}.`], [/^Conquistaste (.+)\.$/, (a) => `Conquistaste ${a}.`], [/^Recuperaste (.+)\.$/, (a) => `Recuperaste ${a}.`]];
   function deHechos(acts) {
     const out = [], g = new Map();
     for (const a of acts) {
@@ -50262,15 +50804,20 @@ try { (function () {
   const cuenta = (t) => t.replace(/\s*\((?:[^()]|\([^()]*\))*[+−-]\s?\d(?:[^()]|\([^()]*\))*\)/g, '');
   function dePagina(p) {
     if (p.kind === 'q') {
-      const it = limpio(p.item), n = +((String(p.text).match(/\d+\/(\d+)/) || [])[1] || 1), via = p.via ? L(' Lo cubrió otro camino.', ' Another path covered it.') : '', q = METAS.pide(it, n).replace(/^(Descubrir|Discover) /, '');
+      const it = limpio(p.item), n = +((String(p.text).match(/\d+\/(\d+)/) || [])[1] || 1), via = p.via ? ({ com: L(' Lo cubrió tu comercio.', ' Your trade covered it.'), dip: L(' Lo cubrió tu diplomacia.', ' Your diplomacy covered it.'), fe: L(' Lo cubrió tu fe.', ' Your faith covered it.') }[p.via] || '') : '', q = METAS.pide(it, n).replace(/^(Descubrir|Discover) /, '');
       if (/^(Ya era así|It was already so)/.test(p.text)) return { t: p.turn, o: 0, ya: [q] };
       return { t: p.turn, o: 0, meta: 1, txt: L('Objetivo cumplido: ', 'Goal met: ') + q + '.' + via };
     }
     let img = null; if (p.kind === 'cz' && window.CZ) { const F = CZ.FICHAS.find((f) => 'cz:' + f.id === p.id); img = F && lamina(F.img); }
     return { t: p.turn, o: 1, tit: limpio(p.title), txt: cuenta(limpio(p.text)), hist: p.histText ? L('En la historia: ', 'In history: ') + corta(limpio(p.histText), 230) : '', img };
   }
+  // obras y expediciones hechas en la partida, no las que la historia ya daba por hechas ni las ganadas con una ciudad
+  const hechas = () => Object.entries(G.proj || {}).filter(([id, s]) => s.st === 'done' && s.owner === G.human && !s.hist && (s.hizo == null || s.hizo === G.human) && PRJ_BY[id]).map(([id, s]) => ({ p: PRJ_BY[id], t: s.turn, exp: /^[SL]$/.test(PRJ_BY[id].kind) && !!PRJ_BY[id].wp }));
+  function obrasMias(acts, t0) { return hechas().filter((o) => o.t >= t0 && !acts.some((a) => a.txt.includes(o.p.n))).map((o) => ({ t: o.t, k: o.exp ? 'sea' : 'work', txt: o.exp ? L(`Completaste la expedición: ${o.p.n}.`, `You completed the expedition: ${o.p.n}.`) : L(`Terminaste la gran obra ${o.p.n}.`, `You completed the great work ${o.p.n}.`) })); }
+  const YA = EN ? /^You (?:founded|conquered|took back) (.+)\.$/ : /^(?:Fundaste|Conquistaste|Recuperaste) (.+)\.$/;
+  function reconquistas(acts) { const v = new Set(); return acts.map((a) => { const m = a.txt.match(YA); if (!m) return a; const era = v.has(m[1]); v.add(m[1]); return era ? Object.assign({}, a, { txt: L(`Recuperaste ${m[1]}.`, `You took back ${m[1]}.`) }) : a; }); }
   function relato() {
-    const C = G.cro || {}, t0 = G.t0 || 0, pages = (C.pages || []).filter((p) => p.kind === 'q' || !/^(No llegó a ocurrir|It never)/.test(p.text || '')), acts = (C.acts || []).filter((a) => a.t >= t0), usados = new Set(), B = [];
+    const C = G.cro || {}, t0 = G.t0 || 0, pages = (C.pages || []).filter((p) => p.kind === 'q' || !/^(No llegó a ocurrir|It never)/.test(p.text || '')), acts = reconquistas((C.acts || []).filter((a) => a.t >= t0).concat(obrasMias(C.acts || [], t0)).sort((a, b) => a.t - b.t)), usados = new Set(), B = [];
     const caps = Object.values(C.ch || {}).filter((r) => { const v = (C.vol || {})[r.e]; return defDe(r.e) && v && (v.t0 >= t0 || pages.some((p) => p.era === r.e && p.kind === 'q' && !p.miss)); }).sort((a, b) => a.t0 - b.t0 || a.e - b.e || a.k - b.k);
     const porEra = {}; const arte = (e) => porEra[e] || (porEra[e] = { i: 0, l: (window.campArtList ? campArtList(G.human, e) : []).filter(lamina).sort((a, b) => /^prj_/.test(a) - /^prj_/.test(b)) });
     for (const r of caps) {
@@ -50281,12 +50828,12 @@ try { (function () {
       const ya = H.filter((h) => h.ya); if (ya.length) { for (const h of ya) H.splice(H.indexOf(h), 1); H.unshift({ t: r.t0, o: 0, txt: L('Al empezar ya contabas con ', 'From the start you had ') + lista(ya.flatMap((h) => h.ya)) + '.' }); }
       let y0 = null; for (const h of H) { h.y = anio(h.t); h.verY = h.y !== y0; y0 = h.y; B.push(h); }
       const nq = (r.items || []).length, ok = nq - (r.items || []).filter((x, i) => { const p = pages.find((q) => q.id === `q:${r.e}:${r.k}:${i}`); return !p || p.miss; }).length;
-      if (r.t1 != null) B.push({ cierre: 1, txt: r.how === 'done' ? L(`En ${anio(r.t1)} quedó cumplido todo lo que pedía este capítulo.`, `By ${anio(r.t1)} everything this chapter asked for was done.`) : r.how === 'date' ? L(`Llegó ${anio(r.t1)} y el capítulo se cerró con ${ok} de ${nq} objetivos cumplidos.`, `${anio(r.t1)} came and the chapter closed with ${ok} of ${nq} goals met.`) : L('La época terminó antes que el capítulo.', 'The era ended before the chapter did.') });
+      if (r.t1 != null) B.push({ cierre: 1, txt: r.how === 'done' ? L(`En ${anio(r.t1)} quedó cumplido todo lo que pedía este capítulo${r.k === d.stages.length - 1 ? ', y con él ganaste la campaña' : ''}.`, `By ${anio(r.t1)} everything this chapter asked for was done${r.k === d.stages.length - 1 ? ', and with it you won the campaign' : ''}.`) : r.how === 'date' ? L(`Llegó ${anio(r.t1)} y el capítulo se cerró con ${ok} de ${nq} objetivos cumplidos.`, `${anio(r.t1)} came and the chapter closed with ${ok} of ${nq} goals met.`) : L('La época terminó antes que el capítulo.', 'The era ended before the chapter did.') });
     }
     const ult = caps.length ? Math.max(...caps.map((r) => (r.t1 == null ? G.turn : r.t1))) : -1, resto = acts.filter((a) => !usados.has(a) && a.t > ult);
     if (resto.length) {   // lo que siguió a la victoria, o un mundo al azar sin capítulos
       const ini = caps.length ? resto[0].t : t0, e = campEra(G.human), A = arte(e);
-      B.push({ cap: 1, suelto: 1, nom: caps.length ? L('Lo que vino después', 'What came next') : L('Un mundo nuevo', 'A new world'), y: anio(ini) + ' – ' + anio(G.turn), txt: '', img: A.l.length ? A.l[A.i++ % A.l.length] : null });
+      if (!caps.length || resto.length > 3) B.push({ cap: 1, suelto: 1, nom: caps.length ? L('Lo que vino después', 'What came next') : L('Un mundo nuevo', 'A new world'), y: anio(ini) === anio(G.turn) ? anio(ini) : anio(ini) + ' – ' + anio(G.turn), txt: '', img: A.l.length ? A.l[A.i++ % A.l.length] : null });
       let y0 = null; for (const h of deHechos(resto)) { h.y = anio(h.t); h.verY = h.y !== y0; y0 = h.y; B.push(h); }
     }
     return B;
@@ -50321,17 +50868,17 @@ try { (function () {
       const foto = b.img && !imgs.has(b.img) && hayFoto !== H.length ? 232 : 0, alto = (b.verY ? 32 : 0) + foto + (lt.length + Math.min(2, lx.length)) * 27;
       if (y + alto > BOT) nueva();
       if (b.verY) { if (y > TOP) y += 8; pon([b.y], F.y, ROJO, 30); }
-      if (foto) { imgs.add(b.img); (h.fotos = h.fotos || []).push({ k: b.img, x: MX + 78, y: y + 4, w: W - 156, h: 216 }); hayFoto = H.length; y += foto; }
+      if (foto) { imgs.add(b.img); (h.fotos = h.fotos || []).push({ k: b.img, x: MX + 78, y: y + 12, w: W - 156, h: 208 }); hayFoto = H.length; y += foto; }
       if (b.meta) { if (y + 27 > BOT) nueva(); h.it.push({ s: '★', font: F.txt, col: ORO, x: MX - 24, y: y + 20 }); }
       pon(lt, F.tit, TINTA, 27); pon(lx, F.txt, TINTA, 27); if (lh.length) { y += 2; pon(lh, F.hist, SUAVE, 23, MX + 16); } y += 9;
     }
     // última hoja: cómo acaba
     let pct = null; try { const s = Object.keys((G.cro && G.cro.vol) || {}).map((e) => CRONICA.score(+e)).reduce((a, s) => ({ same: a.same + s.same, n: a.n + s.n }), { same: 0, n: 0 }); if (s.n) pct = Math.round(100 * s.same / s.n); } catch (e) { }
-    const nc = G.cities.filter((c) => c.owner === G.human).length, no = Object.values(G.proj || {}).filter((s) => s.st === 'done' && s.owner === G.human).length;
+    const nc = G.cities.filter((c) => c.owner === G.human).length, hh = hechas(), no = hh.filter((o) => !o.exp).length, ne = hh.length - no;
     const fin = G.over && !G.over.sigue ? limpio(G.over.reason) : '';
     H.push({ fin: 1, tit: d ? L('Victoria', 'Victory') : fin ? L('Fin', 'The end') : L('Continuará', 'To be continued'), l: [
       d ? `«${d.goalName}»` : fin, `${cab}, ${anio(G.turn)}`, '',
-      L(`${nc} ciudad${nc === 1 ? '' : 'es'}`, `${nc} ${nc === 1 ? 'city' : 'cities'}`) + (no ? ' · ' + L(`${no} gran${no === 1 ? '' : 'des'} obra${no === 1 ? '' : 's'}`, `${no} great work${no === 1 ? '' : 's'}`) : ''),
+      L(`${nc} ciudad${nc === 1 ? '' : 'es'}`, `${nc} ${nc === 1 ? 'city' : 'cities'}`) + (no ? ' · ' + L(`${no} gran${no === 1 ? '' : 'des'} obra${no === 1 ? '' : 's'}`, `${no} great work${no === 1 ? '' : 's'}`) : '') + (ne ? ' · ' + L(`${ne} ${ne === 1 ? 'expedición' : 'expediciones'}`, `${ne} expedition${ne === 1 ? '' : 's'}`) : ''),
       pct == null ? '' : L(`Tu mundo se parece al que fue en un ${pct} %.`, `Your world is ${pct}% like the one that was.`)] });
     if (H.length % 2) H.splice(H.length - 1, 0, { guarda: 1 });   // la contratapa cierra a la izquierda
     H.forEach((x, i) => { x.n = i; }); H.cab = cab; H.imgs = [...imgs].concat('ev2_logro'); return H;
@@ -50546,7 +51093,7 @@ try { (function () {
   window.__bbQ.__vc = _q.__vc;
 
   // ---------- recursos: figura pintada, de pie, la misma en el mapa y en el campo ----------
-  const PINT = ['algodon', 'arroz', 'cacao', 'cafe', 'incienso', 'maiz', 'te', 'trigo', 'vino'];   // recursos con lámina nueva: lo rellena aplicar_paso.js con lo que haya en arte/
+  const PINT = ['algodon', 'arroz', 'atun', 'azucar', 'ballenas', 'cacao', 'cafe', 'carbon', 'clavo', 'especias', 'hierro', 'incienso', 'madera', 'maiz', 'marfil', 'nuez', 'oro', 'petroleo', 'piedra', 'pieles', 'pimienta', 'plata', 'porcelana', 'salitre', 'seda', 'tabaco', 'te', 'trigo', 'uranio', 'vino'];   // recursos con lámina nueva: lo rellena aplicar_paso.js con lo que haya en arte/
   const IM = {}, GAN = { reses: 'mj2_reses', cerdos: 'mj2_cerdos', ovejas: 'mj2_ovejas', caballos: 'mj2_caballos' }; let nIm = 0;
   const lam = (k) => { let o = IM[k]; if (!o) { o = IM[k] = { im: new Image(), ok: 0 }; o.im.onload = () => { o.ok = 1; nIm++; UI.dirty = true; }; o.im.onerror = () => { o.ok = -1; }; if (GAN[k] || PINT.includes(k)) o.im.src = 'arte/' + (GAN[k] || 'rs_' + k) + '.webp'; else o.ok = -1; } return o; };
   if (typeof RES_KEYS !== 'undefined') for (const k of RES_KEYS) lam(k);
@@ -50558,18 +51105,18 @@ try { (function () {
     const o = lam(k); if (!o.ok) return true;
     const al = sm(17, 25, ts) * (G.visible[i] ? 1 : .78); if (al <= .01) return true;
     // de lejos, algo mayor respecto a la casilla para que se lea; ya con su tamaño antes de inclinarse
-    const crece = 1.18 - .18 * sm(24, 46, ts);
+    const cerca = sm(24, 66, ts), crece = 1.18 - .9 * cerca;
     // junto a una ciudad: un poco hacia fuera y siempre detrás de sus murallas
     let dz = 0; { const x = i % MAP_W, y = (i / MAP_W) | 0; for (const d of [-1, 1]) if (G.cmap.has(y * MAP_W + nrmX(x + d))) { px -= d * ts * .22; dz = ts * .6; } if (y + 1 < MAP_H) for (const d of [-1, 0, 1]) if (G.cmap.has((y + 1) * MAP_W + nrmX(x + d))) dz = ts * .2; }
     if (o.ok < 0) {   // aún sin lámina nueva: la figura de siempre, pero de pie y a la misma talla en las dos vistas
       const c = resGlyphCv(k, 72); if (!c) return true; const w = ts * .92 * crece, X = px + ts * .5, Y = py + ts * (AGUA[k] ? .66 : .8);
       dePie(ctx, X, Y, (g) => { g.save(); g.globalAlpha *= al; g.imageSmoothingQuality = 'high'; g.drawImage(c, X - w / 2, Y - w * .8, w, w); g.restore(); }, dz); return true;
     }
-    const im = o.im, w = ts * (TALLA[k] || .72) * crece, h = w * im.naturalHeight / im.naturalWidth, agua = AGUA[k], fl = hs(i, 3) < .5 ? -1 : 1;
+    const im = o.im, wM = ts * (TALLA[k] || .72) * 1.18, wC = window.__alzada && __alzada(k) ? ts * __alzada(k) : ts * (({ ballenas: .46, atun: .26, pesca: .3 })[k] || Math.min(.25, (k === 'porcelana' ? .13 : k === 'especias' || k === 'pieles' || k === 'petroleo' ? .2 : .17) * im.naturalWidth / im.naturalHeight)), w = wM + (wC - wM) * cerca, h = w * im.naturalHeight / im.naturalWidth, agua = AGUA[k], fl = hs(i, 3) < .5 ? -1 : 1;
     const X = px + ts * (.5 + (hs(i, 5) - .5) * .12), Y = py + ts * (agua ? .68 : .8);
     // sombra en el suelo, hacia el sureste como la de árboles y ciudades
-    if (!agua) { ctx.save(); ctx.translate(X + w * .07, Y - h * .05); ctx.scale(1, .3); const r = w * .5, g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(38,28,12,' + (.42 * al).toFixed(2) + ')'); g.addColorStop(.55, 'rgba(38,28,12,' + (.2 * al).toFixed(2) + ')'); g.addColorStop(1, 'rgba(38,28,12,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.restore(); }
-    const f = (g) => { g.save(); g.globalAlpha *= al; g.translate(X, Y); g.scale(fl, 1); g.imageSmoothingQuality = 'high'; g.drawImage(im, -w / 2, -h * .97, w, h); g.restore(); };
+    if (!agua && !window.__asienta) { ctx.save(); ctx.translate(X + w * .07, Y - h * .05); ctx.scale(1, .3); const r = w * .5, g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(38,28,12,' + (.42 * al).toFixed(2) + ')'); g.addColorStop(.55, 'rgba(38,28,12,' + (.2 * al).toFixed(2) + ')'); g.addColorStop(1, 'rgba(38,28,12,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.restore(); }
+    const f = (g) => { g.save(); g.globalAlpha *= al; g.translate(X, Y); g.imageSmoothingQuality = 'high'; if (!window.__asienta || !__asienta(g, im, k, i, fl < 0, -w / 2, -h * .97, w, h)) { g.scale(fl, 1); g.drawImage(im, -w / 2, -h * .97, w, h); } g.restore(); };
     dePie(ctx, X, Y, f, dz);
     return true;
   };
@@ -50628,6 +51175,8 @@ try { (function () {
       se refugia en la ciudad propia más cercana.
    9) Cerco: antes de asaltar, el ejército rodea la plaza con parte de sus tropas para ganar el +8 % por lado que ya da el juego
       (la misma regla del jugador, «Cerco» en las notas de la batalla).
+   11) Equilibrio de poder (solo Difícil, Maestro y Emperador): si el jugador destaca en su región (más ciudades que cualquier vecino
+      y un 15 % más de fuerza o de puntuación que el mejor de ellos), dos o tres vecinos que lo alcanzan por tierra se alían y le preparan la guerra con sus propias tropas.
    6) Paz con cabeza entre civilizaciones de la IA: pide la paz quien va perdiendo (ha perdido ciudades o es mucho más débil)
       o quien lucha en dos frentes; quien va ganando no la firma al azar.
    Se apoya en ia_desafio (G.ia2, window.IA2X) e ia_fe_comercio (window.__IA3). Para pruebas A/B: window.__IQAB = 'par' | 'impar'
@@ -50813,6 +51362,81 @@ try { (function () {
       step(u, best.x, best.y); if (u.x === best.x && u.y === best.y) u.fort = true; S().st.refugio = (S().st.refugio || 0) + 1; return true;
     }
 
+    // ---------- 11) equilibrio de poder (Difícil y más) ----------
+    // Un jugador que crece más que todos sus vecinos los asusta: los vecinos que lo alcanzan por tierra se alían y preparan la guerra
+    // juntos (la coalición de ia_desafio solo saltaba contra el líder del mundo entero, y un imperio regional nunca lo era).
+    // Sin ventajas: usan sus propias tropas, con el mismo aviso de coalición que ya conoce el jugador.
+    // lo que deshace la alianza se apunta al hacerlo: cualquier acuerdo que lleve recursos, también si amplía uno viejo, y un regalo de verdad (oro suficiente o un descubrimiento, sin pedir nada)
+    const precioReg = () => Math.max(200, Math.ceil(G.cities.filter(c => c.owner === G.human).length / 2) * 50);
+    if (typeof applyTrade === 'function') { const _at = applyTrade; applyTrade = function (p, r, offer, ask) {
+      const v = _at.apply(this, arguments);
+      try { const s4 = G.ia4, h = G.human, f = p === h ? r : r === h ? p : -1; if (f >= 0 && s4 && s4.balM && s4.balM[f] !== undefined) {
+        const de = (p === h ? offer : ask) || {}, a = (p === h ? ask : offer) || {}, X = s4.balX = s4.balX || {}, n = q => (q && q.length) || 0;
+        if (n(de.res) || n(a.res)) X[f] = 'trato';
+        else if (!a.gold && !a.map && !n(a.tech)) { const R = s4.balR = s4.balR || {}; R[f] = (R[f] || 0) + (de.gold || 0); if (n(de.tech) || R[f] >= (s4.balP || precioReg())) X[f] = 'regalo'; } } } catch (e) { console.warn('[ia4] alianza', e); }
+      return v; }; }
+    window.__balDe = f => { const B = G && G.ia4 && G.ia4.balG; return !!(B && !B.done && B.ids.includes(f)); };   // el Libro cuenta estas guerras en una sola línea
+    function balance() {
+      const X = window.__IA2F, h = G.human; if (!X || h < 0 || ![2, 3, 4].includes(G.difficulty) || !G.fac[h] || !G.fac[h].alive) return;
+      const s4 = S(), s2 = X.S(), P = X.PR();
+      // la alianza se puede romper: el socio que te aprecia (buena relación), que acepta un regalo de verdad o que comercia o pacta contigo desde que se formó
+      // se sale; si queda uno solo, se deshace. Los que siguen declaran juntos a los 6 turnos y el Libro lo cuenta como una alianza.
+      const nom = L => { const n = L.map(f => FACTIONS[f].name), u = n[n.length - 1]; return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + T(/^h?i(?![ae])/i.test(u) ? ' e ' : ' y ', ' and ') + u; };
+      const quita = (f, why) => { delete s4.balM[f]; if (s4.balG) s4.balG.ids = s4.balG.ids.filter(g => g !== f); if (s2.plan[f] && s2.plan[f].o === h) delete s2.plan[f]; for (const g in s4.balM) try { delete G.ally[pk2(f, +g)]; } catch (e) { } return why; };
+      const aviso = (title, text, act) => { try { s2.lastEv = -99; X.push({ kind: 'ev_concilio', img: 'ev2_alianza', kicker: T('Coalición', 'Coalition'), title, text }); } catch (e) { note(h, text); } try { window.__LB && window.__LB.acta && window.__LB.acta(act, 'war'); } catch (e) { } };
+      if (s4.balM) {
+        const sale = [];
+        for (const k in s4.balM) { const f = +k, t = s4.balM[k];
+          if (!G.fac[f] || !G.fac[f].alive || atWar(f, h) || G.turn - t > 30) { delete s4.balM[k]; continue; }
+          const amigo = (G.attitude[f][h] || 0) >= 40, x = (s4.balX || {})[f], trato = allied(f, h) || x === 'trato' || (G.deals || []).some(d => ((d.a === f && d.b === h) || (d.a === h && d.b === f)) && (d.turn || 0) >= t);
+          if (amigo || trato || x) sale.push([f, quita(f, trato ? T('ha firmado un trato contigo', 'has signed a deal with you') : x === 'regalo' ? T('ha aceptado tu regalo', 'has accepted your gift') : T('ya te aprecia', 'now holds you in esteem')).toString()]);
+        }
+        const resto = Object.keys(s4.balM).map(Number);
+        if (sale.length && resto.length >= 2) for (const [f, why] of sale)
+          aviso(T(`${FACTIONS[f].name} deja la alianza`, `${FACTIONS[f].name} leaves the alliance`), T(`${FACTIONS[f].name} ${why} y se retira de la alianza contra ti. Siguen en ella ${nom(resto)}.`, `${FACTIONS[f].name} ${why} and withdraws from the alliance against you. ${nom(resto)} remain in it.`), T(`${FACTIONS[f].name} dejó la alianza que se había formado contra ti.`, `${FACTIONS[f].name} left the alliance formed against you.`));
+        if (sale.length && resto.length < 2) {
+          for (const f of resto) quita(f);
+          s4.st.balRota = (s4.st.balRota || 0) + 1;
+          const todos = sale.map(x => x[0]).concat(resto);
+          aviso(T('La alianza contra ti se deshace', 'The alliance against you breaks up'), T(`${nom(sale.map(x => x[0]))} ${sale.length > 1 ? 'se han' : 'se ha'} retirado y sin ${sale.length > 1 ? 'ellos' : 'ese socio'} la alianza no se sostiene. ${nom(todos)} vuelven cada uno a lo suyo.`, `${nom(sale.map(x => x[0]))} withdrew, and the alliance cannot hold without ${sale.length > 1 ? 'them' : 'it'}. ${nom(todos)} each go their own way.`), T(`Se deshizo la alianza de ${nom(todos)} contra ti.`, `The alliance of ${nom(todos)} against you broke up.`));
+        }
+        const ya = Object.keys(s4.balM).filter(k => G.turn - s4.balM[k] >= 6).map(Number);
+        if (ya.length) { const dec = [];
+          for (const f of ya) { if (!allied(f, h) && X.declare(f, h, 'coal')) { dec.push(f); s4.st.balWar = (s4.st.balWar || 0) + 1; } delete s4.balM[f]; }
+        }
+      }
+      // una sola línea en el Libro con todos los socios que han entrado en guerra (unos declaran por su plan y otros a los 6 turnos)
+      const B = s4.balG; if (B && !B.done && (G.turn - B.t >= 6 || !Object.keys(s4.balM || {}).length)) { B.done = 1; const dec = B.ids.filter(f => G.fac[f] && G.fac[f].alive && atWar(f, h));
+        if (dec.length) try { window.__LB && window.__LB.acta && window.__LB.acta(dec.length > 1 ? T(`${nom(dec)}, aliados contra ti porque crecías más que nadie en tu región, te declararon la guerra juntos.`, `${nom(dec)}, allied against you because you were growing more than anyone in your region, declared war on you together.`) : T(`${nom(dec)} cumplió la alianza contra ti y te declaró la guerra.`, `${nom(dec)} kept the alliance against you and declared war on you.`), 'war'); } catch (e) { } }
+      if ((s4.balT || 0) > G.turn || G.turn - (s2.t0 || 0) < (P.grace || 8) + 12) return;
+      s4.balT = G.turn + 6;
+      const nh = G.cities.filter(c => c.owner === h).length, sh = strengthOf(h); if (nh < 6) return;
+      const vec = [];
+      for (const x of G.fac) {
+        const f = x.id; if (!x.alive || f === h || isNeutral(f) || !ON(f) || !G.contact[f][h]) continue;
+        const np = X.nearestPair(f, h); if (!np.land || np.dl > KS(60)) continue;
+        vec.push({ f, n: G.cities.filter(c => c.owner === f).length, s: strengthOf(f), att: G.attitude[f][h] || 0 });
+      }
+      if (vec.length < 2) return;
+      // destaca en su región: más ciudades que cualquier vecino y más fuerza o más puntuación que el mejor de ellos por un 15 %
+      const top = Math.max(...vec.map(v => v.n)), sc = f => (typeof factionScore === 'function' ? factionScore(f) : strengthOf(f));
+      const topS = Math.max(...vec.map(v => sc(v.f))), topF = Math.max(...vec.map(v => v.s));
+      if (nh < top + 1 || (sc(h) < topS * 1.15 && sh < topF * 1.15)) return;
+      const M = vec.filter(v => v.att < 40 && !allied(v.f, h) && !s2.plan[v.f] && !atWar(v.f, h)).sort((a, b) => b.s - a.s).slice(0, 3);
+      if (M.length < 2 || M.reduce((t, m) => t + m.s, 0) < sh * .7) return;
+      s4.balT = G.turn + 30; s4.st.balance = (s4.st.balance || 0) + 1;
+      try { if (typeof dipInit === 'function') dipInit(); for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) if (!atWar(M[i].f, M[j].f)) G.ally[pk2(M[i].f, M[j].f)] = G.turn; } catch (e) { }
+      s4.balX = {}; s4.balR = {}; s4.balP = precioReg(); s4.balM = s4.balM || {}; s4.balG = { ids: M.map(m => m.f), t: G.turn }; for (const m of M) { G.attitude[m.f][h] = Math.max(-100, G.attitude[m.f][h] - 15); X.planWar(m.f, h, 'coal'); s4.balM[m.f] = G.turn; }
+      const names = nom(M.map(m => m.f));
+      try {
+        s2.lastEv = -99;
+        X.push({ kind: 'ev_concilio', img: 'ev2_alianza', kicker: T('Coalición', 'Coalition'), title: T('Tus rivales se unen contra ti', 'Your rivals unite against you'),
+          text: T(`Has crecido más que nadie en tu región y las demás cortes temen ser las siguientes. ${names} firman una alianza y reúnen sus ejércitos contra ti. Declararán la guerra juntos dentro de 6 turnos. Puedes romper la alianza: se retira el socio con quien firmes comercio o al que regales ${s4.balP} de oro o un descubrimiento (pide Biblioteca y un diplomático allí con un 30 % de entendimiento), y si queda uno solo, se deshace. Si no, prepárate para luchar en varios frentes.`,
+            `You have grown more than anyone in your region and the other courts fear they are next. ${names} sign an alliance and gather their armies against you. They will declare war together in 6 turns. You can break the alliance: any member withdraws if you sign trade with it or give it ${s4.balP} gold or a discovery (needs a Library and a diplomat there at 30% understanding), and if only one is left, it breaks up. If not, prepare to fight on several fronts.`) });
+      } catch (e) { note(h, T(`${names} se coaligan contra ti.`, `${names} form a coalition against you.`)); }
+      try { window.__LB && window.__LB.acta && window.__LB.acta(T(`${names} se aliaron contra ti porque crecías más que nadie en tu región.`, `${names} allied against you because you were growing more than anyone in your region.`), 'war'); } catch (e) { }
+    }
+
     // ---------- 5) aprovechar ocasiones ----------
     function prey(u) {
       const f = u.owner, R = 2; let best = null, bv = 0;
@@ -50903,7 +51527,7 @@ try { (function () {
     const _mc = makeCtx;
     makeCtx = function (f) {
       const ctx = _mc.apply(this, arguments);
-      try { if (G && ON(f)) { wounded(f, ctx); anticipate(f, ctx); surround(f); sally(f, ctx); } } catch (e) { console.warn('[ia4] turno', e); }
+      try { if (G && ON(f)) { wounded(f, ctx); anticipate(f, ctx); surround(f); sally(f, ctx); if (S().balD !== G.turn) { S().balD = G.turn; balance(); } } } catch (e) { console.warn('[ia4] turno', e); }
       return ctx;
     };
     window.__IA4 = { S, threats, ON };
@@ -50961,10 +51585,10 @@ try { (function () {
     return oRem.call(this, k);
   };
   // carga pedida antes de terminar la precarga (los primeros ~2 s): se completa sola en cuanto llega
-  try { const _dz = deserializeGame; deserializeGame = function (str) {
-    if (str === MARK) { const k = lastKey; if (ready && k && MEM.has(k)) return _dz.call(this, MEM.get(k)); if (!ready && k) pending = k;
+  try { const _dz = deserializeGame; deserializeGame = __paso(function* (str) {
+    if (str === MARK) { const k = lastKey; if (ready && k && MEM.has(k)) return (yield* __gi(_dz, this, [MEM.get(k)])); if (!ready && k) pending = k;
       throw new Error(window.IMP_LANG === 'en' ? 'Loading saved games…' : 'Cargando las partidas…'); }
-    return _dz.apply(this, arguments); }; } catch (e) { }
+    return (yield* __gi(_dz, this, arguments)); }); } catch (e) { }
   const doPending = () => { const k = pending; pending = null; if (!k || !MEM.has(k)) return; setTimeout(() => { try { if (typeof closeModal === 'function') closeModal(); deserializeGame(MEM.get(k)); initAfterLoad(); } catch (e) { console.error('[partidas_idb] carga', e); } }, 50); };
   // la lista de partidas espera a la precarga (máx. 8 s) para no enseñar ranuras a medio llegar
   try { const _ss = showSlots; showSlots = function () { const a = arguments, me = this; if (ready || off) return _ss.apply(me, a);
@@ -51175,7 +51799,7 @@ try { (function () {
     for (const u of G.units) if (u.owner === G.human && !u.dead && sea(u)) { const q = helado(gi(u.x, u.y)) && encerrado(u); if (q && !u.hzp) N.push(u); if (q) u.hzp = 1; else if (u.hzp) delete u.hzp; }
     if (N.length) note(G.human, L(`❄ El hielo atrapa: ${lista(N.map((u) => u.type))}, ${sitio(N[0].x, N[0].y)}.`, `❄ Ice traps: ${lista(N.map((u) => u.type))}, ${sitio(N[0].x, N[0].y)}.`), N[0].x, N[0].y);
   }
-  const _et = endTurn; endTurn = function () { const r = _et.apply(this, arguments); try { avisaHielo(); } catch (e) { console.error('[presas] hielo', e); } return r; };
+  const _et = endTurn; endTurn = __paso(function* () { const r = (yield* __gi(_et, this, arguments)); try { avisaHielo(); } catch (e) { console.error('[presas] hielo', e); } return r; });
   window.__PRESA = { botin, prob, helado, encerrado, FLOTA, flota, avisaHielo, soloBarcos };
 })();
 /* [/presas] */
@@ -51329,7 +51953,7 @@ try { (function () {
     const e = document.createElement('i'); e.className = 'ic ' + ICO[q][0]; document.body.appendChild(e); const m = getComputedStyle(e).getPropertyValue('--m').trim().replace(/^url\(["']?|["']?\)$/g, ''); e.remove(); if (!m) return null;
     const im = new Image(); im.onload = () => { const c = lienzo(); c.width = c.height = 48; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 48, 48); g.globalCompositeOperation = 'source-in'; g.fillStyle = ICO[q][1]; g.fillRect(0, 0, 48, 48); IM[q] = c; if (window.__cvRepinta) __cvRepinta(); }; im.src = m; return null;
   }
-  const LET = '700 13px Inter,"Segoe UI",sans-serif', partes = k => ['f', 'p', 'g', 's'].filter(q => STAFF[k][q]).map(q => [q, '+' + STAFF[k][q]]);
+  const LET = '700 13px Inter,"Segoe UI",sans-serif', partes = k => ['f', 'p', 'g', 's'].filter(q => STAFF[k] && STAFF[k][q]).map(q => [q, '+' + STAFF[k][q]]);
   const ancho = k => 27 + partes(k).reduce((n, q) => n + q[1].length * 8.6 + 18, 0);
   window.__cvPuestoAncho = ancho; window.__cvPuestoXY = R => { const d = window.__cvDesv && __cvDesv.get(Math.round(R.x) + ',' + Math.round(R.y)); return [R.x + R.w * .5 + (d ? d[0] : 0), R.y + R.h + 4 + (d ? d[1] : 0)]; };
   window.__cvPuestoEn = (R, k, mx, my) => { const [x, y] = __cvPuestoXY(R); return Math.abs(mx - x) < ancho(k) / 2 + 2 && Math.abs(my - y) < 13; };
@@ -51353,7 +51977,7 @@ try { (function () {
 
   // tres edificios sin figura propia salían como un cuadro rectangular en mitad de la ciudad: hasta que se pinten, usan la de un edificio parecido
   const SUPLE = { bolsa: 'banco', juzgado: 'universidad', central_nuclear: 'central' };
-  if (typeof bld3Img === 'function') { const _b3 = bld3Img; bld3Img = function (c, k) { return SUPLE[k] ? _b3.call(this, c, SUPLE[k]) || bldImg(SUPLE[k]) : _b3.apply(this, arguments); }; }
+  if (typeof bld3Img === 'function') { const _b3 = bld3Img; const PROPIA = {}; for (const k of ["bolsa","central_nuclear","juzgado"]) { const im = PROPIA[k] = new Image(); im.onload = () => { try { UI.dirty = true; } catch (e) { } }; im.src = 'arte/ed_' + k + '.webp'; } bld3Img = function (c, k) { const pr = PROPIA[k]; if (pr && pr.complete && pr.naturalWidth) return pr; return SUPLE[k] ? _b3.call(this, c, SUPLE[k]) || bldImg(SUPLE[k]) : _b3.apply(this, arguments); }; }
 
   // ---------- vista de campo: la ciudad se ve y se manda su guarnición, nada más
   const enCampo = () => !movil() && !!UI.cam && UI.cam.ts >= 24, propia = t => { const c = t && inB(t.x, t.y) && G.cmap.get(gi(t.x, t.y)); return c && __cH(c.owner) ? c : null; };
@@ -51598,7 +52222,7 @@ try { (function () {
     R = document.createElement('div'); R.id = 'ini'; if (n >= 50 && !starsLoad().choice) R.dataset.c = 1;
     R.innerHTML = `<canvas></canvas><div class="ini-som"></div><div class="ini-ps"></div><div class="ini-top"></div>
       <div class="ini-linea"><div class="ini-hilo"></div>${ERA_NAMES.map((t, e) => `<button class="ini-e" data-e="${e}"><i></i><b>${anio(e)}</b><span>${t}</span></button>`).join('')}</div>
-      <div class="ini-pie"><span class="ini-st" title="${nx.need ? esc(L(`Faltan ${nx.need} para: ${nx.what}`, `${nx.need} more for: ${nx.what}`)) : ''}">★ ${n}</span>${anySaved() ? `<button data-a="c">${L('Partidas guardadas', 'Saved games')}</button>` : `<button data-a="c">${L('Cargar partida', 'Load game')}</button>`}<button data-a="h">${L('Cómo se juega', 'How to play')}</button>${R.dataset.c ? `<button data-a="e">${L('50 ★: elige tu civilización', '50 ★: choose your civilization')}</button>` : ''}</div>
+      <div class="ini-pie"><span class="ini-st" title="${nx.need ? esc(L(`Faltan ${nx.need} para: ${nx.what}`, `${nx.need} more for: ${nx.what}`)) : ''}">★ ${n}</span>${anySaved() ? `<button data-a="c">${L('Partidas guardadas', 'Saved games')}</button>` : `<button data-a="c">${L('Cargar partida', 'Load game')}</button>`}<button data-a="h">${window.__cjNombre ? __cjNombre() : L('Cómo se juega', 'How to play')}</button>${R.dataset.c ? `<button data-a="e">${L('50 ★: elige tu civilización', '50 ★: choose your civilization')}</button>` : ''}</div>
       <aside class="ini-ficha"></aside><div class="ini-velo"></div>`;
     document.body.appendChild(R); cv = R.querySelector('canvas'); g = cv.getContext('2d'); mide(); Object.assign(cam, encuadre());
     R.querySelectorAll('.ini-e').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); irEpoca(+b.dataset.e); }; });
@@ -51944,7 +52568,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
    Nunca toman ciudades ni eliminan a nadie. La IA los sufre y los limpia con reglas sencillas, sin partidas en el mapa. */
 (function () {
   'use strict';
-  const EN = window.IMP_LANG === 'en', L = (a, b) => EN ? b : a, now = () => window.performance.now();
+  const EN = window.IMP_LANG === 'en', L = (a, b) => EN ? b : a, now = () => __reloj();
   const err = (k, e) => console.error('[explorar] ' + k, e);
   const VC = window.__VC; if (!VC || typeof relocate !== 'function' || typeof startTurnOrders !== 'function') { console.warn('[explorar] falta la base'); return; }
   const campo = () => !!(window.__BB && window.__BB.on), lista = () => !!(G && G.terrain && G.human >= 0 && !G.over);
@@ -51959,7 +52583,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   const oro = (n) => Math.max(1, Math.round(n * EF[era()]));
 
   // ---------- 1. fieras y sitios de cada celda ----------
-  const CON_OSO = false;   // sin lámina todavía: poner true cuando esté pintada
+  const CON_OSO = true;
   const FIERA = {
     lobo: { n: ['Lobo', 'Wolf'], s: .9, hp: 4, w: .33, g: [6, 14], r: .15 }, jabali: { n: ['Jabalíes', 'Wild boar'], s: .9, hp: 4, w: .42, g: [6, 14], r: .12 },
     oso: { n: ['Oso', 'Bear'], s: 1.6, hp: 8, w: .48, g: [14, 28], r: .35 }, leon: { n: ['León', 'Lion'], s: 1.7, hp: 6, w: .42, g: [16, 32], r: .4 }, tigre: { n: ['Tigre', 'Tiger'], s: 1.9, hp: 6, w: .43, g: [18, 36], r: .4 }
@@ -52276,11 +52900,11 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   }
 
   // ---------- 8. turno ----------
-  { const _s = startTurnOrders; startTurnOrders = function () {
+  { const _s = startTurnOrders; startTurnOrders = __paso(function* () {
     try { if (lista() && S().u !== G.turn) { const s = S(); s.u = G.turn; for (const u of G.units) if (u.exo && u.exo.botas) u.mp += val(u, 'botas'); s.d = s.d.filter((d) => G.turn - d.f < 20); for (const k in s.h) if (G.turn - s.h[k][1] > 5) delete s.h[k];
       tormentas(); aludes(); acechan(); turnoPartidas(); nace(); mundoIA(); } } catch (e) { err('turno', e); }
-    return _s.apply(this, arguments);
-  }; }
+    return (yield* __gi(_s, this, arguments));
+  }); }
   // las ruinas pequeñas (tormenta, alud, incendio) se registran al paso, sin ventana
   { const _r = ruinLoot; ruinLoot = function (r, f, u) {
     if (!r || !r.chica || !__cH(f) || !u) return _r.apply(this, arguments); const k = G.ruins.indexOf(r); if (k < 0) return; G.ruins.splice(k, 1);
@@ -52398,7 +53022,9 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   }; }
 
   // ---------- escala: cada animal con su alzada real respecto al soldado de a pie (1 m = 0,21 casillas en el campo) ----------
-  const ALZADA = { reses: .55, caballos: .6, cerdos: .44, ovejas: .4, ciervos: .6, jabalies: .42 };   // ancho de la lámina, en casillas
+  const TALLAS = { caballos: [1.02, .76, 1.3], reses: [.8, .68, 1.34], ciervos: [.75, .62, 1.46], ovejas: [.54, .59, 1.46], cerdos: [.5, .49, 1.44], jabalies: [.55, .75, 1.6], campamento: [1.05, .68, 1.53], mina: [1.75, 1, .92], cantera: [1.35, 1, 1.22] };
+  const ALZADA = {}; for (const k in TALLAS) { const [p, q, a] = TALLAS[k]; ALZADA[k] = p * .34 / q * a; }
+  window.__alzada = (k) => ALZADA[k];   // ancho de la lámina, en casillas
   window.__escalaCampo = (k, w) => { const m = ALZADA[k], p = Math.max(0, Math.min(1, (UI.cam.ts - 38) / 16)); return m ? w + (m - w) * p * p * (3 - 2 * p) : w; };   // en el mapa siguen como estaban, para que se lean
   { const TA = window.__pasoTalla; if (TA) for (const k of ['reses', 'caballos', 'cerdos', 'ovejas']) { const w = TA[k] || .72; try { Object.defineProperty(TA, k, { get: () => window.__escalaCampo(k, w), configurable: true, enumerable: true }); } catch (e) { err('escala', e); } } }
 
@@ -52411,6 +53037,17 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   window.__exp = { S, celda, hostil, hallazgo, gana, pelea, nace, turnoPartidas, tormentas, azota, alud, FX, nuevoObj, toma, FIERA, GENTE };
 })();
 /* [/explorar] */
+/* [trofeos] victorias del jugador en batallas con ventana, una por batalla */
+(function () {
+  if (typeof stkApply !== 'function') return; window.__trofN = 0;
+  const _ap = stkApply; stkApply = function (B) {
+    let cae = 0; try { cae = stkSideDone(B.a) && !stkSideDone(B.d); } catch (e) { }   // el ataque deshecho del todo, no una batalla aplazada
+    const r = _ap.apply(this, arguments);
+    try { const A = __cH(B.a.owner), D = __cH(B.d.owner);
+      if (!B.retreated && !B.__trof && (A && !D && B.aWin || D && !A && cae)) { B.__trof = 1; window.__trofN++; G.palace = G.palace || { items: [], wins: 0 }; G.palace.wins = (G.palace.wins || 0) + 1; } } catch (e) { console.error('[trofeos]', e); }
+    return r; };
+})();
+/* [/trofeos] */
 
 /* [carretas_obras] maravillas en la casilla de una ciudad, o en la de al lado de la suya: en el campo se amontonaban con las casas, así que
    allí se apagan al inclinarse el mapa y se levantan en la vista de esa ciudad, cada una en una casilla libre cerca del centro.
@@ -52432,8 +53069,9 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
       const d = g.getImageData(0, 0, W, H).data; let a = W, b = 0, t = H, z = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 90) { if (x < a) a = x; if (x > b) b = x; if (y < t) t = y; if (y > z) z = y; }
       if (b > a && z > t) q = { x0: a / W, x1: (b + 1) / W, y0: t / H, y1: (z + 1) / H }; } catch (e) { }
     pies.set(im, q); return q; };
-  const caja = (o) => { const im = WON_IMG(o.obra); if (!im) return null; const q = pie(im), r = im.naturalHeight / im.naturalWidth, w = Math.min(CVTW * 1.25 / (q.x1 - q.x0), CVTW * 1.35 / (r * (q.y1 - q.y0))), h = w * r;
+  const caja = (o) => { const im = WON_IMG(o.obra); if (!im) return null; const q = pie(im), r = im.naturalHeight / im.naturalWidth, ax = q.x1 - q.x0, ay = r * (q.y1 - q.y0), w = CVTW * Math.min(.95 / ax, .95 / ay, Math.sqrt(.55 / (ax * ay))), h = w * r;
     return { im, x: o.sl.x - w * (q.x0 + q.x1) / 2, y: o.sl.y + CVTH * .42 - h * q.y1, w, h, q }; };
+  window.__cvObraCaja = caja;
   window.__cvObras = (c, tiles, near, slots) => {
     const L = deCiudad(c), out = [], tomada = slots.map(s => [s.tx, s.ty]); if (!L.length) return CV.obras = out;
     const tierra = (t) => (t.dx || t.dy) && !isWaterT(t.y) && t.y !== T.MOUNTAIN && !tomada.some(q => q[0] === t.dx && q[1] === t.dy), lejos = (t) => tomada.reduce((m, q) => Math.min(m, Math.max(Math.abs(q[0] - t.dx), Math.abs(q[1] - t.dy))), 2);
@@ -52561,6 +53199,253 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   document.head.appendChild(css);
 })();
 /* [/menu] */
+
+/* [como] Hugo, 26-dic: «la pantalla de "cómo se juega" también mejórala, su diseño y UX, y tradúcela a francés, chino, árabe, ruso y alemán (solo esa pg)». Solo ordenador.
+   Siete capítulos en el hilo rojo; cada uno, una escena del propio juego y tres frases con los iconos que se ven al jugar. Siete lenguas, solo aquí: el resto del juego sigue en es/en.
+   Textos: T[lengua] = [título, siguiente, a jugar, volver al juego, civilopedia, guía, aviso de idiomas, [capítulos]]. Capítulo = [nombre, frase 1, 2, 3]; «Gobierno» y «Teclas» llevan sus listas. */
+(function () {
+  'use strict';
+  if (typeof showHelp !== 'function' || typeof showModal !== 'function') return;
+  const EN = window.IMP_LANG === 'en', $i = (id) => document.getElementById(id), movil = () => document.body.classList.contains('movil');
+  const LENG = [['es', 'Español'], ['en', 'English'], ['fr', 'Français'], ['de', 'Deutsch'], ['ru', 'Русский'], ['zh', '中文'], ['ar', 'العربية']];
+  const T = {
+    es: ['Cómo se juega', 'Siguiente', 'A jugar', 'Volver al juego', 'Civilopedia', 'Guía paso a paso', '', [
+      ['Tu reto', 'Elige en el mapa un pueblo y una época.', 'Completa los tres capítulos de su historia. Con el tercero, ganas.', 'El Libro de la Crónica te dice qué falta y cómo lograrlo.'],
+      ['El turno', 'Elige una tropa con el botón izquierdo.', 'Señala su destino con el botón derecho.', 'El botón dorado te lleva a quien espera órdenes. Cuando no queda nadie, pasa el turno.'],
+      ['Ciudades', 'El colono funda ciudades. Junto a un río o al mar crecen más deprisa.', 'Entra en la ciudad y elige qué construir.', 'Pulsa + para dar trabajadores a un edificio: así rinde más.'],
+      ['Riqueza', 'Los obreros explotan recursos y abren caminos. También trabajan solos.', 'Une cada recurso a una ciudad, por camino o por mar.', 'Vende lo que te sobra a otros pueblos: es el comercio que más oro da.'],
+      ['Gobierno', ['Guerra', 'tropas y espías'], ['Hacienda', 'impuestos y cuentas'], ['Comercio', 'recursos y rutas'], ['Obras', 'maravillas y canales'], ['Culto', 'fe y templos'], ['Ciencia', 'qué descubrir'], ['Diplomacia', 'paz, tratos, alianzas'], ['Crónica', 'tus metas']],
+      ['Batalla', 'En guerra, pulsa al enemigo con el botón derecho para atacar.', 'Da una orden. La cifra es tu probabilidad de acertar.', 'Cuentan el terreno y el tipo de tropa: las lanzas frenan a la caballería.'],
+      ['Teclas', ['Turno', 'terminar el turno', 'siguiente tropa', 'saltar esta tropa'], ['Tropas', 'explorar', 'fortificar', 'dormir', 'ir a…'], ['Colono y obrero', 'fundar ciudad', 'camino', 'trabajo automático'], ['Mapa', 'acercar y alejar', 'moverse', 'tu capital', 'cerrar'], 'Intro', 'Espacio', '']]],
+    en: ['How to play', 'Next', 'Play', 'Back to the game', 'Civilopedia', 'Step-by-step guide', '', [
+      ['Your challenge', 'Pick a people and an era on the map.', 'Complete the three chapters of their history. The third one wins the game.', 'The Book of the Chronicle tells you what is missing and how to do it.'],
+      ['The turn', 'Select a unit with the left button.', 'Point to its destination with the right button.', 'The golden button takes you to whoever awaits orders. When nobody does, it ends the turn.'],
+      ['Cities', 'Settlers found cities. They grow faster next to a river or the sea.', 'Enter the city and choose what to build.', 'Press + to give a building workers: it will yield more.'],
+      ['Wealth', 'Workers exploit resources and build roads. They can also work on their own.', 'Link each resource to a city, by road or by sea.', 'Sell what you can spare to other peoples: that trade brings in the most gold.'],
+      ['Government', ['War', 'troops and spies'], ['Finance', 'taxes and accounts'], ['Trade', 'resources and routes'], ['Works', 'wonders and canals'], ['Worship', 'faith and temples'], ['Science', 'what to discover'], ['Diplomacy', 'peace, deals, alliances'], ['Chronicle', 'your goals']],
+      ['Battle', 'At war, right-click the enemy to attack.', 'Give an order. The number is your chance to hit.', 'Terrain and unit type matter: spears stop cavalry.'],
+      ['Keys', ['Turn', 'end the turn', 'next unit', 'skip this unit'], ['Units', 'explore', 'fortify', 'sleep', 'go to…'], ['Settler and worker', 'found a city', 'road', 'automatic work'], ['Map', 'zoom in and out', 'move around', 'your capital', 'close'], 'Enter', 'Space', '']]],
+    fr: ['Comment jouer', 'Suivant', 'Jouer', 'Retour au jeu', 'Civilopédia', '', 'Le jeu se joue avec des icônes ; ses textes sont en espagnol et en anglais.', [
+      ['Votre défi', 'Choisissez un peuple et une époque sur la carte.', 'Accomplissez les trois chapitres de son histoire. Le troisième vous donne la victoire.', 'Le Livre de la Chronique vous dit ce qu’il manque et comment y arriver.'],
+      ['Le tour', 'Sélectionnez une troupe avec le bouton gauche.', 'Indiquez sa destination avec le bouton droit.', 'Le bouton doré vous mène aux troupes qui attendent vos ordres. S’il n’en reste aucune, il termine le tour.'],
+      ['Villes', 'Le colon fonde des villes. Elles grandissent plus vite près d’un fleuve ou de la mer.', 'Entrez dans la ville et choisissez quoi construire.', 'Cliquez sur + pour affecter des travailleurs à un bâtiment : il rapporte davantage.'],
+      ['Richesse', 'Les ouvriers exploitent les ressources et tracent des routes. Ils savent aussi travailler seuls.', 'Reliez chaque ressource à une ville, par la route ou par la mer.', 'Vendez vos surplus aux autres peuples : c’est le commerce qui rapporte le plus d’or.'],
+      ['Gouvernement', ['Guerre', 'troupes et espions'], ['Finances', 'impôts et comptes'], ['Commerce', 'ressources et routes'], ['Travaux', 'merveilles et canaux'], ['Culte', 'foi et temples'], ['Science', 'que découvrir'], ['Diplomatie', 'paix, accords, alliances'], ['Chronique', 'vos objectifs']],
+      ['Bataille', 'En temps de guerre, faites un clic droit sur l’ennemi pour l’attaquer.', 'Donnez un ordre. Le chiffre indique vos chances de toucher.', 'Le terrain et le type de troupe comptent : les lances arrêtent la cavalerie.'],
+      ['Touches', ['Tour', 'terminer le tour', 'troupe suivante', 'passer cette troupe'], ['Troupes', 'explorer', 'fortifier', 'dormir', 'aller à…'], ['Colon et ouvrier', 'fonder une ville', 'route', 'travail automatique'], ['Carte', 'zoomer et dézoomer', 'se déplacer', 'votre capitale', 'fermer'], 'Entrée', 'Espace', '']]],
+    de: ['Spielanleitung', 'Weiter', 'Spielen', 'Zurück zum Spiel', 'Zivilopädie', '', 'Gespielt wird mit Symbolen; die Texte im Spiel sind auf Spanisch und Englisch.', [
+      ['Deine Aufgabe', 'Wähle auf der Karte ein Volk und eine Epoche.', 'Vollende die drei Kapitel seiner Geschichte. Mit dem dritten gewinnst du.', 'Das Buch der Chronik zeigt dir, was noch fehlt und wie du es schaffst.'],
+      ['Der Zug', 'Wähle eine Truppe mit der linken Maustaste.', 'Bestimme ihr Ziel mit der rechten Maustaste.', 'Der goldene Knopf führt dich zu Truppen, die auf Befehle warten. Wartet keine mehr, beendet er den Zug.'],
+      ['Städte', 'Siedler gründen Städte. An einem Fluss oder am Meer wachsen sie schneller.', 'Öffne die Stadt und wähle, was gebaut wird.', 'Klicke auf +, um einem Gebäude Arbeiter zu geben: So bringt es mehr ein.'],
+      ['Reichtum', 'Arbeiter erschließen Rohstoffe und bauen Straßen. Sie arbeiten auch selbstständig.', 'Verbinde jeden Rohstoff mit einer Stadt, über Land oder über See.', 'Verkaufe Überschüsse an andere Völker: Dieser Handel bringt das meiste Gold.'],
+      ['Regierung', ['Krieg', 'Truppen und Spione'], ['Finanzen', 'Steuern und Haushalt'], ['Handel', 'Rohstoffe und Routen'], ['Bauwerke', 'Weltwunder und Kanäle'], ['Religion', 'Glaube und Tempel'], ['Wissenschaft', 'was erforscht wird'], ['Diplomatie', 'Frieden, Verträge, Bündnisse'], ['Chronik', 'deine Ziele']],
+      ['Schlacht', 'Klicke im Krieg mit rechts auf den Feind, um anzugreifen.', 'Gib einen Befehl. Die Zahl ist deine Trefferchance.', 'Gelände und Truppentyp zählen: Speere halten Reiter auf.'],
+      ['Tasten', ['Zug', 'Zug beenden', 'nächste Truppe', 'Truppe überspringen'], ['Truppen', 'erkunden', 'verschanzen', 'schlafen', 'gehe zu …'], ['Siedler und Arbeiter', 'Stadt gründen', 'Straße', 'automatisch arbeiten'], ['Karte', 'hinein- und herauszoomen', 'bewegen', 'deine Hauptstadt', 'schließen'], 'Enter', 'Leertaste', '']]],
+    ru: ['Как играть', 'Далее', 'Играть', 'Вернуться в игру', 'Цивилопедия', '', 'Игра построена на значках; тексты в ней — на испанском и английском.', [
+      ['Ваша цель', 'Выберите на карте народ и эпоху.', 'Завершите три главы его истории. Третья глава приносит победу.', 'Книга Хроники подскажет, чего не хватает и как этого добиться.'],
+      ['Ход', 'Выберите отряд левой кнопкой мыши.', 'Укажите, куда ему идти, правой кнопкой.', 'Золотая кнопка ведёт к тем, кто ждёт приказа. Когда таких не осталось, она завершает ход.'],
+      ['Города', 'Поселенцы основывают города. У реки или моря города растут быстрее.', 'Войдите в город и выберите, что строить.', 'Нажмите +, чтобы дать зданию работников: так оно приносит больше.'],
+      ['Богатство', 'Рабочие добывают ресурсы и строят дороги. Они умеют трудиться и сами.', 'Соедините каждый ресурс с городом — дорогой или морем.', 'Продавайте излишки другим народам: такая торговля приносит больше всего золота.'],
+      ['Правление', ['Война', 'войска и шпионы'], ['Казна', 'налоги и счета'], ['Торговля', 'ресурсы и пути'], ['Стройки', 'чудеса и каналы'], ['Вера', 'религия и храмы'], ['Наука', 'что открывать'], ['Дипломатия', 'мир, сделки, союзы'], ['Хроника', 'ваши цели']],
+      ['Битва', 'На войне щёлкните по врагу правой кнопкой, чтобы атаковать.', 'Отдайте приказ. Число — это ваш шанс попасть.', 'Важны местность и род войск: копья останавливают конницу.'],
+      ['Клавиши', ['Ход', 'завершить ход', 'следующий отряд', 'пропустить отряд'], ['Отряды', 'разведка', 'укрепиться', 'спать', 'идти к…'], ['Поселенец и рабочий', 'основать город', 'дорога', 'работать самому'], ['Карта', 'приблизить и отдалить', 'двигать карту', 'ваша столица', 'закрыть'], 'Enter', 'Пробел', 'Буквенные клавиши работают в латинской раскладке.']]],
+    zh: ['游戏玩法', '下一页', '开始游戏', '返回游戏', '文明百科', '', '游戏主要靠图标操作，游戏内文字为西班牙语和英语。', [
+      ['你的目标', '在地图上选择一个民族和一个时代。', '完成其历史的三个章节，完成第三章即获胜。', '《编年史》会告诉你还差什么、该怎么做。'],
+      ['回合', '用鼠标左键选中一支部队。', '用鼠标右键指定它的目的地。', '金色按钮会带你找到等待命令的部队；全部安排完后，再按它就结束回合。'],
+      ['城市', '开拓者可以建立城市。靠近河流或海边的城市发展更快。', '进入城市，选择要建造什么。', '点击 + 为建筑分配工人，产出会更多。'],
+      ['财富', '工人开发资源、修筑道路，也可以自动工作。', '用道路或海路把每处资源与城市连接起来。', '把多余的资源卖给其他民族：对外贸易赚的金币最多。'],
+      ['治国', ['战争', '军队与间谍'], ['财政', '税收与收支'], ['贸易', '资源与商路'], ['工程', '奇观与运河'], ['信仰', '宗教与神庙'], ['科学', '研究什么'], ['外交', '和平、协议、结盟'], ['编年史', '你的目标']],
+      ['战斗', '处于战争时，右键点击敌人即可进攻。', '下达命令。数字是你的命中率。', '地形和兵种很重要：长矛克制骑兵。'],
+      ['快捷键', ['回合', '结束回合', '下一支部队', '跳过该部队'], ['部队', '探索', '驻防', '休眠', '前往……'], ['开拓者与工人', '建立城市', '修路', '自动工作'], ['地图', '放大与缩小', '移动地图', '你的首都', '关闭'], 'Enter', '空格', '使用字母键时，请切换到英文输入。']]],
+    ar: ['كيف تلعب', 'التالي', 'ابدأ اللعب', 'العودة إلى اللعبة', 'موسوعة الحضارات', '', 'تُلعب اللعبة بالأيقونات، ونصوصها بالإسبانية والإنجليزية.', [
+      ['هدفك', 'اختر على الخريطة شعبًا وعصرًا.', 'أكمل الفصول الثلاثة من تاريخه. بإكمال الفصل الثالث تفوز.', 'يخبرك كتاب الوقائع بما ينقصك وكيف تحققه.'],
+      ['الدور', 'اختر وحدة بالزر الأيسر للفأرة.', 'حدّد وجهتها بالزر الأيمن.', 'ينقلك الزر الذهبي إلى الوحدات التي تنتظر أوامرك. وإذا لم يبقَ منها شيء، أنهى الدور.'],
+      ['المدن', 'يؤسّس المستوطنون المدن. وتنمو أسرع قرب نهر أو بحر.', 'ادخل المدينة واختر ما تبنيه.', 'اضغط + لتوظيف عمال في مبنى، فيزداد إنتاجه.'],
+      ['الثروة', 'يستغل العمال الموارد ويشقّون الطرق، ويمكنهم العمل تلقائيًا.', 'اربط كل مورد بمدينة، برًّا أو بحرًا.', 'بِع الفائض للشعوب الأخرى، فهذه التجارة تجلب أكبر قدر من الذهب.'],
+      ['الحكم', ['الحرب', 'الجيوش والجواسيس'], ['المالية', 'الضرائب والحسابات'], ['التجارة', 'الموارد والطرق'], ['المشاريع', 'العجائب والقنوات'], ['العبادة', 'الإيمان والمعابد'], ['العلوم', 'ماذا تكتشف'], ['الدبلوماسية', 'السلام والاتفاقات والتحالفات'], ['الوقائع', 'أهدافك']],
+      ['المعركة', 'في الحرب، انقر العدو بالزر الأيمن لتهاجمه.', 'أصدر أمرًا. الرقم هو احتمال إصابتك للعدو.', 'للأرض ونوع الوحدة أثرهما: الرماح توقف الفرسان.'],
+      ['المفاتيح', ['الدور', 'إنهاء الدور', 'الوحدة التالية', 'تخطّي هذه الوحدة'], ['الوحدات', 'استكشاف', 'تحصين', 'نوم', 'اذهب إلى…'], ['المستوطن والعامل', 'تأسيس مدينة', 'طريق', 'عمل تلقائي'], ['الخريطة', 'تقريب وإبعاد', 'التحرك', 'عاصمتك', 'إغلاق'], 'Enter', 'المسافة', 'تعمل مفاتيح الحروف مع لوحة المفاتيح اللاتينية.']]]
+  };
+  window.__cjTextos = T;
+
+  // ---------- lengua: la elegida aquí; si no, la del navegador cuando es una de las cinco; si no, la del juego ----------
+  let leng = null;
+  function lengua() {
+    if (leng) return leng; let g = null; try { g = localStorage.getItem('imp.cj'); } catch (e) { }
+    if (T[g]) return leng = g;
+    const n = String(navigator.language || '').slice(0, 2).toLowerCase(); return leng = /^(fr|de|ru|zh|ar)$/.test(n) ? n : EN ? 'en' : 'es';
+  }
+  window.__cjNombre = () => (movil() ? T[EN ? 'en' : 'es'] : T[lengua()])[0];
+
+  // ---------- iconos ----------
+  const med = (u) => `<img class="kq-med" src="${u}" alt="">`, sv = (c, vb) => `<svg viewBox="${vb || '0 0 48 48'}" aria-hidden="true">${c}</svg>`;
+  const raton = (b) => sv(`<rect x="12" y="5" width="24" height="38" rx="12" fill="#00110c" stroke="#f3d88f" stroke-width="2.2"/><path d="${b ? 'M24 6.2h0c6.6 0 10.8 5 10.8 11V21H24z' : 'M24 6.2h0c-6.6 0-10.8 5-10.8 11V21H24z'}" fill="#ffe08a"/><path d="M12 21h24M24 6v15" stroke="#f3d88f" stroke-width="2.2"/>`);
+  const fin = `<span class="kq-fin">${sv('<path d="M18 20l20 16-20 16M34 20l20 16-20 16" fill="none" stroke="#1a1408" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>', '0 0 72 72')}</span>`;
+  const libro = () => { const b = document.querySelector('#btn-cron .ib-i'); return b && b.style.cssText.includes('data:image') ? '<span class="kq-med kq-lib"></span>' : sv('<path d="M24 12c-5-4-12-4-18-3v28c6-1 13-1 18 3 5-4 12-4 18-3V9c-6-1-13-1-18 3zM24 12v28" fill="none" stroke="#f3d88f" stroke-width="2.4" stroke-linejoin="round"/>'); };
+  const pueblo = '<span class="kq-pueblo"></span>', estrella = '<span class="kq-cap"><i>I</i><i>II</i><i>★</i></span>', mas = '<span class="kq-mas">+</span>', pct = '<span class="kq-pct">%</span>';
+  const G1 = 'img/', IC = [
+    () => [pueblo, estrella, libro()], () => [raton(0), raton(1), fin],
+    () => [med(G1 + '896fa51bda1a64e3.webp'), med(G1 + 'b8a43d7ceb02cf06.webp'), mas], () => [med(G1 + 'b8159f9425bcccdd.webp'), med(G1 + '398f846f9cd49985.webp'), med('arte/g_comercio.webp')],
+    () => [med(G1 + 'd432e5cbfab0c2f0.webp'), med(G1 + '3c3a695e6cc9bf66.webp'), med('arte/g_comercio.webp'), med(G1 + 'b5695f44a25cb1af.webp'), med('arte/i_culto.webp'), med(G1 + 'acea0bd4fa4d0f48.webp'), med('arte/i_dip.webp'), libro()],
+    () => [raton(1), pct, med(G1 + '807c838a0e98f45d.webp')]];
+  const TEC = [['INTRO', 'N', 'ESP'], ['P', 'F', 'S', 'G'], ['B', 'R', 'T'], [sv('<rect x="14" y="5" width="20" height="38" rx="10" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 13v8" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>'), '← ↑ ↓ →', 'H', 'Esc']];
+
+  // ---------- escenas: lámina, proporción, centro (%), y lo que se mueve encima ----------
+  const flecha = '<b class="kq-cur"><svg viewBox="0 0 24 30"><path d="M3 2l17 16h-8.4l4.8 9.2-4 2L7.600 19.800 3 24.500z" fill="#fff8e2" stroke="#1a1408" stroke-width="1.800" stroke-linejoin="round"/></svg><em></em></b>';
+  const fig = (n, w, h, cls) => `<b class="kq-fig ${cls || ''}" style="background-image:url(arte/an_${n}.webp);aspect-ratio:${w}/${h}"></b>`;
+  const ESC = [
+    { i: 'arte/cj_reto.webp', r: 1200 / 640, y: 40, h: '<b class="kq-on" style="left:25.200%;top:50.200%"></b><b class="kq-on" style="left:59.100%;top:48.400%"></b><b class="kq-on" style="left:97.400%;top:74%"></b>' + flecha, a: reto },
+    { i: 'arte/cj_turno.webp', r: 1500 / 768, y: 62, h: '<b class="kq-aro"></b><b class="kq-meta"></b>' + fig('mosquetero', 264, 249) + flecha, a: turno },
+    { i: 'arte/cj_ciudad.webp', r: 1300 / 720, y: 42, h: '<b class="kq-on" style="left:48.900%;top:52.600%"></b><b class="kq-on" style="left:37.300%;top:63.600%"></b><b class="kq-on" style="left:41.100%;top:45.300%"></b>' + flecha, a: ciudad },
+    { i: 'arte/cj_riqueza.webp', r: 1500 / 798, y: 34, h: fig('trirreme', 510, 256, 'kq-nave') + '<img class="kq-carro" src="arte/cv_carreta.webp" alt="">' + fig('obrero', 242, 277, 'kq-obr'), a: riqueza },
+    { i: 'arte/consejo_mesa.webp', r: 1.5, y: 34, h: '' },
+    { i: 'arte/cj_batalla.webp', r: 1478 / 778, y: 0, h: '<b class="kq-on" style="left:42.200%;top:12%"></b>' + flecha, a: batalla },
+    { i: 'arte/cj_reto.webp', r: 1200 / 640, y: 50, h: '' }];
+  const quieto = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let an = [];
+  const anima = (el, k, o) => { const a = el.animate(k, Object.assign({ iterations: Infinity, easing: 'linear' }, o)); an.push(a); return a; };
+  const q = (s) => document.querySelector('#modal-box.kq .kq-lam ' + s);
+  /* paso: fotogramas [k, ms…] de la tira de 8 */
+  const tira = (el, fs, ms, d) => anima(el, fs.map((k, i) => ({ backgroundPositionX: k / 7 * 100 + '%', offset: i / fs.length, easing: 'step-end' })).concat([{ backgroundPositionX: fs[0] / 7 * 100 + '%', offset: 1 }]), { duration: ms, delay: d || 0 });
+  /* el puntero va de punto en punto; pts: [t 0-1, x%, y%, botón apretado (0 izq, 1 dcho)] */
+  function puntero(pts, ms) {
+    const c = q('.kq-cur'), e = c.querySelector('em'), K = [], P = [];
+    pts.forEach(([t, x, y, b]) => { K.push({ offset: t, left: x + '%', top: y + '%', easing: 'ease-in-out' }); if (b != null) { P.push([t, b]); } });
+    c.style.left = pts[0][1] + '%'; c.style.top = pts[0][2] + '%'; e.innerHTML = raton(P[0][1]) + (P.length > 1 ? raton(P[1][1]) : ''); if (quieto()) return;
+    anima(c, K, { duration: ms });
+    [...e.children].forEach((s, i) => { const t = P[i][0]; anima(s, [{ offset: 0, opacity: 0, transform: 'scale(.7)' }, { offset: Math.max(0, t - .05), opacity: 0, transform: 'scale(.7)' }, { offset: t, opacity: 1, transform: 'scale(1.150)' }, { offset: Math.min(1, t + .11), opacity: 1, transform: 'none' }, { offset: Math.min(1, t + .15), opacity: 0, transform: 'none' }, { offset: 1, opacity: 0 }], { duration: ms }); });
+  }
+  function reto() { puntero([[0, 45, 70], [.3, 26, 52], [.36, 26, 52, 0], [.62, 26, 52], [1, 45, 70]], 6000); }
+  function turno() {
+    const f = q('.kq-fig'), a = q('.kq-aro'), m = q('.kq-meta'), A = [36, 67], B = [59, 76], ms = 8000;
+    f.style.left = A[0] + '%'; f.style.top = A[1] + '%'; a.style.left = A[0] + '%'; a.style.top = A[1] + '%'; m.style.left = B[0] + '%'; m.style.top = B[1] + '%'; f.style.backgroundPositionX = 4 / 7 * 100 + '%';
+    puntero([[0, 48, 88], [.1, A[0] + .6, A[1] - 4], [.14, A[0] + .6, A[1] - 4, 0], [.24, A[0] + .6, A[1] - 4], [.35, B[0], B[1]], [.38, B[0], B[1], 1], [.55, B[0], B[1]], [.7, 66, 90], [1, 48, 88]], ms);
+    if (quieto()) return;
+    const v = (x, y, t, o, e) => ({ left: x + '%', top: y + '%', offset: t, opacity: o, easing: e || 'linear' });
+    anima(f, [v(...A, 0, 1), v(...A, .4, 1), v(...B, .8, 1), v(...B, .95, 1), v(...B, .97, 0), v(...A, .975, 0), v(...A, 1, 1)], { duration: ms });
+    anima(a, [v(...A, 0, 0), v(...A, .13, 0), v(...A, .15, 1), v(...A, .4, 1), v(...B, .8, 1), v(...B, .95, 1), v(...B, .97, 0), v(...B, 1, 0)], { duration: ms });
+    anima(m, [{ offset: 0, opacity: 0 }, { offset: .37, opacity: 0 }, { offset: .39, opacity: 1 }, { offset: .78, opacity: 1 }, { offset: .81, opacity: 0 }, { offset: 1, opacity: 0 }], { duration: ms });
+    const K = [{ offset: 0, backgroundPositionX: 4 / 7 * 100 + '%', easing: 'step-end' }]; for (let i = 0; i < 16; i++) K.push({ offset: .4 + i * .025, backgroundPositionX: (i % 4) / 7 * 100 + '%', easing: 'step-end' }); K.push({ offset: .8, backgroundPositionX: 4 / 7 * 100 + '%', easing: 'step-end' }, { offset: 1, backgroundPositionX: 4 / 7 * 100 + '%' }); anima(f, K, { duration: ms });
+  }
+  function ciudad() { puntero([[0, 62, 74], [.3, 49, 53.5], [.36, 49, 53.5, 0], [.65, 49, 53.5], [1, 62, 74]], 6000); }
+  function riqueza() {
+    const n = q('.kq-nave'), c = q('.kq-carro'), o = q('.kq-obr'); n.style.left = '66%'; n.style.top = '49%'; c.style.left = '26%'; c.style.top = '24%'; o.style.left = '46.500%'; o.style.top = '28%'; o.style.backgroundPositionX = 5 / 7 * 100 + '%'; if (quieto()) return;
+    tira(o, [5, 5, 5, 6, 6, 7], 1500); tira(n, [0, 1, 2, 3], 900);
+    anima(n, [{ left: '88%', top: '60%', opacity: 0, offset: 0 }, { left: '85%', top: '58.500%', opacity: 1, offset: .06 }, { left: '52%', top: '43%', opacity: 1, offset: .92 }, { left: '50%', top: '42%', opacity: 0, offset: 1 }], { duration: 15000 });
+    anima(c, [{ left: '21.500%', top: '17.500%', opacity: 0, offset: 0 }, { left: '22%', top: '18%', opacity: 1, offset: .06 }, { left: '30%', top: '31%', opacity: 1, offset: .92 }, { left: '30.500%', top: '32%', opacity: 0, offset: 1 }], { duration: 13000 });
+  }
+  function batalla() { puntero([[0, 54, 44], [.3, 42.5, 13], [.36, 42.5, 13, 0], [.7, 42.5, 13], [1, 54, 44]], 6000); }
+
+  // ---------- pantalla ----------
+  let cap = 0, abierta = false;
+  const enJuego = () => !!(typeof G !== 'undefined' && G && G.started && G.human >= 0) && !$i('ini');
+  const caja = () => $i('modal-box');
+  function cuerpo() {
+    const t = T[lengua()], c = t[7][cap], ic = IC[cap] && IC[cap]();
+    if (cap === 6) {
+      const n = (k) => (k === 'INTRO' ? c[5] : k === 'ESP' ? c[6] : k);
+      return `<div class="kq-tec">${TEC.map((g, i) => `<section><h3>${c[i + 1][0]}</h3>${g.map((k, j) => `<div><kbd dir="ltr">${n(k)}</kbd><span>${c[i + 1][j + 1]}</span></div>`).join('')}</section>`).join('')}</div>${c[7] ? `<p class="kq-nota">${c[7]}</p>` : ''}`;
+    }
+    if (cap === 4) return `<div class="kq-gob">${c.slice(1).map((p, i) => `<div>${ic[i]}<p><b>${p[0]}</b>${p[1]}</p></div>`).join('')}</div>`;
+    return `<ol class="kq-pts">${c.slice(1).map((p, i) => `<li><span class="kq-ic">${ic[i]}</span><p>${p}</p></li>`).join('')}</ol>`;
+  }
+  function pinta(primera) {
+    const b = caja(), z = $i('mz'), L = lengua(), t = T[L], rtl = L === 'ar'; if (!b || !z) return;
+    an.forEach((a) => a.cancel()); an = [];
+    const r = z.querySelector('.kq-r'); r.lang = L === 'zh' ? 'zh-Hans' : L; r.dir = rtl ? 'rtl' : 'ltr';
+    const foco = document.activeElement && r.contains(document.activeElement) ? document.activeElement.dataset : null, f = foco && (foco.c != null ? `[data-c="${foco.c}"]` : foco.l ? `[data-l="${foco.l}"]` : foco.v ? `[data-v="${foco.v}"]` : null);
+    r.querySelector('h2').textContent = t[0];
+    r.querySelector('.kq-nav').innerHTML = t[7].map((c, i) => `<button data-c="${i}"${i === cap ? ' class="on" aria-current="step"' : ''}>${c[0]}</button>`).join('');
+    r.querySelector('.kq-len').innerHTML = LENG.map(([k, n]) => `<button data-l="${k}" lang="${k === 'zh' ? 'zh-Hans' : k}"${k === L ? ' class="on" aria-current="true"' : ''}>${n}</button>`).join('');
+    r.querySelector('.kq-av').textContent = t[6];
+    const pie = r.querySelector('.kq-pie'); pie.innerHTML = enJuego() ? `<button data-v="p">${t[4]}</button>${t[5] && window.__guiaYa ? `<button data-v="g">${t[5]}</button>` : ''}` : '';
+    const E = ESC[cap], e = r.querySelector('.kq-esc');
+    if (e.dataset.i !== String(cap)) { e.dataset.i = cap; const v = e.querySelector('.kq-lam'), n = document.createElement('div'); n.className = 'kq-lam'; n.style.cssText = `--r:${E.r};--y:${E.y}`; n.dir = 'ltr'; n.innerHTML = `<img class="kq-img" src="${E.i}" alt="">${E.h}`; e.appendChild(n); if (v) { if (quieto() || primera) v.remove(); else { v.classList.add('va'); setTimeout(() => v.remove(), 420); } } e.classList.toggle('osc', cap === 6); }
+    if (E.a) try { const l = [...e.querySelectorAll('.kq-lam')]; l.slice(0, -1).forEach((x) => x.remove()); E.a(); } catch (er) { console.error('[como] escena', er); }
+    const x = r.querySelector('.kq-txt'); x.innerHTML = `<h3 class="kq-t">${t[7][cap][0]}</h3>${cuerpo()}`;
+    x.querySelectorAll('.kq-lib').forEach((o) => { o.style.backgroundImage = getComputedStyle(document.querySelector('#btn-cron .ib-i')).getPropertyValue('--g'); });
+    const ult = cap === 6, s = r.querySelector('.kq-sig'); s.textContent = ult ? enJuego() ? t[3] : t[2] : t[1]; s.classList.toggle('ult', ult);
+    const cie = r.querySelector('.kq-x'); cie.setAttribute('aria-label', enJuego() ? t[3] : t[2]);
+    if (f) { const o = r.querySelector(f); if (o) o.focus({ preventScroll: true }); }
+  }
+  const va = (i) => { if (i < 0 || i > 6 || i === cap) return; cap = i; sfx('click'); pinta(); };
+  const cierra = () => { const b = $i('m-close'); if (b) b.click(); };
+  function abre(i) {
+    cap = i >= 0 && i < 7 ? i : 0; abierta = false;
+    showModal(`<div class="kq-r"><aside><h2></h2><nav class="kq-nav"></nav><div class="kq-aj"><div class="kq-pie"></div><p class="kq-av"></p><div class="kq-len"></div></div></aside><main><div class="kq-esc"></div><div class="kq-txt"></div><button class="kq-sig" data-v="s"></button></main><button class="kq-x" id="m-close">✕</button></div>`, () => {
+      const r = $i('mz').querySelector('.kq-r'); $i('m-close').onclick = () => { closeModal(); if (enJuego()) { refreshPanel(); UI.dirty = true; } };
+      r.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b || b.id === 'm-close') return; const d = b.dataset;
+        if (d.c != null) va(+d.c); else if (d.l) { leng = d.l; try { localStorage.setItem('imp.cj', d.l); } catch (er) { } sfx('click'); pinta(); }
+        else if (d.v === 's') { if (cap === 6) cierra(); else va(cap + 1); } else if (d.v === 'p') { closeModal(); showPedia('nov'); } else if (d.v === 'g') __guiaYa();
+      });
+    }, true);
+    const m = $i('modal'), b = caja(); m.style.background = 'none'; b.classList.add('kq'); document.body.classList.add('kq-on'); abierta = true; fitModal(); pinta(true);
+  }
+  const quita = () => { abierta = false; an.forEach((a) => a.cancel()); an = []; const b = caja(); if (b) b.classList.remove('kq'); document.body.classList.remove('kq-on'); };
+  const _f = fitModal; fitModal = function () { const b = caja(); if (!b || !b.classList.contains('kq')) return _f.apply(this, arguments); const z = $i('mz'); b.removeAttribute('style'); if (z) { z.style.zoom = 1; z.style.width = ''; } };
+  /* zona de clic de 44 px en la Civilopedia, sea cual sea el zoom con que se ajusta la ventana */
+  const _fp = fitModal; fitModal = function () { const r = _fp.apply(this, arguments), z = $i('mz'); if (z && z.querySelector('.pedia') && !movil()) { z.style.setProperty('--kz', parseFloat(z.style.zoom) || 1); } return r; };
+  const _c = closeModal; closeModal = function () { const era = document.body.classList.contains('kq-on'), r = _c.apply(this, arguments); if (era) { quita(); document.querySelectorAll('body>.mov-ghost').forEach((g) => g.remove()); } return r; };
+  const _s = showModal; showModal = function () { if (document.body.classList.contains('kq-on')) quita(); return _s.apply(this, arguments); };
+  addEventListener('keydown', (e) => {
+    if (!abierta || e.ctrlKey || e.metaKey || e.altKey) return; const d = lengua() === 'ar' ? -1 : 1, k = e.key;
+    if (k === 'Tab' || /^F\d+$/.test(k) || (k === 'Enter' || k === ' ') && document.activeElement && document.activeElement.closest('.kq-r button')) { e.stopImmediatePropagation(); return; }
+    e.stopImmediatePropagation(); if (k === 'Escape') cierra(); else if (k === 'ArrowRight') va(cap + d); else if (k === 'ArrowLeft') va(cap - d); else if (k === 'ArrowDown') va(cap + 1); else if (k === 'ArrowUp') va(cap - 1); else if (k === 'Enter' || k === ' ') { if (cap === 6) cierra(); else va(cap + 1); } else return; e.preventDefault();
+  }, true);
+  const _h = showHelp; showHelp = function (i) { if (movil()) return _h.apply(this, arguments); abre(typeof i === 'number' ? i : 0); };
+
+  // ---------- Civilopedia: la misma guía en tarjetas; lo que contaba la página antigua pasa a «Reglas al detalle» ----------
+  const P = (k) => typeof PEDIA !== 'undefined' && PEDIA.find((p) => p[0] === k), pi = P('intro'), pn = P('nov'), pc = P('ctrl');
+  if (pi && pn && pc) PEDIA.splice(PEDIA.indexOf(pc), 1);   // las teclas ya están en «Teclas»; las que no, en «Reglas al detalle» (en móvil, en la portada)
+  if (pi) { const v = pi[2]; pi[2] = () => (movil() ? v() + (pc ? pc[2]() : '') : `<div class="kq-tar">${T[EN ? 'en' : 'es'][7].map((c, i) => `<button data-kq="${i}">${i === 6 ? '<i class="kq-tk"><kbd>N</kbd><kbd>B</kbd><kbd>↵</kbd></i>' : `<i style="background-image:url(${ESC[i].i})"></i>`}<b>${c[0]}</b></button>`).join('')}</div>`); }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-kq]'); if (b) { sfx('click'); closeModal(); showHelp(+b.dataset.kq); } });
+  if (pn) { const v = pn[2]; pn[1] = EN ? 'Rules in detail' : 'Reglas al detalle'; pn[2] = () => `<ul><li><b>Turns and dates:</b> until 1492 a turn is several years; from 1492 it is a quarter. A game starts with the map that was known at the time (in 1492, the Old World; the Americas are yet to be discovered) and you only see what your units and cities can reach.</li><li><b>Moving and founding:</b> click a unit and right-click the destination. The Settler founds cities (B); the Worker builds roads (R), mines and irrigation, or works on its own (T). When you start in advanced eras you already have roads and, with the railroad, tracks between your cities.</li><li><b>Cities:</b> tap a city to see its view. The pencil next to the name renames it and "Cities" jumps to another one showing its production and queue. If you produce a unit, the city keeps producing the same one until you change it.</li><li><b>Ministries:</b> War (reports and spies, only on civilizations you know), Treasury (taxes), Trade adviser (resources and agreements), Exploration and Colonies, Works, Worship, Science and Diplomacy. Each adviser proposes actions with a button.</li><li><b>Resources:</b> luxuries give contentment and gold; strategic ones allow units and buildings. They must be exploited with a post or mine and linked to your cities by road or by sea. Trade between your own cities yields little; foreign trade, more.</li><li><b>Sea and currents:</b> currents and winds divert and sink ships until steam; the route map shows them as continuous lines. Expeditions are funded from Exploration, open safe routes and give rewards in gold, science or knowledge.</li><li><b>Poles:</b> tap the north or south pole of the mini-globe to see the Arctic or Antarctica from above. You can give orders and explore from that view, and the Drake Passage and the Bering Strait allow crossing between oceans.</li><li><b>Great works:</b> wonders, canals, tunnels and bridges are commissioned in Works. They cost a lot and require a large city, but give lasting rewards and adorn your palace.</li><li><b>Palace:</b> trophies, paintings and gardens according to your reign. The gardens only show the plants of resources you already own and grow with years of contentment, not overnight.</li><li><b>Combat:</b> only at war. When attacking, hover over the enemy: the status bar shows your chance of victory. Terrain, walls, fortifying, veterancy level, spearmen against cavalry (+50 %) and encirclement all count: each of your units next to the target adds 8 % (up to 32 %). Ships, artillery and aircraft bombard without taking damage but cannot finish off.</li><li><b>Religion and culture:</b> you choose the state faith; each city's name carries the icon of its majority faith. Expeditions, embassies and writing spread knowledge and influence.</li></ul>` + v().replace(/<p>.*?<\/p>/, '') + (pc ? pc[2]() : ''); }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  body.kq-on :is(#imp-lang,#dec-mis,#guia,#guia-pill,#exp-toasts){display:none!important}body.kq-on #modal{background:#00110c!important;backdrop-filter:none!important}
+  #modal-box.kq{position:fixed!important;inset:0!important;width:100vw!important;max-width:none!important;height:100vh!important;max-height:none!important;margin:0!important;padding:0!important;box-sizing:border-box;background:#07130f!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important;transform:none!important;color:#f3e4c4}
+  #modal-box.kq::before,#modal-box.kq::after,#modal-box.kq h2::before,#modal-box.kq h2::after,#modal-box.kq h3::before,#modal-box.kq h3::after{display:none!important}#modal-box.kq #mz{height:100%;padding:0!important}
+  .kq-r{--l:Georgia,"Times New Roman",serif;position:absolute;inset:0;display:grid;grid-template-columns:clamp(304px,23vw,430px) minmax(0,1fr);font-family:var(--l)}
+  .kq-r:lang(zh){--l:Georgia,"Songti SC","Noto Serif SC","Source Han Serif SC","Microsoft YaHei","PingFang SC","WenQuanYi Zen Hei",serif}.kq-r:lang(ar){--l:"Noto Naskh Arabic","Geeza Pro","Segoe UI","Traditional Arabic",Tahoma,"DejaVu Sans",serif}
+  #modal-box.kq .kq-r button{font-family:inherit;text-transform:none;letter-spacing:0;color:inherit;background:none;border:0;cursor:pointer;min-height:0;box-shadow:none}#modal-box.kq .kq-r button:focus-visible{outline:2px solid #f3d88f;outline-offset:2px}
+  .kq-r aside{display:flex;flex-direction:column;min-height:0;padding:clamp(14px,4.500vh,58px) clamp(26px,2.200vw,34px) 10px;border-inline-end:1px solid #8f7b45;overflow:auto;scrollbar-width:thin;scrollbar-color:#5b4f30 transparent}
+  #modal-box.kq h2{font:400 clamp(28px,2.300vw,42px)/1.200 var(--l)!important;font-variant:normal!important;letter-spacing:0!important;text-transform:none!important;color:#fbeccb!important;border:0!important;background:none!important;margin:0 0 clamp(6px,2.400vh,34px)!important;padding:0!important;text-align:start}
+  .kq-nav{position:relative;display:flex;flex-direction:column}.kq-nav::before{content:"";position:absolute;inset-inline-start:8px;top:22px;bottom:22px;width:2px;background:#e0281f}
+  #modal-box.kq .kq-nav button{position:relative;text-align:start;font-size:clamp(18px,1.350vw,24px);line-height:1.300;min-height:44px;padding:clamp(4px,1.200vh,12px) 0;padding-inline-start:32px;color:#c9bb95;transition:color .15s}
+  .kq-nav button::before{content:"";position:absolute;inset-inline-start:3px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#e0281f;box-shadow:0 0 0 3px #07130f;transition:background .2s,box-shadow .2s,transform .2s}
+  #modal-box.kq .kq-nav button:hover,#modal-box.kq .kq-nav .on{color:#fff1cd}.kq-nav .on::before{background:#ffe9b0!important;box-shadow:0 0 0 2px #e0281f,0 0 16px #ffdf8f!important;transform:scale(1.150)}
+  .kq-aj{margin-top:auto;padding-top:8px}.kq-pie{display:flex;flex-wrap:wrap;gap:2px 20px}#modal-box.kq .kq-pie button{font-size:16px;min-height:44px;padding:0;color:#f3d88f}.kq-av{font-size:14px;line-height:1.450;color:#a99d7d;margin:0 0 8px}.kq-av:empty{display:none}
+  .kq-len{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding-top:4px;border-top:1px solid #8f7b4555;direction:ltr;font-family:Georgia,"Microsoft YaHei","PingFang SC","Segoe UI",serif}#modal-box.kq .kq-len button{font-size:16px;line-height:1.500;min-width:44px;min-height:44px;padding:0;color:#c9bb95;text-decoration:underline 2px transparent;text-underline-offset:7px}#modal-box.kq .kq-len button:hover{color:#fff1cd}#modal-box.kq .kq-len .on{color:#ffe9b0;text-decoration-color:#e0281f}
+  .kq-r main{position:relative;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .kq-esc{position:relative;flex:1 1 0;min-height:0;overflow:hidden;container-type:size;background:#00110c}.kq-esc::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 72%,#07130f);z-index:3}
+  .kq-lam{position:absolute;aspect-ratio:var(--r);width:max(100cqw,calc(100cqh*var(--r)));left:50%;top:calc((100cqh - max(100cqh,calc(100cqw/var(--r))))*var(--y)/100);transform:translateX(-50%);animation:kqE .4s}.kq-lam.va{animation:none;opacity:0;transition:opacity .4s;z-index:1}@keyframes kqE{from{opacity:0}}
+  .kq-img{position:absolute;inset:0;width:100%;height:100%;display:block}.kq-esc.osc .kq-img{opacity:.2}
+  .kq-lam b{position:absolute;z-index:1}.kq-cur{width:0;height:0;z-index:4!important}.kq-cur>svg{position:absolute;width:26px;height:32px;filter:drop-shadow(0 2px 4px #000c)}.kq-cur em{position:absolute;left:24px;top:16px;width:38px;height:38px}.kq-cur em svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 2px 5px #000)}.kq-cur em svg+svg{opacity:0}
+  .kq-on{width:0;height:0}.kq-on::before{content:"";position:absolute;inset:-15px;border:2px solid #ffe9b0;border-radius:50%;animation:kqO 2.400s ease-out infinite}@keyframes kqO{from{transform:scale(.5);opacity:1}to{transform:scale(1.700);opacity:0}}
+  .kq-fig{width:7.200%;background-size:800% 100%;background-repeat:no-repeat;transform:translate(-50%,-97%);filter:drop-shadow(0 3px 3px #0007)}.kq-nave{width:12%;transform:translate(-50%,-90%) scaleX(-1)!important;filter:none}.kq-obr{width:4.600%}.kq-carro{position:absolute;width:6.400%;transform:translate(-50%,-90%);z-index:2}
+  .kq-aro{width:6%;aspect-ratio:2.600;border:3px solid #ffe08a;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 12px #ffdf8f99}.kq-meta{width:4.400%;aspect-ratio:2.400;border:3px dashed #fff3d0;border-radius:50%;transform:translate(-50%,-50%)}
+  .kq-txt{flex:none;box-sizing:border-box;height:clamp(274px,36vh,340px);padding:0 clamp(28px,3vw,60px) 0;position:relative;z-index:4;margin-top:-34px;overflow:visible}
+  #modal-box.kq .kq-t{font:400 clamp(26px,2.200vw,40px)/1.200 var(--l)!important;letter-spacing:0!important;text-transform:none!important;font-variant:normal!important;color:#fbeccb!important;margin:0 0 clamp(8px,1.800vh,18px)!important;padding:0!important;border:0!important;text-align:start;text-shadow:0 2px 10px #000,0 0 4px #000}
+  .kq-pts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,2.200vw,42px)}.kq-pts li{display:flex;gap:14px;align-items:flex-start;margin:0}.kq-pts p{margin:0;font-size:clamp(17px,1.250vw,22px);line-height:1.450;color:#efe2c0;text-wrap:pretty}
+  .kq-ic{flex:0 0 46px;height:46px;display:grid;place-items:center}.kq-ic svg{width:46px;height:46px}.kq-med{width:46px;height:46px;border-radius:50%;object-fit:contain;display:block}.kq-lib{background:50% 50%/contain no-repeat}
+  .kq-fin{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 28%,#ffe9a8,#dca53f 62%,#8d6620);box-shadow:0 0 0 2px #fff0b8,0 3px 8px #000}.kq-fin svg{width:30px!important;height:30px!important}
+  .kq-pueblo{width:18px;height:18px;border-radius:50%;background:#d3262b;border:2px solid #ffe9b0;box-shadow:0 0 0 4px #00110c,0 0 16px #ffdf8f}.kq-mas,.kq-pct{min-width:36px;height:36px;box-sizing:border-box;border-radius:18px;border:1.500px solid #c9a54e;background:#101215;color:#ffdc73;font:700 25px/33px Arial,sans-serif;text-align:center}.kq-pct{border-radius:5px;font-size:20px;color:#fff1cd}
+  .kq-cap{display:flex;flex-direction:row;gap:3px;direction:ltr;position:relative;margin:0 -10px}.kq-cap::before{content:"";position:absolute;left:4px;right:4px;top:50%;height:2px;background:#e0281f}.kq-cap i{position:relative;box-sizing:border-box;font:400 11px/16px Georgia,serif;width:18px;height:18px;text-align:center;border-radius:50%;background:#07130f;border:1px solid #e0281f;color:#ffe9b0}.kq-cap i:last-child{background:#ffe9b0;color:#8a1510}
+  .kq-gob{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.900vh,22px) 22px;padding-inline-end:0}.kq-gob>div{display:flex;gap:12px;align-items:center}.kq-gob .kq-med,.kq-gob>div>svg{flex:0 0 42px;width:42px;height:42px}.kq-gob p{margin:0;font-size:clamp(15px,1.080vw,19px);line-height:1.300;color:#c9bb95}.kq-gob b{display:block;font-weight:400;font-size:1.180em;color:#fff1cd}
+  .kq-esc.osc~.kq-txt{position:absolute;inset:0;height:auto;margin:0;padding-top:clamp(22px,5.500vh,58px)}.kq-tec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,4.200vh,46px) clamp(30px,4vw,80px);max-width:1080px;margin-top:clamp(10px,2.500vh,30px)}
+  #modal-box.kq .kq-tec h3{font:400 clamp(18px,1.350vw,24px)/1.300 var(--l)!important;letter-spacing:0!important;text-transform:none!important;font-variant:normal!important;color:#f3d88f!important;border:0!important;border-bottom:1px solid #8f7b4555!important;margin:0 0 10px!important;padding:0 0 6px!important;text-align:start}.kq-tec section>div{display:grid;grid-template-columns:118px 1fr;gap:16px;align-items:center;font-size:clamp(17px,1.200vw,21px);line-height:1.300;margin:0 0 9px;color:#efe2c0}
+  .kq-tec kbd{justify-self:start;box-sizing:border-box;min-width:38px;height:36px;padding:0 11px;display:inline-grid;place-items:center;font:600 16px/1 Georgia,"Segoe UI","Microsoft YaHei",serif;white-space:nowrap;color:#1b1206;background:linear-gradient(#fff3d0,#dcc791);border:0;border-radius:5px;box-shadow:0 3px 0 #8f7b45,0 5px 9px #0009}.kq-tec kbd svg{width:22px;height:22px}.kq-nota{font-size:16px;color:#c9bb95;margin:14px 0 0}
+  #modal-box.kq .kq-r button.kq-sig{position:absolute;inset-inline-end:clamp(28px,3vw,60px);bottom:18px;z-index:6;min-width:160px;min-height:46px;padding:9px 26px;font-size:19px;line-height:1.300;color:#1b1206;background:linear-gradient(#f8dd97,#d5a645);border-radius:3px;box-shadow:0 4px 18px #0009}#modal-box.kq .kq-r button.kq-sig:hover{background:linear-gradient(#ffeab4,#e2b554)}
+  #modal-box.kq .kq-r button.kq-x{position:absolute;inset-inline-end:16px;top:16px;z-index:7;width:44px;height:44px;padding:0;border-radius:50%;background:#00110cd0;font-size:18px;line-height:44px;color:#fff1cd}#modal-box.kq .kq-r button.kq-x:hover{background:#00110c}
+  body:not(.movil) .pedia{grid-template-columns:auto minmax(0,1fr)}body:not(.movil) .pd-side{display:grid;grid-template-columns:repeat(2,154px);align-content:start;gap:0 6px}body:not(.movil) .pd-side h3{grid-column:1/-1}body:not(.movil) .pd-nav{min-height:calc(44px/var(--kz,1))}body:not(.movil) #mz:has(.pedia) #m-close{min-height:calc(44px/var(--kz,1))!important}
+  .kq-tar{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;margin-top:8px}#modal-box .kq-tar button{padding:0;background:#0d1a15;border:1px solid #8f7b45;border-radius:3px;cursor:pointer;color:#fbeccb;text-align:start;overflow:hidden}.kq-tar i{display:block;aspect-ratio:1.900;background:#00110c 50% 50%/cover;transition:filter .2s;filter:brightness(.86)}.kq-tar .kq-tk{display:flex;align-items:center;justify-content:center;gap:10px}.kq-tk kbd{font:600 20px/38px Georgia,serif;min-width:38px;text-align:center;color:#1b1206;background:linear-gradient(#fff3d0,#dcc791);border:0;padding:0;border-radius:5px;box-shadow:0 3px 0 #8f7b45}.kq-tar button:hover i{filter:none}.kq-tar b{display:block;font:400 18px/1.200 Georgia,serif;padding:9px 12px 11px}
+  @media (max-height:640px){.kq-txt{height:256px}.kq-pts p{font-size:16px}}
+  @media (prefers-reduced-motion:reduce){.kq-lam,.kq-on::before{animation:none}}`;
+  document.head.appendChild(css);
+})();
+/* [/como] */
 /* [laminas_menu] Láminas del menú de producción (Hugo, 26-dic: «siguen ampliándose y encogiéndose las láminas al clicar una, y salen aún cabezas cortadas»). ES/EN, solo ordenador.
    Cada clic rehace la vista, y cada lámina se pintaba primero ampliada y un instante después encuadrada: se veía crecer y encoger.
    Ahora se pintan una sola vez, ya encuadradas, y el encuadre de cada una está elegido a mano: la cabeza o la figura, entera y por encima del rótulo.
@@ -52783,7 +53668,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   const movil = () => document.body.classList.contains('movil');
 
   // ---------- suelo guardado: volver a una ciudad, o abrirla otro turno sin cambios en su tierra, no lo pinta otra vez
-  const SUELOS = new Map(), TOPE = 6; let de = null, listas = null;
+  const SUELOS = new Map(), TOPE = 3; let de = null, listas = null;
   const nombres = () => Object.keys(G).filter(k => G[k] && G[k].BYTES_PER_ELEMENT && G[k].length === MAP_W * MAP_H && k !== 'explored' && k !== 'visible' && k !== 'tileCity' && !/Work$/.test(k));
   window.__cvSello = c => {
     if (de !== G) { de = G; SUELOS.clear(); listas = null; } if (!listas) listas = nombres();
@@ -52836,6 +53721,18 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     Object.assign(sob.style, { display: 'block', left: pc(x, cv.width), top: pc(y, cv.height), width: pc(w, cv.width), height: pc(h, cv.height) }); g.setTransform(q, 0, 0, q, -x, -y); return g;
   };
 
+  // ---------- la primera vez que se abre una ciudad: el suelo sale al momento y, en cuanto se ha visto, llegan fundidos árboles, montes y recursos
+  let soloSuelo = 0; const calla = fn => function () { if (!soloSuelo) return fn.apply(this, arguments); };
+  drawTerrainDeco = calla(drawTerrainDeco); drawHazards = calla(drawHazards); drawMapResources = calla(drawMapResources); drawDamageMarks = calla(drawDamageMarks);
+  window.__cvPronto = c => {
+    if (movil() || document.hidden) return null; const e = window.__cvE; let t; soloSuelo = 1; try { t = cvIsoTexture(c); } finally { soloSuelo = 0; window.__cvE = e; } if (!t) return null;
+    const sigue = () => {
+      if (!_isoTex || _isoTex.cv !== t || UI.cvCity !== c || !document.querySelector('#modal:not(.hidden) #cv-iso')) { if (_isoTex && _isoTex.cv === t) _isoTex = null; return; }
+      try { const n = cvIsoTexture(c); window.__cvE = e; if (n) { _isoTex = { id: _isoTex.id, cv: n }; startIsoScene(c, __cH(c.owner)); } } catch (x) { window.__cvE = e; console.error('[ciudad_fluida]', x); }
+    };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(sigue, 0))); return t;
+  };
+
   // ---------- Comercio, Diplomacia, Libro…: el mapa de detrás solo se pinta al abrir y cuando se mueve la cámara, pasa el turno o cambia la pantalla
   let vis = '', visT = 0;
   window.__ventana = () => {
@@ -52848,7 +53745,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     const D = window.__cvDesv = new Map(); if (!mine || !window.__cvPuestoAncho) return;
     const R = items.filter(it => it.sl).map(it => ({ it, R: cvSprRect(it.key, it.sl.x, it.sl.y) })).filter(o => o.R), P = [], pisa = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
     const cuerpo = r => [r.x + r.w * .1, r.y + r.h * .12, r.x + r.w * .9, r.y + r.h * .96];
-    const O = (CV.obras || []).map(o => { const im = WON_IMG(o.obra); if (!im) return null; const k = im.naturalHeight / im.naturalWidth, w = CVTW * Math.min(1.25, 1.35 / k), y = o.sl.y + CVTH * .42; return [o.sl.x - w / 2, y - w * k, o.sl.x + w / 2, y]; }).filter(Boolean);
+    const O = (CV.obras || []).map(o => { const r = __cvObraCaja(o); return r && [r.x + r.w * r.q.x0, r.y + r.h * r.q.y0, r.x + r.w * r.q.x1, r.y + r.h * r.q.y1]; }).filter(Boolean);
     for (const { it, R: r } of R) { if (!(it.fr >= 1 && STAFF[it.key])) continue; const w = __cvPuestoAncho(it.key) / 2 + 1, x = r.x + r.w * .5, y = r.y + r.h + 4; let mejor = null;
       for (const dy of [0, -5, -10, -15, -20, 5, -27, -34, -41]) for (const dx of [0, 7, -7, 14, -14, 21, -21, 28, -28, 35, -35, 43, -43]) { const c = [x + dx - w, y + dy - 12, x + dx + w, y + dy + 12]; let n = Math.abs(dx) * 3 + Math.abs(dy) * 4; for (const o of R) if (o.it !== it) n += pisa(c, cuerpo(o.R)); for (const o of O) n += pisa(c, o) * 1.5; for (const p of P) n += pisa(c, p) * 3; if (!mejor || n < mejor.n) mejor = { n, dx, dy, c }; }
       P.push(mejor.c); if (mejor.dx || mejor.dy) D.set(Math.round(r.x) + ',' + Math.round(r.y), [mejor.dx, mejor.dy]); }
@@ -52896,7 +53793,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, w * r, h * r);
   }
   // el general, como la figura que lleva en el mapa (__generalDe: por año y pueblo). Con arte/u_general_<figura>.webp se usa la pintada; si no, se compone con la figura
-  const PINTADAS = [], GEN = {}, TIRAS = {};
+  const PINTADAS = ['caballero_pesado', 'conquistador', 'jinete_antiguo', 'uniforme_1850', 'uniforme_1914'], GEN = {}, TIRAS = {};
   function general(o) {
     const antes = window.__genDe; let n = null, y = 1700; window.__genDe = o; try { n = window.__generalDe(); y = turnYear(); } finally { window.__genDe = antes; }
     const roma = n === 'jinete_antiguo' && (FACTIONS[o] || {}).key === 'ita' && y >= -804, q = roma ? 'roma' : n || (y < 1850 ? 'general' : y < 1914 ? 'uniforme_1850' : 'uniforme_1914'); if (GEN[q]) return GEN[q];
@@ -53011,7 +53908,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   function coloca() {
     const ts = UI.cam.ts, lado = (w, v) => Math.round(w * entre(Math.abs(v) * (M.ms || 40) * 1.6 / w, .24, .5) / 20) * 20, TX = M.TX = Math.max(M.TX || 0, lado(M.w, M.px)), TY = M.TY = Math.max(M.TY || 0, lado(M.h, M.py)), a = (v) => Math.abs(v) < .3 ? .5 : v > 0 ? .12 : .88;
     // equipo muy justo: si se corre más deprisa de lo que da tiempo a pintar el margen, el margen solo estorba; se pinta lo que se ve, como siempre
-    if (!M.justo && Math.max(Math.abs(M.px || 0) / TX, Math.abs(M.py || 0) / TY) * (M.ms || MS * 1.6) > .4) M.justo = 1;
+    if (!M.justo && Math.max(Math.abs(M.px || 0) / TX, Math.abs(M.py || 0) / TY) * (M.ms || MS * 1.6) > ((M.ms || MS * 1.6) > 100 ? .4 : .9)) M.justo = 1;
     if (M.justo) { M.TX = M.TY = 0; const nuevo = caja(0, 0, 0, 0); UI.cam.x = nrmF(M.x); UI.cam.y = M.y; M.cx = UI.cam.x; M.cy = UI.cam.y; M.obj = UI.cam; M.ts = ts; if (nuevo) resize(); desliza(); return; }
     const l = Math.round(TX * a(M.vx)), t0 = Math.round(TY * a(M.vy)), t = Math.max(0, Math.min(t0, Math.floor(M.y * ts))), b = TY - t, nuevo = caja(l, t, TX - l, b);
     UI.cam.x = nrmF(M.x - l / ts); UI.cam.y = M.y - t / ts; M.cx = UI.cam.x; M.cy = UI.cam.y; M.obj = UI.cam; M.ts = ts; if (nuevo) resize(); desliza();
@@ -53056,7 +53953,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     if (M && UI.cam && (M.obj === undefined || UI.cam === M.obj)) { if (!llano() || !intacta()) sale();
       else { const n = performance.now(); if (!M.toca && M.pint && n - M.n < Math.max(200, M.ms * 1.6) && n - M.pint < Math.max(350, M.ms * 2.5)) { UI.dirty = false; return; }   // en marcha, lo que solo afina el dibujo (láminas que llegan, detalle) espera: al parar se pinta todo
         coloca(); M.toca = 0; M.pint = n; } UI.dirty = false; }
-    const t0 = performance.now(); try { return _dw.apply(this, arguments); } finally { const d = performance.now() - t0; if (M) { M.ms = d; M.pint = t0 + d; } else MS = MS * .7 + d * .3; anillo(); }
+    const t0 = performance.now(); try { return _dw.apply(this, arguments); } finally { const d = performance.now() - t0; if (M) { M.ms = d; M.pint = t0 + d; } else if (llano()) MS = MS * .7 + d * .3; anillo(); }
   };
   // casilla señalada: un anillo encima, sin repintar el mapa
   function anillo() {
@@ -53067,6 +53964,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
     s.translate = mapa.style.translate; s.background = ir ? 'rgba(128,222,234,.16)' : 'rgba(255,240,200,.10)'; s.borderColor = ir ? 'rgba(128,222,234,.75)' : 'rgba(255,240,200,.45)';
   }
   window.__llano = {
+    mueve: () => !!M, repinta: () => { if (M) M.toca = 1; },   /* [lienzo] */
     senala: (x, y) => { if (!llano()) return false; if (__VC.z || UI.drag && UI.drag.moved) return true; UI.hover = inB(x, y) ? { x, y } : null; anillo(); return true; },
     puede: (ts) => llano() && ts < 47 && UI.cam.ts < 47, sale,
     estira: (x, y, e) => { if (e === 1 && !x && !y) return capas(''); const c = getComputedStyle(mapa).transformOrigin.split(' ').map(parseFloat); capas((x - c[0] * (1 - e)).toFixed(2) + 'px ' + (y - c[1] * (1 - e)).toFixed(2) + 'px', e.toFixed(5)); }
@@ -53074,11 +53972,11 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
 })();
 /* [/fluidez margen] */
 /* [fluidez] código del suelo para el Worker */
-window.__sueloW = "self.window = self; const window = self; let G = null, RM = null; const K0 = self.K0, MAP_W = K0.W, MAP_H = K0.H, T = K0.T, TERRAIN = K0.C.map(col => ({ col })), yToLat = y => Math.asin(Math.max(-1, Math.min(1, (K0.Y - (y + .5) * K0.R) * K0.S))) * 180 / Math.PI;\nconst riverMask = () => RM, UI = {}, __lz = () => ({ width: 0, height: 0, getContext() { return this; }, createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; }, putImageData(im) { this.im = im; } });\nconst isWaterT = t => t <= 1;\nconst nrmX = x => x < 0 ? ((x % MAP_W) + MAP_W) % MAP_W : (x >= MAP_W ? x % MAP_W : x);\nfunction hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }\nfunction hash2(x, y, seed) {\n  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;\n  h = Math.imul(h ^ (h >>> 13), 1274126177);\n  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;\n}\nfunction vnoise(x, y, seed) {\n  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;\n  const s = t => t * t * (3 - 2 * t);\n  const a = hash2(x0, y0, seed), b = hash2(x0 + 1, y0, seed), c = hash2(x0, y0 + 1, seed), d = hash2(x0 + 1, y0 + 1, seed);\n  const u = s(fx), v = s(fy);\n  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;\n}\n\nlet __tH = { t: null, v: 0, h: 0 };\nlet __cvC = { h: null, n: 0, m: null };\nfunction __colVerde(i) {\n  const h = __terrH(), n = G.terrain.length; if (__cvC.h === h && __cvC.n === n) return __cvC.m[i];\n  const Tn = G.terrain, m = new Uint8Array(n);\n  for (let y = 0; y < MAP_H; y++) { if (Math.abs(yToLat(y)) > 20) continue;\n    for (let x = 0; x < MAP_W; x++) { const k = y * MAP_W + x; if (Tn[k] !== T.HILLS) continue; let ju = 0, se = 0;\n      for (let dy = -5; dy <= 5; dy++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; for (let dx = -5; dx <= 5; dx++) { const t = Tn[yy * MAP_W + nrmX(x + dx)]; if (t === T.JUNGLE) ju++; else if (t === T.PLAINS || t === T.DESERT) se++; } }\n      if (ju >= 4 && ju > se) m[k] = 1; } }\n  __cvC = { h, n, m }; return m[i];\n}\nfunction __terrH() {   // huella del terreno: solo cambia si cambia alguna casilla\n  const t = G.terrain, v = G.terrV; if (__tH.t === t && __tH.v === v) return __tH.h;\n  let h = 7; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t[i]) | 0; __tH = { t, v, h }; return h;\n}\n\nconst CAMPO = (() => { const GR = { R: 40, C: 8, src: null }, SEA = { d: null }, art = () => null;\n  const HT = (() => { const a = new Float32Array(65536); let z = 0x9e3779b9; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; a[i] = (z >>> 0) / 4294967296; } return a; })();\n  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];\n  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), X = ix + s * 61, Y = iy + s * 23, xa = (X & 255) << 8, xb = ((X + 1) & 255) << 8, ya = Y & 255, yb = (Y + 1) & 255;\n    const a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb]; return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }\n  const fbm = (x, y, s) => vn(x, y, s) * .55 + vn(x * 2.03, y * 2.03, s + 1) * .3 + vn(x * 4.1, y * 4.1, s + 2) * .15;\n  // ruido por filas: lo que depende de la columna se guarda y solo cambia al pasar de celda en vertical (mismas cuentas que vn)\n  const fila = (M, fx, s) => { const X = new Int32Array(M), U = new Float64Array(M), P = new Float64Array(M), Q = new Float64Array(M), S = new Float64Array(M); let L = NaN;\n    for (let i = 0; i < M; i++) { const x = fx(i), ix = Math.floor(x), f = x - ix; X[i] = ix + s * 61; U[i] = f * f * (3 - 2 * f); }\n    return { P, Q, S, y(y) { const iy = Math.floor(y), f = y - iy; if (iy !== L) { L = iy; const Y = iy + s * 23, ya = Y & 255, yb = (Y + 1) & 255; for (let i = 0; i < M; i++) { const xa = (X[i] & 255) << 8, xb = ((X[i] + 1) & 255) << 8, a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb], u = U[i]; P[i] = a + (b - a) * u; Q[i] = c - a; S[i] = (a - b - c + d) * u; } } return f * f * (3 - 2 * f); } }; };\n  function baseH(t) { return t === T.MOUNTAIN ? 1 : t === T.HILLS ? .62 : t === T.SNOW ? .25 : t === T.FOREST || t === T.JUNGLE ? .1 : isWaterT(t) ? -.15 : 0; }\n  // texturas pintadas del suelo (arte/suelo_atlas.webp: 3×3) → 9 losetas de 128 px sin costuras, 3,2 casillas por repetición\n  const TEXN = 128, TEXT = { im: null, d: null };\n  function texData() {\n    if (TEXT.d) return TEXT.d; const im = art('suelo_atlas'); if (!im) return null;\n    const cw = im.naturalWidth / 3, ch = im.naturalHeight / 3, out = [];\n    for (let k = 0; k < 9; k++) {\n      const c = document.createElement('canvas'); c.width = c.height = TEXN; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';\n      const mx = cw * .06, my = ch * .06; g.drawImage(im, (k % 3) * cw + mx, Math.floor(k / 3) * ch + my, cw - 2 * mx, ch - 2 * my, 0, 0, TEXN, TEXN);\n      const a = g.getImageData(0, 0, TEXN, TEXN).data, o = new Uint8ClampedArray(a.length), H2 = TEXN / 2;\n      for (let y = 0; y < TEXN; y++) for (let x = 0; x < TEXN; x++) {   // sin costuras: hacia los bordes se funde con la copia desplazada media loseta\n        const e = Math.max(Math.abs(x + .5 - H2), Math.abs(y + .5 - H2)) / H2, w = e < .55 ? 0 : Math.min(1, (e - .55) / .4), q = (y * TEXN + x) * 4, q2 = (((y + H2) % TEXN) * TEXN + (x + H2) % TEXN) * 4;\n        for (let c2 = 0; c2 < 3; c2++) o[q + c2] = a[q + c2] * (1 - w) + a[q2 + c2] * w; o[q + 3] = 255;\n      }\n      // brillo medio de la loseta: se iguala al color del terreno del juego para no cambiar la paleta\n      let sr = 0, sg = 0, sb = 0; for (let q = 0; q < o.length; q += 4) { sr += o[q]; sg += o[q + 1]; sb += o[q + 2]; } const n = o.length / 4;\n      // menos contraste en la loseta: de lejos las manchas oscuras de matorral parecían suciedad\n      const mm = [sr / n, sg / n, sb / n]; for (let q = 0; q < o.length; q += 4) for (let z = 0; z < 3; z++) o[q + z] = mm[z] + (o[q + z] - mm[z]) * .7;\n      out.push({ d: o, m: mm });\n    }\n    return (TEXT.d = out);\n  }\n  // terreno → loseta: 0 prado, 1 llanura seca, 2 matorral, 3 desierto, 4 bosque, 5 selva, 6 tundra, 7 nieve, 8 roca\n  function texOf(t, x, y) {\n    switch (t) {\n      case T.GRASS: return 0; case T.PLAINS: return Math.abs(yToLat(y)) < 42 && zone(nrmX(x), y).dr >= zone(nrmX(x), y).gr ? 2 : 1;\n      case T.DESERT: return 3; case T.FOREST: return 4; case T.JUNGLE: return 5; case T.TUNDRA: return 6; case T.SNOW: return 7; case T.MOUNTAIN: return 8;\n      case T.HILLS: { if (__colVerde(y * MAP_W + nrmX(x))) return 5; const z = zone(nrmX(x), y); return z.dr > z.gr * 1.15 ? 2 : 0; }\n    } return -1;\n  }\n  function srcData() {\n    const cv = UI.terrainCv; if (!cv) return null;\n    let ck = 0; for (const c of G.cities || []) ck = (ck * 31 + c.x * 7 + c.y * 13) % 1000000007;   // fundar una ciudad cambia la orilla bajo ella\n    const v = __terrH() + ':' + cv.width + ':' + (G.cities || []).length + ':' + ck; if (GR.src && GR.srcV === v && GR.srcCv === cv) return GR.src;\n    try { if (GR.srcCv !== cv || !GR.src) { const px = cv.__px || cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; cv.__px = null; GR.src = { d: px, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcCv = cv; GR.srcN = (GR.srcN || 0) + 1; } GR.srcV = v; GR.gen = (GR.gen || 0) + 1; GR.queue = [];/*suelo_estable*/ return GR.src; } catch (e) { return null; }\n  }\n  // [refinar_montes_suelo] tierra que rodea una casilla de montaña (la más común cerca, sin agua; bosque y nieve pesan menos)\n  const MGS = { v: '', m: new Map(), c: new Map() };\n  function mgSub(x, y) {\n    const v = __terrH() + ':' + G.terrain.length; if (MGS.v !== v) { MGS.v = v; MGS.m.clear(); MGS.c.clear(); }\n    const i = y * MAP_W + nrmX(x); let r0 = MGS.m.get(i); if (r0 !== undefined) return r0;\n    const W = new Map(); let best = T.HILLS, bw = 0;\n    for (let r = 1; r <= 4 && !bw; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {\n      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue;\n      const t = G.terrain[yy * MAP_W + nrmX(x + dx)]; if (t === T.MOUNTAIN || isWaterT(t) || !TERRAIN[t]) continue;\n      const w = (t === T.FOREST || t === T.JUNGLE ? .45 : t === T.SNOW ? .6 : 1) / Math.hypot(dx, dy), n = (W.get(t) || 0) + w; W.set(t, n);\n    }\n    for (const [t, n] of W) if (n > bw) { bw = n; best = t; }\n    if (texOf(best, x, y) < 0) best = T.HILLS;\n    MGS.m.set(i, best); return best;\n  }\n  // color medio del suelo pintado bajo una casilla de montaña (para fundir el pie de las láminas)\n  function mgCol(x, y) {\n    const TX = texData(); if (!TX) return null; mgSub(x, y);\n    const i = y * MAP_W + nrmX(x); let c = MGS.c.get(i); if (c) return c;\n    const t2 = mgSub(x, y), k = texOf(t2, x, y); if (k < 0) return null;\n    const base = hexToRgb(TERRAIN[t2].col), m = TX[k].m, rk = TX[8].m;\n    c = [0, 1, 2].map(z => (m[z] * (base[z] / m[z] * .55 + .45)) * .74 + rk[z] * .26);\n    MGS.c.set(i, c); return c;\n  }\n  const AG = { v: null, s: '' };\n  function aguaN() { const v = __terrH(); if (AG.v !== v) { AG.v = v; let k = 0; const Tn = G.terrain; for (let i = 0; i < Tn.length; i++) if (isWaterT(Tn[i])) k = (k + i * 2654435761) % 4294967291; if (k !== AG.s) { AG.s = k; AG.n = (AG.n || 0) + 1; } } return AG.n || 0; }\n  function firma(cx, cy) {\n    let h = aguaN() * 15485863 ^ Math.imul((GR.srcN || 0) + 1, 7919) + (texReady ? 1 : 0) + (SEA.ok ? 2 : 0) | 0; const C = GR.C, T9 = G.terrain;\n    for (let y = cy * C - 9; y < cy * C + C + 9; y++) { const yy = y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y; for (let x = cx * C - 9; x < cx * C + C + 9; x++) h = (Math.imul(h, 31) + T9[yy * MAP_W + nrmX(x)] + 1) | 0; }\n    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue; h = (Math.imul(h, 131) + c.x * 1009 + c.y) | 0; }\n    return h;\n  }\n  function* buildChunk(cx, cy, R0) {\n    const MF = !!R0 && R0 % 1 !== 0, SEAT = seaTex(), R = (MF ? Math.floor(R0) : R0) || GR.R, C = GR.C, N = R * C, src = srcData(); if (!src) return null;\n    const cv = __lz(); cv.width = cv.height = N; const g = cv.getContext('2d'), img = g.createImageData(N, N), D = img.data;\n    const TX = texData();\n    // datos por casilla (trozo + 2 de margen): terreno, altura base, agua, loseta y factor de color\n    const M = 2, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, tT = new Int16Array(TW * TW), tH = new Float32Array(TW * TW), tW = new Uint8Array(TW * TW), tK = new Int8Array(TW * TW), tF = new Float32Array(TW * TW * 3), tC = new Float32Array(TW * TW * 3);\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {\n      const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;\n      tT[q] = t; tH[q] = MF && t === T.MOUNTAIN ? .7 : baseH(t); tW[q] = isWaterT(t) ? 1 : 0; const t2 = MF && t === T.MOUNTAIN ? mgSub(x, y) : t, k = TX ? texOf(t2, x, y) : -1; tK[q] = k;\n      if (k >= 0) { const base = hexToRgb(t2 === T.HILLS && k === 5 ? '#4a7a48' : TERRAIN[t2].col), m = TX[k].m; for (let z = 0; z < 3; z++) tF[q * 3 + z] = base[z] / m[z] * .55 + .45; }\n      if (tW[q]) { const S = src.S, o = (Math.min(src.h - 1, Math.floor((y + .5) * S)) * src.w + Math.floor((x + .5) * S)) * 4; tC[q * 3] = src.d[o]; tC[q * 3 + 1] = src.d[o + 1]; tC[q * 3 + 2] = src.d[o + 2]; }\n    }\n    // ciudades de costa junto a este trozo: la orilla se ensancha bajo ellas (la maqueta se asienta en tierra de verdad)\n    const CN = [];\n    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue;\n      let coast = false; for (let yy = c.y - 1; yy <= c.y + 1 && !coast; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) if (yy >= 0 && yy < MAP_H && isWaterT(G.terrain[yy * MAP_W + nrmX(xx)])) { coast = true; break; }\n      if (!coast) continue;\n      // el suelo nuevo toma el terreno de tierra más común alrededor (no el de la casilla de la ciudad, que puede ser un oasis)\n      const cnt = new Map(); let bx = c.x, by = c.y, bn = 0;\n      for (let yy = c.y - 1; yy <= c.y + 1; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) { if (yy < 0 || yy >= MAP_H) continue; const t = G.terrain[yy * MAP_W + nrmX(xx)]; if (isWaterT(t)) continue; const n = (cnt.get(t) || 0) + 1; cnt.set(t, n); if (n > bn) { bn = n; bx = xx; by = yy; } }\n      CN.push([cx * C + C / 2 + dx + .5, c.y + .5, by, cx * C + C / 2 + dx + (bx - c.x)]); }\n    const TI = (x, y) => { const i = Math.max(0, Math.min(TW - 1, x - X0)), j = Math.max(0, Math.min(TW - 1, y - Y0)); return j * TW + i; };\n    // ruido grande en una rejilla gruesa (cada 4 px) e interpolado\n    const S4 = 4, GW = N / S4 + 3, gN1 = new Float32Array(GW * GW), gM = new Float32Array(GW * GW), gQ1 = new Float32Array(GW * GW), gQ2 = new Float32Array(GW * GW);\n    for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) {\n      const wx = cx * C + (i - 1) * S4 / R, wy = cy * C + (j - 1) * S4 / R, q = j * GW + i;\n      gN1[q] = fbm(wx * 1.15, wy * 1.15, 3); gM[q] = fbm(wx * .9, wy * .9, 51); gQ1[q] = (vn(wx * 2.3, wy * 2.3, 41) - .5) * .7; gQ2[q] = (vn(wx * 2.3, wy * 2.3, 43) - .5) * .7;\n    }\n    const gi4 = (arr, px, py) => { const gx = px / S4 + 1, gy = py / S4 + 1, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, q = iy * GW + ix;\n      return (arr[q] * (1 - fx) + arr[q + 1] * fx) * (1 - fy) + (arr[q + GW] * (1 - fx) + arr[q + GW + 1] * fx) * fy; };\n    yield;\n    // clase de cada celda (entre centros de casilla): 1 = las 16 casillas de alrededor son mar, 2 = las 16 son tierra, 0 = mezcla\n    const CL = new Uint8Array(TW * TW);\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) { let n = 0; for (let jj = -1; jj < 3; jj++) for (let ii = -1; ii < 3; ii++) n += tW[TI(X0 + i + ii, Y0 + j + jj)]; let c = n === 16 ? 1 : n === 0 ? 2 : 0;\n      if (c === 1) for (const K of CN) if (Math.abs(X0 + i + 1 - K[0]) < 3 && Math.abs(Y0 + j + 1 - K[1]) < 3) { c = 0; break; } CL[j * TW + i] = c; }\n    const W = N + 2, Hh = new Float32Array(W * W);\n    { const hx0 = new Int32Array(W), hux = new Float64Array(W), hwx = new Float64Array(W), gix = new Int32Array(W), gfx = new Float64Array(W);\n      for (let i = 0; i < W; i++) { const wx = cx * C + (i - 1 + .5) / R - .5, x0 = Math.floor(wx), fx = wx - x0, gx = Math.max(0, Math.min(N, i - 1 + .5)) / S4 + 1; hwx[i] = wx; hx0[i] = x0; hux[i] = fx * fx * (3 - 2 * fx); gix[i] = Math.floor(gx); gfx[i] = gx - gix[i]; }\n      const n8 = fila(W, i => hwx[i] * 4.2, 8), n9 = fila(W, i => hwx[i] * 4.2 * 2.03, 9), n5 = fila(W, i => hwx[i] * 11, 5);\n      const alto = (j) => {\n        const wy = cy * C + (j - 1 + .5) / R - .5, y0 = Math.floor(wy), fy = wy - y0, uy = fy * fy * (3 - 2 * fy), wy2 = wy * 4.2, gy = Math.max(0, Math.min(N, j - 1 + .5)) / S4 + 1, giy = Math.floor(gy), gfy = gy - giy, qg = giy * GW;\n        const w8 = n8.y(wy2), w9 = n9.y(wy2 * 2.03), w5 = n5.y(wy * 11), P8 = n8.P, Q8 = n8.Q, S8 = n8.S, P9 = n9.P, Q9 = n9.Q, S9 = n9.S, P5 = n5.P, Q5 = n5.Q, S5 = n5.S;\n        const ya = Math.floor(cy * C + (j - 2 + .5) / R - .5), yb = Math.floor(cy * C + (j + .5) / R - .5);\n        for (let i = 0; i < W; i++) {\n          const x0 = hx0[i], q = TI(x0, y0);\n          if (CL[q] === 1 && CL[TI(hx0[i ? i - 1 : 0], y0)] === 1 && CL[TI(hx0[i < W - 1 ? i + 1 : i], y0)] === 1 && CL[TI(x0, ya)] === 1 && CL[TI(x0, yb)] === 1) continue;   // mar: la altura no se usa\n          const ux = hux[i];\n          const b = (tH[q] * (1 - ux) + tH[q + 1] * ux) * (1 - uy) + (tH[q + TW] * (1 - ux) + tH[q + TW + 1] * ux) * uy;\n          let base = 0;\n          if (b > 0) {   // lomas: suma de ondas suaves en direcciones distintas (colinas redondeadas que ondulan), deformada por el ruido grande\n            const wx = hwx[i], g0 = qg + gix[i], g1 = gfx[i], n1 = (gN1[g0] * (1 - g1) + gN1[g0 + 1] * g1) * (1 - gfy) + (gN1[g0 + GW] * (1 - g1) + gN1[g0 + GW + 1] * g1) * gfy;\n            const px2 = wx + n1 * 1.3, py2 = wy - n1 * .9, rl = (Math.sin(px2 * 2.1 + py2 * .9) + Math.sin(px2 * -.7 + py2 * 2.4 + 1.3) + Math.sin(px2 * 1.5 - py2 * 1.6 + 4.1) * .7) / 5.4 + .5;\n            base = b * (.2 + .45 * n1 + .75 * rl * rl);\n          }\n          Hh[j * W + i] = base + .05 * ((P8[i] + Q8[i] * w8 + S8[i] * w8) * .65 + (P9[i] + Q9[i] * w9 + S9[i] * w9) * .35) + .025 * (P5[i] + Q5[i] * w5 + S5[i] * w5);\n        }\n      };\n      for (let j = 0; j < W; j++) { if (!(j & 15)) yield; alto(j); } }\n    const L0 = -.55, L1 = -.62, L2 = .56, hs = R * .9, SS = src.S, sw = src.w, shh = src.h, sd = src.d, R8 = TX && TX[8];\n    // lo que solo depende de la columna\n    const cW = new Float64Array(N), cXa = new Int32Array(N), cXb = new Int32Array(N), cFx = new Float64Array(N), cLf = new Float64Array(N), cLu = new Float64Array(N), cLx = new Int32Array(N), cB = new Float64Array(N * 4), cU = new Int32Array(N), cV2 = new Int32Array(N), cGi = new Int32Array(N), cGf = new Float64Array(N), cS = new Int32Array(N);\n    const TS0 = R < 40 ? R * 1.6 : 40, TSm = R < 40 ? R * 1.2 : 30, bsp = (t, o, k) => { o[k] = (1 - t) * (1 - t) * (1 - t) / 6; o[k + 1] = (3 * t * t * t - 6 * t * t + 4) / 6; o[k + 2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; o[k + 3] = t * t * t / 6; };\n    for (let i = 0; i < N; i++) {\n      const wx = cx * C + (i + .5) / R, px = wx * SS - .5, x0 = Math.floor(px), xa = ((x0 % sw) + sw) % sw, lx = wx - .5, lx0 = Math.floor(lx), lfx = lx - lx0, gx = (i + .5) / S4 + 1;\n      cW[i] = wx; cFx[i] = px - x0; cXa[i] = xa; cXb[i] = (xa + 1) % sw; cLx[i] = lx0; cLf[i] = lfx; cLu[i] = lfx * lfx * (3 - 2 * lfx); bsp(lfx, cB, i * 4); cGi[i] = Math.floor(gx); cGf[i] = gx - cGi[i];\n      cU[i] = ((Math.floor(wx * TS0) % TEXN) + TEXN) % TEXN; cV2[i] = ((Math.floor(wx * TS0 * .825 + 91) % TEXN) + TEXN) % TEXN; if (SEAT) cS[i] = ((Math.floor(wx * TSm) % SEAT.n) + SEAT.n) % SEAT.n;\n    }\n    const byB = new Float64Array(4), ws = [0, 0, 0, 0], qs = [0, 0, 0, 0];\n    const n61 = fila(N, i => cW[i] * 7, 61), n31 = fila(N, i => cW[i] * 2, 31), P6 = n61.P, Q6 = n61.Q, S6 = n61.S, P3 = n31.P, Q3 = n31.Q, S3 = n31.S;\n    const color = (j) => {\n      const wy = cy * C + (j + .5) / R, w6 = n61.y(wy * 7), w3 = n31.y(wy * 2), py = wy * SS - .5, y0 = Math.max(0, Math.min(shh - 2, Math.floor(py))), fy = Math.max(0, Math.min(1, py - y0)), ly = wy - .5, ly0 = Math.floor(ly), lfy = ly - ly0, luy = lfy * lfy * (3 - 2 * lfy), gy = (j + .5) / S4 + 1, giy = Math.floor(gy), gfy = gy - giy, qg = giy * GW;\n      const v = ((Math.floor(wy * TS0) % TEXN) + TEXN) % TEXN, u2 = ((Math.floor(wy * TS0 * .825 + 57) % TEXN) + TEXN) % TEXN, sv = SEAT ? ((Math.floor(wy * TSm) % SEAT.n) + SEAT.n) % SEAT.n : 0; bsp(lfy, byB, 0);\n      for (let i = 0; i < N; i++) {\n        const wx = cW[i], lx0 = cLx[i], lfx = cLf[i], lux = cLu[i], q00 = TI(lx0, ly0), cl = CL[q00], g0 = qg + cGi[i], g1 = cGf[i];\n        let r = 0, gg = 0, bb = 0;\n        // costa: campo continuo tierra/agua (casillas suavizadas + ruido) → litoral orgánico, no en escalones de casilla\n        const wq = (gQ1[g0] * (1 - g1) + gQ1[g0 + 1] * g1) * (1 - gfy) + (gQ1[g0 + GW] * (1 - g1) + gQ1[g0 + GW + 1] * g1) * gfy;\n        let lf = 1, cq = -1;\n        if (cl !== 2) {   // tierra por los cuatro costados: siempre tierra y sin playa, no hace falta calcularlo\n          if (cl === 1) lf = 0;\n          else if (R < 40) { let s = 0; const bk = i * 4; for (let jj = 0; jj < 4; jj++) for (let ii = 0; ii < 4; ii++) s += cB[bk + ii] * byB[jj] * (1 - tW[TI(lx0 - 1 + ii, ly0 - 1 + jj)]); lf = s; }\n          else { const l00 = 1 - tW[q00], l10 = 1 - tW[q00 + 1], l01 = 1 - tW[q00 + TW], l11 = 1 - tW[q00 + TW + 1]; lf = (l00 * (1 - lux) + l10 * lux) * (1 - luy) + (l01 * (1 - lux) + l11 * lux) * luy; }\n          lf = lf + wq * .55 + ((P6[i] + Q6[i] * w6 + S6[i] * w6) - .5) * .16;\n          for (const K of CN) { const d = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0) + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) { lf = Math.max(lf, lf + bump); cq = TI(K[3], K[2]); } } }\n        }\n        if (cl !== 1) {   // color de la pintura base (el mar abierto usa el de sus casillas)\n          const fx = cFx[i], xa = cXa[i], xb = cXb[i], o00 = (y0 * sw + xa) * 4, o10 = (y0 * sw + xb) * 4, o01 = ((y0 + 1) * sw + xa) * 4, o11 = ((y0 + 1) * sw + xb) * 4;\n          const f00 = (1 - fx) * (1 - fy), f10 = fx * (1 - fy), f01 = (1 - fx) * fy, f11 = fx * fy;\n          r = sd[o00] * f00 + sd[o10] * f10 + sd[o01] * f01 + sd[o11] * f11; gg = sd[o00 + 1] * f00 + sd[o10 + 1] * f10 + sd[o01 + 1] * f01 + sd[o11 + 1] * f11; bb = sd[o00 + 2] * f00 + sd[o10 + 2] * f10 + sd[o01 + 2] * f01 + sd[o11 + 2] * f11;\n        }\n        if (lf > .5) {\n          const a = (j + 1) * W + i + 1, dzx = (Hh[a + 1] - Hh[a - 1]) * hs * .5, dzy = (Hh[a + W] - Hh[a - W]) * hs * .5, inv = 1 / Math.sqrt(dzx * dzx + dzy * dzy + 1);\n          let lam = -dzx * inv * L0 - dzy * inv * L1 + inv * L2; if (lam < 0) lam = 0;\n          // terreno de tierra en el punto: mezcla de las 4 casillas vecinas con pesos deformados por ruido\n          // (transiciones suaves y orgánicas entre bosque, prado, desierto…, sin bordes rectos de casilla)\n          if (TX) {\n            const wq2 = (gQ2[g0] * (1 - g1) + gQ2[g0 + 1] * g1) * (1 - gfy) + (gQ2[g0 + GW] * (1 - g1) + gQ2[g0 + GW + 1] * g1) * gfy;\n            const qt = (v * TEXN + cU[i]) * 4, q2 = (cV2[i] * TEXN + u2) * 4, m = (gM[g0] * (1 - g1) + gM[g0 + 1] * g1) * (1 - gfy) + (gM[g0 + GW] * (1 - g1) + gM[g0 + GW + 1] * g1) * gfy, h = Hh[a];\n            let ex = lux + wq * .9, ey = luy + wq2 * .9; ex = ex < 0 ? 0 : ex > 1 ? 1 : ex; ey = ey < 0 ? 0 : ey > 1 ? 1 : ey;\n            if (R >= 40) { ex = ex * ex * (3 - 2 * ex); ey = ey * ey * (3 - 2 * ey); }   // más nítido en el medio de la casilla, mezcla en el borde\n            ws[0] = (1 - ex) * (1 - ey); ws[1] = ex * (1 - ey); ws[2] = (1 - ex) * ey; ws[3] = ex * ey; qs[0] = q00; qs[1] = q00 + 1; qs[2] = q00 + TW; qs[3] = q00 + TW + 1;\n            let sr = 0, sg = 0, sb = 0, sw = 0, wMt = 0;\n            for (let z = 0; z < 4; z++) {\n              const qq = qs[z], wz = ws[z]; if (wz < .002 || tW[qq]) continue; const k = tK[qq]; if (k < 0) continue; const T0 = TX[k].d, F = qq * 3;\n              let c0 = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F], c1 = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1], c2 = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];\n              const tt = tT[qq], mf = MF && tt === T.MOUNTAIN; if (mf) wMt += wz; if ((tt === T.HILLS || tt === T.MOUNTAIN) && (h > .5 || mf)) { const w8 = mf ? .2 + Math.min(.16, Math.max(0, h - .45) * .45) : Math.min(1, (h - .5) * 1.4), RD = R8.d; c0 = c0 * (1 - w8) + RD[qt] * w8; c1 = c1 * (1 - w8) + RD[qt + 1] * w8; c2 = c2 * (1 - w8) + RD[qt + 2] * w8; }\n              sr += c0 * wz; sg += c1 * wz; sb += c2 * wz; sw += wz;\n            }\n            if (sw === 0 && cq >= 0 && tK[cq] >= 0) {   // orilla nueva bajo una ciudad: del terreno de la propia ciudad\n              const T0 = TX[tK[cq]].d, F = cq * 3; r = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F]; gg = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1]; bb = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];\n            } else if (sw > 0) { const tr = sr / sw, tg = sg / sw, tb = sb / sw, mT0 = R >= 40 ? .85 : R >= 20 ? .7 : .5, mT = MF && wMt > 0 ? mT0 + (1 - mT0) * Math.min(1, wMt / sw) : mT0; r = tr * mT + r * (1 - mT); gg = tg * mT + gg * (1 - mT); bb = tb * mT + bb * (1 - mT); }\n          }\n          const beach = lf < .58 ? (.58 - lf) / .08 : 0;   // playa: franja fina de arena junto al agua\n          if (beach > 0) { const w = Math.min(1, beach) * .55; r = r * (1 - w) + 206 * w; gg = gg * (1 - w) + 190 * w; bb = bb * (1 - w) + 146 * w; }\n          const sh = .72 + lam * .5; r *= sh; gg *= sh; bb *= sh;\n        } else {\n          // agua: color de las casillas de agua (sin mezclar la tierra), más clara y turquesa cerca de la orilla, espuma en el borde\n          let cr = 0, cg = 0, cb = 0, cw = 0; ws[0] = (1 - lfx) * (1 - lfy); ws[1] = lfx * (1 - lfy); ws[2] = (1 - lfx) * lfy; ws[3] = lfx * lfy; qs[0] = q00; qs[1] = q00 + 1; qs[2] = q00 + TW; qs[3] = q00 + TW + 1;\n          for (let z = 0; z < 4; z++) if (tW[qs[z]]) { const F = qs[z] * 3; cr += tC[F] * ws[z]; cg += tC[F + 1] * ws[z]; cb += tC[F + 2] * ws[z]; cw += ws[z]; }\n          if (cw > 0) { r = cr / cw; gg = cg / cw; bb = cb / cw; }\n          const sh2 = Math.max(0, Math.min(1, lf / .5)), sw2 = sh2 * sh2 * .55;\n          r = r * (1 - sw2) + 92 * sw2; gg = gg * (1 - sw2) + 168 * sw2; bb = bb * (1 - sw2) + 160 * sw2;\n          const rip = 1 + (vn(wx * 9 + (P3[i] + Q3[i] * w3 + S3[i] * w3) * 2, wy * 22, 33) - .5) * .08; r *= rip; gg *= rip; bb *= rip;\n          if (SEAT) { const dl = SEAT.d[sv * SEAT.n + cS[i]] * (.55 + .45 * (1 - sh2)); r += dl * .8; gg += dl * .95; bb += dl; }\n          if (lf > .45) { const f = (lf - .45) / .05 * .6 * (.6 + .4 * vn(wx * 18, wy * 18, 71)); r = r * (1 - f) + 236 * f; gg = gg * (1 - f) + 238 * f; bb = bb * (1 - f) + 226 * f; }\n        }\n        const o = (j * N + i) * 4; D[o] = r > 255 ? 255 : r; D[o + 1] = gg > 255 ? 255 : gg; D[o + 2] = bb > 255 ? 255 : bb; D[o + 3] = 255;\n      }\n    };\n    for (let j = 0; j < N; j++) { if (!(j & 7)) yield; color(j); }\n    /* [terreno_ganchos] */ { const MFk = typeof MF !== 'undefined' ? MF : false; if (window.__terrPost) for (const f of window.__terrPost) { yield; try { const p = f(D, N, cx, cy, R, MFk); if (p && p.next) yield* p; } catch (e) { } } yield;\n    g.putImageData(img, 0, 0); if (D.__sot) cv.__sot = D.__sot;   /* [paisaje] */ if (window.__terrPost2) for (const f of window.__terrPost2) { try { g.save(); f(g, N, cx, cy, R, MFk); } catch (e) { } finally { g.restore(); } } } return cv;\n  }\n\n  const GREENS = () => new Set([T.GRASS, T.FOREST, T.JUNGLE]), DRYS = () => new Set([T.DESERT, T.PLAINS]);\n  let GS = null, DS = null;\n  const zoneCache = new Map();\n  function zone(x, y) {   // [verde, seco, frío] en un radio 2\n    const k = y * MAP_W + x, v = zoneCache.get(k), tv = __terrH(); if (v && v.v === tv) return v;\n    if (!GS) { GS = GREENS(); DS = DRYS(); }\n    let gr = 0, dr = 0, cold = 0;\n    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const t = G.terrain[yy * MAP_W + nrmX(x + dx)]; if (GS.has(t)) gr++; else if (DS.has(t)) dr++; else if (t === T.SNOW || t === T.TUNDRA) cold++; }\n    const o = { gr, dr, cold, v: tv }; if (zoneCache.size > 20000) zoneCache.clear(); zoneCache.set(k, o); return o;\n  }\n\n  function mtnName(x, y) { const lat = Math.abs(yToLat(y)), z = zone(x, y); if (lat >= 56 || z.cold >= 3) return 'mt_nieve'; if (z.dr > z.gr || (lat < 36 && lat > 10 && z.gr < 9)) return 'mt_arida'; return 'mt_alpina'; }\n  function srcData() { return GR.src; } function seaTex() { return SEA.d; } function texData() { return TEXT.d; }\n  return { GR, SEA, TEXT, buildChunk, mtnName }; })();\nwindow.__VC = { mtnName: CAMPO.mtnName };\n/* [terreno_rios] ríos y valles pintados en el suelo */\n;(function RIOS() {\n  window.__riosOn = true;\n  const NCX = MAP_W / 8, SEGF = 10;   // por tramo: x0 y0 x1 y1 hw0 hw1 k0 k1 a0 a1 (a = distancia a lo largo del cauce)\n  const RV = { key: '', tv: -1, segs: null, n: 0, buck: null };\n  const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };\n  function waterSig() { let s = 0; const Tn = G.terrain; for (let i = 0; i < Tn.length; i += 1) if (isWaterT(Tn[i])) s = (s + i * 2654435761) % 4294967291; return Tn.length + ':' + s; }\n  function get() {\n    if (!G || !G.terrain || typeof riverMask !== 'function') return null;\n    const tv = __terrH(); if (RV.segs && RV.tv === tv) return RV;\n    const k = waterSig(); RV.tv = tv; if (RV.segs && RV.key === k) return RV;\n    RV.key = k; build(); return RV;\n  }\n  function build() {\n    const W = MAP_W, H = MAP_H, RM = riverMask(), Tn = G.terrain, wr = x => ((x % W) + W) % W;\n    const isWt = (x, y) => y >= 0 && y < H && isWaterT(Tn[y * W + wr(x)]);\n    const isR = (x, y) => { if (y < 0 || y >= H) return false; const i = y * W + wr(x); return RM[i] === 1 && !isWaterT(Tn[i]); };\n    const id = new Int32Array(W * H).fill(-1), NX = [], NY = [];\n    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isR(x, y)) { id[y * W + x] = NX.length; NX.push(x); NY.push(y); }\n    const NN = NX.length, adj = Array.from({ length: NN }, () => []);\n    const link = (a, b) => { if (a === b || adj[a].includes(b)) return; adj[a].push(b); adj[b].push(a); };\n    for (let n = 0; n < NN; n++) { const x = NX[n], y = NY[n];\n      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) { if (!isR(x + dx, y + dy)) continue;\n        if (dx && dy && (isR(x + dx, y) || isR(x, y + dy))) continue; link(n, id[(y + dy) * W + wr(x + dx)]); } }\n    // componentes y costura de huecos cortos (la máscara rasterizada corta los ríos en trozos)\n    const par = new Int32Array(NN); for (let n = 0; n < NN; n++) par[n] = n;\n    const fd = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };\n    for (let n = 0; n < NN; n++) for (const m of adj[n]) par[fd(n)] = fd(m);\n    for (let n = 0; n < NN; n++) { if (adj[n].length > 1) continue; const x = NX[n], y = NY[n];\n      let ddx = 0, ddy = 0; if (adj[n].length === 1) { const m = adj[n][0]; let ex = x - NX[m]; if (ex > W / 2) ex -= W; if (ex < -W / 2) ex += W; ddx = ex; ddy = y - NY[m]; }\n      let best = -1, bd = 1e9;\n      for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) { const cm = Math.max(Math.abs(dx), Math.abs(dy)); if (cm < 2) continue; if (!isR(x + dx, y + dy)) continue;\n        const m = id[(y + dy) * W + wr(x + dx)]; if (fd(m) === fd(n)) continue; const dot = dx * ddx + dy * ddy; if (dot < 0 || (cm > 3 && dot < .6 * Math.hypot(dx, dy) * Math.hypot(ddx, ddy))) continue;\n        const d = dx * dx + dy * dy - (adj[m].length <= 1 ? .5 : 0); if (d < bd) { bd = d; best = m; } }\n      if (best >= 0) { link(n, best); par[fd(n)] = fd(best); } }\n    // desembocaduras: casilla de río junto al agua (dirección media hacia el agua)\n    const wdx = new Float32Array(NN), wdy = new Float32Array(NN), root = new Uint8Array(NN);\n    for (let n = 0; n < NN; n++) { const x = NX[n], y = NY[n]; let sx = 0, sy = 0, c = 0;\n      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && isWt(x + dx, y + dy)) { const l = Math.hypot(dx, dy); sx += dx / l; sy += dy / l; c++; }\n      if (c) { root[n] = 1; const l = Math.hypot(sx, sy) || 1; wdx[n] = sx / l; wdy[n] = sy / l; } }\n    const ext = new Map();   // extremo que se queda a pocas casillas del mar mirando hacia él (hueco de la máscara): se alarga hasta el agua\n    for (let n = 0; n < NN; n++) { if (root[n] || adj[n].length !== 1) continue; const m = adj[n][0]; let ex = NX[n] - NX[m]; if (ex > W / 2) ex -= W; if (ex < -W / 2) ex += W; const ey = NY[n] - NY[m];\n      let dw = 99, bx = 0, by = 0; for (let r = 2; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && isWt(NX[n] + dx, NY[n] + dy)) { const d = Math.hypot(dx, dy); if ((dx * ex + dy * ey) / (d * Math.hypot(ex, ey)) < .35) continue; if (d < dw) { dw = d; bx = dx; by = dy; } }\n      if (dw < 99) { let ok = true; const mm = Math.max(Math.abs(bx), Math.abs(by)); for (let s2 = 1; s2 < mm; s2++) if (isWt(NX[n] + Math.round(bx * s2 / mm), NY[n] + Math.round(by * s2 / mm))) { ok = false; break; } if (ok) { root[n] = 2; ext.set(n, [bx, by]); } } }\n    const hasRoot = new Map(); for (let n = 0; n < NN; n++) if (root[n]) hasRoot.set(fd(n), 1);\n    const compBest = new Map();\n    for (let n = 0; n < NN; n++) { const c = fd(n); if (hasRoot.has(c) || adj[n].length > 1) continue;\n      let dw = 99, wx0 = 0, wy0 = 0; for (let r = 2; r <= 10 && dw === 99; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && isWt(NX[n] + dx, NY[n] + dy)) { const d = Math.hypot(dx, dy); if (d < dw) { dw = d; wx0 = dx; wy0 = dy; } }\n      const b = compBest.get(c); if (!b || dw < b[1]) compBest.set(c, [n, dw, wx0, wy0]); }\n    for (const [, b] of compBest) { root[b[0]] = 2; if (b[1] <= 5.5) ext.set(b[0], [b[2], b[3]]); }\n    // caudal: distancia a la desembocadura por la red y casillas aguas arriba acumuladas\n    const dist = new Int32Array(NN).fill(-1), q = []; for (let n = 0; n < NN; n++) if (root[n]) { dist[n] = 0; q.push(n); }\n    for (let h = 0; h < q.length; h++) { const n = q[h]; for (const m of adj[n]) if (dist[m] < 0) { dist[m] = dist[n] + 1; q.push(m); } }\n    const acc = new Float32Array(NN).fill(1);\n    for (let h = q.length - 1; h >= 0; h--) { const n = q[h]; if (!dist[n]) continue; let p = -1; for (const m of adj[n]) if (dist[m] === dist[n] - 1) { p = m; break; } if (p >= 0) acc[p] += acc[n]; }\n    const hwOf = a => Math.min(.27, .04 + .022 * Math.sqrt(a));\n    // cadenas entre nudos (grado ≠ 2) → curvas suaves con meandros\n    const P = (n) => [NX[n] + .5 + .22 * (hash2(NX[n], NY[n], 31) - .5), NY[n] + .5 + .22 * (hash2(NX[n], NY[n], 32) - .5)];\n    const seen = new Set(), ek = (a, b) => a < b ? a * NN + b : b * NN + a, chains = [];\n    const walk = (a, b) => { const ch = [a, b]; seen.add(ek(a, b)); let pv = a, cu = b;\n      while (adj[cu].length === 2) { const nx = adj[cu][0] === pv ? adj[cu][1] : adj[cu][0]; if (seen.has(ek(cu, nx))) break; seen.add(ek(cu, nx)); ch.push(nx); pv = cu; cu = nx; } return ch; };\n    for (let n = 0; n < NN; n++) if (adj[n].length !== 2) for (const m of adj[n]) if (!seen.has(ek(n, m))) chains.push(walk(n, m));\n    for (let n = 0; n < NN; n++) for (const m of adj[n]) if (!seen.has(ek(n, m))) chains.push(walk(n, m));\n    const segs = []; let ci = 0;\n    for (const ch of chains) {\n      ci++; const pts = [], ac = [];\n      for (let k = 0; k < ch.length; k++) { const p = P(ch[k]); if (k) { const lx = pts[k - 1][0]; while (p[0] - lx > W / 2) p[0] -= W; while (p[0] - lx < -W / 2) p[0] += W; } pts.push(p); ac.push(acc[ch[k]]); }\n      // estuario: el cauce sigue hasta el agua\n      let mouthS = -1, mouthE = -1; const nE = ch[ch.length - 1], nS = ch[0];\n      const extPts = (n) => { const e = ext.get(n), p = P(n), out = [], m = Math.max(Math.abs(e[0]), Math.abs(e[1])); for (let s = 1; s <= m; s++) { const x = NX[n] + Math.round(e[0] * s / m), y = NY[n] + Math.round(e[1] * s / m); out.push(s < m ? [x + .5 + .3 * (hash2(x, y, 31) - .5), y + .5 + .3 * (hash2(x, y, 32) - .5)] : [p[0] + e[0] * (s - .35) / m, p[1] + e[1] * (s - .35) / m]); } return out; };\n      const mdir = (k0, k1, n) => { let fx = pts[k0][0] - pts[k1][0], fy = pts[k0][1] - pts[k1][1]; const l = Math.hypot(fx, fy) || 1; fx = fx / l + wdx[n]; fy = fy / l + wdy[n]; const l2 = Math.hypot(fx, fy) || 1; return [fx / l2 * .7, fy / l2 * .7]; };\n      if (root[nE] === 1 && adj[nE].length <= 1) { const p = pts[pts.length - 1], d = mdir(pts.length - 1, Math.max(0, pts.length - 2), nE); pts.push([p[0] + d[0], p[1] + d[1]]); ac.push(ac[ac.length - 1]); mouthE = 1; }\n      else if (root[nE] === 2 && ext.has(nE) && adj[nE].length <= 1) { const lx = pts[pts.length - 1][0] - P(nE)[0]; for (const p of extPts(nE)) { pts.push([p[0] + lx, p[1]]); ac.push(ac[ac.length - 1]); } mouthE = 1; }\n      if (root[nS] === 1 && adj[nS].length <= 1) { const p = pts[0], d = mdir(0, Math.min(1, pts.length - 1), nS); pts.unshift([p[0] + d[0], p[1] + d[1]]); ac.unshift(ac[0]); mouthS = 1; }\n      else if (root[nS] === 2 && ext.has(nS) && adj[nS].length <= 1) { const lx = pts[0][0] - P(nS)[0]; for (const p of extPts(nS)) { pts.unshift([p[0] + lx, p[1]]); ac.unshift(ac[0]); } mouthS = 1; }\n      if (pts.length < 2) continue;\n      // Catmull-Rom (6 por casilla)\n      const sp = [], sa = [], SUB = 6;\n      for (let k = 0; k < pts.length - 1; k++) { const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];\n        for (let s = 0; s < SUB; s++) { const t = s / SUB, t2 = t * t, t3 = t2 * t;\n          sp.push([.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),\n                   .5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);\n          sa.push(ac[k] * (1 - t) + ac[k + 1] * t); } }\n      sp.push(pts[pts.length - 1].slice()); sa.push(ac[ac.length - 1]);\n      const M = sp.length, arc = new Float32Array(M); for (let k = 1; k < M; k++) arc[k] = arc[k - 1] + Math.hypot(sp[k][0] - sp[k - 1][0], sp[k][1] - sp[k - 1][1]);\n      const Lc = arc[M - 1], ph1 = hash2(ci, 7, 33) * 6.283, ph2 = hash2(ci, 9, 34) * 6.283;\n      // meandros: desplazamiento perpendicular (nulo en los nudos para que las uniones casen)\n      const off = new Float32Array(M), hw = new Float32Array(M);\n      for (let k = 0; k < M; k++) { const s = arc[k], h = hwOf(sa[k]), lam = 1.25 + 3.5 * h, tp = sstep(0, .7, Math.min(s, Lc - s));\n        const am = .6 + .8 * vnoise(s * .45 + ci * 3.1, ci * 1.7, 35);\n        off[k] = tp * am * (.11 * Math.sin(s * 6.283 / lam + ph1) + .035 * Math.sin(s * 6.283 / (lam * .43) + ph2));\n        let f = 1; if (mouthE > 0) f = Math.max(f, 1 + .8 * Math.pow(sstep(Lc - 1.2, Lc, s), 1.5)); if (mouthS > 0) f = Math.max(f, 1 + .8 * Math.pow(sstep(1.2, 0, s), 1.5));\n        hw[k] = h * f * (.84 + .32 * vnoise(s * .9 + ci * 5.3, ci * .7, 36)); }\n      const fp = sp.map((p, k) => { const a = sp[Math.max(0, k - 1)], b = sp[Math.min(M - 1, k + 1)]; let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; return [p[0] - ty * off[k], p[1] + tx * off[k]]; });\n      const cu = new Float32Array(M);\n      for (let k = 1; k < M - 1; k++) { const ax = fp[k][0] - fp[k - 1][0], ay = fp[k][1] - fp[k - 1][1], bx = fp[k + 1][0] - fp[k][0], by = fp[k + 1][1] - fp[k][1];\n        const la = Math.hypot(ax, ay) || 1e-6, lb = Math.hypot(bx, by) || 1e-6; cu[k] = Math.asin(Math.max(-1, Math.min(1, (ax * by - ay * bx) / (la * lb)))) / ((la + lb) / 2); }\n      const cs = cu.map((v, k) => (cu[Math.max(0, k - 1)] + 2 * v + cu[Math.min(M - 1, k + 1)]) / 4);\n      let a2 = 0; for (let k = 0; k < M - 1; k++) { const l = Math.hypot(fp[k + 1][0] - fp[k][0], fp[k + 1][1] - fp[k][1]); segs.push(fp[k][0], fp[k][1], fp[k + 1][0], fp[k + 1][1], hw[k], hw[k + 1], cs[k], cs[k + 1], a2, a2 + l); a2 += l; }\n    }\n    const S = new Float32Array(segs), ns = S.length / SEGF, buck = new Map();\n    for (let s = 0; s < ns; s++) { const o = s * SEGF, h = Math.max(S[o + 4], S[o + 5]), rch = h + 1.25 * (.55 + 3.2 * h) + .1;\n      const xa = Math.floor((Math.min(S[o], S[o + 2]) - rch) / 8), xb = Math.floor((Math.max(S[o], S[o + 2]) + rch) / 8), ya = Math.floor((Math.min(S[o + 1], S[o + 3]) - rch) / 8), yb = Math.floor((Math.max(S[o + 1], S[o + 3]) + rch) / 8);\n      for (let cy = ya; cy <= yb; cy++) for (let cx = xa; cx <= xb; cx++) { const cw = ((cx % NCX) + NCX) % NCX, k = cy * NCX + cw; let L = buck.get(k); if (!L) buck.set(k, L = []); L.push(s, (cw - cx) * 8); } }\n    RV.segs = S; RV.n = ns; RV.buck = buck;\n  }\n  window.__riosNet = () => get();\n  // ---------- pintura en el trozo de suelo ----------\n  const LX = -.66, LY = -.75;   // hacia la luz (arriba a la izquierda), como el sombreado del suelo\n  let BUF = null;\n  function* paint(D, N, cx, cy, R, MF) {\n    const rv = get(); if (!rv) return; const L = rv.buck.get(cy * NCX + cx); if (!L) return; const S = rv.segs, ox = cx * 8, oy = cy * 8;\n    const NP = N * N, ST = 4, GWc = Math.ceil(N / ST) + 3, NG = GWc * GWc;\n    if (!BUF || BUF.N !== N) BUF = { N, E: new Float32Array(NP), HW: new Float32Array(NP), SO: new Float32Array(NP), KK: new Float32Array(NP), AU: new Float32Array(NP), TXA: new Float32Array(NP), TYA: new Float32Array(NP), V: new Float32Array(NG), VU: new Float32Array(NG), VS: new Float32Array(NG), VN: new Float32Array(NG), VM: new Float32Array(NG), WV: new Float32Array(NG), EF: new Uint8Array(NG) };\n    const { E, HW, SO, KK, AU, TXA, TYA, V, VU, VS, VN, VM, WV, EF } = BUF; E.fill(99); V.fill(9); WV.fill(0); EF.fill(0);\n    const minHw = .85 / R;\n    let any = false;\n    for (let e = 0; e < L.length; e += 2) {\n      const o = L[e] * SEGF, sh = L[e + 1], x0 = S[o] + sh - ox, y0 = S[o + 1] - oy, x1 = S[o + 2] + sh - ox, y1 = S[o + 3] - oy, h0 = Math.max(minHw, S[o + 4]), h1 = Math.max(minHw, S[o + 5]);\n      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1e-9, ll = Math.sqrt(l2), tx = dx / ll, ty = dy / ll, hm = Math.max(h0, h1);\n      // banda fina (agua + orilla) a resolución completa\n      const nr = hm + Math.max(2.2 / R, .07 + .3 * hm) + 1 / R;\n      const ia = Math.max(0, Math.floor((Math.min(x0, x1) - nr) * R - .5)), ib = Math.min(N - 1, Math.ceil((Math.max(x0, x1) + nr) * R - .5)), ja = Math.max(0, Math.floor((Math.min(y0, y1) - nr) * R - .5)), jb = Math.min(N - 1, Math.ceil((Math.max(y0, y1) + nr) * R - .5));\n      for (let j = ja; j <= jb; j++) { const py = (j + .5) / R - y0; for (let i = ia; i <= ib; i++) { const px = (i + .5) / R - x0;\n        let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - t * dx, qy = py - t * dy, d = Math.sqrt(qx * qx + qy * qy), hw = h0 + (h1 - h0) * t, ed = d - hw, q = j * N + i;\n        if (ed < E[q]) { E[q] = ed; HW[q] = hw; const sd = dx * py - dy * px >= 0 ? 1 : -1; SO[q] = sd * d / hw; KK[q] = S[o + 6] + (S[o + 7] - S[o + 6]) * t; AU[q] = S[o + 8] + (S[o + 9] - S[o + 8]) * t; TXA[q] = tx; TYA[q] = ty; any = true; EF[((j + 2) >> 2) * GWc + ((i + 2) >> 2)] = 1; } } }\n      // vega: rejilla gruesa\n      const vw = (.55 + 3.2 * hm) * (R >= 40 ? 1 : 1.25), vr = hm + vw;\n      const ga = Math.max(0, Math.floor(((Math.min(x0, x1) - vr) * R) / ST) + 1), gb = Math.min(GWc - 1, Math.ceil(((Math.max(x0, x1) + vr) * R) / ST) + 1), ha = Math.max(0, Math.floor(((Math.min(y0, y1) - vr) * R) / ST) + 1), hb = Math.min(GWc - 1, Math.ceil(((Math.max(y0, y1) + vr) * R) / ST) + 1);\n      for (let gj = ha; gj <= hb; gj++) { const py = ((gj - 1) * ST + .5 * ST) / R - y0; for (let gi = ga; gi <= gb; gi++) { const px = ((gi - 1) * ST + .5 * ST) / R - x0;\n        let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - t * dx, qy = py - t * dy, d = Math.sqrt(qx * qx + qy * qy), hw = h0 + (h1 - h0) * t, v = (d - hw) / vw, q = gj * GWc + gi;\n        if (v < V[q]) { V[q] = v; VU[q] = S[o + 8] + (S[o + 9] - S[o + 8]) * t; VS[q] = (dx * py - dy * px >= 0 ? 1 : -1) * d; any = true; } } }\n    }\n    if (!any) return;\n    const big = R >= 40, Tn = G.terrain;\n    for (let gj = 0; gj < GWc; gj++) for (let gi = 0; gi < GWc; gi++) { const q = gj * GWc + gi; if (V[q] > 1.3) continue; const wx = ox + ((gi - 1) * ST + .5 * ST) / R, wy = oy + ((gj - 1) * ST + .5 * ST) / R;\n      const nz = vnoise(wx * 2.2, wy * 2.2, 77) * .7 + vnoise(wx * 5.1, wy * 5.1, 81) * .3; VN[q] = nz; VM[q] = vnoise(wx * 7, wy * 7, 80);\n      const t = Tn[Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))) * MAP_W + ((Math.floor(wx) % MAP_W) + MAP_W) % MAP_W];\n      const st = t === T.DESERT ? 1 : t === T.PLAINS ? .85 : t === T.MOUNTAIN || t === T.SNOW || t === T.TUNDRA ? .35 : t === T.JUNGLE || t === T.FOREST ? .45 : .7;\n      WV[q] = (1 - sstep(.12, 1, V[q] + (nz - .5) * .55)) * st; }\n    const gl = (A, i, j) => { const gx = (i + .5) / ST - .5 + 1, gy = (j + .5) / ST - .5 + 1, ix = gx | 0, iy = gy | 0, fx = gx - ix, fy = gy - iy, q = iy * GWc + ix; return (A[q] * (1 - fx) + A[q + 1] * fx) * (1 - fy) + (A[q + GWc] * (1 - fx) + A[q + GWc + 1] * fx) * fy; };\n    const NB = (N >> 2) + 1;\n    const franja = (by) => { for (let bx = 0; bx < NB; bx++) {\n      const cq = by * GWc + bx; if (!EF[cq] && WV[cq] < .003 && WV[cq + 1] < .003 && WV[cq + GWc] < .003 && WV[cq + GWc + 1] < .003) continue;\n      const ja = Math.max(0, by * 4 - 2), jb = Math.min(N - 1, by * 4 + 1), ia = Math.max(0, bx * 4 - 2), ib = Math.min(N - 1, bx * 4 + 1);\n      for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) {\n      const q = j * N + i, ed = E[q], w0 = gl(WV, i, j); if (w0 < .003 && ed > .5) continue;\n      const o = q * 4; let r = D[o], g = D[o + 1], b = D[o + 2];\n      const wet = b > r + 8 && b > g - 30;   // píxel de mar/lago ya pintado\n      const wx = ox + (i + .5) / R, wy = oy + (j + .5) / R;\n      // vega verde (más intensa en tierras secas), con parcelas en la vista de campo\n      if (w0 >= .003 && !wet) {\n        const v = gl(V, i, j), nz = gl(VN, i, j); let w = w0;\n        {\n          const lum = (r * .3 + g * .55 + b * .15);\n          let fr = lum * .62 + 8, fg = lum * .86 + 26, fb = lum * .38 + 4;   // verde de huerta y soto\n          const u = gl(VU, i, j), so = gl(VS, i, j), cell = hash2(Math.floor(u * (big ? 1.7 : 1.2) + nz * .8), Math.floor(so * (big ? 3.4 : 2.2) + 50), 79), fk = (big ? .2 : .12) * sstep(.8, .2, v);\n          if (cell < .25) { fr += 34 * fk / .2; fg += 24 * fk / .2; fb += 2; } else if (cell < .5) { fr -= 10 * fk / .2; fg -= 4 * fk / .2; fb -= 8 * fk / .2; } else if (cell < .62) { fr += 18 * fk / .2; fg += 20 * fk / .2; }\n          const mo = .9 + .2 * gl(VM, i, j); fr *= mo; fg *= mo; fb *= mo;\n          w *= big ? .74 : .95; r += (fr - r) * w; g += (fg - g) * w; b += (fb - b) * w;\n        }\n      }\n      if (ed < .5) {\n        const hw = HW[q], tx = TXA[q], ty = TYA[q], so = SO[q], sd = so >= 0 ? 1 : -1, nl = -ty * sd * LX + tx * sd * LY;   // normal hacia fuera · luz\n        const bk = Math.max(2.2 / R, .07 + .3 * hw);\n        // orilla húmeda: oscura en el lado en sombra, con un labio claro en el lado al sol\n        if (ed > 0 && ed < bk && !wet) { const f = 1 - ed / bk, m = 1 - (.24 + .14 * Math.max(0, nl)) * f * f * (big ? 1 : .7), lip = Math.max(0, -nl) * sstep(.5, 1, f) * .1; r = r * m * (1 + lip) - 6 * f; g = g * m * (1 + lip) - 3 * f; b = b * m * (1 + lip) - 8 * f; }\n        if (ed < 1 / R) {\n          const a = Math.min(1, Math.max(0, .5 - ed * R)) * (wet ? .2 : 1), c = Math.min(1, Math.abs(so)), dp = 1 - c * c, au = AU[q];\n          const tt = Tn[Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))) * MAP_W + ((Math.floor(wx) % MAP_W) + MAP_W) % MAP_W], mud = tt === T.JUNGLE ? .55 : tt === T.GRASS || tt === T.FOREST ? .22 : tt === T.PLAINS ? .3 : .12;\n          let wr = 100 - 54 * dp, wg = 122 - 40 * dp, wb = 100 - 26 * dp; wr += (124 - 46 * dp - wr) * mud; wg += (114 - 40 * dp - wg) * mud; wb += (80 - 28 * dp - wb) * mud; if (!big) { wr += 14; wg += 20; wb += 22; }   // agua de río: verdosa, más honda en el centro\n          const rp = 1 + (vnoise(au * 2.4, so * 2.2 * hw * 6, 83) - .5) * .14 + (vnoise(au * 6, so * hw * 20, 84) - .5) * .07; wr *= rp; wg *= rp; wb *= rp;\n          if (c > .55) { const f = (c - .55) / .45, sh = 1 - .22 * f * Math.max(0, nl); wr *= sh; wg *= sh; wb *= sh; }\n          // banco de arena en la curva interior\n          const kk = KK[q]; if (hw * R > 2.5 && kk * sd > 1.0) { const f = Math.min(1, (kk * sd - 1.0) / 1.1) * sstep(.3, .6, c) * sstep(.62, .25, vnoise(au * 3.5, 7, 85)); if (f > 0) { const sf = f * .85; wr += (196 - wr) * sf; wg += (180 - wg) * sf; wb += (136 - wb) * sf; } }\n          // destellos de sol (vista de campo y mapa cercano)\n          if (big && c < .8) { const gv = vnoise(au * 5.5, so * hw * 26, 86) * .55 + vnoise(au * 13, so * hw * 55, 87) * .45; if (gv > .7) { const f = Math.min(1, (gv - .7) / .14) * (MF ? .38 : .28) * (1 - c / .8); wr += (226 - wr) * f; wg += (234 - wg) * f; wb += (218 - wb) * f; } }\n          r += (wr - r) * a; g += (wg - g) * a; b += (wb - b) * a;\n        }\n      }\n      D[o] = r < 0 ? 0 : r > 255 ? 255 : r; D[o + 1] = g < 0 ? 0 : g > 255 ? 255 : g; D[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b;\n    } } };\n    for (let by = 0; by < NB; by++) { if (!(by & 7)) yield; franja(by); }\n  }\n  (window.__terrPost = window.__terrPost || []).push(paint);\n  // ---------- mapa de bits base (vista muy alejada; los trozos lo mezclan por debajo) ----------\n  (window.__mapPost = window.__mapPost || []).push(function (cvs) {\n    const rv = get(); if (!rv) return; const S = rv.segs, n = rv.n, g = cvs.getContext('2d'), K = cvs.width / MAP_W, Wd = cvs.width;\n    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';\n    const pass = (wf, col) => { g.strokeStyle = col; const byW = new Map();\n      for (let s = 0; s < n; s++) { const o = s * SEGF, w = Math.max(.7, wf((S[o + 4] + S[o + 5]) / 2) * K), k = Math.round(w * 4) / 4; let a = byW.get(k); if (!a) byW.set(k, a = []); a.push(o); }\n      for (const [w, a] of byW) { g.lineWidth = w; g.beginPath(); for (const o of a) for (const sh of [0, -Wd, Wd]) { const x0 = S[o] * K + sh, x1 = S[o + 2] * K + sh; if (Math.max(x0, x1) < -4 || Math.min(x0, x1) > Wd + 4) continue; g.moveTo(x0, S[o + 1] * K); g.lineTo(x1, S[o + 3] * K); } g.stroke(); } };\n    pass(h => 2 * h + 1.1 + 4 * h, 'rgba(78,112,44,.13)');\n    pass(h => 2 * h + .28, 'rgba(44,52,34,.30)');\n    pass(h => 2 * h, 'rgba(70,110,108,.92)');\n    g.restore();\n  });\n})();\n\n/* [terreno_costas] costas: playas, bajíos, acantilados, dunas, roquedal, rompiente (por __terrPost) */\n(function PAYLOAD() {\n  // mismo ruido de valor que buildChunk (tabla xorshift idéntica) → mismo litoral\n  const HT = (() => { const a = new Float32Array(65536); let z = 0x9e3779b9; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; a[i] = (z >>> 0) / 4294967296; } return a; })();\n  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];\n  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), X = ix + s * 61, Y = iy + s * 23, xa = (X & 255) << 8, xb = ((X + 1) & 255) << 8, ya = Y & 255, yb = (Y + 1) & 255;\n    const a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb]; return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }\n  const sst = (a, b, x) => { let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };\n  const cl = (x) => x < 0 ? 0 : x > 1 ? 1 : x;\n  const BS = (t, o) => { o[0] = (1 - t) * (1 - t) * (1 - t) / 6; o[1] = (3 * t * t * t - 6 * t * t + 4) / 6; o[2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; o[3] = t * t * t / 6; };\n  const bil = (A, q, fx, fy, W) => (A[q] * (1 - fx) + A[q + 1] * fx) * (1 - fy) + (A[q + W] * (1 - fx) + A[q + W + 1] * fx) * fy;\n  const TQ = (window.__costasT = { n: 0, ms: 0, max: 0 });\n  // paletas por clima (r,g,b)\n  const SAND = { tr: [244, 232, 196], te: [206, 189, 150], de: [240, 206, 138], co: [150, 148, 140] };\n  const SHAL = { tr: [64, 196, 190], te: [100, 146, 136], de: [86, 178, 168], co: [104, 128, 138] };\n\n  function* costas(D, N, cx, cy, R, MF) {\n    MF = MF || R >= 20; /*[paso]*/ const t0 = performance.now(), C = 8, M = 3, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, NT = TW * TW;\n    const tw = new Uint8Array(NT), tco = new Float32Array(NT);\n    const TA = (x, y) => G.terrain[Math.max(0, Math.min(MAP_H - 1, y)) * MAP_W + nrmX(x)];\n    let anyL = 0, anyW = 0;\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) { const t = TA(X0 + i, Y0 + j), q = j * TW + i; tw[q] = isWaterT(t) ? 1 : 0; tco[q] = t === T.COAST ? 1 : 0; if (tw[q]) anyW = 1; else anyL = 1; }\n    if (!anyL || !anyW) return;\n    // por casilla: tierra gaussiana alrededor (radio 2) y clima de la costa\n    const Lb = new Float32Array(NT), pTr = new Float32Array(NT), pTe = new Float32Array(NT), pDe = new Float32Array(NT), pCo = new Float32Array(NT), pCl = new Float32Array(NT), rel = new Uint8Array(NT);\n    const GK = []; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) GK.push(dx, dy, Math.exp(-(dx * dx + dy * dy) / 2.2));\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {\n      const x = X0 + i, y = Y0 + j, q = j * TW + i; let sw = 0, sl = 0, mt = 0, ds = 0, cd = 0, wl = 0;\n      for (let k = 0; k < GK.length; k += 3) { const t = TA(x + GK[k], y + GK[k + 1]), w = GK[k + 2]; sw += w; if (isWaterT(t)) continue; sl += w;\n        const w2 = Math.abs(GK[k]) + Math.abs(GK[k + 1]) <= 2 ? w : w * .4; wl += w2;\n        if (t === T.MOUNTAIN) mt += w2; else if (t === T.HILLS) mt += w2 * .6; if (t === T.DESERT) ds += w2; if (t === T.SNOW || t === T.TUNDRA) cd += w2; }\n      Lb[q] = sl / sw; const lat = Math.abs(yToLat(Math.max(0, Math.min(MAP_H - 1, y))));\n      const cliff = wl > 0 ? cl((mt / wl - .2) * 2.2) : 0, des = wl > 0 ? cl(ds / wl * 1.6) : 0;\n      const cold = Math.max(cl((lat - 54) / 9), wl > 0 ? cl(cd / wl * 1.5) : 0);\n      let tr = cl((35 - lat) / 8) * (1 - des) * (1 - cold), de = des * (1 - cold), co = cold, te = Math.max(0, 1 - tr - de - co); const s = tr + te + de + co || 1;\n      pTr[q] = tr / s; pTe[q] = te / s; pDe[q] = de / s; pCo[q] = co / s; pCl[q] = cliff;\n    }\n    for (let j = 1; j < TW - 1; j++) for (let i = 1; i < TW - 1; i++) {\n      let l = 0, w = 0, b = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const qq = (j + dy) * TW + i + dx; if (tw[qq]) w = 1; else l = 1; if (Lb[qq] > .004) b = 1; }\n      rel[j * TW + i] = l && w ? 2 : b && tw[j * TW + i] ? 1 : 0;\n    }\n    // misma rejilla gruesa de ruido de buildChunk (gQ1) y misma interpolación\n    const S4 = 4, GW = N / S4 + 3, gQ1 = new Float32Array(GW * GW);\n    for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) { const wx = cx * C + (i - 1) * S4 / R, wy = cy * C + (j - 1) * S4 / R; gQ1[j * GW + i] = (vn(wx * 2.3, wy * 2.3, 41) - .5) * .7; }\n    const gi4 = (arr, px, py) => { const gx = px / S4 + 1, gy = py / S4 + 1, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, q = iy * GW + ix;\n      return (arr[q] * (1 - fx) + arr[q + 1] * fx) * (1 - fy) + (arr[q + GW] * (1 - fx) + arr[q + GW + 1] * fx) * fy; };\n    // ciudades de costa: misma orilla ensanchada que buildChunk\n    const CN = [];\n    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue;\n      let coast = false; for (let yy = c.y - 1; yy <= c.y + 1 && !coast; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) if (yy >= 0 && yy < MAP_H && isWaterT(G.terrain[yy * MAP_W + nrmX(xx)])) { coast = true; break; }\n      if (coast) CN.push([cx * C + C / 2 + dx + .5, c.y + .5]); }\n    const TI = (x, y) => { const i = Math.max(0, Math.min(TW - 1, x - X0)), j = Math.max(0, Math.min(TW - 1, y - Y0)); return j * TW + i; };\n    const bx = new Float32Array(4), by = new Float32Array(4), big = R >= 40, px1 = 1 / R;\n    const wSurf = Math.max(.016, .85 / R), surfA = R <= 10 ? .25 : R <= 20 ? .6 : 1;\n    // ruidos de baja frecuencia en una rejilla (cada SG px) interpolada: mucho más barato que por píxel\n    const SG = R >= 20 ? 4 : 2, NG = Math.ceil(N / SG) + 2, NGG = NG * NG, S1 = R >= 40 ? 4 : R >= 20 ? 2 : 1, N1 = Math.ceil(N / S1) + 2, z61 = new Float32Array(N1 * N1);\n    for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) z61[j * N1 + i] = vn((cx * C + i * S1 / R) * 7, (cy * C + j * S1 / R) * 7, 61);   // ruido fino del litoral: rejilla más densa\n    const NZ = [[1.3, 81], [.7, 87], [2.2, 95], [4, 109], [4.5, 97], [4.5, 98], [4.5, 99], [.45, 99], [3.1, 101], [6, 103], [1.5, 89], [2.5, 111]];\n    let hasTr = 0, hasDe = 0; for (let q = 0; q < NT; q++) { if (pTr[q] > .2) hasTr = 1; if (pDe[q] > .05) hasDe = 1; }\n    const NZon = NZ.map((z, k) => k >= 7 && k <= 9 ? hasTr : k === 10 ? hasDe : 1);   // arrecife solo en el trópico, dunas solo en desierto\n    const GZ = NZ.map(() => new Float32Array(NGG));\n    for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) { const wx = cx * C + i * SG / R, wy = cy * C + j * SG / R, q = j * NG + i;\n      for (let k = 0; k < NZ.length; k++) { if (!NZon[k]) continue; const f = NZ[k][0], o = k >= 4 && k <= 6 ? (k - 4) : 0; GZ[k][q] = vn(wx * f + o * 7, wy * f - o * 3, NZ[k][1]); } }\n    const [z81, z87, z95, z109, zs0, zs1, zs2, z99, z101, z103, z89, z111] = GZ, ZS = [zs0, zs1, zs2];\n    // tinte de bajíos en la rejilla (es suave): el mar lejos de la orilla solo interpola esto\n    const SHr = new Float32Array(NGG), SHg = new Float32Array(NGG), SHb = new Float32Array(NGG);\n    for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {\n      const q = j * NG + i, lx = cx * C + i * SG / R - .5, ly = cy * C + j * SG / R - .5, lx0 = Math.floor(lx), ly0 = Math.floor(ly), fx = lx - lx0, fy = ly - ly0, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);\n      const qa = (Math.max(0, Math.min(TW - 2, ly0 - Y0))) * TW + Math.max(0, Math.min(TW - 2, lx0 - X0));\n      const lbH = bil(Lb, qa, ux, uy, TW), shelf = bil(tco, qa, ux, uy, TW); if (lbH < .03 && shelf < .05) continue;\n      const tr = bil(pTr, qa, ux, uy, TW), te = bil(pTe, qa, ux, uy, TW), de = bil(pDe, qa, ux, uy, TW), co = bil(pCo, qa, ux, uy, TW), nA = GZ[0][q], n111 = GZ[11][q];\n      const rocky = sst(.5, .66, GZ[1][q]) * (te + co * .6 + tr * .15) * (1 - de); let cf = Math.max(bil(pCl, qa, ux, uy, TW), rocky * .55 * sst(.55, .75, nA)); cf *= sst(.3, .55, lbH);\n      const lw = lbH + (nA - .5) * .1 + (n111 - .5) * .14, sF = cl(sst(.07, .5, lw) * .85 + shelf * .25 * (n111 + .3)), amt = (tr * .5 + te * .3 + de * .44 + co * .24) * sF * (1 - cf * .45);\n      SHr[q] = (SHAL.tr[0] * tr + SHAL.te[0] * te + SHAL.de[0] * de + SHAL.co[0] * co - 34) * amt; SHg[q] = (SHAL.tr[1] * tr + SHAL.te[1] * te + SHAL.de[1] * de + SHAL.co[1] * co - 74) * amt; SHb[q] = (SHAL.tr[2] * tr + SHAL.te[2] * te + SHAL.de[2] * de + SHAL.co[2] * co - 98) * amt;\n    }\n    const lfMax = hasDe ? 1.8 : 1.12;   // tierra adentro más allá de la franja de costa: nada que pintar\n    let hasCo = 0; for (let q = 0; q < NT; q++) if (pCo[q] > .3) hasCo = 1;\n    const tl = new Float32Array(NT); for (let q = 0; q < NT; q++) tl[q] = 1 - tw[q];\n    const filaC = (j) => {\n      const wy = cy * C + (j + .5) / R, ty = Math.floor(wy), gy = (j + .5) / SG, giy = Math.floor(gy), gfy = gy - giy, qy = (ty - Y0) * TW;\n      for (let i = 0; i < N; i++) {\n        const wx = cx * C + (i + .5) / R, rq = rel[qy + Math.floor(wx) - X0]; if (!rq) continue;\n        const gx = (i + .5) / SG, gix = Math.floor(gx), gfx = gx - gix, gq = giy * NG + gix;\n        const lx = wx - .5, ly = wy - .5, lx0 = Math.floor(lx), ly0 = Math.floor(ly), lfx = lx - lx0, lfy = ly - ly0, lux = lfx * lfx * (3 - 2 * lfx), luy = lfy * lfy * (3 - 2 * lfy), q00 = (ly0 - Y0) * TW + lx0 - X0;\n        // campo tierra/agua igual que buildChunk\n        let lf = 0;   // casilla sin tierra en 3×3: el campo queda < .5 seguro (agua lejos de la orilla), no hace falta calcularlo\n        if (rq === 1) { } else if (!big) { BS(lfx, bx); BS(lfy, by); let s = 0, qb = q00 - TW - 1; for (let jj = 0; jj < 4; jj++, qb += TW) s += by[jj] * (bx[0] * tl[qb] + bx[1] * tl[qb + 1] + bx[2] * tl[qb + 2] + bx[3] * tl[qb + 3]); lf = s; }\n        else lf = bil(tl, q00, lux, luy, TW);\n        const hx = (i + .5) / S1, hy = (j + .5) / S1, hix = Math.floor(hx), hiy = Math.floor(hy);\n        if (rq === 2) { lf += gi4(gQ1, i + .5, j + .5) * .55 + (bil(z61, hiy * N1 + hix, hx - hix, hy - hiy, N1) - .5) * .16;\n        for (const K of CN) { const d0 = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0); if (d0 > 1.5) continue; const d = d0 + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) lf = lf + bump; } } if (lf > lfMax) continue; }\n        // clima de la costa interpolado entre casillas\n        const w00 = (1 - lux) * (1 - luy), w10 = lux * (1 - luy), w01 = (1 - lux) * luy, w11 = lux * luy, q10 = q00 + 1, q01 = q00 + TW, q11 = q01 + 1;\n        const lbH = Lb[q00] * w00 + Lb[q10] * w10 + Lb[q01] * w01 + Lb[q11] * w11;\n        const shelf = tco[q00] * w00 + tco[q10] * w10 + tco[q01] * w01 + tco[q11] * w11;\n        if (rq === 1 && lbH < .03 && shelf < .05) continue;   // mar abierto: nada que pintar\n        if (rq === 1) {   // mar sin tierra en 3×3: tinte de la rejilla + arrecife (trópico) + témpanos (polar)\n          const o = (j * N + i) * 4; let r = D[o] + bil(SHr, gq, gfx, gfy, NG), g = D[o + 1] + bil(SHg, gq, gfx, gfy, NG), b = D[o + 2] + bil(SHb, gq, gfx, gfy, NG);\n          if (hasTr) {\n            const tr = pTr[q00] * w00 + pTr[q10] * w10 + pTr[q01] * w01 + pTr[q11] * w11, reg = tr > .2 ? sst(.48, .62, bil(z99, gq, gfx, gfy, NG)) * tr : 0;\n            if (reg > .01) {\n              const rl = lbH + (bil(z101, gq, gfx, gfy, NG) - .5) * .05, c0 = .24, z = (rl - c0) / Math.max(.012, .9 * px1 * .35);\n              const gl = z * z < 6 ? Math.exp(-z * z) * sst(.4, .6, bil(z103, gq, gfx, gfy, NG)) * reg * (MF ? .4 : .55) * surfA : 0, lag = sst(c0 - .01, c0 + .06, rl) * reg * .2;\n              if (lag > .005) { r = r * (1 - lag) + 110 * lag; g = g * (1 - lag) + 214 * lag; b = b * (1 - lag) + 200 * lag; }\n              if (gl > .01) { r = r * (1 - gl) + 232 * gl; g = g * (1 - gl) + 240 * gl; b = b * (1 - gl) + 234 * gl; }\n            }\n          }\n          if (hasCo) {\n            const co = pCo[q00] * w00 + pCo[q10] * w10 + pCo[q01] * w01 + pCo[q11] * w11;\n            if (co > .3) { const lat = Math.abs(yToLat(Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))))), pi = cl((lat - 69) / 8) * co * sst(.03, .14, lbH + shelf * .5);\n              if (pi > .02) {\n                const n = vn(wx * 1.4, wy * 1.4, 105) * .7 + vn(wx * 4, wy * 4, 107) * .3, th = .8 - pi * .08, ice = sst(th, th + .02, n);\n                const n2 = vn((wx - .05) * 1.4, (wy - .06) * 1.4, 105) * .7 + vn((wx - .05) * 4, (wy - .06) * 4, 107) * .3, shd = sst(th, th + .02, n2) * (1 - ice) * .25;\n                if (shd > 0) { r *= 1 - shd; g *= 1 - shd; b *= 1 - shd * .6; }\n                if (ice > 0) { const c = 222 + (vn(wx * 13, wy * 13, 83) - .5) * 20; r = r * (1 - ice) + (c - 6) * ice; g = g * (1 - ice) + c * ice; b = b * (1 - ice) + (c + 10) * ice; }\n              } }\n          }\n          D[o] = r > 255 ? 255 : r < 0 ? 0 : r; D[o + 1] = g > 255 ? 255 : g < 0 ? 0 : g; D[o + 2] = b > 255 ? 255 : b < 0 ? 0 : b; continue; }\n        const tr = pTr[q00] * w00 + pTr[q10] * w10 + pTr[q01] * w01 + pTr[q11] * w11, te = pTe[q00] * w00 + pTe[q10] * w10 + pTe[q01] * w01 + pTe[q11] * w11;\n        const de = pDe[q00] * w00 + pDe[q10] * w10 + pDe[q01] * w01 + pDe[q11] * w11, co = pCo[q00] * w00 + pCo[q10] * w10 + pCo[q01] * w01 + pCo[q11] * w11;\n        let cf = pCl[q00] * w00 + pCl[q10] * w10 + pCl[q01] * w01 + pCl[q11] * w11;\n        const o = (j * N + i) * 4; let r = D[o], g = D[o + 1], b = D[o + 2];\n        const nA = bil(z81, gq, gfx, gfy, NG);\n        // promontorios rocosos ocasionales en costas templadas/frías; las tropicales casi siempre arena\n        const rocky = sst(.5, .66, bil(z87, gq, gfx, gfy, NG)) * (te + co * .6 + tr * .15) * (1 - de);\n        cf = Math.max(cf, rocky * (MF ? .85 : .55) * sst(.5, .72, nA)); /* campo_proporciones */ cf *= sst(.3, .55, lbH); if (MF) cf = Math.min(1, cf * 1.6); /*[paso]*/\n        if (lf >= .5) {\n          const nB = vn(wx * 13, wy * 13, 83), d = lf - .5, dn = d + (bil(z109, gq, gfx, gfy, NG) - .5) * .11 + (nB - .5) * .03;\n          const lu = r * .3 + g * .5 + b * .2;\n          // arena: ancha y clara en el trópico, estrecha en templado, dunas en desierto, guijarro en el frío\n          const bw = (tr * .36 + te * .24 * (1 - rocky) + de * .8 + co * .13) * (1 - cf) * (.45 + 1.1 * nA * nA) * (MF ? 2 : 1); /* campo_proporciones */\n          if (bw > .015 && dn < bw) {\n            const sr = SAND.tr[0] * tr + SAND.te[0] * te + SAND.de[0] * de + SAND.co[0] * co, sg = SAND.tr[1] * tr + SAND.te[1] * te + SAND.de[1] * de + SAND.co[1] * co, sb = SAND.tr[2] * tr + SAND.te[2] * te + SAND.de[2] * de + SAND.co[2] * co;\n            const ws = (1 - sst(bw * (.45 - de * .3), bw, dn)) * (.88 - co * .15 - de * .2);\n            const nC = HT[((i * 7 + cx * 13) & 255) << 8 | ((j * 5 + cy * 11) & 255)];\n            let k = 1 + (nB - .5) * .1 + (nC - .5) * .06;\n            // dunas: crestas onduladas con cara iluminada y cara en sombra\n            if (de > .05) { const dz = Math.sin((wx * 1.7 + wy * 3.1) * 2.6 + bil(z89, gq, gfx, gfy, NG) * 6); k += de * (dz > 0 ? dz * .1 : dz * .17) * sst(.02, .08, dn); }\n            if (co > .05) k += co * (nC > .62 ? -.18 : nC < .3 ? .08 : 0);\n            // franja de arena mojada junto al agua (más oscura y fría)\n            const wet = (1 - sst(0, .045 + 2 * px1, d)) * (1 - co * .5 - de * .4);\n            const lk = (.82 + .18 * Math.min(1.4, lu / 150)) * (MF ? 1.16 : 1); /* campo_proporciones */\n            const tr2 = sr * k * (1 - wet * .3) * lk, tg2 = sg * k * (1 - wet * .25) * lk, tb2 = sb * k * (1 - wet * .16) * lk;\n            r = r * (1 - ws) + tr2 * ws; g = g * (1 - ws) + tg2 * ws; b = b * (1 - ws) + tb2 * ws;\n          }\n          // roquedal: piedras pequeñas gris pardo con brillo al noroeste\n          if (rocky > .05 && d < .14) {\n            const n = vn(wx * 15, wy * 15, 91) * .75 + nB * .25, n2 = vn((wx - .02) * 15, (wy - .02) * 15, 91) * .75 + nB * .25;\n            const st = sst(.6, .66, n) * rocky * (1 - sst(.06, .14, d)) * .9;\n            if (st > 0) { const hl = (n2 - n) * 10, gr = (r + g + b) / 3, c = gr * .55 + 46 + hl * 34; r = r * (1 - st) + (c + 4) * st; g = g * (1 - st) + c * st; b = b * (1 - st) + (c - 6) * st; }\n          }\n          // acantilado: la roca del propio suelo, oscurecida hacia el agua, con estratos; luz según mire al noroeste o al sureste\n          if (cf > .05) {\n            const cw = (MF ? .16 + .22 * cf : .07 + .1 * cf) /* campo_proporciones */, f = 1 - sst(cw * .7, cw, d);\n            if (f > 0) {\n              const gxl = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, gyl = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, gl = Math.hypot(gxl, gyl) || 1;\n              const face = (gxl * .7 + gyl * .7) / gl;   // >0: el mar queda al noroeste → cara iluminada\n              const u = cl(d / cw), str = (vn(wx * 3, wy * 26, 93) - .5) * .2 + (nB - .5) * .14;\n              const k = (.5 + .52 * Math.pow(u, .7) + .26 * face) * (1 + str * 1.7), /*[paso]*/ a = f * cf * (MF ? .9 : .8), gr = (r + g + b) / 3;\n              const rr = (r * .35 + gr * .2 + 150 * .45) * k, rg = (g * .35 + gr * .2 + 138 * .45) * k, rb = (b * .35 + gr * .2 + 118 * .45) * k;\n              r = r * (1 - a) + rr * a; g = g * (1 - a) + rg * a; b = b * (1 - a) + rb * a;\n            }\n            const zr = (d - cw * .9) / Math.max(.018, 1.1 * px1), rim = zr * zr < 9 ? Math.exp(-zr * zr) * cf * .75 : 0; /*[paso]*/\n            if (rim > .01) { r = r * (1 - rim) + (r * .4 + 140) * rim; g = g * (1 - rim) + (g * .4 + 132) * rim; b = b * (1 - rim) + (b * .4 + 110) * rim; }\n          }\n        } else {\n          const e = .5 - lf;\n          // bajíos: tierra cercana + casillas de «costa» (plataforma) → turquesa a manchas que se funde hacia el azul hondo\n          const lw = rq === 1 ? 0 : lbH + (nA - .5) * .1 + (bil(z111, gq, gfx, gfy, NG) - .5) * .14;\n          const sF = cl(sst(.07, .5, lw) * .85 + shelf * .25 * (bil(z111, gq, gfx, gfy, NG) + .3)), sN = 1 - sst(0, .32, e);\n          const amt = (tr * .5 + te * .3 + de * .44 + co * .24) * sF * (1 - cf * .45);\n          if (rq === 1) { r += bil(SHr, gq, gfx, gfy, NG); g += bil(SHg, gq, gfx, gfy, NG); b += bil(SHb, gq, gfx, gfy, NG); }\n          else if (amt > .005) {\n            const cr = SHAL.tr[0] * tr + SHAL.te[0] * te + SHAL.de[0] * de + SHAL.co[0] * co, cg = SHAL.tr[1] * tr + SHAL.te[1] * te + SHAL.de[1] * de + SHAL.co[1] * co, cb = SHAL.tr[2] * tr + SHAL.te[2] * te + SHAL.de[2] * de + SHAL.co[2] * co;\n            // desplaza el color (conserva la textura del oleaje en vez de aplanarla)\n            r += (cr - 34) * amt; g += (cg - 74) * amt; b += (cb - 98) * amt;\n          }\n          // fondo de arena que se transparenta junto a la playa\n          const sb = sN * sN * (tr * .5 + de * .45 + te * .2) * (1 - cf);\n          if (sb > .005) { r = r * (1 - sb) + 170 * sb; g = g * (1 - sb) + 214 * sb; b = b * (1 - sb) + 196 * sb; }\n          // agua más oscura al pie del acantilado\n          if (cf > .05) { const ax = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, ay = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, som = Math.max(0, -(ax * .7 + ay * .7) / (Math.hypot(ax, ay) || 1)), dk = 1 - (.22 + .38 * som * (1 - sst(.05, .2, e))) * cf * sN; r *= dk; g *= dk; b *= dk * (.96 + .04 * dk); } /*[paso]*/\n          // rompiente: líneas de espuma rota paralelas a la orilla\n          if (e < .34) {\n            const ew = e + (bil(z95, gq, gfx, gfy, NG) - .5) * .05; let fo = 0;\n            for (let L = 0; L < 3; L++) {\n              const c0 = .07 + L * .085, z = (ew - c0) / (wSurf * (1 + L * .25)); if (z * z > 6) continue; const gl = Math.exp(-z * z);\n              fo = Math.max(fo, gl * sst(.42 + L * .05, .62 + L * .05, bil(ZS[L], gq, gfx, gfy, NG)) * (.55 - L * .13));\n            }\n            fo *= surfA * (1 - co * .4) * (.75 + cf * .5);\n            if (fo > .01) { r = r * (1 - fo) + 238 * fo; g = g * (1 - fo) + 242 * fo; b = b * (1 - fo) + 236 * fo; }\n          }\n          // arrecife: rompiente mar adentro en costas tropicales (a trechos), laguna clara por dentro\n          if (tr > .2) {\n            const reg = sst(.48, .62, bil(z99, gq, gfx, gfy, NG)) * tr;\n            if (reg > .01) {\n              const rl = lbH + (bil(z101, gq, gfx, gfy, NG) - .5) * .05, c0 = .24, z = (rl - c0) / Math.max(.012, .9 * px1 * .35);\n              const gl = z * z < 6 ? Math.exp(-z * z) * sst(.4, .6, bil(z103, gq, gfx, gfy, NG)) * reg * (MF ? .4 : .55) * surfA : 0;\n              const lag = sst(c0 - .01, c0 + .06, rl) * reg * .2 * (1 - sN * .5);\n              if (lag > .005) { r = r * (1 - lag) + 110 * lag; g = g * (1 - lag) + 214 * lag; b = b * (1 - lag) + 200 * lag; }\n              if (gl > .01) { r = r * (1 - gl) + 232 * gl; g = g * (1 - gl) + 240 * gl; b = b * (1 - gl) + 234 * gl; }\n            }\n          }\n          // témpanos en mares polares\n          if (co > .3) {\n            const lat = Math.abs(yToLat(Math.max(0, Math.min(MAP_H - 1, ty)))), pi = cl((lat - 69) / 8) * co * sst(.03, .14, lbH + shelf * .5);\n            if (pi > .02) {\n              const n = vn(wx * 1.4, wy * 1.4, 105) * .7 + vn(wx * 4, wy * 4, 107) * .3, th = .8 - pi * .08, ice = sst(th, th + .02, n);\n              const n2 = vn((wx - .05) * 1.4, (wy - .06) * 1.4, 105) * .7 + vn((wx - .05) * 4, (wy - .06) * 4, 107) * .3, shd = sst(th, th + .02, n2) * (1 - ice) * .25;\n              if (shd > 0) { r *= 1 - shd; g *= 1 - shd; b *= 1 - shd * .6; }\n              if (ice > 0) { const c = 222 + (vn(wx * 13, wy * 13, 83) - .5) * 20; r = r * (1 - ice) + (c - 6) * ice; g = g * (1 - ice) + c * ice; b = b * (1 - ice) + (c + 10) * ice; }\n            }\n          }\n        }\n        D[o] = r > 255 ? 255 : r < 0 ? 0 : r; D[o + 1] = g > 255 ? 255 : g < 0 ? 0 : g; D[o + 2] = b > 255 ? 255 : b < 0 ? 0 : b;\n      }\n    };\n    for (let j = 0; j < N; j++) { if (!(j & 7)) yield; filaC(j); }\n    const dt = performance.now() - t0; TQ.n++; TQ.ms += dt; if (dt > TQ.max) TQ.max = dt;\n  }\n  (window.__terrPost = window.__terrPost || []).push(costas);\n})();\n\n/* [terreno_relieve] relieve pintado (colinas, valles) y dosel de bosques y selvas, en los trozos de suelo (window.__terrPost) */\n(function () {\n  if (typeof window === 'undefined') return;\n  const HT = new Float32Array(65536); { let z = 0x2545f491; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; HT[i] = (z >>> 0) / 4294967296; } }\n  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];\n  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), X = ix + s * 61, Y = iy + s * 23, xa = (X & 255) << 8, xb = ((X + 1) & 255) << 8, ya = Y & 255, yb = (Y + 1) & 255;\n    const a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb]; return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }\n  const hh = (x, y, s) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s, 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };\n  const bs = (t) => [(1 - t) * (1 - t) * (1 - t) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6];\n  const sm = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };\n  // luz del noroeste (la misma que el suelo del juego)\n  const LX = -.55, LY = -.62, LZ = .56, LN = Math.hypot(LX, LY, LZ), lx = LX / LN, ly = LY / LN, lz = LZ / LN;\n  const RL = { t: 0, n: 0 }; window.__terrRelieve = RL;\n\n  function* post(D, N, cx, cy, R, MF) {\n    if (!G || !G.terrain) return; const t0 = performance.now();\n    const C = 8, M = 3, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, n = TW * TW;\n    // datos por casilla: bosque, selva, relieve (colinas/montañas), conífera, seco, tierra\n    const tF = new Float32Array(n), tJ = new Float32Array(n), tR = new Float32Array(n), tC = new Float32Array(n), tD = new Float32Array(n), tL = new Float32Array(n);\n    let any = 0;\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {\n      const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;\n      tL[q] = isWaterT(t) ? 0 : 1;\n      if (t === T.FOREST) { tF[q] = 1; any = 1; } else if (t === T.JUNGLE) { tJ[q] = 1; any = 1; }\n      else if (t === T.HILLS) { tR[q] = 1; any = 1; if (__colVerde(y * MAP_W + x)) tJ[q] = .5; } else if (t === T.MOUNTAIN) { tR[q] = MF ? .9 : 1.25; any = 1; }\n      if (t === T.FOREST || t === T.HILLS) {\n        const lat = Math.abs(yToLat(y)); let cold = 0, dry = 0, gr = 0;\n        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const u = G.terrain[yy * MAP_W + nrmX(x + dx)];\n          if (u === T.SNOW || u === T.TUNDRA) cold++; else if (u === T.DESERT || u === T.PLAINS) dry++; else if (u === T.GRASS || u === T.FOREST || u === T.JUNGLE) gr++; }\n        tC[q] = Math.max(sm(43, 52, lat), cold >= 4 ? 1 : cold * .2);\n        tD[q] = lat < 38 ? Math.min(1, Math.max(0, (dry - gr) * .12 + (dry >= 1 && lat > 12 ? .35 : 0))) : 0;\n      }\n    }\n    if (!any) return;\n    // campos suaves en una rejilla de 0,1 casilla (B-spline de las casillas, con el punto de muestra deformado por ruido → bordes orgánicos)\n    const ST = R <= 20 ? .2 : .1, GN = Math.round(C / ST) + 3, gn = GN * GN, HCS = MF ? .95 : .8;\n    const gF = new Float32Array(gn), gJ = new Float32Array(gn), gR = new Float32Array(gn), gC = new Float32Array(gn), gD = new Float32Array(gn), gH = new Float32Array(gn), gL = new Float32Array(gn);\n    for (let b = 0; b < GN; b++) for (let a = 0; a < GN; a++) {\n      const wx = cx * C + (a - 1) * ST, wy = cy * C + (b - 1) * ST, g = b * GN + a;\n      const dx = (vn(wx * 1.7, wy * 1.7, 5) - .5) * .9 + (vn(wx * 5, wy * 5, 6) - .5) * .3, dy = (vn(wx * 1.7, wy * 1.7, 7) - .5) * .9 + (vn(wx * 5, wy * 5, 8) - .5) * .3;\n      const sx = wx + dx - .5, sy = wy + dy - .5, x0 = Math.floor(sx), y0 = Math.floor(sy), bx = bs(sx - x0), by = bs(sy - y0);\n      let f = 0, jn = 0, r = 0, c = 0, d = 0, l = 0, cw = 0;\n      for (let jj = 0; jj < 4; jj++) { const yy = Math.max(0, Math.min(TW - 1, y0 - 1 + jj - Y0)); for (let ii = 0; ii < 4; ii++) { const xx = Math.max(0, Math.min(TW - 1, x0 - 1 + ii - X0)), q = yy * TW + xx, w = bx[ii] * by[jj];\n        f += tF[q] * w; jn += tJ[q] * w; r += tR[q] * w; l += tL[q] * w; if (tF[q] || tR[q]) { c += tC[q] * w; d += tD[q] * w; cw += w; } } }\n      gF[g] = f; gJ[g] = jn; gR[g] = r; gL[g] = l; gC[g] = cw > 0 ? c / cw : 0; gD[g] = cw > 0 ? d / cw : 0;\n      // lomas: colinas redondeadas sueltas (una rejilla desordenada de cerros que se suman y se funden), sobre una ondulación ancha\n      const n1 = vn(wx * .8, wy * .8, 11), det = vn(wx * 4.5, wy * 4.5, 13) * .6 + vn(wx * 9, wy * 9, 14) * .4, rr = Math.min(1.25, r);\n      let hb = 0;\n      if (rr > .01) { const u = (wx + n1 * .5) / HCS, v = (wy - n1 * .4) / HCS, iu = Math.floor(u), iv = Math.floor(v);\n        for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) { const cu = iu + du, cv = iv + dv, h3 = hh(cu, cv, 77), ox = u - (cu + .2 + .6 * hh(cu, cv, 71)), oy = (v - (cv + .2 + .6 * hh(cu, cv, 73))) * 1.15, rad = .62 + .4 * h3, d2 = (ox * ox + oy * oy) / (rad * rad);\n          if (d2 < 1) { const e = 1 - d2; hb += (.55 + .45 * h3) * e * e * rad; } } }\n      gH[g] = rr * (.25 * n1 + .75 * Math.min(1.3, hb) + .06 * det) + .1 * vn(wx * .45, wy * .45, 15) + .03 * det;\n    }\n    const gi = (arr, fx, fy) => { const ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy, q = iy * GN + ix;\n      return (arr[q] * (1 - ax) + arr[q + 1] * ax) * (1 - ay) + (arr[q + GN] * (1 - ax) + arr[q + GN + 1] * ax) * ay; };\n    // sombreado por punto de la rejilla: luz de la normal, oclusión de valle (altura frente a la media de alrededor)\n    const gS = new Float32Array(gn), gV = new Float32Array(gn), K = MF ? 2.4 : 2.7;\n    for (let b = 1; b < GN - 1; b++) for (let a = 1; a < GN - 1; a++) {\n      const g = b * GN + a, hx = (gH[g + 1] - gH[g - 1]) / (2 * ST) * K * .1, hy = (gH[g + GN] - gH[g - GN]) / (2 * ST) * K * .1, iv = 1 / Math.sqrt(hx * hx + hy * hy + 1);\n      let lam = (-hx * lx - hy * ly + lz) * iv; if (lam < 0) lam = 0; gS[g] = lam / lz;\n      gV[g] = gH[g] - (gH[g - 1] + gH[g + 1] + gH[g - GN] + gH[g + GN] + gH[g - GN - 1] + gH[g - GN + 1] + gH[g + GN - 1] + gH[g + GN + 1]) / 8 / (ST * ST * 100);\n    }\n    // dosel: copas en una rejilla desordenada del mundo (tamaño fijo en píxeles del trozo), estampadas una a una en un búfer:\n    // cada píxel se queda con la copa de más prioridad (las grandes tapan a las pequeñas); la copa vive o muere entera según el\n    // peso de bosque/selva en su centro (claros y árboles sueltos en el borde del bosque)\n    yield; const NN = N * N, cB = new Float32Array(NN * 3), cS = new Float32Array(NN).fill(9);\n    const pal = { B: [[66, 98, 46], [88, 110, 50], [52, 84, 42]], C: [[58, 94, 62], [74, 108, 70], [48, 82, 56]], J: [[24, 88, 40], [46, 114, 46], [20, 74, 38]], P: [[96, 106, 58], [112, 114, 62], [84, 98, 54]] };\n    const fsc = 1 / (R * ST), gpx = (px) => (px + .5) * fsc + 1;\n    const layer = (cs, seed, field, th, kind, pri, Pk, dim) => {\n      const cpx = cs * R, u0 = Math.floor((cx * C) / cs) - 1, v0 = Math.floor((cy * C) / cs) - 1, nU = Math.ceil(C / cs) + 3;\n      for (let cv = v0; cv < v0 + nU; cv++) for (let cu = u0; cu < u0 + nU; cu++) {\n        const h1 = hh(cu, cv, seed), h2 = hh(cu, cv, seed + 7), h3 = hh(cu, cv, seed + 13), h4 = hh(cu, cv, seed + 29);\n        const wcx = (cu + .15 + .7 * h1) * cs, wcy = (cv + .15 + .7 * h2) * cs, pcx = (wcx - cx * C) * R - .5, pcy = (wcy - cy * C) * R - .5;\n        const rad = (kind === 2 ? .55 + .2 * h3 : kind === 1 ? .55 + .45 * h3 : .6 + .3 * h3) * cpx;\n        if (pcx < -rad - 1 || pcy < -rad - 1 || pcx > N + rad || pcy > N + rad) continue;\n        const gx = Math.max(1, Math.min(GN - 2.01, gpx(Math.max(0, Math.min(N - 1, pcx))))), gy = Math.max(1, Math.min(GN - 2.01, gpx(Math.max(0, Math.min(N - 1, pcy)))));\n        if (gi(gL, gx, gy) < .4) continue;\n        const w = field === 1 ? sm(.3, .6, gi(gJ, gx, gy)) : sm(.32, .62, gi(gF, gx, gy)); if (h4 >= w * 1.6 - th) continue;\n        let P; if (Pk) P = Pk; else { const Cw = gi(gC, gx, gy), Dw = gi(gD, gx, gy); if (field === 2 && Cw > .56 - h1 * .12) continue; if (field === 3 && Cw < .44 + h1 * .12) continue; P = Dw > .45 ? pal.P : kind === 2 ? pal.C : pal.B; }\n        const tone = vn(wcx * .7, wcy * .7, 19), q = (h3 * .6 + tone * .4), col = q < .5 ? P[0] : q < .72 ? P[1] : P[2] || P[0];\n        // bosque mixto: frondosas sueltas entre coníferas en latitudes de transición\n        const col2 = kind === 2 && h4 > .8 && gi(gC, gx, gy) < .85 ? pal.B[1] : col;\n        const tb = (.86 + tone * .22) * dim, x0 = Math.max(0, Math.floor(pcx - rad)), x1 = Math.min(N - 1, Math.ceil(pcx + rad)), y0 = Math.max(0, Math.floor(pcy - rad)), y1 = Math.min(N - 1, Math.ceil(pcy + rad * (kind === 2 ? .9 : 1)));\n        const ir = 1 / rad, bias = pri - h3 * .15;\n        for (let y = y0; y <= y1; y++) { const oy = (y - pcy) * ir; for (let x = x0; x <= x1; x++) {\n          const ox = (x - pcx) * ir; let dd, s;\n          if (kind === 2) { const hw = .8 * Math.max(0, (oy + 1) / 2); if (oy < -1 || oy > .9) continue; dd = Math.abs(ox) / Math.max(.05, hw); if (dd >= 1) continue; s = 1.04 - (ox / Math.max(.05, hw)) * .3 * hw - (oy + .2) * .1; }\n          else { dd = Math.sqrt(ox * ox + oy * oy * 1.25); if (dd >= 1) continue; s = 1.02 - (ox * .5 + oy * .55) * .42 - dd * dd * .28; }\n          const p = y * N + x, sc = dd + bias; if (sc >= cS[p]) continue; cS[p] = sc; const k3 = p * 3, f = s * tb;\n          cB[k3] = col2[0] * f; cB[k3 + 1] = col2[1] * f; cB[k3 + 2] = col2[2] * f;\n        } }\n      }\n    };\n    const anyJ = tJ.some(v => v > 0), anyF = tF.some(v => v > 0);\n    if (anyJ) { layer((MF ? 10 : 6.6) / R, 101, 1, .05, 1, 0, pal.J, 1); layer((MF ? 7 : 4.1) / R, 131, 1, -.3, 0, .6, [pal.J[2], pal.J[0]], .82); }\n    if (anyF) { layer((MF ? 9 : 5.2) / R, 241, 2, .1, 0, .1, null, 1); layer((MF ? 8 : 4.4) / R, 211, 3, .1, 2, 0, null, 1); }\n    const SOT = !MF && R >= 40 && (anyF || anyJ) ? new Uint8ClampedArray((N >> 1) * (N >> 1) * 4) : null, NS = N >> 1;   /*[paisaje]*/\n    const mT = MF ? .72 : .86, CAU = MF && (anyF || anyJ) && window.__trfCauce ? window.__trfCauce(cx, cy, N, R) : null;   /* trafico */\n    const filaR = (j) => { for (let i = 0; i < N; i++) {\n      const o = (j * N + i) * 4, fx = (i + .5) * fsc + 1, fy = (j + .5) * fsc + 1;\n      const Lw = gi(gL, fx, fy); if (Lw < .35) continue;   // agua (y su orilla): no se toca\n      let r = D[o], g = D[o + 1], b = D[o + 2];\n      if (Lw < .985 && b > r + 10 && b > g * .85) continue;   // junto a la costa: píxel de agua (azulado) → tampoco\n      const Rw = gi(gR, fx, fy);\n      const fz = MF ? Math.min(GN - 2.01, fy + 2.4) : fy, F = anyF ? gi(gF, fx, fz) : 0, J = anyJ ? gi(gJ, fx, fz) : 0, wf = sm(.32, .62, F), wj = sm(.3, .6, J);\n      if (wf > .01 || wj > .01) {\n        const p = j * N + i, lum = (r * .3 + g * .55 + b * .15) / 110, l2 = .82 + Math.min(1.3, lum) * .18;\n        let cr, cg, cb, ww = Math.min(1, wf + wj);\n        if (cS[p] < 9) { cr = cB[p * 3]; cg = cB[p * 3 + 1]; cb = cB[p * 3 + 2]; }\n        else if (wj >= wf) { if (MF) { cr = 30; cg = 62; cb = 32; } else { cr = 14; cg = 46; cb = 26; } ww *= .92; }   // selva: huecos oscuros y húmedos\n        else if (gi(gD, fx, fy) > .45) { cr = r * .8; cg = g * .8; cb = b * .78; ww *= .6; }   // palmeral seco: entre copas, el suelo\n        else { cr = 36; cg = 58; cb = 38; if (wf < .7) ww *= .5; }\n        const k = ww * mT * (CAU ? CAU[p] : 1); if (SOT && !(i & 1) && !(j & 1)) { const q = ((j >> 1) * NS + (i >> 1)) * 4, a = Math.min(1, (wf + wj) * 1.6), v = .34 * a, w = 1 - v; SOT[q] = r * w + (wj >= wf ? 34 : 44) * l2 * v; SOT[q + 1] = g * w + (wj >= wf ? 66 : 64) * l2 * v; SOT[q + 2] = b * w + 32 * l2 * v; SOT[q + 3] = 255 * a; }   /*[paisaje]*/\n        r = r * (1 - k) + cr * l2 * k; g = g * (1 - k) + cg * l2 * k; b = b * (1 - k) + cb * l2 * k;\n      }\n      // relieve: luz de la loma, valles más oscuros y verdes, crestas algo más claras y secas, curvas de nivel suaves\n      // (en la vista de campo el llano ya trae su microrrelieve: solo colinas y montañas)\n      if (MF && Rw < .01) { if (wf > .01 || wj > .01) { D[o] = r > 255 ? 255 : r; D[o + 1] = g > 255 ? 255 : g; D[o + 2] = b > 255 ? 255 : b; } continue; }\n      const S = gi(gS, fx, fy), V = gi(gV, fx, fy);\n      const kr = MF ? .5 + Math.min(.6, Rw * .7) : .4 + Math.min(.5, Rw * .6);\n      let sh = 1 + (S - 1) * kr; sh += Math.max(-.05, Math.min(.05, V)) * (MF ? 2 : 4) * Math.min(1, Rw + .25); if (MF) sh = sh < .88 ? .88 - (.88 - sh) * .3 : sh > 1.12 ? 1.12 : sh; else sh = sh < .78 ? .78 - (.78 - sh) * .4 : sh > 1.16 ? 1.16 : sh;\n      if (Rw > .15) {\n        const H = gi(gH, fx, fy), cl = H * (MF ? 5 : 7), fr = cl - Math.floor(cl), ln = sm(.86, .97, fr) * (1 - sm(.97, 1, fr)) * Math.min(1, (Rw - .15) * 2) * (R >= 20 ? 1 : .5);\n        sh -= ln * (MF ? .05 : .08);\n        if (V < 0 && wf < .5 && wj < .5) { const gv = Math.min(1, -V * 18) * Math.min(1, Rw) * .22; r *= 1 - gv * .4; b *= 1 - gv * .3; g *= 1 - gv * .08; }\n        else if (V > 0) { const cv = Math.min(1, V * 15) * Math.min(1, Rw) * .06; r += (200 - r) * cv * .35; g += (184 - g) * cv * .3; b += (140 - b) * cv * .25; }\n      }\n      // sombras algo frías y luces algo cálidas (pintura, no un simple oscurecido)\n      if (sh < 1) { if (MF) { r *= sh; g *= sh * (1 - (1 - sh) * .05); b *= sh * (1 - (1 - sh) * .2); } else { r *= sh * (1 - (1 - sh) * .12); g *= sh; b *= sh * (1 + (1 - sh) * .18); } } else { r *= sh * (1 + (sh - 1) * .1); g *= sh; b *= sh * (1 - (sh - 1) * .15); }\n      if (SOT && !(i & 1) && !(j & 1)) { const q = ((j >> 1) * NS + (i >> 1)) * 4; if (SOT[q + 3]) { SOT[q] *= sh; SOT[q + 1] *= sh; SOT[q + 2] *= sh; } }   /*[paisaje]*/\n      D[o] = r > 255 ? 255 : r; D[o + 1] = g > 255 ? 255 : g; D[o + 2] = b > 255 ? 255 : b;\n    } };\n    for (let j = 0; j < N; j++) { if (!(j & 15)) yield; filaR(j); }\n    if (SOT) { const h = __lz(); h.width = h.height = NS; h.getContext('2d').putImageData(new ImageData(SOT, NS, NS), 0, 0); D.__sot = h; }   /*[paisaje]*/\n    RL.t += performance.now() - t0; RL.n++;\n  }\n  (window.__terrPost = window.__terrPost || []).push(post);\n})();\n(() => { const F = 10, HWP = .03;\n  window.__trfCauce = function (cx, cy, N, R) {\n    const rv = window.__riosNet(), b = rv && rv.segs && rv.buck.get(cy * (MAP_W / 8) + cx); if (!b) return null; const S = rv.segs; let M = null;\n    for (let e = 0; e < b.length; e += 2) { const o = b[e] * F, sh = b[e + 1]; if (Math.max(S[o + 4], S[o + 5]) < HWP) continue;\n      const x0 = S[o] + sh - cx * 8, y0 = S[o + 1] - cy * 8, dx = S[o + 2] - S[o], dy = S[o + 3] - S[o + 1], l2 = dx * dx + dy * dy || 1e-9, hw = Math.max(S[o + 4], S[o + 5]), r = hw + .2;\n      const ia = Math.max(0, Math.floor((Math.min(x0, x0 + dx) - r) * R)), ib = Math.min(N - 1, Math.ceil((Math.max(x0, x0 + dx) + r) * R)), ja = Math.max(0, Math.floor((Math.min(y0, y0 + dy) - r) * R)), jb = Math.min(N - 1, Math.ceil((Math.max(y0, y0 + dy) + r) * R)); if (ia > ib || ja > jb) continue;\n      if (!M) M = new Float32Array(N * N).fill(1);\n      for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) { const px = (i + .5) / R - x0, py = (j + .5) / R - y0; let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;\n        const d = Math.hypot(px - t * dx, py - t * dy) - hw, v = d < .03 ? 0 : d > .19 ? 1 : (d - .03) / .16, q = j * N + i; if (v < M[q]) M[q] = v; } }\n    return M;\n  };\n})();\n(() => { const VC = () => window.__VC, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };\n  const MZ = { t: null, m: new Map(), n: new Map() }, mz = () => { if (MZ.t !== G.terrain) { MZ.t = G.terrain; MZ.m.clear(); MZ.n.clear(); } return MZ; };\n  const macizo = window.__pasoMacizo = (x, y) => { const Q = mz().m, k = y * MAP_W + nrmX(x); let v = Q.get(k); if (v !== undefined) return v; let a = 0, b = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const yy = y + j; if (yy < 0 || yy >= MAP_H) continue; const w = 1 / (1 + Math.hypot(i, j)); b += w; if (G.terrain[yy * MAP_W + nrmX(x + i)] === T.MOUNTAIN) a += w; } v = sm(.42, .95, a / b); Q.set(k, v); return v; };\n  window.__pasoNieve = (x, y) => { const Q = mz().n, k = y * MAP_W + nrmX(x); let v = Q.get(k); if (v !== undefined) return v; if (G.terrain[k] !== T.MOUNTAIN) v = 0; else { const lat = Math.abs(yToLat(y)), n = VC().mtnName ? VC().mtnName(nrmX(x), y) : 'mt_alpina', c = macizo(x, y); v = n === 'mt_nieve' ? .75 + .25 * c : c * (lat >= 40 ? 1 : lat >= 27 ? .8 : .5) * (n === 'mt_arida' ? .55 : 1); } Q.set(k, v); return v; };\n  (window.__terrPost = window.__terrPost || []).push(function* (D, N, cx, cy, R) {\n    const C = N / R, W = C + 2, S = new Float32Array(W * W); let hay = 0;\n    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const y = cy * C + j - 1; const v = y < 0 || y >= MAP_H ? 0 : window.__pasoNieve(cx * C + i - 1, y); S[j * W + i] = v; if (v > .05) hay = 1; }\n    if (!hay) return;\n    for (let j = 0; j < N; j++) { if (!(j & 15)) yield; const v = (j + .5) / R + .5, b = Math.floor(v), fy = v - b;\n      for (let i = 0; i < N; i++) { const u = (i + .5) / R + .5, a = Math.floor(u), q = b * W + a; if (S[q] + S[q + 1] + S[q + W] + S[q + W + 1] < .08) { i = Math.max(i, Math.ceil((a + .5) * R - .5) - 1); continue; } const fx = u - a, s = (S[q] * (1 - fx) + S[q + 1] * fx) * (1 - fy) + (S[q + W] * (1 - fx) + S[q + W + 1] * fx) * fy; if (s < .08) continue;\n        const o = (j * N + i) * 4, L = D[o] * .3 + D[o + 1] * .59 + D[o + 2] * .11; if (D[o + 2] > D[o] + 8) continue;   // ni en ríos ni en lagos\n        let k = (L - (168 - 62 * s)) / 46; if (k <= 0) continue; if (k > 1) k = 1; k = k * k * (3 - 2 * k) * Math.min(1, s * 1.3) * .85; const c = 214 + (L - 130) * .35;\n        D[o] += (c - D[o]) * k; D[o + 1] += (c + 4 - D[o + 1]) * k; D[o + 2] += (c + 10 - D[o + 2]) * k; } }\n  });\n})();\nlet cola = [], corre = 0; const canal = new MessageChannel();\ncanal.port1.onmessage = () => { corre = 0; const m = cola.shift(); if (!m) return; const t0 = performance.now(); let b = null, e = '', o = null;\n  try { const it = CAMPO.buildChunk(m.cx, m.cy, m.R); let q; do q = it.next(); while (!q.done); b = q.value && q.value.im.data.buffer; const h = q.value && q.value.__sot; if (h) o = h.im.data.buffer; } catch (er) { e = String(er && er.stack || er).slice(0, 300); }\n  self.postMessage({ id: m.id, b, e, o, ms: performance.now() - t0 }, o ? [b, o] : b ? [b] : []); sigue(); };\nconst sigue = () => { if (cola.length && !corre) { corre = 1; canal.port2.postMessage(0); } };\nself.onmessage = ({ data: m }) => { if (m.mundo) { G = m.mundo; RM = m.rm; } if (m.src) CAMPO.GR.src = m.src; if ('tex' in m) CAMPO.TEXT.d = m.tex; if ('mar' in m) CAMPO.SEA.d = m.mar;\n  if (m.fuera) cola = cola.filter(q => { if (m.fuera.includes(q.id)) { self.postMessage({ id: q.id, fuera: 1 }); return false; } return true; }); if (m.id) cola.push(m); sigue(); };";/*fin suelo*/
+window.__sueloW = "self.window = self; const window = self; let G = null, RM = null; const K0 = self.K0, MAP_W = K0.W, MAP_H = K0.H, T = K0.T, TERRAIN = K0.C.map(col => ({ col })), yToLat = y => Math.asin(Math.max(-1, Math.min(1, (K0.Y - (y + .5) * K0.R) * K0.S))) * 180 / Math.PI;\nconst riverMask = () => RM, UI = {}, __lz = () => ({ width: 0, height: 0, getContext() { return this; }, createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; }, putImageData(im) { this.im = im; } });\nconst isWaterT = t => t <= 1;\nconst nrmX = x => x < 0 ? ((x % MAP_W) + MAP_W) % MAP_W : (x >= MAP_W ? x % MAP_W : x);\nfunction hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }\nfunction hash2(x, y, seed) {\n  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;\n  h = Math.imul(h ^ (h >>> 13), 1274126177);\n  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;\n}\nfunction vnoise(x, y, seed) {\n  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;\n  const s = t => t * t * (3 - 2 * t);\n  const a = hash2(x0, y0, seed), b = hash2(x0 + 1, y0, seed), c = hash2(x0, y0 + 1, seed), d = hash2(x0 + 1, y0 + 1, seed);\n  const u = s(fx), v = s(fy);\n  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;\n}\n\nlet __tH = { t: null, v: 0, h: 0 };\nlet __cvC = { h: null, n: 0, m: null };\nfunction __colVerde(i) {\n  const h = __terrH(), n = G.terrain.length; if (__cvC.h === h && __cvC.n === n) return __cvC.m[i];\n  const Tn = G.terrain, m = new Uint8Array(n);\n  for (let y = 0; y < MAP_H; y++) { if (Math.abs(yToLat(y)) > 20) continue;\n    for (let x = 0; x < MAP_W; x++) { const k = y * MAP_W + x; if (Tn[k] !== T.HILLS) continue; let ju = 0, se = 0;\n      for (let dy = -5; dy <= 5; dy++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; for (let dx = -5; dx <= 5; dx++) { const t = Tn[yy * MAP_W + nrmX(x + dx)]; if (t === T.JUNGLE) ju++; else if (t === T.PLAINS || t === T.DESERT) se++; } }\n      if (ju >= 4 && ju > se) m[k] = 1; } }\n  __cvC = { h, n, m }; return m[i];\n}\nfunction __terrH() {   // huella del terreno: solo cambia si cambia alguna casilla\n  const t = G.terrain, v = G.terrV; if (__tH.t === t && __tH.v === v) return __tH.h;\n  let h = 7; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t[i]) | 0; __tH = { t, v, h }; return h;\n}\n\nconst CAMPO = (() => { const GR = { R: 40, C: 8, src: null }, SEA = { d: null }, art = () => null;\n  const HT = (() => { const a = new Float32Array(65536); let z = 0x9e3779b9; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; a[i] = (z >>> 0) / 4294967296; } return a; })();\n  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];\n  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), X = ix + s * 61, Y = iy + s * 23, xa = (X & 255) << 8, xb = ((X + 1) & 255) << 8, ya = Y & 255, yb = (Y + 1) & 255;\n    const a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb]; return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }\n  const fbm = (x, y, s) => vn(x, y, s) * .55 + vn(x * 2.03, y * 2.03, s + 1) * .3 + vn(x * 4.1, y * 4.1, s + 2) * .15;\n  // ruido por filas: lo que depende de la columna se guarda y solo cambia al pasar de celda en vertical (mismas cuentas que vn)\n  const fila = (M, fx, s) => { const X = new Int32Array(M), U = new Float64Array(M), P = new Float64Array(M), Q = new Float64Array(M), S = new Float64Array(M); let L = NaN;\n    for (let i = 0; i < M; i++) { const x = fx(i), ix = Math.floor(x), f = x - ix; X[i] = ix + s * 61; U[i] = f * f * (3 - 2 * f); }\n    return { P, Q, S, y(y) { const iy = Math.floor(y), f = y - iy; if (iy !== L) { L = iy; const Y = iy + s * 23, ya = Y & 255, yb = (Y + 1) & 255; for (let i = 0; i < M; i++) { const xa = (X[i] & 255) << 8, xb = ((X[i] + 1) & 255) << 8, a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb], u = U[i]; P[i] = a + (b - a) * u; Q[i] = c - a; S[i] = (a - b - c + d) * u; } } return f * f * (3 - 2 * f); } }; };\n  function baseH(t) { return t === T.MOUNTAIN ? 1 : t === T.HILLS ? .62 : t === T.SNOW ? .25 : t === T.FOREST || t === T.JUNGLE ? .1 : isWaterT(t) ? -.15 : 0; }\n  // texturas pintadas del suelo (arte/suelo_atlas.webp: 3×3) → 9 losetas de 128 px sin costuras, 3,2 casillas por repetición\n  const TEXN = 128, TEXT = { im: null, d: null };\n  function texData() {\n    if (TEXT.d) return TEXT.d; const im = art('suelo_atlas'); if (!im) return null;\n    const cw = im.naturalWidth / 3, ch = im.naturalHeight / 3, out = [];\n    for (let k = 0; k < 9; k++) {\n      const c = document.createElement('canvas'); c.width = c.height = TEXN; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';\n      const mx = cw * .06, my = ch * .06; g.drawImage(im, (k % 3) * cw + mx, Math.floor(k / 3) * ch + my, cw - 2 * mx, ch - 2 * my, 0, 0, TEXN, TEXN);\n      const a = g.getImageData(0, 0, TEXN, TEXN).data, o = new Uint8ClampedArray(a.length), H2 = TEXN / 2;\n      for (let y = 0; y < TEXN; y++) for (let x = 0; x < TEXN; x++) {   // sin costuras: hacia los bordes se funde con la copia desplazada media loseta\n        const e = Math.max(Math.abs(x + .5 - H2), Math.abs(y + .5 - H2)) / H2, w = e < .55 ? 0 : Math.min(1, (e - .55) / .4), q = (y * TEXN + x) * 4, q2 = (((y + H2) % TEXN) * TEXN + (x + H2) % TEXN) * 4;\n        for (let c2 = 0; c2 < 3; c2++) o[q + c2] = a[q + c2] * (1 - w) + a[q2 + c2] * w; o[q + 3] = 255;\n      }\n      // brillo medio de la loseta: se iguala al color del terreno del juego para no cambiar la paleta\n      let sr = 0, sg = 0, sb = 0; for (let q = 0; q < o.length; q += 4) { sr += o[q]; sg += o[q + 1]; sb += o[q + 2]; } const n = o.length / 4;\n      // menos contraste en la loseta: de lejos las manchas oscuras de matorral parecían suciedad\n      const mm = [sr / n, sg / n, sb / n]; for (let q = 0; q < o.length; q += 4) for (let z = 0; z < 3; z++) o[q + z] = mm[z] + (o[q + z] - mm[z]) * .7;\n      out.push({ d: o, m: mm });\n    }\n    return (TEXT.d = out);\n  }\n  // terreno → loseta: 0 prado, 1 llanura seca, 2 matorral, 3 desierto, 4 bosque, 5 selva, 6 tundra, 7 nieve, 8 roca\n  function texOf(t, x, y) {\n    switch (t) {\n      case T.GRASS: return 0; case T.PLAINS: return Math.abs(yToLat(y)) < 42 && zone(nrmX(x), y).dr >= zone(nrmX(x), y).gr ? 2 : 1;\n      case T.DESERT: return 3; case T.FOREST: return 4; case T.JUNGLE: return 5; case T.TUNDRA: return 6; case T.SNOW: return 7; case T.MOUNTAIN: return 8;\n      case T.HILLS: { if (__colVerde(y * MAP_W + nrmX(x))) return 5; const z = zone(nrmX(x), y); return z.dr > z.gr * 1.15 ? 2 : 0; }\n    } return -1;\n  }\n  function srcData() {\n    const cv = UI.terrainCv; if (!cv) return null;\n    let ck = 0; for (const c of G.cities || []) ck = (ck * 31 + c.x * 7 + c.y * 13) % 1000000007;   // fundar una ciudad cambia la orilla bajo ella\n    const v = __terrH() + ':' + cv.width + ':' + (G.cities || []).length + ':' + ck; if (GR.src && GR.srcV === v && GR.srcCv === cv) return GR.src;\n    try { if (GR.srcCv !== cv || !GR.src) { const px = cv.__px || cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; cv.__px = null; GR.src = { d: px, w: cv.width, h: cv.height, S: cv.width / MAP_W }; GR.srcCv = cv; GR.srcN = (GR.srcN || 0) + 1; } GR.srcV = v; GR.gen = (GR.gen || 0) + 1; GR.queue = [];/*suelo_estable*/ return GR.src; } catch (e) { return null; }\n  }\n  // [refinar_montes_suelo] tierra que rodea una casilla de montaña (la más común cerca, sin agua; bosque y nieve pesan menos)\n  const MGS = { v: '', m: new Map(), c: new Map() };\n  function mgSub(x, y) {\n    const v = __terrH() + ':' + G.terrain.length; if (MGS.v !== v) { MGS.v = v; MGS.m.clear(); MGS.c.clear(); }\n    const i = y * MAP_W + nrmX(x); let r0 = MGS.m.get(i); if (r0 !== undefined) return r0;\n    const W = new Map(); let best = T.HILLS, bw = 0;\n    for (let r = 1; r <= 4 && !bw; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {\n      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue;\n      const t = G.terrain[yy * MAP_W + nrmX(x + dx)]; if (t === T.MOUNTAIN || isWaterT(t) || !TERRAIN[t]) continue;\n      const w = (t === T.FOREST || t === T.JUNGLE ? .45 : t === T.SNOW ? .6 : 1) / Math.hypot(dx, dy), n = (W.get(t) || 0) + w; W.set(t, n);\n    }\n    for (const [t, n] of W) if (n > bw) { bw = n; best = t; }\n    if (texOf(best, x, y) < 0) best = T.HILLS;\n    MGS.m.set(i, best); return best;\n  }\n  // color medio del suelo pintado bajo una casilla de montaña (para fundir el pie de las láminas)\n  function mgCol(x, y) {\n    const TX = texData(); if (!TX) return null; mgSub(x, y);\n    const i = y * MAP_W + nrmX(x); let c = MGS.c.get(i); if (c) return c;\n    const t2 = mgSub(x, y), k = texOf(t2, x, y); if (k < 0) return null;\n    const base = hexToRgb(TERRAIN[t2].col), m = TX[k].m, rk = TX[8].m;\n    c = [0, 1, 2].map(z => (m[z] * (base[z] / m[z] * .55 + .45)) * .74 + rk[z] * .26);\n    MGS.c.set(i, c); return c;\n  }\n  const AG = { v: null, s: '' };\n  function aguaN() { const v = __terrH(); if (AG.v !== v) { AG.v = v; let k = 0; const Tn = G.terrain; for (let i = 0; i < Tn.length; i++) if (isWaterT(Tn[i])) k = (k + i * 2654435761) % 4294967291; if (k !== AG.s) { AG.s = k; AG.n = (AG.n || 0) + 1; } } return AG.n || 0; }\n  function firma(cx, cy) {\n    let h = aguaN() * 15485863 ^ Math.imul((GR.srcN || 0) + 1, 7919) + (texReady ? 1 : 0) + (SEA.ok ? 2 : 0) | 0; const C = GR.C, T9 = G.terrain;\n    for (let y = cy * C - 9; y < cy * C + C + 9; y++) { const yy = y < 0 ? 0 : y >= MAP_H ? MAP_H - 1 : y; for (let x = cx * C - 9; x < cx * C + C + 9; x++) h = (Math.imul(h, 31) + T9[yy * MAP_W + nrmX(x)] + 1) | 0; }\n    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue; h = (Math.imul(h, 131) + c.x * 1009 + c.y) | 0; }\n    return h;\n  }\n  function* buildChunk(cx, cy, R0) {\n    const MF = !!R0 && R0 % 1 !== 0, SEAT = seaTex(), R = (MF ? Math.floor(R0) : R0) || GR.R, C = GR.C, N = R * C, src = srcData(); if (!src) return null;\n    const cv = __lz(); cv.width = cv.height = N; const g = cv.getContext('2d'), img = g.createImageData(N, N), D = img.data;\n    const TX = texData();\n    // datos por casilla (trozo + 2 de margen): terreno, altura base, agua, loseta y factor de color\n    const M = 2, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, tT = new Int16Array(TW * TW), tH = new Float32Array(TW * TW), tW = new Uint8Array(TW * TW), tK = new Int8Array(TW * TW), tF = new Float32Array(TW * TW * 3), tC = new Float32Array(TW * TW * 3);\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {\n      const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;\n      tT[q] = t; tH[q] = MF && t === T.MOUNTAIN ? .7 : baseH(t); tW[q] = isWaterT(t) ? 1 : 0; const t2 = MF && t === T.MOUNTAIN ? mgSub(x, y) : t, k = TX ? texOf(t2, x, y) : -1; tK[q] = k;\n      if (k >= 0) { const base = hexToRgb(t2 === T.HILLS && k === 5 ? '#4a7a48' : TERRAIN[t2].col), m = TX[k].m; for (let z = 0; z < 3; z++) tF[q * 3 + z] = base[z] / m[z] * .55 + .45; }\n      if (tW[q]) { const S = src.S, o = (Math.min(src.h - 1, Math.floor((y + .5) * S)) * src.w + Math.floor((x + .5) * S)) * 4; tC[q * 3] = src.d[o]; tC[q * 3 + 1] = src.d[o + 1]; tC[q * 3 + 2] = src.d[o + 2]; }\n    }\n    // ciudades de costa junto a este trozo: la orilla se ensancha bajo ellas (la maqueta se asienta en tierra de verdad)\n    const CN = [];\n    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue;\n      let coast = false; for (let yy = c.y - 1; yy <= c.y + 1 && !coast; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) if (yy >= 0 && yy < MAP_H && isWaterT(G.terrain[yy * MAP_W + nrmX(xx)])) { coast = true; break; }\n      if (!coast) continue;\n      // el suelo nuevo toma el terreno de tierra más común alrededor (no el de la casilla de la ciudad, que puede ser un oasis)\n      const cnt = new Map(); let bx = c.x, by = c.y, bn = 0;\n      for (let yy = c.y - 1; yy <= c.y + 1; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) { if (yy < 0 || yy >= MAP_H) continue; const t = G.terrain[yy * MAP_W + nrmX(xx)]; if (isWaterT(t)) continue; const n = (cnt.get(t) || 0) + 1; cnt.set(t, n); if (n > bn) { bn = n; bx = xx; by = yy; } }\n      CN.push([cx * C + C / 2 + dx + .5, c.y + .5, by, cx * C + C / 2 + dx + (bx - c.x)]); }\n    const TI = (x, y) => { const i = Math.max(0, Math.min(TW - 1, x - X0)), j = Math.max(0, Math.min(TW - 1, y - Y0)); return j * TW + i; };\n    // ruido grande en una rejilla gruesa (cada 4 px) e interpolado\n    const S4 = 4, GW = N / S4 + 3, gN1 = new Float32Array(GW * GW), gM = new Float32Array(GW * GW), gQ1 = new Float32Array(GW * GW), gQ2 = new Float32Array(GW * GW);\n    for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) {\n      const wx = cx * C + (i - 1) * S4 / R, wy = cy * C + (j - 1) * S4 / R, q = j * GW + i;\n      gN1[q] = fbm(wx * 1.15, wy * 1.15, 3); gM[q] = fbm(wx * .9, wy * .9, 51); gQ1[q] = (vn(wx * 2.3, wy * 2.3, 41) - .5) * .7; gQ2[q] = (vn(wx * 2.3, wy * 2.3, 43) - .5) * .7;\n    }\n    const gi4 = (arr, px, py) => { const gx = px / S4 + 1, gy = py / S4 + 1, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, q = iy * GW + ix;\n      return (arr[q] * (1 - fx) + arr[q + 1] * fx) * (1 - fy) + (arr[q + GW] * (1 - fx) + arr[q + GW + 1] * fx) * fy; };\n    yield;\n    // clase de cada celda (entre centros de casilla): 1 = las 16 casillas de alrededor son mar, 2 = las 16 son tierra, 0 = mezcla\n    const CL = new Uint8Array(TW * TW);\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) { let n = 0; for (let jj = -1; jj < 3; jj++) for (let ii = -1; ii < 3; ii++) n += tW[TI(X0 + i + ii, Y0 + j + jj)]; let c = n === 16 ? 1 : n === 0 ? 2 : 0;\n      if (c === 1) for (const K of CN) if (Math.abs(X0 + i + 1 - K[0]) < 3 && Math.abs(Y0 + j + 1 - K[1]) < 3) { c = 0; break; } CL[j * TW + i] = c; }\n    const W = N + 2, Hh = new Float32Array(W * W);\n    { const hx0 = new Int32Array(W), hux = new Float64Array(W), hwx = new Float64Array(W), gix = new Int32Array(W), gfx = new Float64Array(W);\n      for (let i = 0; i < W; i++) { const wx = cx * C + (i - 1 + .5) / R - .5, x0 = Math.floor(wx), fx = wx - x0, gx = Math.max(0, Math.min(N, i - 1 + .5)) / S4 + 1; hwx[i] = wx; hx0[i] = x0; hux[i] = fx * fx * (3 - 2 * fx); gix[i] = Math.floor(gx); gfx[i] = gx - gix[i]; }\n      const n8 = fila(W, i => hwx[i] * 4.2, 8), n9 = fila(W, i => hwx[i] * 4.2 * 2.03, 9), n5 = fila(W, i => hwx[i] * 11, 5);\n      const alto = (j) => {\n        const wy = cy * C + (j - 1 + .5) / R - .5, y0 = Math.floor(wy), fy = wy - y0, uy = fy * fy * (3 - 2 * fy), wy2 = wy * 4.2, gy = Math.max(0, Math.min(N, j - 1 + .5)) / S4 + 1, giy = Math.floor(gy), gfy = gy - giy, qg = giy * GW;\n        const w8 = n8.y(wy2), w9 = n9.y(wy2 * 2.03), w5 = n5.y(wy * 11), P8 = n8.P, Q8 = n8.Q, S8 = n8.S, P9 = n9.P, Q9 = n9.Q, S9 = n9.S, P5 = n5.P, Q5 = n5.Q, S5 = n5.S;\n        const ya = Math.floor(cy * C + (j - 2 + .5) / R - .5), yb = Math.floor(cy * C + (j + .5) / R - .5);\n        for (let i = 0; i < W; i++) {\n          const x0 = hx0[i], q = TI(x0, y0);\n          if (CL[q] === 1 && CL[TI(hx0[i ? i - 1 : 0], y0)] === 1 && CL[TI(hx0[i < W - 1 ? i + 1 : i], y0)] === 1 && CL[TI(x0, ya)] === 1 && CL[TI(x0, yb)] === 1) continue;   // mar: la altura no se usa\n          const ux = hux[i];\n          const b = (tH[q] * (1 - ux) + tH[q + 1] * ux) * (1 - uy) + (tH[q + TW] * (1 - ux) + tH[q + TW + 1] * ux) * uy;\n          let base = 0;\n          if (b > 0) {   // lomas: suma de ondas suaves en direcciones distintas (colinas redondeadas que ondulan), deformada por el ruido grande\n            const wx = hwx[i], g0 = qg + gix[i], g1 = gfx[i], n1 = (gN1[g0] * (1 - g1) + gN1[g0 + 1] * g1) * (1 - gfy) + (gN1[g0 + GW] * (1 - g1) + gN1[g0 + GW + 1] * g1) * gfy;\n            const px2 = wx + n1 * 1.3, py2 = wy - n1 * .9, rl = (Math.sin(px2 * 2.1 + py2 * .9) + Math.sin(px2 * -.7 + py2 * 2.4 + 1.3) + Math.sin(px2 * 1.5 - py2 * 1.6 + 4.1) * .7) / 5.4 + .5;\n            base = b * (.2 + .45 * n1 + .75 * rl * rl);\n          }\n          Hh[j * W + i] = base + .05 * ((P8[i] + Q8[i] * w8 + S8[i] * w8) * .65 + (P9[i] + Q9[i] * w9 + S9[i] * w9) * .35) + .025 * (P5[i] + Q5[i] * w5 + S5[i] * w5);\n        }\n      };\n      for (let j = 0; j < W; j++) { if (!(j & 15)) yield; alto(j); } }\n    const L0 = -.55, L1 = -.62, L2 = .56, hs = R * .9, SS = src.S, sw = src.w, shh = src.h, sd = src.d, R8 = TX && TX[8];\n    // lo que solo depende de la columna\n    const cW = new Float64Array(N), cXa = new Int32Array(N), cXb = new Int32Array(N), cFx = new Float64Array(N), cLf = new Float64Array(N), cLu = new Float64Array(N), cLx = new Int32Array(N), cB = new Float64Array(N * 4), cU = new Int32Array(N), cV2 = new Int32Array(N), cGi = new Int32Array(N), cGf = new Float64Array(N), cS = new Int32Array(N);\n    const TS0 = R < 40 ? R * 1.6 : 40, TSm = R < 40 ? R * 1.2 : 30, bsp = (t, o, k) => { o[k] = (1 - t) * (1 - t) * (1 - t) / 6; o[k + 1] = (3 * t * t * t - 6 * t * t + 4) / 6; o[k + 2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; o[k + 3] = t * t * t / 6; };\n    for (let i = 0; i < N; i++) {\n      const wx = cx * C + (i + .5) / R, px = wx * SS - .5, x0 = Math.floor(px), xa = ((x0 % sw) + sw) % sw, lx = wx - .5, lx0 = Math.floor(lx), lfx = lx - lx0, gx = (i + .5) / S4 + 1;\n      cW[i] = wx; cFx[i] = px - x0; cXa[i] = xa; cXb[i] = (xa + 1) % sw; cLx[i] = lx0; cLf[i] = lfx; cLu[i] = lfx * lfx * (3 - 2 * lfx); bsp(lfx, cB, i * 4); cGi[i] = Math.floor(gx); cGf[i] = gx - cGi[i];\n      cU[i] = ((Math.floor(wx * TS0) % TEXN) + TEXN) % TEXN; cV2[i] = ((Math.floor(wx * TS0 * .825 + 91) % TEXN) + TEXN) % TEXN; if (SEAT) cS[i] = ((Math.floor(wx * TSm) % SEAT.n) + SEAT.n) % SEAT.n;\n    }\n    const byB = new Float64Array(4), ws = [0, 0, 0, 0], qs = [0, 0, 0, 0];\n    const n61 = fila(N, i => cW[i] * 7, 61), n31 = fila(N, i => cW[i] * 2, 31), P6 = n61.P, Q6 = n61.Q, S6 = n61.S, P3 = n31.P, Q3 = n31.Q, S3 = n31.S;\n    const color = (j) => {\n      const wy = cy * C + (j + .5) / R, w6 = n61.y(wy * 7), w3 = n31.y(wy * 2), py = wy * SS - .5, y0 = Math.max(0, Math.min(shh - 2, Math.floor(py))), fy = Math.max(0, Math.min(1, py - y0)), ly = wy - .5, ly0 = Math.floor(ly), lfy = ly - ly0, luy = lfy * lfy * (3 - 2 * lfy), gy = (j + .5) / S4 + 1, giy = Math.floor(gy), gfy = gy - giy, qg = giy * GW;\n      const v = ((Math.floor(wy * TS0) % TEXN) + TEXN) % TEXN, u2 = ((Math.floor(wy * TS0 * .825 + 57) % TEXN) + TEXN) % TEXN, sv = SEAT ? ((Math.floor(wy * TSm) % SEAT.n) + SEAT.n) % SEAT.n : 0; bsp(lfy, byB, 0);\n      for (let i = 0; i < N; i++) {\n        const wx = cW[i], lx0 = cLx[i], lfx = cLf[i], lux = cLu[i], q00 = TI(lx0, ly0), cl = CL[q00], g0 = qg + cGi[i], g1 = cGf[i];\n        let r = 0, gg = 0, bb = 0;\n        // costa: campo continuo tierra/agua (casillas suavizadas + ruido) → litoral orgánico, no en escalones de casilla\n        const wq = (gQ1[g0] * (1 - g1) + gQ1[g0 + 1] * g1) * (1 - gfy) + (gQ1[g0 + GW] * (1 - g1) + gQ1[g0 + GW + 1] * g1) * gfy;\n        let lf = 1, cq = -1;\n        if (cl !== 2) {   // tierra por los cuatro costados: siempre tierra y sin playa, no hace falta calcularlo\n          if (cl === 1) lf = 0;\n          else if (R < 40) { let s = 0; const bk = i * 4; for (let jj = 0; jj < 4; jj++) for (let ii = 0; ii < 4; ii++) s += cB[bk + ii] * byB[jj] * (1 - tW[TI(lx0 - 1 + ii, ly0 - 1 + jj)]); lf = s; }\n          else { const l00 = 1 - tW[q00], l10 = 1 - tW[q00 + 1], l01 = 1 - tW[q00 + TW], l11 = 1 - tW[q00 + TW + 1]; lf = (l00 * (1 - lux) + l10 * lux) * (1 - luy) + (l01 * (1 - lux) + l11 * lux) * luy; }\n          lf = lf + wq * .55 + ((P6[i] + Q6[i] * w6 + S6[i] * w6) - .5) * .16;\n          for (const K of CN) { const d = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0) + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) { lf = Math.max(lf, lf + bump); cq = TI(K[3], K[2]); } } }\n        }\n        if (cl !== 1) {   // color de la pintura base (el mar abierto usa el de sus casillas)\n          const fx = cFx[i], xa = cXa[i], xb = cXb[i], o00 = (y0 * sw + xa) * 4, o10 = (y0 * sw + xb) * 4, o01 = ((y0 + 1) * sw + xa) * 4, o11 = ((y0 + 1) * sw + xb) * 4;\n          const f00 = (1 - fx) * (1 - fy), f10 = fx * (1 - fy), f01 = (1 - fx) * fy, f11 = fx * fy;\n          r = sd[o00] * f00 + sd[o10] * f10 + sd[o01] * f01 + sd[o11] * f11; gg = sd[o00 + 1] * f00 + sd[o10 + 1] * f10 + sd[o01 + 1] * f01 + sd[o11 + 1] * f11; bb = sd[o00 + 2] * f00 + sd[o10 + 2] * f10 + sd[o01 + 2] * f01 + sd[o11 + 2] * f11;\n        }\n        if (lf > .5) {\n          const a = (j + 1) * W + i + 1, dzx = (Hh[a + 1] - Hh[a - 1]) * hs * .5, dzy = (Hh[a + W] - Hh[a - W]) * hs * .5, inv = 1 / Math.sqrt(dzx * dzx + dzy * dzy + 1);\n          let lam = -dzx * inv * L0 - dzy * inv * L1 + inv * L2; if (lam < 0) lam = 0;\n          // terreno de tierra en el punto: mezcla de las 4 casillas vecinas con pesos deformados por ruido\n          // (transiciones suaves y orgánicas entre bosque, prado, desierto…, sin bordes rectos de casilla)\n          if (TX) {\n            const wq2 = (gQ2[g0] * (1 - g1) + gQ2[g0 + 1] * g1) * (1 - gfy) + (gQ2[g0 + GW] * (1 - g1) + gQ2[g0 + GW + 1] * g1) * gfy;\n            const qt = (v * TEXN + cU[i]) * 4, q2 = (cV2[i] * TEXN + u2) * 4, m = (gM[g0] * (1 - g1) + gM[g0 + 1] * g1) * (1 - gfy) + (gM[g0 + GW] * (1 - g1) + gM[g0 + GW + 1] * g1) * gfy, h = Hh[a];\n            let ex = lux + wq * .9, ey = luy + wq2 * .9; ex = ex < 0 ? 0 : ex > 1 ? 1 : ex; ey = ey < 0 ? 0 : ey > 1 ? 1 : ey;\n            if (R >= 40) { ex = ex * ex * (3 - 2 * ex); ey = ey * ey * (3 - 2 * ey); }   // más nítido en el medio de la casilla, mezcla en el borde\n            ws[0] = (1 - ex) * (1 - ey); ws[1] = ex * (1 - ey); ws[2] = (1 - ex) * ey; ws[3] = ex * ey; qs[0] = q00; qs[1] = q00 + 1; qs[2] = q00 + TW; qs[3] = q00 + TW + 1;\n            let sr = 0, sg = 0, sb = 0, sw = 0, wMt = 0;\n            for (let z = 0; z < 4; z++) {\n              const qq = qs[z], wz = ws[z]; if (wz < .002 || tW[qq]) continue; const k = tK[qq]; if (k < 0) continue; const T0 = TX[k].d, F = qq * 3;\n              let c0 = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F], c1 = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1], c2 = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];\n              const tt = tT[qq], mf = MF && tt === T.MOUNTAIN; if (mf) wMt += wz; if ((tt === T.HILLS || tt === T.MOUNTAIN) && (h > .5 || mf)) { const w8 = mf ? .2 + Math.min(.16, Math.max(0, h - .45) * .45) : Math.min(1, (h - .5) * 1.4), RD = R8.d; c0 = c0 * (1 - w8) + RD[qt] * w8; c1 = c1 * (1 - w8) + RD[qt + 1] * w8; c2 = c2 * (1 - w8) + RD[qt + 2] * w8; }\n              sr += c0 * wz; sg += c1 * wz; sb += c2 * wz; sw += wz;\n            }\n            if (sw === 0 && cq >= 0 && tK[cq] >= 0) {   // orilla nueva bajo una ciudad: del terreno de la propia ciudad\n              const T0 = TX[tK[cq]].d, F = cq * 3; r = (T0[qt] * (1 - m) + T0[q2] * m) * tF[F]; gg = (T0[qt + 1] * (1 - m) + T0[q2 + 1] * m) * tF[F + 1]; bb = (T0[qt + 2] * (1 - m) + T0[q2 + 2] * m) * tF[F + 2];\n            } else if (sw > 0) { const tr = sr / sw, tg = sg / sw, tb = sb / sw, mT0 = R >= 40 ? .85 : R >= 20 ? .7 : .5, mT = MF && wMt > 0 ? mT0 + (1 - mT0) * Math.min(1, wMt / sw) : mT0; r = tr * mT + r * (1 - mT); gg = tg * mT + gg * (1 - mT); bb = tb * mT + bb * (1 - mT); }\n          }\n          const beach = lf < .58 ? (.58 - lf) / .08 : 0;   // playa: franja fina de arena junto al agua\n          if (beach > 0) { const w = Math.min(1, beach) * .55; r = r * (1 - w) + 206 * w; gg = gg * (1 - w) + 190 * w; bb = bb * (1 - w) + 146 * w; }\n          const sh = .72 + lam * .5; r *= sh; gg *= sh; bb *= sh;\n        } else {\n          // agua: color de las casillas de agua (sin mezclar la tierra), más clara y turquesa cerca de la orilla, espuma en el borde\n          let cr = 0, cg = 0, cb = 0, cw = 0; ws[0] = (1 - lfx) * (1 - lfy); ws[1] = lfx * (1 - lfy); ws[2] = (1 - lfx) * lfy; ws[3] = lfx * lfy; qs[0] = q00; qs[1] = q00 + 1; qs[2] = q00 + TW; qs[3] = q00 + TW + 1;\n          for (let z = 0; z < 4; z++) if (tW[qs[z]]) { const F = qs[z] * 3; cr += tC[F] * ws[z]; cg += tC[F + 1] * ws[z]; cb += tC[F + 2] * ws[z]; cw += ws[z]; }\n          if (cw > 0) { r = cr / cw; gg = cg / cw; bb = cb / cw; }\n          const sh2 = Math.max(0, Math.min(1, lf / .5)), sw2 = sh2 * sh2 * .55;\n          r = r * (1 - sw2) + 92 * sw2; gg = gg * (1 - sw2) + 168 * sw2; bb = bb * (1 - sw2) + 160 * sw2;\n          const rip = 1 + (vn(wx * 9 + (P3[i] + Q3[i] * w3 + S3[i] * w3) * 2, wy * 22, 33) - .5) * .08; r *= rip; gg *= rip; bb *= rip;\n          if (SEAT) { const dl = SEAT.d[sv * SEAT.n + cS[i]] * (.55 + .45 * (1 - sh2)); r += dl * .8; gg += dl * .95; bb += dl; }\n          if (lf > .45) { const f = (lf - .45) / .05 * .6 * (.6 + .4 * vn(wx * 18, wy * 18, 71)); r = r * (1 - f) + 236 * f; gg = gg * (1 - f) + 238 * f; bb = bb * (1 - f) + 226 * f; }\n        }\n        const o = (j * N + i) * 4; D[o] = r > 255 ? 255 : r; D[o + 1] = gg > 255 ? 255 : gg; D[o + 2] = bb > 255 ? 255 : bb; D[o + 3] = 255;\n      }\n    };\n    for (let j = 0; j < N; j++) { if (!(j & 7)) yield; color(j); }\n    /* [terreno_ganchos] */ { const MFk = typeof MF !== 'undefined' ? MF : false; if (window.__terrPost) for (const f of window.__terrPost) { yield; try { const p = f(D, N, cx, cy, R, MFk); if (p && p.next) yield* p; } catch (e) { } } yield;\n    g.putImageData(img, 0, 0); if (D.__sot) cv.__sot = D.__sot;   /* [paisaje] */ if (window.__terrPost2) for (const f of window.__terrPost2) { try { g.save(); f(g, N, cx, cy, R, MFk); } catch (e) { } finally { g.restore(); } } } return cv;\n  }\n\n  const GREENS = () => new Set([T.GRASS, T.FOREST, T.JUNGLE]), DRYS = () => new Set([T.DESERT, T.PLAINS]);\n  let GS = null, DS = null;\n  const zoneCache = new Map();\n  function zone(x, y) {   // [verde, seco, frío] en un radio 2\n    const k = y * MAP_W + x, v = zoneCache.get(k), tv = __terrH(); if (v && v.v === tv) return v;\n    if (!GS) { GS = GREENS(); DS = DRYS(); }\n    let gr = 0, dr = 0, cold = 0;\n    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const t = G.terrain[yy * MAP_W + nrmX(x + dx)]; if (GS.has(t)) gr++; else if (DS.has(t)) dr++; else if (t === T.SNOW || t === T.TUNDRA) cold++; }\n    const o = { gr, dr, cold, v: tv }; if (zoneCache.size > 20000) zoneCache.clear(); zoneCache.set(k, o); return o;\n  }\n\n  function mtnName(x, y) { const lat = Math.abs(yToLat(y)), z = zone(x, y); if (lat >= 56 || z.cold >= 3) return 'mt_nieve'; if (z.dr > z.gr || (lat < 36 && lat > 10 && z.gr < 9)) return 'mt_arida'; return 'mt_alpina'; }\n  function srcData() { return GR.src; } function seaTex() { return SEA.d; } function texData() { return TEXT.d; }\n  return { GR, SEA, TEXT, buildChunk, mtnName }; })();\nwindow.__VC = { mtnName: CAMPO.mtnName };\n/* [terreno_rios] ríos y valles pintados en el suelo */\n;(function RIOS() {\n  window.__riosOn = true;\n  const NCX = MAP_W / 8, SEGF = 10;   // por tramo: x0 y0 x1 y1 hw0 hw1 k0 k1 a0 a1 (a = distancia a lo largo del cauce)\n  const RV = { key: '', tv: -1, segs: null, n: 0, buck: null };\n  const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };\n  function waterSig() { let s = 0; const Tn = G.terrain; for (let i = 0; i < Tn.length; i += 1) if (isWaterT(Tn[i])) s = (s + i * 2654435761) % 4294967291; return Tn.length + ':' + s; }\n  function get() {\n    if (!G || !G.terrain || typeof riverMask !== 'function') return null;\n    const tv = __terrH(); if (RV.segs && RV.tv === tv) return RV;\n    const k = waterSig(); RV.tv = tv; if (RV.segs && RV.key === k) return RV;\n    RV.key = k; build(); return RV;\n  }\n  function build() {\n    const W = MAP_W, H = MAP_H, RM = riverMask(), Tn = G.terrain, wr = x => ((x % W) + W) % W;\n    const isWt = (x, y) => y >= 0 && y < H && isWaterT(Tn[y * W + wr(x)]);\n    const isR = (x, y) => { if (y < 0 || y >= H) return false; const i = y * W + wr(x); return RM[i] === 1 && !isWaterT(Tn[i]); };\n    const id = new Int32Array(W * H).fill(-1), NX = [], NY = [];\n    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (isR(x, y)) { id[y * W + x] = NX.length; NX.push(x); NY.push(y); }\n    const NN = NX.length, adj = Array.from({ length: NN }, () => []);\n    const link = (a, b) => { if (a === b || adj[a].includes(b)) return; adj[a].push(b); adj[b].push(a); };\n    for (let n = 0; n < NN; n++) { const x = NX[n], y = NY[n];\n      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) { if (!isR(x + dx, y + dy)) continue;\n        if (dx && dy && (isR(x + dx, y) || isR(x, y + dy))) continue; link(n, id[(y + dy) * W + wr(x + dx)]); } }\n    // componentes y costura de huecos cortos (la máscara rasterizada corta los ríos en trozos)\n    const par = new Int32Array(NN); for (let n = 0; n < NN; n++) par[n] = n;\n    const fd = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };\n    for (let n = 0; n < NN; n++) for (const m of adj[n]) par[fd(n)] = fd(m);\n    for (let n = 0; n < NN; n++) { if (adj[n].length > 1) continue; const x = NX[n], y = NY[n];\n      let ddx = 0, ddy = 0; if (adj[n].length === 1) { const m = adj[n][0]; let ex = x - NX[m]; if (ex > W / 2) ex -= W; if (ex < -W / 2) ex += W; ddx = ex; ddy = y - NY[m]; }\n      let best = -1, bd = 1e9;\n      for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) { const cm = Math.max(Math.abs(dx), Math.abs(dy)); if (cm < 2) continue; if (!isR(x + dx, y + dy)) continue;\n        const m = id[(y + dy) * W + wr(x + dx)]; if (fd(m) === fd(n)) continue; const dot = dx * ddx + dy * ddy; if (dot < 0 || (cm > 3 && dot < .6 * Math.hypot(dx, dy) * Math.hypot(ddx, ddy))) continue;\n        const d = dx * dx + dy * dy - (adj[m].length <= 1 ? .5 : 0); if (d < bd) { bd = d; best = m; } }\n      if (best >= 0) { link(n, best); par[fd(n)] = fd(best); } }\n    // desembocaduras: casilla de río junto al agua (dirección media hacia el agua)\n    const wdx = new Float32Array(NN), wdy = new Float32Array(NN), root = new Uint8Array(NN);\n    for (let n = 0; n < NN; n++) { const x = NX[n], y = NY[n]; let sx = 0, sy = 0, c = 0;\n      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && isWt(x + dx, y + dy)) { const l = Math.hypot(dx, dy); sx += dx / l; sy += dy / l; c++; }\n      if (c) { root[n] = 1; const l = Math.hypot(sx, sy) || 1; wdx[n] = sx / l; wdy[n] = sy / l; } }\n    const ext = new Map();   // extremo que se queda a pocas casillas del mar mirando hacia él (hueco de la máscara): se alarga hasta el agua\n    for (let n = 0; n < NN; n++) { if (root[n] || adj[n].length !== 1) continue; const m = adj[n][0]; let ex = NX[n] - NX[m]; if (ex > W / 2) ex -= W; if (ex < -W / 2) ex += W; const ey = NY[n] - NY[m];\n      let dw = 99, bx = 0, by = 0; for (let r = 2; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && isWt(NX[n] + dx, NY[n] + dy)) { const d = Math.hypot(dx, dy); if ((dx * ex + dy * ey) / (d * Math.hypot(ex, ey)) < .35) continue; if (d < dw) { dw = d; bx = dx; by = dy; } }\n      if (dw < 99) { let ok = true; const mm = Math.max(Math.abs(bx), Math.abs(by)); for (let s2 = 1; s2 < mm; s2++) if (isWt(NX[n] + Math.round(bx * s2 / mm), NY[n] + Math.round(by * s2 / mm))) { ok = false; break; } if (ok) { root[n] = 2; ext.set(n, [bx, by]); } } }\n    const hasRoot = new Map(); for (let n = 0; n < NN; n++) if (root[n]) hasRoot.set(fd(n), 1);\n    const compBest = new Map();\n    for (let n = 0; n < NN; n++) { const c = fd(n); if (hasRoot.has(c) || adj[n].length > 1) continue;\n      let dw = 99, wx0 = 0, wy0 = 0; for (let r = 2; r <= 10 && dw === 99; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && isWt(NX[n] + dx, NY[n] + dy)) { const d = Math.hypot(dx, dy); if (d < dw) { dw = d; wx0 = dx; wy0 = dy; } }\n      const b = compBest.get(c); if (!b || dw < b[1]) compBest.set(c, [n, dw, wx0, wy0]); }\n    for (const [, b] of compBest) { root[b[0]] = 2; if (b[1] <= 5.5) ext.set(b[0], [b[2], b[3]]); }\n    // caudal: distancia a la desembocadura por la red y casillas aguas arriba acumuladas\n    const dist = new Int32Array(NN).fill(-1), q = []; for (let n = 0; n < NN; n++) if (root[n]) { dist[n] = 0; q.push(n); }\n    for (let h = 0; h < q.length; h++) { const n = q[h]; for (const m of adj[n]) if (dist[m] < 0) { dist[m] = dist[n] + 1; q.push(m); } }\n    const acc = new Float32Array(NN).fill(1);\n    for (let h = q.length - 1; h >= 0; h--) { const n = q[h]; if (!dist[n]) continue; let p = -1; for (const m of adj[n]) if (dist[m] === dist[n] - 1) { p = m; break; } if (p >= 0) acc[p] += acc[n]; }\n    const hwOf = a => Math.min(.27, .04 + .022 * Math.sqrt(a));\n    // cadenas entre nudos (grado ≠ 2) → curvas suaves con meandros\n    const P = (n) => [NX[n] + .5 + .22 * (hash2(NX[n], NY[n], 31) - .5), NY[n] + .5 + .22 * (hash2(NX[n], NY[n], 32) - .5)];\n    const seen = new Set(), ek = (a, b) => a < b ? a * NN + b : b * NN + a, chains = [];\n    const walk = (a, b) => { const ch = [a, b]; seen.add(ek(a, b)); let pv = a, cu = b;\n      while (adj[cu].length === 2) { const nx = adj[cu][0] === pv ? adj[cu][1] : adj[cu][0]; if (seen.has(ek(cu, nx))) break; seen.add(ek(cu, nx)); ch.push(nx); pv = cu; cu = nx; } return ch; };\n    for (let n = 0; n < NN; n++) if (adj[n].length !== 2) for (const m of adj[n]) if (!seen.has(ek(n, m))) chains.push(walk(n, m));\n    for (let n = 0; n < NN; n++) for (const m of adj[n]) if (!seen.has(ek(n, m))) chains.push(walk(n, m));\n    const segs = []; let ci = 0;\n    for (const ch of chains) {\n      ci++; const pts = [], ac = [];\n      for (let k = 0; k < ch.length; k++) { const p = P(ch[k]); if (k) { const lx = pts[k - 1][0]; while (p[0] - lx > W / 2) p[0] -= W; while (p[0] - lx < -W / 2) p[0] += W; } pts.push(p); ac.push(acc[ch[k]]); }\n      // estuario: el cauce sigue hasta el agua\n      let mouthS = -1, mouthE = -1; const nE = ch[ch.length - 1], nS = ch[0];\n      const extPts = (n) => { const e = ext.get(n), p = P(n), out = [], m = Math.max(Math.abs(e[0]), Math.abs(e[1])); for (let s = 1; s <= m; s++) { const x = NX[n] + Math.round(e[0] * s / m), y = NY[n] + Math.round(e[1] * s / m); out.push(s < m ? [x + .5 + .3 * (hash2(x, y, 31) - .5), y + .5 + .3 * (hash2(x, y, 32) - .5)] : [p[0] + e[0] * (s - .35) / m, p[1] + e[1] * (s - .35) / m]); } return out; };\n      const mdir = (k0, k1, n) => { let fx = pts[k0][0] - pts[k1][0], fy = pts[k0][1] - pts[k1][1]; const l = Math.hypot(fx, fy) || 1; fx = fx / l + wdx[n]; fy = fy / l + wdy[n]; const l2 = Math.hypot(fx, fy) || 1; return [fx / l2 * .7, fy / l2 * .7]; };\n      if (root[nE] === 1 && adj[nE].length <= 1) { const p = pts[pts.length - 1], d = mdir(pts.length - 1, Math.max(0, pts.length - 2), nE); pts.push([p[0] + d[0], p[1] + d[1]]); ac.push(ac[ac.length - 1]); mouthE = 1; }\n      else if (root[nE] === 2 && ext.has(nE) && adj[nE].length <= 1) { const lx = pts[pts.length - 1][0] - P(nE)[0]; for (const p of extPts(nE)) { pts.push([p[0] + lx, p[1]]); ac.push(ac[ac.length - 1]); } mouthE = 1; }\n      if (root[nS] === 1 && adj[nS].length <= 1) { const p = pts[0], d = mdir(0, Math.min(1, pts.length - 1), nS); pts.unshift([p[0] + d[0], p[1] + d[1]]); ac.unshift(ac[0]); mouthS = 1; }\n      else if (root[nS] === 2 && ext.has(nS) && adj[nS].length <= 1) { const lx = pts[0][0] - P(nS)[0]; for (const p of extPts(nS)) { pts.unshift([p[0] + lx, p[1]]); ac.unshift(ac[0]); } mouthS = 1; }\n      if (pts.length < 2) continue;\n      // Catmull-Rom (6 por casilla)\n      const sp = [], sa = [], SUB = 6;\n      for (let k = 0; k < pts.length - 1; k++) { const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];\n        for (let s = 0; s < SUB; s++) { const t = s / SUB, t2 = t * t, t3 = t2 * t;\n          sp.push([.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),\n                   .5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);\n          sa.push(ac[k] * (1 - t) + ac[k + 1] * t); } }\n      sp.push(pts[pts.length - 1].slice()); sa.push(ac[ac.length - 1]);\n      const M = sp.length, arc = new Float32Array(M); for (let k = 1; k < M; k++) arc[k] = arc[k - 1] + Math.hypot(sp[k][0] - sp[k - 1][0], sp[k][1] - sp[k - 1][1]);\n      const Lc = arc[M - 1], ph1 = hash2(ci, 7, 33) * 6.283, ph2 = hash2(ci, 9, 34) * 6.283;\n      // meandros: desplazamiento perpendicular (nulo en los nudos para que las uniones casen)\n      const off = new Float32Array(M), hw = new Float32Array(M);\n      for (let k = 0; k < M; k++) { const s = arc[k], h = hwOf(sa[k]), lam = 1.25 + 3.5 * h, tp = sstep(0, .7, Math.min(s, Lc - s));\n        const am = .6 + .8 * vnoise(s * .45 + ci * 3.1, ci * 1.7, 35);\n        off[k] = tp * am * (.11 * Math.sin(s * 6.283 / lam + ph1) + .035 * Math.sin(s * 6.283 / (lam * .43) + ph2));\n        let f = 1; if (mouthE > 0) f = Math.max(f, 1 + .8 * Math.pow(sstep(Lc - 1.2, Lc, s), 1.5)); if (mouthS > 0) f = Math.max(f, 1 + .8 * Math.pow(sstep(1.2, 0, s), 1.5));\n        hw[k] = h * f * (.84 + .32 * vnoise(s * .9 + ci * 5.3, ci * .7, 36)); }\n      const fp = sp.map((p, k) => { const a = sp[Math.max(0, k - 1)], b = sp[Math.min(M - 1, k + 1)]; let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; return [p[0] - ty * off[k], p[1] + tx * off[k]]; });\n      const cu = new Float32Array(M);\n      for (let k = 1; k < M - 1; k++) { const ax = fp[k][0] - fp[k - 1][0], ay = fp[k][1] - fp[k - 1][1], bx = fp[k + 1][0] - fp[k][0], by = fp[k + 1][1] - fp[k][1];\n        const la = Math.hypot(ax, ay) || 1e-6, lb = Math.hypot(bx, by) || 1e-6; cu[k] = Math.asin(Math.max(-1, Math.min(1, (ax * by - ay * bx) / (la * lb)))) / ((la + lb) / 2); }\n      const cs = cu.map((v, k) => (cu[Math.max(0, k - 1)] + 2 * v + cu[Math.min(M - 1, k + 1)]) / 4);\n      let a2 = 0; for (let k = 0; k < M - 1; k++) { const l = Math.hypot(fp[k + 1][0] - fp[k][0], fp[k + 1][1] - fp[k][1]); segs.push(fp[k][0], fp[k][1], fp[k + 1][0], fp[k + 1][1], hw[k], hw[k + 1], cs[k], cs[k + 1], a2, a2 + l); a2 += l; }\n    }\n    const S = new Float32Array(segs), ns = S.length / SEGF, buck = new Map();\n    for (let s = 0; s < ns; s++) { const o = s * SEGF, h = Math.max(S[o + 4], S[o + 5]), rch = h + 1.25 * (.55 + 3.2 * h) + .1;\n      const xa = Math.floor((Math.min(S[o], S[o + 2]) - rch) / 8), xb = Math.floor((Math.max(S[o], S[o + 2]) + rch) / 8), ya = Math.floor((Math.min(S[o + 1], S[o + 3]) - rch) / 8), yb = Math.floor((Math.max(S[o + 1], S[o + 3]) + rch) / 8);\n      for (let cy = ya; cy <= yb; cy++) for (let cx = xa; cx <= xb; cx++) { const cw = ((cx % NCX) + NCX) % NCX, k = cy * NCX + cw; let L = buck.get(k); if (!L) buck.set(k, L = []); L.push(s, (cw - cx) * 8); } }\n    RV.segs = S; RV.n = ns; RV.buck = buck;\n  }\n  window.__riosNet = () => get();\n  // ---------- pintura en el trozo de suelo ----------\n  const LX = -.66, LY = -.75;   // hacia la luz (arriba a la izquierda), como el sombreado del suelo\n  let BUF = null;\n  function* paint(D, N, cx, cy, R, MF) {\n    const rv = get(); if (!rv) return; const L = rv.buck.get(cy * NCX + cx); if (!L) return; const S = rv.segs, ox = cx * 8, oy = cy * 8;\n    const NP = N * N, ST = 4, GWc = Math.ceil(N / ST) + 3, NG = GWc * GWc;\n    if (!BUF || BUF.N !== N) BUF = { N, E: new Float32Array(NP), HW: new Float32Array(NP), SO: new Float32Array(NP), KK: new Float32Array(NP), AU: new Float32Array(NP), TXA: new Float32Array(NP), TYA: new Float32Array(NP), V: new Float32Array(NG), VU: new Float32Array(NG), VS: new Float32Array(NG), VN: new Float32Array(NG), VM: new Float32Array(NG), WV: new Float32Array(NG), EF: new Uint8Array(NG) };\n    const { E, HW, SO, KK, AU, TXA, TYA, V, VU, VS, VN, VM, WV, EF } = BUF; E.fill(99); V.fill(9); WV.fill(0); EF.fill(0);\n    const minHw = .85 / R;\n    let any = false;\n    for (let e = 0; e < L.length; e += 2) {\n      const o = L[e] * SEGF, sh = L[e + 1], x0 = S[o] + sh - ox, y0 = S[o + 1] - oy, x1 = S[o + 2] + sh - ox, y1 = S[o + 3] - oy, h0 = Math.max(minHw, S[o + 4]), h1 = Math.max(minHw, S[o + 5]);\n      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1e-9, ll = Math.sqrt(l2), tx = dx / ll, ty = dy / ll, hm = Math.max(h0, h1);\n      // banda fina (agua + orilla) a resolución completa\n      const nr = hm + Math.max(2.2 / R, .07 + .3 * hm) + 1 / R;\n      const ia = Math.max(0, Math.floor((Math.min(x0, x1) - nr) * R - .5)), ib = Math.min(N - 1, Math.ceil((Math.max(x0, x1) + nr) * R - .5)), ja = Math.max(0, Math.floor((Math.min(y0, y1) - nr) * R - .5)), jb = Math.min(N - 1, Math.ceil((Math.max(y0, y1) + nr) * R - .5));\n      for (let j = ja; j <= jb; j++) { const py = (j + .5) / R - y0; for (let i = ia; i <= ib; i++) { const px = (i + .5) / R - x0;\n        let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - t * dx, qy = py - t * dy, d = Math.sqrt(qx * qx + qy * qy), hw = h0 + (h1 - h0) * t, ed = d - hw, q = j * N + i;\n        if (ed < E[q]) { E[q] = ed; HW[q] = hw; const sd = dx * py - dy * px >= 0 ? 1 : -1; SO[q] = sd * d / hw; KK[q] = S[o + 6] + (S[o + 7] - S[o + 6]) * t; AU[q] = S[o + 8] + (S[o + 9] - S[o + 8]) * t; TXA[q] = tx; TYA[q] = ty; any = true; EF[((j + 2) >> 2) * GWc + ((i + 2) >> 2)] = 1; } } }\n      // vega: rejilla gruesa\n      const vw = (.55 + 3.2 * hm) * (R >= 40 ? 1 : 1.25), vr = hm + vw;\n      const ga = Math.max(0, Math.floor(((Math.min(x0, x1) - vr) * R) / ST) + 1), gb = Math.min(GWc - 1, Math.ceil(((Math.max(x0, x1) + vr) * R) / ST) + 1), ha = Math.max(0, Math.floor(((Math.min(y0, y1) - vr) * R) / ST) + 1), hb = Math.min(GWc - 1, Math.ceil(((Math.max(y0, y1) + vr) * R) / ST) + 1);\n      for (let gj = ha; gj <= hb; gj++) { const py = ((gj - 1) * ST + .5 * ST) / R - y0; for (let gi = ga; gi <= gb; gi++) { const px = ((gi - 1) * ST + .5 * ST) / R - x0;\n        let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - t * dx, qy = py - t * dy, d = Math.sqrt(qx * qx + qy * qy), hw = h0 + (h1 - h0) * t, v = (d - hw) / vw, q = gj * GWc + gi;\n        if (v < V[q]) { V[q] = v; VU[q] = S[o + 8] + (S[o + 9] - S[o + 8]) * t; VS[q] = (dx * py - dy * px >= 0 ? 1 : -1) * d; any = true; } } }\n    }\n    if (!any) return;\n    const big = R >= 40, Tn = G.terrain;\n    for (let gj = 0; gj < GWc; gj++) for (let gi = 0; gi < GWc; gi++) { const q = gj * GWc + gi; if (V[q] > 1.3) continue; const wx = ox + ((gi - 1) * ST + .5 * ST) / R, wy = oy + ((gj - 1) * ST + .5 * ST) / R;\n      const nz = vnoise(wx * 2.2, wy * 2.2, 77) * .7 + vnoise(wx * 5.1, wy * 5.1, 81) * .3; VN[q] = nz; VM[q] = vnoise(wx * 7, wy * 7, 80);\n      const t = Tn[Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))) * MAP_W + ((Math.floor(wx) % MAP_W) + MAP_W) % MAP_W];\n      const st = t === T.DESERT ? 1 : t === T.PLAINS ? .85 : t === T.MOUNTAIN || t === T.SNOW || t === T.TUNDRA ? .35 : t === T.JUNGLE || t === T.FOREST ? .45 : .7;\n      WV[q] = (1 - sstep(.12, 1, V[q] + (nz - .5) * .55)) * st; }\n    const gl = (A, i, j) => { const gx = (i + .5) / ST - .5 + 1, gy = (j + .5) / ST - .5 + 1, ix = gx | 0, iy = gy | 0, fx = gx - ix, fy = gy - iy, q = iy * GWc + ix; return (A[q] * (1 - fx) + A[q + 1] * fx) * (1 - fy) + (A[q + GWc] * (1 - fx) + A[q + GWc + 1] * fx) * fy; };\n    const NB = (N >> 2) + 1;\n    const franja = (by) => { for (let bx = 0; bx < NB; bx++) {\n      const cq = by * GWc + bx; if (!EF[cq] && WV[cq] < .003 && WV[cq + 1] < .003 && WV[cq + GWc] < .003 && WV[cq + GWc + 1] < .003) continue;\n      const ja = Math.max(0, by * 4 - 2), jb = Math.min(N - 1, by * 4 + 1), ia = Math.max(0, bx * 4 - 2), ib = Math.min(N - 1, bx * 4 + 1);\n      for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) {\n      const q = j * N + i, ed = E[q], w0 = gl(WV, i, j); if (w0 < .003 && ed > .5) continue;\n      const o = q * 4; let r = D[o], g = D[o + 1], b = D[o + 2];\n      const wet = b > r + 8 && b > g - 30;   // píxel de mar/lago ya pintado\n      const wx = ox + (i + .5) / R, wy = oy + (j + .5) / R;\n      // vega verde (más intensa en tierras secas), con parcelas en la vista de campo\n      if (w0 >= .003 && !wet) {\n        const v = gl(V, i, j), nz = gl(VN, i, j); let w = w0;\n        {\n          const lum = (r * .3 + g * .55 + b * .15);\n          let fr = lum * .62 + 8, fg = lum * .86 + 26, fb = lum * .38 + 4;   // verde de huerta y soto\n          const u = gl(VU, i, j), so = gl(VS, i, j), cell = hash2(Math.floor(u * (big ? 1.7 : 1.2) + nz * .8), Math.floor(so * (big ? 3.4 : 2.2) + 50), 79), fk = (big ? .2 : .12) * sstep(.8, .2, v);\n          if (cell < .25) { fr += 34 * fk / .2; fg += 24 * fk / .2; fb += 2; } else if (cell < .5) { fr -= 10 * fk / .2; fg -= 4 * fk / .2; fb -= 8 * fk / .2; } else if (cell < .62) { fr += 18 * fk / .2; fg += 20 * fk / .2; }\n          const mo = .9 + .2 * gl(VM, i, j); fr *= mo; fg *= mo; fb *= mo;\n          w *= big ? .74 : .95; r += (fr - r) * w; g += (fg - g) * w; b += (fb - b) * w;\n        }\n      }\n      if (ed < .5) {\n        const hw = HW[q], tx = TXA[q], ty = TYA[q], so = SO[q], sd = so >= 0 ? 1 : -1, nl = -ty * sd * LX + tx * sd * LY;   // normal hacia fuera · luz\n        const bk = Math.max(2.2 / R, .07 + .3 * hw);\n        // orilla húmeda: oscura en el lado en sombra, con un labio claro en el lado al sol\n        if (ed > 0 && ed < bk && !wet) { const f = 1 - ed / bk, m = 1 - (.24 + .14 * Math.max(0, nl)) * f * f * (big ? 1 : .7), lip = Math.max(0, -nl) * sstep(.5, 1, f) * .1; r = r * m * (1 + lip) - 6 * f; g = g * m * (1 + lip) - 3 * f; b = b * m * (1 + lip) - 8 * f; }\n        if (ed < 1 / R) {\n          const a = Math.min(1, Math.max(0, .5 - ed * R)) * (wet ? .2 : 1), c = Math.min(1, Math.abs(so)), dp = 1 - c * c, au = AU[q];\n          const tt = Tn[Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))) * MAP_W + ((Math.floor(wx) % MAP_W) + MAP_W) % MAP_W], mud = tt === T.JUNGLE ? .55 : tt === T.GRASS || tt === T.FOREST ? .22 : tt === T.PLAINS ? .3 : .12;\n          let wr = 100 - 54 * dp, wg = 122 - 40 * dp, wb = 100 - 26 * dp; wr += (124 - 46 * dp - wr) * mud; wg += (114 - 40 * dp - wg) * mud; wb += (80 - 28 * dp - wb) * mud; if (!big) { wr += 14; wg += 20; wb += 22; }   // agua de río: verdosa, más honda en el centro\n          const rp = 1 + (vnoise(au * 2.4, so * 2.2 * hw * 6, 83) - .5) * .14 + (vnoise(au * 6, so * hw * 20, 84) - .5) * .07; wr *= rp; wg *= rp; wb *= rp;\n          if (c > .55) { const f = (c - .55) / .45, sh = 1 - .22 * f * Math.max(0, nl); wr *= sh; wg *= sh; wb *= sh; }\n          // banco de arena en la curva interior\n          const kk = KK[q]; if (hw * R > 2.5 && kk * sd > 1.0) { const f = Math.min(1, (kk * sd - 1.0) / 1.1) * sstep(.3, .6, c) * sstep(.62, .25, vnoise(au * 3.5, 7, 85)); if (f > 0) { const sf = f * .85; wr += (196 - wr) * sf; wg += (180 - wg) * sf; wb += (136 - wb) * sf; } }\n          // destellos de sol (vista de campo y mapa cercano)\n          if (big && c < .8) { const gv = vnoise(au * 5.5, so * hw * 26, 86) * .55 + vnoise(au * 13, so * hw * 55, 87) * .45; if (gv > .7) { const f = Math.min(1, (gv - .7) / .14) * (MF ? .38 : .28) * (1 - c / .8); wr += (226 - wr) * f; wg += (234 - wg) * f; wb += (218 - wb) * f; } }\n          r += (wr - r) * a; g += (wg - g) * a; b += (wb - b) * a;\n        }\n      }\n      D[o] = r < 0 ? 0 : r > 255 ? 255 : r; D[o + 1] = g < 0 ? 0 : g > 255 ? 255 : g; D[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b;\n    } } };\n    for (let by = 0; by < NB; by++) { if (!(by & 7)) yield; franja(by); }\n  }\n  (window.__terrPost = window.__terrPost || []).push(paint);\n  // ---------- mapa de bits base (vista muy alejada; los trozos lo mezclan por debajo) ----------\n  (window.__mapPost = window.__mapPost || []).push(function (cvs) {\n    const rv = get(); if (!rv) return; const S = rv.segs, n = rv.n, g = cvs.getContext('2d'), K = cvs.width / MAP_W, Wd = cvs.width;\n    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';\n    const pass = (wf, col) => { g.strokeStyle = col; const byW = new Map();\n      for (let s = 0; s < n; s++) { const o = s * SEGF, w = Math.max(.7, wf((S[o + 4] + S[o + 5]) / 2) * K), k = Math.round(w * 4) / 4; let a = byW.get(k); if (!a) byW.set(k, a = []); a.push(o); }\n      for (const [w, a] of byW) { g.lineWidth = w; g.beginPath(); for (const o of a) for (const sh of [0, -Wd, Wd]) { const x0 = S[o] * K + sh, x1 = S[o + 2] * K + sh; if (Math.max(x0, x1) < -4 || Math.min(x0, x1) > Wd + 4) continue; g.moveTo(x0, S[o + 1] * K); g.lineTo(x1, S[o + 3] * K); } g.stroke(); } };\n    pass(h => 2 * h + 1.1 + 4 * h, 'rgba(78,112,44,.13)');\n    pass(h => 2 * h + .28, 'rgba(44,52,34,.30)');\n    pass(h => 2 * h, 'rgba(70,110,108,.92)');\n    g.restore();\n  });\n})();\n\n/* [terreno_costas] costas: playas, bajíos, acantilados, dunas, roquedal, rompiente (por __terrPost) */\n(function PAYLOAD() {\n  // mismo ruido de valor que buildChunk (tabla xorshift idéntica) → mismo litoral\n  const HT = (() => { const a = new Float32Array(65536); let z = 0x9e3779b9; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; a[i] = (z >>> 0) / 4294967296; } return a; })();\n  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];\n  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), X = ix + s * 61, Y = iy + s * 23, xa = (X & 255) << 8, xb = ((X + 1) & 255) << 8, ya = Y & 255, yb = (Y + 1) & 255;\n    const a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb]; return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }\n  const sst = (a, b, x) => { let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };\n  const cl = (x) => x < 0 ? 0 : x > 1 ? 1 : x;\n  const BS = (t, o) => { o[0] = (1 - t) * (1 - t) * (1 - t) / 6; o[1] = (3 * t * t * t - 6 * t * t + 4) / 6; o[2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; o[3] = t * t * t / 6; };\n  const bil = (A, q, fx, fy, W) => (A[q] * (1 - fx) + A[q + 1] * fx) * (1 - fy) + (A[q + W] * (1 - fx) + A[q + W + 1] * fx) * fy;\n  const TQ = (window.__costasT = { n: 0, ms: 0, max: 0 });\n  // paletas por clima (r,g,b)\n  const SAND = { tr: [244, 232, 196], te: [206, 189, 150], de: [240, 206, 138], co: [150, 148, 140] };\n  const SHAL = { tr: [64, 196, 190], te: [100, 146, 136], de: [86, 178, 168], co: [104, 128, 138] };\n\n  function* costas(D, N, cx, cy, R, MF) {\n    MF = MF || R >= 20; /*[paso]*/ const t0 = performance.now(), C = 8, M = 3, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, NT = TW * TW;\n    const tw = new Uint8Array(NT), tco = new Float32Array(NT);\n    const TA = (x, y) => G.terrain[Math.max(0, Math.min(MAP_H - 1, y)) * MAP_W + nrmX(x)];\n    let anyL = 0, anyW = 0;\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) { const t = TA(X0 + i, Y0 + j), q = j * TW + i; tw[q] = isWaterT(t) ? 1 : 0; tco[q] = t === T.COAST ? 1 : 0; if (tw[q]) anyW = 1; else anyL = 1; }\n    if (!anyL || !anyW) return;\n    // por casilla: tierra gaussiana alrededor (radio 2) y clima de la costa\n    const Lb = new Float32Array(NT), pTr = new Float32Array(NT), pTe = new Float32Array(NT), pDe = new Float32Array(NT), pCo = new Float32Array(NT), pCl = new Float32Array(NT), rel = new Uint8Array(NT);\n    const GK = []; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) GK.push(dx, dy, Math.exp(-(dx * dx + dy * dy) / 2.2));\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {\n      const x = X0 + i, y = Y0 + j, q = j * TW + i; let sw = 0, sl = 0, mt = 0, ds = 0, cd = 0, wl = 0;\n      for (let k = 0; k < GK.length; k += 3) { const t = TA(x + GK[k], y + GK[k + 1]), w = GK[k + 2]; sw += w; if (isWaterT(t)) continue; sl += w;\n        const w2 = Math.abs(GK[k]) + Math.abs(GK[k + 1]) <= 2 ? w : w * .4; wl += w2;\n        if (t === T.MOUNTAIN) mt += w2; else if (t === T.HILLS) mt += w2 * .6; if (t === T.DESERT) ds += w2; if (t === T.SNOW || t === T.TUNDRA) cd += w2; }\n      Lb[q] = sl / sw; const lat = Math.abs(yToLat(Math.max(0, Math.min(MAP_H - 1, y))));\n      const cliff = wl > 0 ? cl((mt / wl - .2) * 2.2) : 0, des = wl > 0 ? cl(ds / wl * 1.6) : 0;\n      const cold = Math.max(cl((lat - 54) / 9), wl > 0 ? cl(cd / wl * 1.5) : 0);\n      let tr = cl((35 - lat) / 8) * (1 - des) * (1 - cold), de = des * (1 - cold), co = cold, te = Math.max(0, 1 - tr - de - co); const s = tr + te + de + co || 1;\n      pTr[q] = tr / s; pTe[q] = te / s; pDe[q] = de / s; pCo[q] = co / s; pCl[q] = cliff;\n    }\n    for (let j = 1; j < TW - 1; j++) for (let i = 1; i < TW - 1; i++) {\n      let l = 0, w = 0, b = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const qq = (j + dy) * TW + i + dx; if (tw[qq]) w = 1; else l = 1; if (Lb[qq] > .004) b = 1; }\n      rel[j * TW + i] = l && w ? 2 : b && tw[j * TW + i] ? 1 : 0;\n    }\n    // misma rejilla gruesa de ruido de buildChunk (gQ1) y misma interpolación\n    const S4 = 4, GW = N / S4 + 3, gQ1 = new Float32Array(GW * GW);\n    for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) { const wx = cx * C + (i - 1) * S4 / R, wy = cy * C + (j - 1) * S4 / R; gQ1[j * GW + i] = (vn(wx * 2.3, wy * 2.3, 41) - .5) * .7; }\n    const gi4 = (arr, px, py) => { const gx = px / S4 + 1, gy = py / S4 + 1, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, q = iy * GW + ix;\n      return (arr[q] * (1 - fx) + arr[q + 1] * fx) * (1 - fy) + (arr[q + GW] * (1 - fx) + arr[q + GW + 1] * fx) * fy; };\n    // ciudades de costa: misma orilla ensanchada que buildChunk\n    const CN = [];\n    for (const c of G.cities || []) { let dx = c.x - (cx * C + C / 2); if (dx > MAP_W / 2) dx -= MAP_W; if (dx < -MAP_W / 2) dx += MAP_W; if (Math.abs(dx) > C / 2 + 3 || Math.abs(c.y - (cy * C + C / 2)) > C / 2 + 3) continue;\n      let coast = false; for (let yy = c.y - 1; yy <= c.y + 1 && !coast; yy++) for (let xx = c.x - 1; xx <= c.x + 1; xx++) if (yy >= 0 && yy < MAP_H && isWaterT(G.terrain[yy * MAP_W + nrmX(xx)])) { coast = true; break; }\n      if (coast) CN.push([cx * C + C / 2 + dx + .5, c.y + .5]); }\n    const TI = (x, y) => { const i = Math.max(0, Math.min(TW - 1, x - X0)), j = Math.max(0, Math.min(TW - 1, y - Y0)); return j * TW + i; };\n    const bx = new Float32Array(4), by = new Float32Array(4), big = R >= 40, px1 = 1 / R;\n    const wSurf = Math.max(.016, .85 / R), surfA = R <= 10 ? .25 : R <= 20 ? .6 : 1;\n    // ruidos de baja frecuencia en una rejilla (cada SG px) interpolada: mucho más barato que por píxel\n    const SG = R >= 20 ? 4 : 2, NG = Math.ceil(N / SG) + 2, NGG = NG * NG, S1 = R >= 40 ? 4 : R >= 20 ? 2 : 1, N1 = Math.ceil(N / S1) + 2, z61 = new Float32Array(N1 * N1);\n    for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) z61[j * N1 + i] = vn((cx * C + i * S1 / R) * 7, (cy * C + j * S1 / R) * 7, 61);   // ruido fino del litoral: rejilla más densa\n    const NZ = [[1.3, 81], [.7, 87], [2.2, 95], [4, 109], [4.5, 97], [4.5, 98], [4.5, 99], [.45, 99], [3.1, 101], [6, 103], [1.5, 89], [2.5, 111]];\n    let hasTr = 0, hasDe = 0; for (let q = 0; q < NT; q++) { if (pTr[q] > .2) hasTr = 1; if (pDe[q] > .05) hasDe = 1; }\n    const NZon = NZ.map((z, k) => k >= 7 && k <= 9 ? hasTr : k === 10 ? hasDe : 1);   // arrecife solo en el trópico, dunas solo en desierto\n    const GZ = NZ.map(() => new Float32Array(NGG));\n    for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) { const wx = cx * C + i * SG / R, wy = cy * C + j * SG / R, q = j * NG + i;\n      for (let k = 0; k < NZ.length; k++) { if (!NZon[k]) continue; const f = NZ[k][0], o = k >= 4 && k <= 6 ? (k - 4) : 0; GZ[k][q] = vn(wx * f + o * 7, wy * f - o * 3, NZ[k][1]); } }\n    const [z81, z87, z95, z109, zs0, zs1, zs2, z99, z101, z103, z89, z111] = GZ, ZS = [zs0, zs1, zs2];\n    // tinte de bajíos en la rejilla (es suave): el mar lejos de la orilla solo interpola esto\n    const SHr = new Float32Array(NGG), SHg = new Float32Array(NGG), SHb = new Float32Array(NGG);\n    for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {\n      const q = j * NG + i, lx = cx * C + i * SG / R - .5, ly = cy * C + j * SG / R - .5, lx0 = Math.floor(lx), ly0 = Math.floor(ly), fx = lx - lx0, fy = ly - ly0, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);\n      const qa = (Math.max(0, Math.min(TW - 2, ly0 - Y0))) * TW + Math.max(0, Math.min(TW - 2, lx0 - X0));\n      const lbH = bil(Lb, qa, ux, uy, TW), shelf = bil(tco, qa, ux, uy, TW); if (lbH < .03 && shelf < .05) continue;\n      const tr = bil(pTr, qa, ux, uy, TW), te = bil(pTe, qa, ux, uy, TW), de = bil(pDe, qa, ux, uy, TW), co = bil(pCo, qa, ux, uy, TW), nA = GZ[0][q], n111 = GZ[11][q];\n      const rocky = sst(.5, .66, GZ[1][q]) * (te + co * .6 + tr * .15) * (1 - de); let cf = Math.max(bil(pCl, qa, ux, uy, TW), rocky * .55 * sst(.55, .75, nA)); cf *= sst(.3, .55, lbH);\n      const lw = lbH + (nA - .5) * .1 + (n111 - .5) * .14, sF = cl(sst(.07, .5, lw) * .85 + shelf * .25 * (n111 + .3)), amt = (tr * .5 + te * .3 + de * .44 + co * .24) * sF * (1 - cf * .45);\n      SHr[q] = (SHAL.tr[0] * tr + SHAL.te[0] * te + SHAL.de[0] * de + SHAL.co[0] * co - 34) * amt; SHg[q] = (SHAL.tr[1] * tr + SHAL.te[1] * te + SHAL.de[1] * de + SHAL.co[1] * co - 74) * amt; SHb[q] = (SHAL.tr[2] * tr + SHAL.te[2] * te + SHAL.de[2] * de + SHAL.co[2] * co - 98) * amt;\n    }\n    const lfMax = hasDe ? 1.8 : 1.12;   // tierra adentro más allá de la franja de costa: nada que pintar\n    let hasCo = 0; for (let q = 0; q < NT; q++) if (pCo[q] > .3) hasCo = 1;\n    const tl = new Float32Array(NT); for (let q = 0; q < NT; q++) tl[q] = 1 - tw[q];\n    const filaC = (j) => {\n      const wy = cy * C + (j + .5) / R, ty = Math.floor(wy), gy = (j + .5) / SG, giy = Math.floor(gy), gfy = gy - giy, qy = (ty - Y0) * TW;\n      for (let i = 0; i < N; i++) {\n        const wx = cx * C + (i + .5) / R, rq = rel[qy + Math.floor(wx) - X0]; if (!rq) continue;\n        const gx = (i + .5) / SG, gix = Math.floor(gx), gfx = gx - gix, gq = giy * NG + gix;\n        const lx = wx - .5, ly = wy - .5, lx0 = Math.floor(lx), ly0 = Math.floor(ly), lfx = lx - lx0, lfy = ly - ly0, lux = lfx * lfx * (3 - 2 * lfx), luy = lfy * lfy * (3 - 2 * lfy), q00 = (ly0 - Y0) * TW + lx0 - X0;\n        // campo tierra/agua igual que buildChunk\n        let lf = 0;   // casilla sin tierra en 3×3: el campo queda < .5 seguro (agua lejos de la orilla), no hace falta calcularlo\n        if (rq === 1) { } else if (!big) { BS(lfx, bx); BS(lfy, by); let s = 0, qb = q00 - TW - 1; for (let jj = 0; jj < 4; jj++, qb += TW) s += by[jj] * (bx[0] * tl[qb] + bx[1] * tl[qb + 1] + bx[2] * tl[qb + 2] + bx[3] * tl[qb + 3]); lf = s; }\n        else lf = bil(tl, q00, lux, luy, TW);\n        const lfr = lf;   /* [costas69] sin el ruido: 1 en el borde de las casillas sin mar alrededor */\n        const hx = (i + .5) / S1, hy = (j + .5) / S1, hix = Math.floor(hx), hiy = Math.floor(hy);\n        if (rq === 2) { lf += gi4(gQ1, i + .5, j + .5) * .55 + (bil(z61, hiy * N1 + hix, hx - hix, hy - hiy, N1) - .5) * .16;\n        for (const K of CN) { const d0 = Math.hypot((wx - K[0]) / 1.2, (wy - K[1]) / 1.0); if (d0 > 1.5) continue; const d = d0 + (vn(wx * 3, wy * 3, 67) - .5) * .25; if (d < 1.35) { const f = Math.min(1, (1.35 - d) / .7), bump = f * f * (3 - 2 * f) * .8; if (bump > 0) lf = lf + bump; } } if (lf > lfMax) continue; }\n        // clima de la costa interpolado entre casillas\n        const w00 = (1 - lux) * (1 - luy), w10 = lux * (1 - luy), w01 = (1 - lux) * luy, w11 = lux * luy, q10 = q00 + 1, q01 = q00 + TW, q11 = q01 + 1;\n        const lbH = Lb[q00] * w00 + Lb[q10] * w10 + Lb[q01] * w01 + Lb[q11] * w11;\n        const shelf = tco[q00] * w00 + tco[q10] * w10 + tco[q01] * w01 + tco[q11] * w11;\n        if (rq === 1 && lbH < .03 && shelf < .05) continue;   // mar abierto: nada que pintar\n        if (rq === 1) {   // mar sin tierra en 3×3: tinte de la rejilla + arrecife (trópico) + témpanos (polar)\n          const o = (j * N + i) * 4; let r = D[o] + bil(SHr, gq, gfx, gfy, NG), g = D[o + 1] + bil(SHg, gq, gfx, gfy, NG), b = D[o + 2] + bil(SHb, gq, gfx, gfy, NG);\n          if (hasTr) {\n            const tr = pTr[q00] * w00 + pTr[q10] * w10 + pTr[q01] * w01 + pTr[q11] * w11, reg = tr > .2 ? sst(.48, .62, bil(z99, gq, gfx, gfy, NG)) * tr : 0;\n            if (reg > .01) {\n              const rl = lbH + (bil(z101, gq, gfx, gfy, NG) - .5) * .05, c0 = .24, z = (rl - c0) / Math.max(.012, .9 * px1 * .35);\n              const gl = z * z < 6 ? Math.exp(-z * z) * sst(.4, .6, bil(z103, gq, gfx, gfy, NG)) * reg * (MF ? .4 : .55) * surfA : 0, lag = sst(c0 - .01, c0 + .06, rl) * reg * .2;\n              if (lag > .005) { r = r * (1 - lag) + 110 * lag; g = g * (1 - lag) + 214 * lag; b = b * (1 - lag) + 200 * lag; }\n              if (gl > .01) { r = r * (1 - gl) + 232 * gl; g = g * (1 - gl) + 240 * gl; b = b * (1 - gl) + 234 * gl; }\n            }\n          }\n          if (hasCo) {\n            const co = pCo[q00] * w00 + pCo[q10] * w10 + pCo[q01] * w01 + pCo[q11] * w11;\n            if (co > .3) { const lat = Math.abs(yToLat(Math.max(0, Math.min(MAP_H - 1, Math.floor(wy))))), pi = cl((lat - 69) / 8) * co * sst(.03, .14, lbH + shelf * .5);\n              if (pi > .02) {\n                const n = vn(wx * 1.4, wy * 1.4, 105) * .7 + vn(wx * 4, wy * 4, 107) * .3, th = .8 - pi * .08, ice = sst(th, th + .02, n);\n                const n2 = vn((wx - .05) * 1.4, (wy - .06) * 1.4, 105) * .7 + vn((wx - .05) * 4, (wy - .06) * 4, 107) * .3, shd = sst(th, th + .02, n2) * (1 - ice) * .25;\n                if (shd > 0) { r *= 1 - shd; g *= 1 - shd; b *= 1 - shd * .6; }\n                if (ice > 0) { const c = 222 + (vn(wx * 13, wy * 13, 83) - .5) * 20; r = r * (1 - ice) + (c - 6) * ice; g = g * (1 - ice) + c * ice; b = b * (1 - ice) + (c + 10) * ice; }\n              } }\n          }\n          D[o] = r > 255 ? 255 : r < 0 ? 0 : r; D[o + 1] = g > 255 ? 255 : g < 0 ? 0 : g; D[o + 2] = b > 255 ? 255 : b < 0 ? 0 : b; continue; }\n        const tr = pTr[q00] * w00 + pTr[q10] * w10 + pTr[q01] * w01 + pTr[q11] * w11, te = pTe[q00] * w00 + pTe[q10] * w10 + pTe[q01] * w01 + pTe[q11] * w11;\n        const de = pDe[q00] * w00 + pDe[q10] * w10 + pDe[q01] * w01 + pDe[q11] * w11, co = pCo[q00] * w00 + pCo[q10] * w10 + pCo[q01] * w01 + pCo[q11] * w11;\n        let cf = pCl[q00] * w00 + pCl[q10] * w10 + pCl[q01] * w01 + pCl[q11] * w11;\n        const o = (j * N + i) * 4; let r = D[o], g = D[o + 1], b = D[o + 2];\n        const nA = bil(z81, gq, gfx, gfy, NG);\n        // promontorios rocosos ocasionales en costas templadas/frías; las tropicales casi siempre arena\n        const rocky = sst(.5, .66, bil(z87, gq, gfx, gfy, NG)) * (te + co * .6 + tr * .15) * (1 - de);\n        cf = Math.max(cf, rocky * (MF ? .85 : .55) * sst(.5, .72, nA)); /* campo_proporciones */ cf *= sst(.3, .55, lbH); if (MF) cf = Math.min(1, cf * 1.6); /*[paso]*/\n        if (lf >= .5) {\n          const nB = vn(wx * 13, wy * 13, 83), d = lf - .5, dn = d + (bil(z109, gq, gfx, gfy, NG) - .5) * .11 + (nB - .5) * .03;\n          const lu = r * .3 + g * .5 + b * .2;\n          // arena: ancha y clara en el trópico, estrecha en templado, dunas en desierto, guijarro en el frío\n          const bw = (tr * .36 + te * .24 * (1 - rocky) + de * .8 + co * .13) * (1 - cf) * (.45 + 1.1 * nA * nA) * (MF ? 2 : 1); /* campo_proporciones */\n          if (bw > .015 && dn < bw) {\n            const sr = SAND.tr[0] * tr + SAND.te[0] * te + SAND.de[0] * de + SAND.co[0] * co, sg = SAND.tr[1] * tr + SAND.te[1] * te + SAND.de[1] * de + SAND.co[1] * co, sb = SAND.tr[2] * tr + SAND.te[2] * te + SAND.de[2] * de + SAND.co[2] * co;\n            const ws = (1 - sst(bw * (.45 - de * .3), bw, dn)) * (.88 - co * .15 - de * .2) * (1 - sst(.72, .98, lfr));\n            const nC = HT[((i * 7 + cx * 13) & 255) << 8 | ((j * 5 + cy * 11) & 255)];\n            let k = 1 + (nB - .5) * .1 + (nC - .5) * .06;\n            // dunas: crestas onduladas con cara iluminada y cara en sombra\n            if (de > .05) { const dz = Math.sin((wx * 1.7 + wy * 3.1) * 2.6 + bil(z89, gq, gfx, gfy, NG) * 6); k += de * (dz > 0 ? dz * .1 : dz * .17) * sst(.02, .08, dn); }\n            if (co > .05) k += co * (nC > .62 ? -.18 : nC < .3 ? .08 : 0);\n            // franja de arena mojada junto al agua (más oscura y fría)\n            const wet = (1 - sst(0, .045 + 2 * px1, d)) * (1 - co * .5 - de * .4);\n            const lk = (.82 + .18 * Math.min(1.4, lu / 150)) * (MF ? 1.16 : 1); /* campo_proporciones */\n            const tr2 = sr * k * (1 - wet * .3) * lk, tg2 = sg * k * (1 - wet * .25) * lk, tb2 = sb * k * (1 - wet * .16) * lk;\n            r = r * (1 - ws) + tr2 * ws; g = g * (1 - ws) + tg2 * ws; b = b * (1 - ws) + tb2 * ws;\n          }\n          // roquedal: piedras pequeñas gris pardo con brillo al noroeste\n          if (rocky > .05 && d < .14) {\n            const n = vn(wx * 15, wy * 15, 91) * .75 + nB * .25, n2 = vn((wx - .02) * 15, (wy - .02) * 15, 91) * .75 + nB * .25;\n            const st = sst(.6, .66, n) * rocky * (1 - sst(.06, .14, d)) * .9;\n            if (st > 0) { const hl = (n2 - n) * 10, gr = (r + g + b) / 3, c = gr * .55 + 46 + hl * 34; r = r * (1 - st) + (c + 4) * st; g = g * (1 - st) + c * st; b = b * (1 - st) + (c - 6) * st; }\n          }\n          // acantilado: la roca del propio suelo, oscurecida hacia el agua, con estratos; luz según mire al noroeste o al sureste\n          if (cf > .05) {\n            const cw = (MF ? .16 + .22 * cf : .07 + .1 * cf) /* campo_proporciones */, f = 1 - sst(cw * .7, cw, d);\n            if (f > 0) {\n              const gxl = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, gyl = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, gl = Math.hypot(gxl, gyl) || 1;\n              const face = (gxl * .7 + gyl * .7) / gl;   // >0: el mar queda al noroeste → cara iluminada\n              const u = cl(d / cw), str = (vn(wx * 3, wy * 26, 93) - .5) * .2 + (nB - .5) * .14;\n              const k = (.5 + .52 * Math.pow(u, .7) + .26 * face) * (1 + str * 1.7), /*[paso]*/ a = f * cf * (MF ? .9 : .8), gr = (r + g + b) / 3;\n              const rr = (r * .35 + gr * .2 + 150 * .45) * k, rg = (g * .35 + gr * .2 + 138 * .45) * k, rb = (b * .35 + gr * .2 + 118 * .45) * k;\n              r = r * (1 - a) + rr * a; g = g * (1 - a) + rg * a; b = b * (1 - a) + rb * a;\n            }\n            const zr = (d - cw * .9) / Math.max(.018, 1.1 * px1), rim = zr * zr < 9 ? Math.exp(-zr * zr) * cf * .75 : 0; /*[paso]*/\n            if (rim > .01) { r = r * (1 - rim) + (r * .4 + 140) * rim; g = g * (1 - rim) + (g * .4 + 132) * rim; b = b * (1 - rim) + (b * .4 + 110) * rim; }\n          }\n        } else {\n          const e = .5 - lf;\n          // bajíos: tierra cercana + casillas de «costa» (plataforma) → turquesa a manchas que se funde hacia el azul hondo\n          const lw = rq === 1 ? 0 : lbH + (nA - .5) * .1 + (bil(z111, gq, gfx, gfy, NG) - .5) * .14;\n          const sF = cl(sst(.07, .5, lw) * .85 + shelf * .25 * (bil(z111, gq, gfx, gfy, NG) + .3)), sN = 1 - sst(0, .32, e);\n          const amt = (tr * .5 + te * .3 + de * .44 + co * .24) * sF * (1 - cf * .45);\n          if (rq === 1) { r += bil(SHr, gq, gfx, gfy, NG); g += bil(SHg, gq, gfx, gfy, NG); b += bil(SHb, gq, gfx, gfy, NG); }\n          else if (amt > .005) {\n            const cr = SHAL.tr[0] * tr + SHAL.te[0] * te + SHAL.de[0] * de + SHAL.co[0] * co, cg = SHAL.tr[1] * tr + SHAL.te[1] * te + SHAL.de[1] * de + SHAL.co[1] * co, cb = SHAL.tr[2] * tr + SHAL.te[2] * te + SHAL.de[2] * de + SHAL.co[2] * co;\n            // desplaza el color (conserva la textura del oleaje en vez de aplanarla)\n            r += (cr - 34) * amt; g += (cg - 74) * amt; b += (cb - 98) * amt;\n          }\n          // fondo de arena que se transparenta junto a la playa\n          const sb = sN * sN * (tr * .5 + de * .45 + te * .2) * (1 - cf);\n          if (sb > .005) { r = r * (1 - sb) + 170 * sb; g = g * (1 - sb) + 214 * sb; b = b * (1 - sb) + 196 * sb; }\n          // agua más oscura al pie del acantilado\n          if (cf > .05) { const ax = (Lb[q10] - Lb[q00]) * (1 - luy) + (Lb[q11] - Lb[q01]) * luy, ay = (Lb[q01] - Lb[q00]) * (1 - lux) + (Lb[q11] - Lb[q10]) * lux, som = Math.max(0, -(ax * .7 + ay * .7) / (Math.hypot(ax, ay) || 1)), dk = 1 - (.22 + .38 * som * (1 - sst(.05, .2, e))) * cf * sN; r *= dk; g *= dk; b *= dk * (.96 + .04 * dk); } /*[paso]*/\n          // rompiente: líneas de espuma rota paralelas a la orilla\n          if (e < .34) {\n            const ew = e + (bil(z95, gq, gfx, gfy, NG) - .5) * .05; let fo = 0;\n            for (let L = 0; L < 3; L++) {\n              const c0 = .07 + L * .085, z = (ew - c0) / (wSurf * (1 + L * .25)); if (z * z > 6) continue; const gl = Math.exp(-z * z);\n              fo = Math.max(fo, gl * sst(.42 + L * .05, .62 + L * .05, bil(ZS[L], gq, gfx, gfy, NG)) * (.55 - L * .13));\n            }\n            fo *= surfA * (1 - co * .4) * (.75 + cf * .5);\n            if (fo > .01) { r = r * (1 - fo) + 238 * fo; g = g * (1 - fo) + 242 * fo; b = b * (1 - fo) + 236 * fo; }\n          }\n          // arrecife: rompiente mar adentro en costas tropicales (a trechos), laguna clara por dentro\n          if (tr > .2) {\n            const reg = sst(.48, .62, bil(z99, gq, gfx, gfy, NG)) * tr;\n            if (reg > .01) {\n              const rl = lbH + (bil(z101, gq, gfx, gfy, NG) - .5) * .05, c0 = .24, z = (rl - c0) / Math.max(.012, .9 * px1 * .35);\n              const gl = z * z < 6 ? Math.exp(-z * z) * sst(.4, .6, bil(z103, gq, gfx, gfy, NG)) * reg * (MF ? .4 : .55) * surfA : 0;\n              const lag = sst(c0 - .01, c0 + .06, rl) * reg * .2 * (1 - sN * .5);\n              if (lag > .005) { r = r * (1 - lag) + 110 * lag; g = g * (1 - lag) + 214 * lag; b = b * (1 - lag) + 200 * lag; }\n              if (gl > .01) { r = r * (1 - gl) + 232 * gl; g = g * (1 - gl) + 240 * gl; b = b * (1 - gl) + 234 * gl; }\n            }\n          }\n          // témpanos en mares polares\n          if (co > .3) {\n            const lat = Math.abs(yToLat(Math.max(0, Math.min(MAP_H - 1, ty)))), pi = cl((lat - 69) / 8) * co * sst(.03, .14, lbH + shelf * .5);\n            if (pi > .02) {\n              const n = vn(wx * 1.4, wy * 1.4, 105) * .7 + vn(wx * 4, wy * 4, 107) * .3, th = .8 - pi * .08, ice = sst(th, th + .02, n);\n              const n2 = vn((wx - .05) * 1.4, (wy - .06) * 1.4, 105) * .7 + vn((wx - .05) * 4, (wy - .06) * 4, 107) * .3, shd = sst(th, th + .02, n2) * (1 - ice) * .25;\n              if (shd > 0) { r *= 1 - shd; g *= 1 - shd; b *= 1 - shd * .6; }\n              if (ice > 0) { const c = 222 + (vn(wx * 13, wy * 13, 83) - .5) * 20; r = r * (1 - ice) + (c - 6) * ice; g = g * (1 - ice) + c * ice; b = b * (1 - ice) + (c + 10) * ice; }\n            }\n          }\n        }\n        D[o] = r > 255 ? 255 : r < 0 ? 0 : r; D[o + 1] = g > 255 ? 255 : g < 0 ? 0 : g; D[o + 2] = b > 255 ? 255 : b < 0 ? 0 : b;\n      }\n    };\n    for (let j = 0; j < N; j++) { if (!(j & 7)) yield; filaC(j); }\n    const dt = performance.now() - t0; TQ.n++; TQ.ms += dt; if (dt > TQ.max) TQ.max = dt;\n  }\n  (window.__terrPost = window.__terrPost || []).push(costas);\n})();\n\n/* [terreno_relieve] relieve pintado (colinas, valles) y dosel de bosques y selvas, en los trozos de suelo (window.__terrPost) */\n(function () {\n  if (typeof window === 'undefined') return;\n  const HT = new Float32Array(65536); { let z = 0x2545f491; for (let i = 0; i < 65536; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; HT[i] = (z >>> 0) / 4294967296; } }\n  const vh = (x, y, s) => HT[(((x + s * 61) & 255) << 8) | ((y + s * 23) & 255)];\n  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), X = ix + s * 61, Y = iy + s * 23, xa = (X & 255) << 8, xb = ((X + 1) & 255) << 8, ya = Y & 255, yb = (Y + 1) & 255;\n    const a = HT[xa | ya], b = HT[xb | ya], c = HT[xa | yb], d = HT[xb | yb]; return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }\n  const hh = (x, y, s) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s, 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };\n  const bs = (t) => [(1 - t) * (1 - t) * (1 - t) / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6];\n  const sm = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };\n  // luz del noroeste (la misma que el suelo del juego)\n  const LX = -.55, LY = -.62, LZ = .56, LN = Math.hypot(LX, LY, LZ), lx = LX / LN, ly = LY / LN, lz = LZ / LN;\n  const RL = { t: 0, n: 0 }; window.__terrRelieve = RL;\n\n  function* post(D, N, cx, cy, R, MF) {\n    if (!G || !G.terrain) return; const t0 = performance.now();\n    const C = 8, M = 3, TW = C + 2 * M + 1, X0 = cx * C - M, Y0 = cy * C - M, n = TW * TW;\n    // datos por casilla: bosque, selva, relieve (colinas/montañas), conífera, seco, tierra\n    const tF = new Float32Array(n), tJ = new Float32Array(n), tR = new Float32Array(n), tC = new Float32Array(n), tD = new Float32Array(n), tL = new Float32Array(n);\n    let any = 0;\n    for (let j = 0; j < TW; j++) for (let i = 0; i < TW; i++) {\n      const y = Math.max(0, Math.min(MAP_H - 1, Y0 + j)), x = nrmX(X0 + i), t = G.terrain[y * MAP_W + x], q = j * TW + i;\n      tL[q] = isWaterT(t) ? 0 : 1;\n      if (t === T.FOREST) { tF[q] = 1; any = 1; } else if (t === T.JUNGLE) { tJ[q] = 1; any = 1; }\n      else if (t === T.HILLS) { tR[q] = 1; any = 1; if (__colVerde(y * MAP_W + x)) tJ[q] = .5; } else if (t === T.MOUNTAIN) { tR[q] = MF ? .9 : 1.25; any = 1; }\n      if (t === T.FOREST || t === T.HILLS) {\n        const lat = Math.abs(yToLat(y)); let cold = 0, dry = 0, gr = 0;\n        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy; if (yy < 0 || yy >= MAP_H) continue; const u = G.terrain[yy * MAP_W + nrmX(x + dx)];\n          if (u === T.SNOW || u === T.TUNDRA) cold++; else if (u === T.DESERT || u === T.PLAINS) dry++; else if (u === T.GRASS || u === T.FOREST || u === T.JUNGLE) gr++; }\n        tC[q] = Math.max(sm(43, 52, lat), cold >= 4 ? 1 : cold * .2);\n        tD[q] = lat < 38 ? Math.min(1, Math.max(0, (dry - gr) * .12 + (dry >= 1 && lat > 12 ? .35 : 0))) : 0;\n      }\n    }\n    if (!any) return;\n    // campos suaves en una rejilla de 0,1 casilla (B-spline de las casillas, con el punto de muestra deformado por ruido → bordes orgánicos)\n    const ST = R <= 20 ? .2 : .1, GN = Math.round(C / ST) + 3, gn = GN * GN, HCS = MF ? .95 : .8;\n    const gF = new Float32Array(gn), gJ = new Float32Array(gn), gR = new Float32Array(gn), gC = new Float32Array(gn), gD = new Float32Array(gn), gH = new Float32Array(gn), gL = new Float32Array(gn);\n    for (let b = 0; b < GN; b++) for (let a = 0; a < GN; a++) {\n      const wx = cx * C + (a - 1) * ST, wy = cy * C + (b - 1) * ST, g = b * GN + a;\n      const dx = (vn(wx * 1.7, wy * 1.7, 5) - .5) * .9 + (vn(wx * 5, wy * 5, 6) - .5) * .3, dy = (vn(wx * 1.7, wy * 1.7, 7) - .5) * .9 + (vn(wx * 5, wy * 5, 8) - .5) * .3;\n      const sx = wx + dx - .5, sy = wy + dy - .5, x0 = Math.floor(sx), y0 = Math.floor(sy), bx = bs(sx - x0), by = bs(sy - y0);\n      let f = 0, jn = 0, r = 0, c = 0, d = 0, l = 0, cw = 0;\n      for (let jj = 0; jj < 4; jj++) { const yy = Math.max(0, Math.min(TW - 1, y0 - 1 + jj - Y0)); for (let ii = 0; ii < 4; ii++) { const xx = Math.max(0, Math.min(TW - 1, x0 - 1 + ii - X0)), q = yy * TW + xx, w = bx[ii] * by[jj];\n        f += tF[q] * w; jn += tJ[q] * w; r += tR[q] * w; l += tL[q] * w; if (tF[q] || tR[q]) { c += tC[q] * w; d += tD[q] * w; cw += w; } } }\n      gF[g] = f; gJ[g] = jn; gR[g] = r; gL[g] = l; gC[g] = cw > 0 ? c / cw : 0; gD[g] = cw > 0 ? d / cw : 0;\n      // lomas: colinas redondeadas sueltas (una rejilla desordenada de cerros que se suman y se funden), sobre una ondulación ancha\n      const n1 = vn(wx * .8, wy * .8, 11), det = vn(wx * 4.5, wy * 4.5, 13) * .6 + vn(wx * 9, wy * 9, 14) * .4, rr = Math.min(1.25, r);\n      let hb = 0;\n      if (rr > .01) { const u = (wx + n1 * .5) / HCS, v = (wy - n1 * .4) / HCS, iu = Math.floor(u), iv = Math.floor(v);\n        for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) { const cu = iu + du, cv = iv + dv, h3 = hh(cu, cv, 77), ox = u - (cu + .2 + .6 * hh(cu, cv, 71)), oy = (v - (cv + .2 + .6 * hh(cu, cv, 73))) * 1.15, rad = .62 + .4 * h3, d2 = (ox * ox + oy * oy) / (rad * rad);\n          if (d2 < 1) { const e = 1 - d2; hb += (.55 + .45 * h3) * e * e * rad; } } }\n      gH[g] = rr * (.25 * n1 + .75 * Math.min(1.3, hb) + .06 * det) + .1 * vn(wx * .45, wy * .45, 15) + .03 * det;\n    }\n    const gi = (arr, fx, fy) => { const ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy, q = iy * GN + ix;\n      return (arr[q] * (1 - ax) + arr[q + 1] * ax) * (1 - ay) + (arr[q + GN] * (1 - ax) + arr[q + GN + 1] * ax) * ay; };\n    // sombreado por punto de la rejilla: luz de la normal, oclusión de valle (altura frente a la media de alrededor)\n    const gS = new Float32Array(gn), gV = new Float32Array(gn), K = MF ? 2.4 : 2.7;\n    for (let b = 1; b < GN - 1; b++) for (let a = 1; a < GN - 1; a++) {\n      const g = b * GN + a, hx = (gH[g + 1] - gH[g - 1]) / (2 * ST) * K * .1, hy = (gH[g + GN] - gH[g - GN]) / (2 * ST) * K * .1, iv = 1 / Math.sqrt(hx * hx + hy * hy + 1);\n      let lam = (-hx * lx - hy * ly + lz) * iv; if (lam < 0) lam = 0; gS[g] = lam / lz;\n      gV[g] = gH[g] - (gH[g - 1] + gH[g + 1] + gH[g - GN] + gH[g + GN] + gH[g - GN - 1] + gH[g - GN + 1] + gH[g + GN - 1] + gH[g + GN + 1]) / 8 / (ST * ST * 100);\n    }\n    // dosel: copas en una rejilla desordenada del mundo (tamaño fijo en píxeles del trozo), estampadas una a una en un búfer:\n    // cada píxel se queda con la copa de más prioridad (las grandes tapan a las pequeñas); la copa vive o muere entera según el\n    // peso de bosque/selva en su centro (claros y árboles sueltos en el borde del bosque)\n    yield; const NN = N * N, cB = new Float32Array(NN * 3), cS = new Float32Array(NN).fill(9);\n    const pal = { B: [[66, 98, 46], [88, 110, 50], [52, 84, 42]], C: [[58, 94, 62], [74, 108, 70], [48, 82, 56]], J: [[24, 88, 40], [46, 114, 46], [20, 74, 38]], P: [[96, 106, 58], [112, 114, 62], [84, 98, 54]] };\n    const fsc = 1 / (R * ST), gpx = (px) => (px + .5) * fsc + 1;\n    const layer = (cs, seed, field, th, kind, pri, Pk, dim) => {\n      const cpx = cs * R, u0 = Math.floor((cx * C) / cs) - 1, v0 = Math.floor((cy * C) / cs) - 1, nU = Math.ceil(C / cs) + 3;\n      for (let cv = v0; cv < v0 + nU; cv++) for (let cu = u0; cu < u0 + nU; cu++) {\n        const h1 = hh(cu, cv, seed), h2 = hh(cu, cv, seed + 7), h3 = hh(cu, cv, seed + 13), h4 = hh(cu, cv, seed + 29);\n        const wcx = (cu + .15 + .7 * h1) * cs, wcy = (cv + .15 + .7 * h2) * cs, pcx = (wcx - cx * C) * R - .5, pcy = (wcy - cy * C) * R - .5;\n        const rad = (kind === 2 ? .55 + .2 * h3 : kind === 1 ? .55 + .45 * h3 : .6 + .3 * h3) * cpx;\n        if (pcx < -rad - 1 || pcy < -rad - 1 || pcx > N + rad || pcy > N + rad) continue;\n        const gx = Math.max(1, Math.min(GN - 2.01, gpx(Math.max(0, Math.min(N - 1, pcx))))), gy = Math.max(1, Math.min(GN - 2.01, gpx(Math.max(0, Math.min(N - 1, pcy)))));\n        if (gi(gL, gx, gy) < .4) continue;\n        const w = field === 1 ? sm(.3, .6, gi(gJ, gx, gy)) : sm(.32, .62, gi(gF, gx, gy)); if (h4 >= w * 1.6 - th) continue;\n        let P; if (Pk) P = Pk; else { const Cw = gi(gC, gx, gy), Dw = gi(gD, gx, gy); if (field === 2 && Cw > .56 - h1 * .12) continue; if (field === 3 && Cw < .44 + h1 * .12) continue; P = Dw > .45 ? pal.P : kind === 2 ? pal.C : pal.B; }\n        const tone = vn(wcx * .7, wcy * .7, 19), q = (h3 * .6 + tone * .4), col = q < .5 ? P[0] : q < .72 ? P[1] : P[2] || P[0];\n        // bosque mixto: frondosas sueltas entre coníferas en latitudes de transición\n        const col2 = kind === 2 && h4 > .8 && gi(gC, gx, gy) < .85 ? pal.B[1] : col;\n        const tb = (.86 + tone * .22) * dim, x0 = Math.max(0, Math.floor(pcx - rad)), x1 = Math.min(N - 1, Math.ceil(pcx + rad)), y0 = Math.max(0, Math.floor(pcy - rad)), y1 = Math.min(N - 1, Math.ceil(pcy + rad * (kind === 2 ? .9 : 1)));\n        const ir = 1 / rad, bias = pri - h3 * .15;\n        for (let y = y0; y <= y1; y++) { const oy = (y - pcy) * ir; for (let x = x0; x <= x1; x++) {\n          const ox = (x - pcx) * ir; let dd, s;\n          if (kind === 2) { const hw = .8 * Math.max(0, (oy + 1) / 2); if (oy < -1 || oy > .9) continue; dd = Math.abs(ox) / Math.max(.05, hw); if (dd >= 1) continue; s = 1.04 - (ox / Math.max(.05, hw)) * .3 * hw - (oy + .2) * .1; }\n          else { dd = Math.sqrt(ox * ox + oy * oy * 1.25); if (dd >= 1) continue; s = 1.02 - (ox * .5 + oy * .55) * .42 - dd * dd * .28; }\n          const p = y * N + x, sc = dd + bias; if (sc >= cS[p]) continue; cS[p] = sc; const k3 = p * 3, f = s * tb;\n          cB[k3] = col2[0] * f; cB[k3 + 1] = col2[1] * f; cB[k3 + 2] = col2[2] * f;\n        } }\n      }\n    };\n    const anyJ = tJ.some(v => v > 0), anyF = tF.some(v => v > 0);\n    if (anyJ) { layer((MF ? 10 : 6.6) / R, 101, 1, .05, 1, 0, pal.J, 1); layer((MF ? 7 : 4.1) / R, 131, 1, -.3, 0, .6, [pal.J[2], pal.J[0]], .82); }\n    if (anyF) { layer((MF ? 9 : 5.2) / R, 241, 2, .1, 0, .1, null, 1); layer((MF ? 8 : 4.4) / R, 211, 3, .1, 2, 0, null, 1); }\n    const SOT = !MF && R >= 40 && (anyF || anyJ) ? new Uint8ClampedArray((N >> 1) * (N >> 1) * 4) : null, NS = N >> 1;   /*[paisaje]*/\n    const mT = MF ? .72 : .86, CAU = MF && (anyF || anyJ) && window.__trfCauce ? window.__trfCauce(cx, cy, N, R) : null;   /* trafico */\n    const filaR = (j) => { for (let i = 0; i < N; i++) {\n      const o = (j * N + i) * 4, fx = (i + .5) * fsc + 1, fy = (j + .5) * fsc + 1;\n      const Lw = gi(gL, fx, fy); if (Lw < .35) continue;   // agua (y su orilla): no se toca\n      let r = D[o], g = D[o + 1], b = D[o + 2];\n      if (Lw < .985 && b > r + 10 && b > g * .85) continue;   // junto a la costa: píxel de agua (azulado) → tampoco\n      const Rw = gi(gR, fx, fy);\n      const fz = MF ? Math.min(GN - 2.01, fy + 2.4) : fy, F = anyF ? gi(gF, fx, fz) : 0, J = anyJ ? gi(gJ, fx, fz) : 0, wf = sm(.32, .62, F), wj = sm(.3, .6, J);\n      if (wf > .01 || wj > .01) {\n        const p = j * N + i, lum = (r * .3 + g * .55 + b * .15) / 110, l2 = .82 + Math.min(1.3, lum) * .18;\n        let cr, cg, cb, ww = Math.min(1, wf + wj);\n        if (cS[p] < 9) { cr = cB[p * 3]; cg = cB[p * 3 + 1]; cb = cB[p * 3 + 2]; }\n        else if (wj >= wf) { if (MF) { cr = 30; cg = 62; cb = 32; } else { cr = 14; cg = 46; cb = 26; } ww *= .92; }   // selva: huecos oscuros y húmedos\n        else if (gi(gD, fx, fy) > .45) { cr = r * .8; cg = g * .8; cb = b * .78; ww *= .6; }   // palmeral seco: entre copas, el suelo\n        else { cr = 36; cg = 58; cb = 38; if (wf < .7) ww *= .5; }\n        const k = ww * mT * (CAU ? CAU[p] : 1); if (SOT && !(i & 1) && !(j & 1)) { const q = ((j >> 1) * NS + (i >> 1)) * 4, a = Math.min(1, (wf + wj) * 1.6), v = .34 * a, w = 1 - v; SOT[q] = r * w + (wj >= wf ? 34 : 44) * l2 * v; SOT[q + 1] = g * w + (wj >= wf ? 66 : 64) * l2 * v; SOT[q + 2] = b * w + 32 * l2 * v; SOT[q + 3] = 255 * a; }   /*[paisaje]*/\n        r = r * (1 - k) + cr * l2 * k; g = g * (1 - k) + cg * l2 * k; b = b * (1 - k) + cb * l2 * k;\n      }\n      // relieve: luz de la loma, valles más oscuros y verdes, crestas algo más claras y secas, curvas de nivel suaves\n      // (en la vista de campo el llano ya trae su microrrelieve: solo colinas y montañas)\n      if (MF && Rw < .01) { if (wf > .01 || wj > .01) { D[o] = r > 255 ? 255 : r; D[o + 1] = g > 255 ? 255 : g; D[o + 2] = b > 255 ? 255 : b; } continue; }\n      const S = gi(gS, fx, fy), V = gi(gV, fx, fy);\n      const kr = MF ? .5 + Math.min(.6, Rw * .7) : .4 + Math.min(.5, Rw * .6);\n      let sh = 1 + (S - 1) * kr; sh += Math.max(-.05, Math.min(.05, V)) * (MF ? 2 : 4) * Math.min(1, Rw + .25); if (MF) sh = sh < .88 ? .88 - (.88 - sh) * .3 : sh > 1.12 ? 1.12 : sh; else sh = sh < .78 ? .78 - (.78 - sh) * .4 : sh > 1.16 ? 1.16 : sh;\n      if (Rw > .15) {\n        const H = gi(gH, fx, fy), cl = H * (MF ? 5 : 7), fr = cl - Math.floor(cl), ln = sm(.86, .97, fr) * (1 - sm(.97, 1, fr)) * Math.min(1, (Rw - .15) * 2) * (R >= 20 ? 1 : .5);\n        sh -= ln * (MF ? .05 : .08);\n        if (V < 0 && wf < .5 && wj < .5) { const gv = Math.min(1, -V * 18) * Math.min(1, Rw) * .22; r *= 1 - gv * .4; b *= 1 - gv * .3; g *= 1 - gv * .08; }\n        else if (V > 0) { const cv = Math.min(1, V * 15) * Math.min(1, Rw) * .06; r += (200 - r) * cv * .35; g += (184 - g) * cv * .3; b += (140 - b) * cv * .25; }\n      }\n      // sombras algo frías y luces algo cálidas (pintura, no un simple oscurecido)\n      if (sh < 1) { if (MF) { r *= sh; g *= sh * (1 - (1 - sh) * .05); b *= sh * (1 - (1 - sh) * .2); } else { r *= sh * (1 - (1 - sh) * .12); g *= sh; b *= sh * (1 + (1 - sh) * .18); } } else { r *= sh * (1 + (sh - 1) * .1); g *= sh; b *= sh * (1 - (sh - 1) * .15); }\n      if (SOT && !(i & 1) && !(j & 1)) { const q = ((j >> 1) * NS + (i >> 1)) * 4; if (SOT[q + 3]) { SOT[q] *= sh; SOT[q + 1] *= sh; SOT[q + 2] *= sh; } }   /*[paisaje]*/\n      D[o] = r > 255 ? 255 : r; D[o + 1] = g > 255 ? 255 : g; D[o + 2] = b > 255 ? 255 : b;\n    } };\n    for (let j = 0; j < N; j++) { if (!(j & 15)) yield; filaR(j); }\n    if (SOT) { const h = __lz(); h.width = h.height = NS; h.getContext('2d').putImageData(new ImageData(SOT, NS, NS), 0, 0); D.__sot = h; }   /*[paisaje]*/\n    RL.t += performance.now() - t0; RL.n++;\n  }\n  (window.__terrPost = window.__terrPost || []).push(post);\n})();\n(() => { const F = 10, HWP = .03;\n  window.__trfCauce = function (cx, cy, N, R) {\n    const rv = window.__riosNet(), b = rv && rv.segs && rv.buck.get(cy * (MAP_W / 8) + cx); if (!b) return null; const S = rv.segs; let M = null;\n    for (let e = 0; e < b.length; e += 2) { const o = b[e] * F, sh = b[e + 1]; if (Math.max(S[o + 4], S[o + 5]) < HWP) continue;\n      const x0 = S[o] + sh - cx * 8, y0 = S[o + 1] - cy * 8, dx = S[o + 2] - S[o], dy = S[o + 3] - S[o + 1], l2 = dx * dx + dy * dy || 1e-9, hw = Math.max(S[o + 4], S[o + 5]), r = hw + .2;\n      const ia = Math.max(0, Math.floor((Math.min(x0, x0 + dx) - r) * R)), ib = Math.min(N - 1, Math.ceil((Math.max(x0, x0 + dx) + r) * R)), ja = Math.max(0, Math.floor((Math.min(y0, y0 + dy) - r) * R)), jb = Math.min(N - 1, Math.ceil((Math.max(y0, y0 + dy) + r) * R)); if (ia > ib || ja > jb) continue;\n      if (!M) M = new Float32Array(N * N).fill(1);\n      for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) { const px = (i + .5) / R - x0, py = (j + .5) / R - y0; let t = (px * dx + py * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;\n        const d = Math.hypot(px - t * dx, py - t * dy) - hw, v = d < .03 ? 0 : d > .19 ? 1 : (d - .03) / .16, q = j * N + i; if (v < M[q]) M[q] = v; } }\n    return M;\n  };\n})();\n(() => { const VC = () => window.__VC, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };\n  const MZ = { t: null, m: new Map(), n: new Map() }, mz = () => { if (MZ.t !== G.terrain) { MZ.t = G.terrain; MZ.m.clear(); MZ.n.clear(); } return MZ; };\n  const macizo = window.__pasoMacizo = (x, y) => { const Q = mz().m, k = y * MAP_W + nrmX(x); let v = Q.get(k); if (v !== undefined) return v; let a = 0, b = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const yy = y + j; if (yy < 0 || yy >= MAP_H) continue; const w = 1 / (1 + Math.hypot(i, j)); b += w; if (G.terrain[yy * MAP_W + nrmX(x + i)] === T.MOUNTAIN) a += w; } v = sm(.42, .95, a / b); Q.set(k, v); return v; };\n  window.__pasoNieve = (x, y) => { const Q = mz().n, k = y * MAP_W + nrmX(x); let v = Q.get(k); if (v !== undefined) return v; if (G.terrain[k] !== T.MOUNTAIN) v = 0; else { const lat = Math.abs(yToLat(y)), n = VC().mtnName ? VC().mtnName(nrmX(x), y) : 'mt_alpina', c = macizo(x, y); v = n === 'mt_nieve' ? .75 + .25 * c : c * (lat >= 40 ? 1 : lat >= 27 ? .8 : .5) * (n === 'mt_arida' ? .55 : 1); } Q.set(k, v); return v; };\n  (window.__terrPost = window.__terrPost || []).push(function* (D, N, cx, cy, R) {\n    const C = N / R, W = C + 2, S = new Float32Array(W * W); let hay = 0;\n    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const y = cy * C + j - 1; const v = y < 0 || y >= MAP_H ? 0 : window.__pasoNieve(cx * C + i - 1, y); S[j * W + i] = v; if (v > .05) hay = 1; }\n    if (!hay) return;\n    for (let j = 0; j < N; j++) { if (!(j & 15)) yield; const v = (j + .5) / R + .5, b = Math.floor(v), fy = v - b;\n      for (let i = 0; i < N; i++) { const u = (i + .5) / R + .5, a = Math.floor(u), q = b * W + a; if (S[q] + S[q + 1] + S[q + W] + S[q + W + 1] < .08) { i = Math.max(i, Math.ceil((a + .5) * R - .5) - 1); continue; } const fx = u - a, s = (S[q] * (1 - fx) + S[q + 1] * fx) * (1 - fy) + (S[q + W] * (1 - fx) + S[q + W + 1] * fx) * fy; if (s < .08) continue;\n        const o = (j * N + i) * 4, L = D[o] * .3 + D[o + 1] * .59 + D[o + 2] * .11; if (D[o + 2] > D[o] + 8) continue;   // ni en ríos ni en lagos\n        let k = (L - (168 - 62 * s)) / 46; if (k <= 0) continue; if (k > 1) k = 1; k = k * k * (3 - 2 * k) * Math.min(1, s * 1.3) * .85; const c = 214 + (L - 130) * .35;\n        D[o] += (c - D[o]) * k; D[o + 1] += (c + 4 - D[o + 1]) * k; D[o + 2] += (c + 10 - D[o + 2]) * k; } }\n  });\n})();\nlet cola = [], corre = 0; const canal = new MessageChannel();\ncanal.port1.onmessage = () => { corre = 0; const m = cola.shift(); if (!m) return; const t0 = performance.now(); let b = null, e = '', o = null;\n  try { const it = CAMPO.buildChunk(m.cx, m.cy, m.R); let q; do q = it.next(); while (!q.done); b = q.value && q.value.im.data.buffer; const h = q.value && q.value.__sot; if (h) o = h.im.data.buffer; } catch (er) { e = String(er && er.stack || er).slice(0, 300); }\n  self.postMessage({ id: m.id, b, e, o, ms: performance.now() - t0 }, o ? [b, o] : b ? [b] : []); sigue(); };\nconst sigue = () => { if (cola.length && !corre) { corre = 1; canal.port2.postMessage(0); } };\nself.onmessage = ({ data: m }) => { if (m.mundo) { G = m.mundo; RM = m.rm; } if (m.src) CAMPO.GR.src = m.src; if ('tex' in m) CAMPO.TEXT.d = m.tex; if ('mar' in m) CAMPO.SEA.d = m.mar;\n  if (m.fuera) cola = cola.filter(q => { if (m.fuera.includes(q.id)) { self.postMessage({ id: q.id, fuera: 1 }); return false; } return true; }); if (m.id) cola.push(m); sigue(); };";/*fin suelo*/
 
 /* [partida_grande] mundo base guardado entre sesiones */
 (function () {
-  const KEY = '730e55400be2', NOM = 'causa-mundi-mundo', memo = {}, _gw = generateWorld;
+  const KEY = 'fa00e86af08d', NOM = 'causa-mundi-mundo', memo = {}, _gw = generateWorld;
   const copia = (w) => { const o = {}; for (const k in w) o[k] = w[k] && w[k].slice ? w[k].slice() : w[k]; return o; };
   generateWorld = function (seed) {
     if (typeof RAND !== 'undefined' && RAND.on) return _gw.apply(this, arguments);
@@ -53092,3 +53990,473 @@ window.__sueloW = "self.window = self; const window = self; let G = null, RM = n
   abre((d) => { if (!d) return luego(); try { const q = d.transaction('m').objectStore('m').get('mundo'); q.onsuccess = () => { const v = q.result; d.close(); if (v && v.k === KEY && v.w && v.w.terrain && v.w.terrain.length === MAP_W * MAP_H) { if (!memo[1492]) memo[1492] = v.w; } else luego(); }; q.onerror = () => { d.close(); luego(); }; } catch (e) { d.close(); luego(); } });
 })();
 /* [/partida_grande] */
+{ const s0 = serializeGame; serializeGame = function () { if (__enObra === 1 && !__viv && __acabaYa) __acabaYa(); return s0.apply(this, arguments); }; }   /* [partida_grande2] nunca se guarda un turno a medias */
+setTimeout(() => { try { if (__obreros()) Promise.all(__N1prep()).catch(() => { }); } catch (e) { } }, 6000);   /* [partida_grande2] */
+/* [asiento] recursos, ganado, caza, minas y canteras con la luz y la sombra de las ciudades, y el pie fundido en el suelo donde están.
+   Sol del noroeste: cara de arriba a la izquierda algo más clara, la otra en sombra, y sombra de su silueta hacia el sureste.
+   Cada figura se prepara una vez por suelo y lado, en ratos libres, y se guarda: por fotograma solo se dibuja. */
+(function () {
+  const HECHO = new Map(), COLA = [], NUM = new WeakMap(); let en = 0, nu = 0;
+  const cv = (w, h) => { const c = __lz(); c.width = w; c.height = h; return c; };
+  // tono del suelo por terreno: pradera, llanura, bosque y selva, colina y montaña, desierto, frío
+  const SUELO = { h: [98, 112, 50], l: [138, 114, 62], b: [58, 74, 34], r: [112, 100, 78], d: [186, 148, 92], f: [150, 146, 134] };
+  const deTerreno = (t) => t === T.GRASS ? 'h' : t === T.PLAINS ? 'l' : t === T.FOREST || t === T.JUNGLE ? 'b' : t === T.DESERT ? 'd' : t === T.TUNDRA || t === T.SNOW ? 'f' : t <= 1 ? 'a' : 'r';
+  const MANADA = { ovejas: 1, reses: 1, cerdos: 1, caballos: 1, ciervos: 1, jabalies: 1 }, PLANTA = { azucar: 1, tabaco: 1, pimienta: 1, clavo: 1, nuez: 1, trigo: 1, arroz: 1, cacao: 1, cafe: 1, vino: 1, te: 1, maiz: 1, algodon: 1, incienso: 1 };
+  function prepara(im, k, su, fl) {
+    const e = Math.min(1, 280 / im.naturalWidth), w = Math.round(im.naturalWidth * e), h = Math.round(im.naturalHeight * e), mx = Math.round(w * .3), mb = Math.round(h * .3 + 6), W = w + mx * 2, H = h + mb + 4, y0 = 4;
+    const o = cv(w, h), g = o.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; if (fl) { g.translate(w, 0); g.scale(-1, 1); } g.drawImage(im, 0, 0, w, h); g.setTransform(1, 0, 0, 1, 0, 0);
+    const id = g.getImageData(0, 0, w, h), d = id.data, col = SUELO[su], S = (k.length * 7919) | 0, az = (i, j) => { let q = (i * 374761393 + j * 668265263 + S) | 0; q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
+    // pie de cada columna: el suyo en las manadas (cada animal pisa donde pisa); en lo demás, el de la figura entera
+    const pie = new Int16Array(w).fill(-1); let bajo = 0; for (let x = 0; x < w; x++) for (let y = h - 1; y >= 0; y--) if (d[(y * w + x) * 4 + 3] > 110) { pie[x] = y; if (y > bajo) bajo = y; break; }
+    const R = Math.max(2, Math.round(w * (MANADA[k] ? .035 : .1))), base = new Float32Array(w);
+    for (let x = 0; x < w; x++) { let m = -1; for (let q = Math.max(0, x - R); q <= Math.min(w - 1, x + R); q++) if (pie[q] > m) m = pie[q]; base[x] = m < 0 ? -1 : m; }
+    const liso = new Float32Array(w); for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let q = Math.max(0, x - R); q <= Math.min(w - 1, x + R); q++) if (base[q] >= 0) { s += base[q]; n++; } liso[x] = n ? s / n : bajo; }
+    // silueta, para la sombra (antes de fundir el pie)
+    const si = cv(w, h), sg = si.getContext('2d'); sg.drawImage(o, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = 'rgb(30,24,14)'; sg.fillRect(0, 0, w, h);
+    // luz, menos saturación (la del paisaje) y pie teñido y deshecho en el suelo
+    const alto = Math.max(5, h * (MANADA[k] ? .07 : PLANTA[k] ? .2 : .15));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = (y * w + x) * 4; if (!d[q + 3]) continue; let r = d[q], v = d[q + 1], b = d[q + 2]; const m = r * .3 + v * .55 + b * .15, sat = .84;
+      const u = (x / w) * .62 + (y / h) * .38, luz = 1.1 - .34 * Math.max(0, Math.min(1, (u - .15) / .75)), cal = u < .45 ? 1.03 : .985;
+      r = (m + (r - m) * sat) * luz * cal; v = (m + (v - m) * sat) * luz; b = (m + (b - m) * sat) * luz * (2 - cal) * .97;
+      const c = 1 - (liso[x] - y) / alto; if (c > 0) { const n = az(x >> 1, y >> 1) * .5 + az(x >> 3, y >> 2) * .5, t = Math.min(1, c) * (.35 + .65 * n) * .8, br = .72 + .4 * n; r += (col[0] * br - r) * t; v += (col[1] * br - v) * t; b += (col[2] * br - b) * t; if (c > .72) d[q + 3] *= Math.max(0, 1 - (c - .72) * (1.6 + 2.4 * n)); }
+      d[q] = r; d[q + 1] = v; d[q + 2] = b; }
+    g.putImageData(id, 0, 0);
+    const c = cv(W, H), z = c.getContext('2d'), F = 'filter' in z; const X = (x) => mx + x, Y = (y) => y0 + y;
+    // suelo removido o hierba pisada bajo la figura, en el tono de la casilla
+    const so = cv(W, H), q = so.getContext('2d'), osc = (f, a) => `rgba(${col.map((v) => Math.round(v * f)).join(',')},${a})`;
+    for (let i = 0; i < 46; i++) { const x = Math.floor(az(i, 3) * w), yb = liso[x]; if (pie[x] < 0) continue; const rr = w * (.03 + az(i, 5) * .07); q.fillStyle = osc(.5 + az(i, 9) * .28, .3); q.beginPath(); q.ellipse(X(x) + (az(i, 11) - .4) * w * .08, Y(yb) + (az(i, 13) - .45) * h * .05, rr, rr * .34, 0, 0, 7); q.fill(); }
+    if (F) z.filter = `blur(${(w * .012).toFixed(1)}px)`; z.drawImage(so, 0, 0);
+    // sombra de la silueta, tumbada hacia el sureste desde el pie de cada columna
+    const sm = cv(W, H), p = sm.getContext('2d'); for (let x = 0; x < w; x++) if (pie[x] >= 0) { const B = Math.min(h, Math.ceil(liso[x]) + 1); p.setTransform(1, 0, -.5, -.27, X(x), Y(B - 1)); p.drawImage(si, x, 0, 1, B, 0, -B, 1.7, B); }
+    if (F) z.filter = `blur(${(w * .011).toFixed(1)}px)`; z.globalAlpha = .62; z.drawImage(sm, 0, 0);
+    // sombra de contacto
+    const ct = cv(W, H), u = ct.getContext('2d'); u.fillStyle = 'rgb(24,18,10)'; for (let x = 0; x < w; x++) if (pie[x] >= 0 && liso[x] - pie[x] < h * .1) { const n = .4 + .9 * az(x >> 2, 41); u.fillRect(X(x) + w * .01, Y(pie[x] * .6 + liso[x] * .4) - h * .012 * n, 1.6, h * .026 * n); }
+    if (F) z.filter = `blur(${(w * .012).toFixed(1)}px)`; z.globalAlpha = .7; z.drawImage(ct, 0, 0); z.filter = 'none'; z.globalAlpha = 1;
+    z.drawImage(o, mx, y0);
+    // delante del pie: matas o piedrecitas del suelo
+    for (let i = 0; i < 26; i++) { const x = Math.floor(az(i, 21) * w), yb = liso[x]; if (pie[x] < 0) continue; const px = X(x), py = Y(yb) + az(i, 23) * h * .02, a = w * (.012 + az(i, 25) * .018);
+      if (su === 'h' || su === 'b' || (su === 'l' && i % 2)) { z.lineWidth = w * .005; for (let j = -1; j < 2; j++) { z.strokeStyle = osc(j ? .62 : 1.2, .8); z.beginPath(); z.moveTo(px, py); z.lineTo(px + j * a * .6, py - a * (1.3 - Math.abs(j) * .3)); z.stroke(); } }
+      else { z.fillStyle = osc(.55, .55); z.beginPath(); z.ellipse(px + a * .2, py + a * .12, a * .5, a * .3, 0, 0, 7); z.fill(); z.fillStyle = osc(1.15, .85); z.beginPath(); z.ellipse(px, py, a * .42, a * .28, 0, 0, 7); z.fill(); } }
+    c.__fija = 0; return { c, mx: mx / w, my: y0 / h, W: W / w, H: H / h };
+  }
+  function tira() { en = 0; const t0 = performance.now(); let n = 0; while (COLA.length && performance.now() - t0 < 10) { const [id, a] = COLA.shift(); try { HECHO.set(id, prepara(...a)); } catch (e) { HECHO.set(id, 0); console.error('[asiento]', a[1], e); } n++; } if (COLA.length) pide(); else if (n) UI.dirty = true; }   // una sola pintada al acabar, no una por figura
+  const pide = () => { if (!en) { en = 1; setTimeout(tira, 12); } };
+  window.__asientoQ = () => [...HECHO].map(([a, b]) => a + (b ? '+' : b === null ? '?' : '!')).join(' ') + ' cola ' + COLA.length;
+  // dibuja la figura asentada con su pie donde siempre; false: aún no está preparada (o es de agua)
+  window.__asienta = function (g, im, k, i, fl, x, y, w, h) {
+    const su = deTerreno(G.terrain[i]); if (su === 'a' || !im || !im.naturalWidth) return false; let nn = NUM.get(im); if (!nn) NUM.set(im, nn = ++nu); const id = k + nn + su + (fl ? 1 : 0); let r = HECHO.get(id);
+    if (r === undefined) { HECHO.set(id, null); COLA.push([id, [im, k, su, fl]]); pide(); return false; } if (!r) return false;
+    g.drawImage(r.c, x - r.mx * w, y - r.my * h, r.W * w, r.H * h); return true;
+  };
+})();
+/* [/asiento] */
+/* [ladera] En la Vista Campo, los caminos y las tropas suben por la montaña (Hugo, 27-dic).
+   Las montañas no cambian: son láminas de pie. De su silueta sale la altura de la ladera en cada punto del suelo; con ella se
+   pinta el camino encima de la lámina y se levantan las tropas y las carretas. Todo se calcula una vez por casilla y se guarda. */
+(function () {
+  const VC = window.__VC, BB = window.__BB; if (!VC || !BB || !VC.picos) return;
+  /* La altura es UN solo campo suave sobre el suelo, para el camino y para quien lo pisa: por eso van juntos y nadie da saltos.
+     DEL: lo que la tropa se mete desde el borde de su casilla hacia el centro, donde está el camino. */
+  const N = 4, DEL = .36;
+  const wrapDx = (d) => d - Math.round(d / MAP_W) * MAP_W;
+  const sm = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  const monte = (x, y) => y >= 0 && y < MAP_H && G.terrain[gi(nrmX(x), y)] === T.MOUNTAIN && !G.cmap.has(gi(nrmX(x), y)) && !(window.__volcanAt && window.__volcanAt(gi(nrmX(x), y)));
+  // silueta de la lámina: 40 columnas, altura del borde de arriba (0 a 1)
+  const SIL = new WeakMap();
+  function silueta(im) {
+    let s = SIL.get(im); if (s) return s; const N = 40, c = __lz(); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data; s = new Float32Array(N);
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (d[(y * N + x) * 4 + 3] > 150) { s[x] = 1 - y / N; break; }
+    const r = s.map((v, x) => (2 * v + (s[x - 1] || 0) + (s[x + 1] || 0)) / 4); SIL.set(im, r); return r;
+  }
+  const alto = (p, x) => { let u = (wrapDx(x - p.x)) / p.w + .5; if (u <= 0 || u >= 1) return 0; if (p.flip) u = 1 - u; const s = p.s, f = u * 40 - .5, a = Math.max(0, Math.floor(f)), b = Math.min(39, a + 1); return Math.max(0, (s[a] + (s[b] - s[a]) * Math.max(0, f - a)) - .06) * p.h; };
+  /* memoria: picos, alturas y caminos. Se tira si cambia la partida, el turno, las ciudades o la inclinación, y si se explora o termina de cargar una montaña */
+  const ME = { k: '', g: null, p: new Map(), r: new Map(), h: new Map(), v: new Map(), f: new Map(), t: 0 }; let C = .6;
+  const vacia = () => { ME.p.clear(); ME.r.clear(); ME.h.clear(); ME.v.clear(); ME.f.clear(); };
+  function picos(x, y) {
+    const i = gi(nrmX(x), y); let L = ME.p.get(i); if (L) return L; L = [];
+    if (monte(x, y)) { if (!G.explored[i]) ME.f.set(i, 1); else { const q = VC.picos(nrmX(x), y); if (q.falta) ME.f.set(i, 2); for (const o of q.l) { const im = o.luz || o.im; L.push({ x: nrmX(x) + o.fx, y: y + o.fy, w: o.w, h: o.h, flip: o.flip && !o.luz, s: silueta(im) }); } } }
+    ME.p.set(i, L); return L;
+  }
+  function revisa() {   // ¿alguna montaña de las que faltaban ya está?
+    if (!ME.f.size) return; const t = window.performance.now(), ya = t - ME.t > 700; if (ya) ME.t = t;
+    for (const [i, q] of ME.f) if (q === 1 ? G.explored[i] : ya && !VC.picos(i % MAP_W, i / MAP_W | 0).falta) return vacia();
+  }
+  const cerca = (x, y) => { const L = [], X = Math.floor(x), Y = Math.floor(y); for (let j = -1; j <= 3; j++) for (let i = -2; i <= 2; i++) if (Y + j >= 0 && Y + j < MAP_H) for (const p of picos(X + i, Y + j)) L.push(p); return L; };
+  // cuánto de montaña (0 llano, 1 centro de casilla de montaña), sin saltos
+  function peso(x, y) { const u = x - .5, v = y - .5, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, m = (i, j) => monte(a + i, b + j) ? 1 : 0; return (m(0, 0) * (1 - s) + m(1, 0) * s) * (1 - t) + (m(0, 1) * (1 - s) + m(1, 1) * s) * t; }
+  // cuánto se adelanta el camino, en casillas: va pintado sobre los picos de su casilla y, si delante sigue la sierra, sobre los de las filas siguientes, para que no se corte
+  const adel = (x, y) => { const m = (k) => Math.max(peso(x - .7, y + k), peso(x, y + k), peso(x + .7, y + k)), a = m(1), b = m(2); return .62 + 1.1 * a + 1.15 * a * b; };
+  // en un punto: [altura buscada, lo que tapan los picos de delante]. El paso va por la falda, por encima de lo que asoma delante y sin pasar de la cresta
+  function punto(i, j) {
+    const k = j * MAP_W * N + ((i % (MAP_W * N)) + MAP_W * N) % (MAP_W * N); let r = ME.r.get(k); if (r) return r; const x = i / N, y = j / N; let t = 0, top = 0; const DP = adel(x, y);
+    for (const p of cerca(x, y)) { const d = p.y - y; if (d < -.9 || d > 3.4) continue; for (let q = -1; q <= 1; q++) { const s = alto(p, x + q * .14); if (s <= 0) continue; const v = s - d * C; if (d > DP + .1) t = Math.max(t, v); else top = Math.max(top, v); } }
+    const h = Math.max(0, Math.min(top * .86, Math.max(t + .14, top * .34)));  r = [h, t]; ME.r.set(k, r); return r;
+  }
+  const B5 = [1, 4, 6, 4, 1];
+  function nudo(i, j) {
+    const k = j * MAP_W * N + ((i % (MAP_W * N)) + MAP_W * N) % (MAP_W * N); let r = ME.h.get(k); if (r) return r; let a = 0, b = 0;
+    for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const w = B5[q + 2] * B5[p + 2], o = punto(i + p, j + q); a += o[0] * w; b += o[1] * w; } r = [a / 256, b / 256]; ME.h.set(k, r); return r;
+  }
+  // justo debajo de una ciudad no se sube: la tropa quedaría detrás de su rótulo
+  const bajo = (x, y) => { const u = x - .5, v = y - 1.5, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, m = (i, j) => b + j >= 0 && b + j < MAP_H && G.cmap.has(gi(nrmX(a + i), b + j)) ? 1 : 0; return 1 - sm(.1, .8, (m(0, 0) * (1 - s) + m(1, 0) * s) * (1 - t) + (m(0, 1) * (1 - s) + m(1, 1) * s) * t); };
+  function campo(x, y) { const u = x * N, v = y * N, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, a = nudo(i, j), b = nudo(i + 1, j), c = nudo(i, j + 1), d = nudo(i + 1, j + 1), f = (q) => (a[q] * (1 - s) + b[q] * s) * (1 - t) + (c[q] * (1 - s) + d[q] * s) * t; return [f(0) * bajo(x, y), f(1)]; }
+  // con una ciudad justo delante no se adelanta: la ciudad lo tapa
+  const libre = (x, y) => y >= 0 && y < MAP_H && G.cmap.has(gi(nrmX(x), y)) ? 0 : 1, delante = (x, y) => { const u = x - .5, a = Math.floor(u), s = u - a, b = Math.floor(y + .5); return libre(a, b) * (1 - s) + libre(a + 1, b) * s; };
+  // ---------- caminos ----------
+  const cen = (x, y) => monte(x, y) ? [x + .5, y + .5] : [x + .5 + (hash2(nrmX(x), y, 41) - .5) * .34, y + .5 + (hash2(nrmX(x), y, 42) - .5) * .34];
+  const lla = (x, y) => [x + .5 + (hash2(nrmX(x), y, 41) - .5) * .34, y + .5 + (hash2(nrmX(x), y, 42) - .5) * .34];   // el centro del camino llano (netPath)
+  function traza(x, y, V, ciudad) {   // el mismo trazado que el camino llano, en trozos cortos: [x, y, altura, a la vista]
+    const c = cen(x, y), M = [], hay = (a, b) => b >= 0 && b < MAP_H && (V[gi(nrmX(a), b)] || ciudad && G.cmap.has(gi(nrmX(a), b)));
+    for (const [dx, dy] of DIRS8) { if (!hay(x + dx, y + dy)) continue; if (dx && dy && (hay(x + dx, y) || hay(x, y + dy))) continue; const m = monte(x + dx, y + dy), a = m ? c : lla(x, y), n = m ? cen(x + dx, y + dy) : lla(x + dx, y + dy); M.push([(a[0] + n[0]) / 2, (a[1] + n[1]) / 2]); }
+    const R = [], doble = M.length === 2, T0 = doble ? [(t) => { const u = 1 - t, [a, b] = M; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]; }] : M.map(m => (t) => [m[0] + (c[0] - m[0]) * t, m[1] + (c[1] - m[1]) * t]);
+    for (const f of T0) {
+      const n = doble ? 24 : 12, a = f(0), b = f(1), ver = Math.abs(b[1] - a[1]) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1), A = [];
+      for (let k = 0; k <= n; k++) { const t = k / n, [X, Y] = f(t), z = Math.sin(t * Math.PI * (doble ? 4 : 2)) * .035 * ver, h = campo(X + z, Y), e = sm(.5, 1, peso(X + z, Y)); A.push([X + z, Y, h[0] * e, sm(-.06, .16, h[0] * e - h[1]) ]); }
+      const alarga = (p, q) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = .012 / d; return [p[0] + (p[0] - q[0]) * u, p[1] + (p[1] - q[1]) * u, p[2] + (p[2] - q[2]) * u, p[3]]; };   // sin raya entre trozo y trozo
+      for (let i = 0; i < n;) { let j = i + 1; const q = Math.round((A[i][3] + A[j][3]) * 4); while (j < n && Math.abs(A[j + 1][1] - A[i][1]) < .5 && Math.round((A[j][3] + A[j + 1][3]) * 4) === q) j++; if (q > 0) { const S = A.slice(i, Math.min(n, j + (q === 8 ? 1 : 0)) + 1); S[0] = alarga(S[0], S[1]); S[S.length - 1] = alarga(S[S.length - 1], S[S.length - 2]); S.a = q / 8; R.push(S); } i = j; }
+    }
+    return R;
+  }
+  const TIERRA = [['#5c4a31', '#8d7350'], ['#5b4a34', '#8f7a5c'], ['#5e4f3b', '#978468'], ['#4b4943', '#8f8c82'], ['#2c2c30', '#4f4f55'], ['#212125', '#3b3b41']], ANCHO = [.05, .055, .06, .065, .075, .095];
+  const vecinas = (V, X, y) => { let m = 0, k = 1; for (const [dx, dy] of DIRS8) { if (y + dy >= 0 && y + dy < MAP_H && V[gi(nrmX(X + dx), y + dy)]) m |= k; k <<= 1; } return m; };
+  function camino(ctx, x, X, y, sx, sy, ts, tren) {
+    const V = tren ? G.rail : G.road, k = gi(X, y) * 2 + (tren ? 1 : 0), m8 = vecinas(V, X, y); let R = ME.v.get(k); if (R && R.m !== m8) { vacia(); R = null; } if (!R) { R = traza(X, y, V, tren); R.m = m8; ME.v.set(k, R); }
+    const nv = tren ? 0 : roadLvlAt(gi(X, y)), col = tren ? ['#38332b', '#7d7768'] : TIERRA[nv], an = tren ? .08 : ANCHO[nv], t0 = VC.tag;
+    for (const S of R) {
+      const m = S[S.length >> 1], ax = sx(x) + (m[0] - X) * ts, ay = sy(m[1]);
+      const f = (g) => {   // cada punto, con su propia perspectiva: así los trozos casan también lejos del centro de la pantalla
+        const P = BB.pr, U = brota(); if (!P) return; const c = P(ax, ay), e = (x, y, w) => { const r = P(x + 10, y); return Math.hypot(r[0] - w[0], r[1] - w[1]) / 10; }, s0 = e(ax, ay, c), p = new Path2D(); if (!(s0 > 0)) return;
+        S.forEach((o, q) => { const x = ax + (o[0] - m[0]) * ts, y = ay + (o[1] - m[1]) * ts, w = P(x, y), a = ax + (w[0] - c[0]) / s0, b = ay + (w[1] - c[1] - o[2] * U * ts * e(x, y, w)) / s0; q ? p.lineTo(a, b) : p.moveTo(a, b); });
+        const g0 = g.globalAlpha, Al = sm(.1, .5, window.__tiltU == null ? 1 : window.__tiltU); if (Al <= .01) return; g.globalAlpha = g0 * S.a * Al; g.lineCap = 'butt'; g.lineJoin = 'round'; const B = g.globalAlpha, L = (c, w, q, dy, dash) => { g.globalAlpha = B * q; g.strokeStyle = c; g.lineWidth = ts * w; if (dash) g.setLineDash(dash); if (dy) { g.save(); g.translate(0, dy * ts); g.stroke(p); g.restore(); } else g.stroke(p); if (dash) g.setLineDash([]); };
+        if (tren) { L(col[0], an + .026, 1); L(col[1], an, 1); } else { /* senda de sierra: excavada en la ladera, sin ribete de cinta */ L(col[0], an * 1.25, .2, .004); L(col[0], an * .8, .5, .009); L(col[1], an * .72, .9); L('#c9b48f', an * .4, .15, -.006, [ts * .045, ts * .03, ts * .02, ts * .05]); L(col[0], an * .22, .15, .008, [ts * .015, ts * .055, ts * .03, ts * .04]); } g.globalAlpha = B;
+        if (tren) { g.strokeStyle = '#cfcfd3'; g.lineWidth = ts * .05; g.stroke(p); g.strokeStyle = '#5b4a38'; g.lineWidth = ts * .032; g.setLineDash([ts * .02, ts * .035]); g.stroke(p); g.setLineDash([]); } g.globalAlpha = g0; };
+      VC.tag = { kind: 'senda' }; try { const n = BB.Q.length; if (window.__bbQ(ctx, ax, ay, f, null) && BB.Q.length > n) { const it = BB.Q[n]; it.dz = adel(m[0], m[1]) * delante(m[0], m[1]) * ts * C; } } finally { VC.tag = t0; }
+    }
+  }
+  // al entrar en el campo los picos crecen poco a poco ([paso]): el camino y la tropa suben a la vez
+  const brota = () => { const u = window.__tiltU; return typeof u === 'number' ? sm(.05, .6, u) * (.6 + .4 * Math.min(1, u)) : 1; };
+  const activa = () => !!(BB.on && UI.cam.ts >= 54 && !UI.polar && !window.__cvPais && !window.__cvTex);
+  window.__sendaEn = (i, llano) => activa() && !(llano && window.__tiltU < .5) && monte(i % MAP_W, i / MAP_W | 0);   // el camino llano y los pasillos entre picos saltan estas casillas
+  window.__sendas = function (ctx, x0, y0, x1, y1, sx, sy, ts) {
+    if (!activa()) return; const c = BB.inclina ? BB.inclina() : .6, k = [Math.round(c * 25), G.turn, G.cities.length, G.terrV | 0, MAP_W].join(); if (ME.k !== k || ME.g !== G) { ME.k = k; ME.g = G; C = Math.round(c * 25) / 25; vacia(); } else revisa();
+    for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 2); y++) for (let x = x0 - 1; x <= x1 + 1; x++) { const X = nrmX(x), i = gi(X, y); if (!G.explored[i] || !(G.road[i] || G.rail && G.rail[i]) || !monte(X, y)) continue; if (G.road[i]) camino(ctx, x, X, y, sx, sy, ts, false); if (G.rail && G.rail[i]) camino(ctx, x, X, y, sx, sy, ts, true); }
+  };
+  /* tropas y carretas: [lo que suben, cuánto se adelantan, a la vista], en puntos del mapa. ax, ay: su pie en el suelo, contado desde la esquina con la que se pintó (cam): el mapa se desliza sin repintar */
+  window.__ladera = function (it, ax, ay) {
+    if (!it.pisa || !activa()) return null; const c0 = it.cam || (it.cam = [UI.cam.x, UI.cam.y, UI.cam.ts]), ts = c0[2], del = it.pisa > 1 ? 0 : DEL, x = c0[0] + ax / ts, y = c0[1] + (ay - (it.sh || 0)) / ts - del, q = peso(x, y), w = sm(.5, 1, q), d = sm(0, .6, q), o = sm(0, .2, q); if (q <= 0) return null;
+    const X = ((x % MAP_W) + MAP_W) % MAP_W, c = delante(X, y); if (it.pisa === 3) return !G.road[gi(Math.floor(X), Math.max(0, Math.min(MAP_H - 1, Math.floor(y))))] ? null : [0, (adel(X, y) + .3) * c * o * ts * C, false];
+    const l = campo(X, y);
+    const U = brota(); return [(del * C * d * bajo(X, y) + l[0] * w) * U * ts, ((adel(X, y) + .45) * c * o) * ts * C, w > .3];
+  };
+  // lo que la tropa se aparta del centro de su casilla (junto a una mina, una granja...), repartido por el paso
+  const LADO = new WeakMap();
+  window.__ladeado = function (it, u, ts) {
+    if (!it.pisa) return null; const dx = u.x + .5 - UI.cam.x, X = it.ax / ts, ox = X - dx - Math.round((X - dx) / MAP_W) * MAP_W, oy = it.ay / ts - (u.y - UI.cam.y) - .96; if (Math.abs(ox) > .45 || Math.abs(oy) > .45) return null;
+    return (a) => {
+      let L = LADO.get(u); if (!L) LADO.set(u, L = { x: ox, y: oy, t: 0 }); if (!a) { L.x = ox; L.y = oy; L.t = 0; return null; }
+      const t = window.performance.now(), e = L.t ? 1 - Math.exp(-(t - L.t) / 70) : 0, f = 1 - Math.min(1, Math.hypot(a.dx, a.dy)); L.t = t; L.x += (ox * f - L.x) * e; L.y += (oy * f - L.y) * e;
+      return [(a.dx + L.x - ox) * ts, (a.dy + L.y - oy) * ts];
+    };
+  };
+})();
+/* [/ladera] */
+/* [lienzo] el lienzo del mapa: menos resolución mientras se mueve y, en el campo, los colores ya puestos en cada pieza */
+(function () {
+  const mapa = document.getElementById('map'), VC = window.__VC; if (!mapa || !VC || typeof draw !== 'function') return;
+  const FIL = mapa.style.filter, K = .67, CALMA = 260, P = CanvasRenderingContext2D.prototype; let lento = 1, reloj = 0;
+  const ahora = () => window.performance.now(), DPR = () => window.devicePixelRatio || 1;
+  const enMarcha = () => !!(window.__llano && __llano.mueve()) || VC.tPan && ahora() - VC.tPan < 140;
+  // puntos por píxel: lo de siempre en reposo; al moverse, menos, y menos aún si el equipo va muy justo (__lq, de la ficha del mapa)
+  const escala = () => { const d = DPR(); return enMarcha() ? Math.min(d, Math.max(1, d * K)) * lento : d > 1 ? d : d * lento; };
+  const medida = () => { const d = escala(); return [d, Math.floor(mapa.clientWidth * d), Math.floor(mapa.clientHeight * d)]; };
+  window.__lienzoBien = () => { const [, w, h] = medida(); return mapa.width === w && mapa.height === h; };   // para el observador de tamaño de [ficha_mapa]
+  const borrado = () => { if (window.__llano && __llano.repinta) __llano.repinta(); };   // cambiar el tamaño vacía el lienzo: la pintada siguiente no se puede dejar para luego
+  function ajusta() {
+    const [d, w, h] = medida(); if (!w || !h) return;
+    if (mapa.width !== w || mapa.height !== h) { borrado(); mapa.width = w; mapa.height = h; ctx2d = mapa.getContext('2d'); ctx2d.setTransform(d, 0, 0, d, 0, 0); }
+    window.__lq = d / DPR();
+  }
+  const _rs = resize; resize = function () { const r = _rs.apply(this, arguments); lento = window.__lq || 1; borrado(); ajusta(); return r; };
+  // al parar, una pintada nítida; con el botón apretado se espera algo más, por si sigue
+  function vigila() { clearTimeout(reloj); reloj = setTimeout(() => { if (enMarcha() || VC.tPan && ahora() - VC.tPan < (UI.drag && UI.drag.moved ? 700 : CALMA)) return vigila(); if (window.__lq < escala() / DPR() - .01) UI.dirty = true; }, CALMA); }
+
+  // ---------- el color de #map (su filtro CSS) ----------
+  // En el campo el lienzo se desliza sin repintarse, y la tarjeta repetía el filtro en cada fotograma. El filtro es una cuenta lineal,
+  // así que da lo mismo dárselo a cada color y a cada lámina antes de pintarlos: el lienzo sale ya con su color y el filtro se quita.
+  const PASO = { saturate: (s) => [.213 + .787 * s, .715 - .715 * s, .072 - .072 * s, .213 - .213 * s, .715 + .285 * s, .072 - .072 * s, .213 - .213 * s, .715 - .715 * s, .072 + .928 * s, 0], contrast: (c) => [c, 0, 0, 0, c, 0, 0, 0, c, 127.5 * (1 - c)], brightness: (b) => [b, 0, 0, 0, b, 0, 0, 0, b, 0],
+    'hue-rotate': (g) => { const c = Math.cos(g * Math.PI / 180), s = Math.sin(g * Math.PI / 180); return [.213 + c * .787 - s * .213, .715 - c * .715 - s * .715, .072 - c * .072 + s * .928, .213 - c * .213 + s * .143, .715 + c * .285 + s * .14, .072 - c * .072 - s * .283, .213 - c * .213 - s * .787, .715 - c * .715 + s * .715, .072 + c * .928 + s * .072, 0]; } };
+  const CUENTAS = [...(FIL || '').matchAll(/([a-z-]+)\((-?[\d.]+)(?:deg)?\)/g)].map((m) => PASO[m[1]] && PASO[m[1]](+m[2])), puede = CUENTAS.length > 0 && CUENTAS.every(Boolean) && 'filter' in P;
+  if (puede) window.__mapFiltro = FIL;
+  const libre = window.requestIdleCallback ? (f, o) => requestIdleCallback(f, o) : (f) => setTimeout(f, 60);
+  const COL = new Map(), tope = (v) => v < 0 ? 0 : v > 255 ? 255 : v;
+  function color(s) {   // s: '#rrggbb' o 'rgba(r, g, b, a)', como lo devuelve el lienzo
+    let r = COL.get(s); if (r) return r; let v, a = 1;
+    if (s[0] === '#') v = [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)); else { const m = s.match(/[\d.]+/g); if (!m || m.length < 3 || !s.startsWith('rgb')) return s; v = m.slice(0, 3).map(Number); if (m.length > 3) a = +m[3]; }
+    for (const M of CUENTAS) v = [0, 3, 6].map((i) => tope(M[i] * v[0] + M[i + 1] * v[1] + M[i + 2] * v[2] + M[9]));
+    r = `rgba(${v.map(Math.round).join(', ')}, ${a})`; if (COL.size > 4000) COL.clear(); COL.set(s, r); return r;
+  }
+  // lámina ya coloreada, guardada; se tiran las que llevan más tiempo sin usarse. Colorear una grande cuesta varios milisegundos: en cada
+  // pintada solo se colorean unas pocas a tamaño completo; las demás salen a media resolución, con su color, y se terminan en ratos libres
+  const TN = new Map(), HACER = new Map(); let px = 0, cupo = 9, pide = 0; const MAX = 9e6, GRANDE = 6e4;
+  function lamina(im, k, rato) {
+    let t = TN.get(im); if (t && t.k === k && !(rato && t.baja)) { TN.delete(im); TN.set(im, t); return t.c; }
+    const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, n = W * H, baja = !rato && n > GRANDE && --cupo < 0; if (baja) { HACER.set(im, k); termina(); }
+    const w = baja ? W >> 1 : W, h = baja ? H >> 1 : H, c = t && !rato ? t.c : __lz(); if (t) { px -= t.n; TN.delete(im); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d'); g.globalCompositeOperation = 'copy'; g.filter = FIL; g.drawImage(im, 0, 0, w, h); g.filter = 'none'; TN.set(im, t = { c, k, n: w * h, baja }); px += t.n;
+    for (const [q, x] of TN) { if (px <= MAX || q === im) break; TN.delete(q); px -= x.n; } return c;
+  }
+  // de una en una, en ratos libres: primero las que se ven a media resolución y después los trozos de suelo de alrededor
+  function termina() {
+    if (pide) return; pide = 1; libre(() => {
+      pide = 0; if (document.hidden || !G || UI.polar || UI.cam.ts < 40) { HACER.clear(); return; }
+      let x = null; for (const [im, k] of HACER) { HACER.delete(im); const t = TN.get(im); if (t && t.k === k && t.baja) { x = [im, k]; break; } }
+      if (x) { lamina(x[0], x[1], 1); if (!HACER.size) UI.dirty = true; return termina(); }
+      if (VC.suelos) for (const c of VC.suelos()) if (!TN.has(c)) { if (px + c.width * c.height > MAX) return; c.__fija = 0; lamina(c, 0, 1); return termina(); }
+    }, { timeout: 400 });
+  }
+  let cT = null;   // el contexto de #map mientras se pinta el campo
+  if (puede) {
+    for (const p of ['fillStyle', 'strokeStyle', 'shadowColor']) { const d = Object.getOwnPropertyDescriptor(P, p); if (!d || !d.set) continue;
+      Object.defineProperty(P, p, { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { d.set.call(this, v); if (this === cT && typeof v === 'string') { const s = d.get.call(this), t = color(s); if (t !== s) d.set.call(this, t); } } }); }
+    for (const n of ['createLinearGradient', 'createRadialGradient', 'createConicGradient']) { const f = P[n]; if (!f) continue;
+      P[n] = function () { const g = f.apply(this, arguments); if (this === cT) { const ad = g.addColorStop; g.addColorStop = function (o, c) { return ad.call(this, o, color(canon(c))); }; } return g; }; }
+    const sonda = document.createElement('canvas').getContext('2d'), CN = new Map(), canon = (c) => { let r = CN.get(c); if (!r) { sonda.fillStyle = '#000'; sonda.fillStyle = c; r = sonda.fillStyle; if (CN.size > 4000) CN.clear(); CN.set(c, r); } return r; };
+    const di = P.drawImage; P.drawImage = function (im) {
+      if (this !== cT || !im || im.__sinTono) return di.apply(this, arguments);
+      const a = Array.prototype.slice.call(arguments), foto = im instanceof HTMLImageElement; if (foto && !(im.complete && im.naturalWidth)) return di.apply(this, a);
+      if (foto || im.__fija !== undefined) { const c = a[0] = lamina(im, foto ? im.currentSrc || im.src : im.__fija), W = foto ? im.naturalWidth : im.width, H = foto ? im.naturalHeight : im.height;
+        if (c.width !== W || c.height !== H) { if (a.length === 9) { const fx = c.width / W, fy = c.height / H; a[1] *= fx; a[2] *= fy; a[3] *= fx; a[4] *= fy; } else if (a.length === 3) a.push(W, H); } return di.apply(this, a); }
+      const f = this.filter; this.filter = f && f !== 'none' ? f + ' ' + FIL : FIL; try { return di.apply(this, a); } finally { this.filter = f; }   // lo que puede cambiar por dentro se colorea al pintarlo
+    };
+  }
+  let previa = 0;
+  const _dr = draw; draw = function () {
+    if (!ctx2d || ctx2d.canvas !== mapa) { const c = cT; cT = null; try { return _dr.apply(this, arguments); } finally { cT = c; } }
+    ajusta(); const antes = window.__pintado, c0 = cT, campo = puede && !UI.polar && UI.cam.ts >= 54 && mapa.classList.contains('tilt'); window.__pintado = null; cT = campo ? ctx2d : null; cupo = enMarcha() ? 1 : 3;
+    try { return _dr.apply(this, arguments); }
+    finally {
+      const hecho = window.__pintado === mapa; window.__pintado = antes; cT = c0;
+      if (hecho && puede && UI.cam.ts >= 40 && !UI.polar) termina();
+      if (hecho && puede) { const f = campo ? 'none' : FIL; if (mapa.style.filter !== f) mapa.style.filter = f; }
+      if (window.__lq < 1) vigila();
+      else if (hecho && VC.base && UI.cam.ts >= 56) { clearTimeout(previa); previa = setTimeout(() => libre(() => { try { if (!enMarcha() && !document.hidden) VC.base(); } catch (e) { } }), 350); }
+    }
+  };
+})();
+/* [/lienzo] */
+/* [para-ganar] Hugo, 27-dic: «debe decirlo al ganar y antes, para hacer lo que necesite para ganar, porque nunca lo supe».
+   - Mapa: cada meta del capítulo con su icono, cuánto llevas y qué hacer ahora; un clic lleva al sitio. No se pliega.
+   - Al empezar un capítulo, lo que pide; al cumplir una meta, un aviso en pantalla.
+   - Al ganar, qué metas te han dado la victoria.
+   Necesita [metas] y [hojas]. No guarda nada salvo las ciudades perdidas en el diario de la crónica. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en', L = (es, en) => (EN ? en : es);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const err = (d, e) => console.error('[para-ganar] ' + d, e);
+  const ROM = (n) => ['', 'I', 'II', 'III', 'IV', 'V'][n] || String(n), num = (n) => Number(n).toLocaleString(EN ? 'en-US' : 'es-ES');
+  const M = METAS, limpio = (t) => String(t || '').split(' — ')[0].replace(/ \(\+[^)]*\)$/, '');
+  const VIA = { com: L('tu comercio', 'your trade'), dip: L('tu diplomacia', 'your diplomacy'), fe: L('tu fe', 'your faith') };
+  const vivo = () => typeof G !== 'undefined' && !!G && G.human >= 0 && !!G.fac && !!G.fac[G.human] && !G.rand;
+
+  // los iconos son los de la barra de arriba: el mismo dibujo lleva al mismo sitio
+  const DE = { total: 'btn-cities', region: 'btn-cities', lugar: 'btn-cities', conq: 'btn-mil', tec: 'btn-tech', exped: 'btn-nav', oro: 'btn-eco', lujo: 'btn-nav', edif: 'btn-obr', obra: 'btn-obr' };
+  function icono(c, t) {
+    const b = c === 'edif' && M.edifDe(t) === 'templo' ? 'btn-fe' : DE[c], el = document.querySelector('#' + b + ' .ib-i'), g = el && el.style.getPropertyValue('--g');
+    return `<i class="pg-i" style="background-image:${esc(g || 'none')}"></i>`;
+  }
+  // la primera técnica que falta para poder salir de viaje: por mar si tienes costa, por tierra si no
+  function tecViaje(f) {
+    const costa = ownCities(f).some((q) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (inB(nrmX(q.x + a), q.y + b) && isWaterT(G.terrain[gi(nrmX(q.x + a), q.y + b)])) return true; return false; });
+    let m = null; for (const p of PRJ) { if (!p.wp || !(p.kind === 'L' || (p.kind === 'S' && costa)) || prjState(p.id).st !== 'open') continue; if (!p.tech || hasTech(f, p.tech)) return null; const o = M.faltanTec(p.tech), c = o.reduce((a, t) => a + TECHS[t].cost, 0); if (!m || c < m.c) m = { c, t: o[0] }; }
+    return m && m.t;
+  }
+  // qué hacer ahora, en pocas palabras, y adónde lleva el clic
+  function ahora(x) {
+    const t = limpio(x.t), c = M.clase(t), f = G.human, fs = G.fac[f];
+    if (c === 'tec' || c === 'edif') {
+      let id = c === 'tec' ? M.tecDe(t) : null; const b = c === 'edif' ? M.edifDe(t) : null;
+      if (b && BUILDINGS[b] && BUILDINGS[b].tech && TECHS[BUILDINGS[b].tech] && !hasTech(f, BUILDINGS[b].tech)) id = BUILDINGS[b].tech;
+      if (id && !hasTech(f, id)) {
+        const o = M.faltanTec(id); if (!o.length) return ['', 'tec']; const n = TECHS[o[0]].n;
+        if (fs.research === o[0]) return [o.length === 1 && c === 'tec' ? L('estudiándolo', 'being studied') : L(`estudiando ${n}`, `studying ${n}`), 'tec'];
+        return [o.length === 1 && c === 'tec' ? L('elígelo en Ciencia', 'choose it in Science') : L(`estudia ${n}`, `study ${n}`), 'tec'];
+      }
+      if (b && BUILDINGS[b]) {
+        const cs = ownCities(f), enObra = cs.filter((q) => q.build && q.build.key === b && !q.bld[b]), sin = cs.filter((q) => !q.bld[b]).sort((p, q) => q.size - p.size);
+        if (enObra.length) return [L(`en obras en ${enObra[0].name}`, `under way in ${enObra[0].name}`), 'ciu:' + enObra[0].id];
+        if (sin.length) return [L(`constrúyelo en ${sin[0].name}`, `build it in ${sin[0].name}`), 'ciu:' + sin[0].id];
+        return [L('necesitas más ciudades', 'you need more cities'), 'libro'];
+      }
+      return ['', 'libro'];
+    }
+    if (c === 'total') return [L('funda con colonos o conquista', 'found with settlers or conquer'), 'libro'];
+    if (c === 'exped') { if (prjActive(f).some((i) => /S|L/.test(PRJ_BY[i].kind))) return [L('en camino', 'under way'), 'exp']; const id = tecViaje(f); return !id ? [L('prepara una', 'prepare one'), 'exp'] : [fs.research === id ? L(`estudiando ${TECHS[id].n}`, `studying ${TECHS[id].n}`) : L(`estudia ${TECHS[id].n}`, `study ${TECHS[id].n}`), 'tec']; }
+    if (c === 'region') return [L('embarca colonos o conquista', 'ship settlers or conquer'), 'libro'];
+    if (c === 'conq') return [L('a un reino en guerra contigo', 'from a realm at war with you'), 'libro'];
+    if (c === 'obra') return M.obraHint(f);
+    if (c === 'lujo') return [L('puestos o intercambios', 'outposts or trade'), 'rec'];
+    return ['', 'libro'];
+  }
+  const nombre = (x) => { const t = limpio(x.t), c = M.clase(t); if (c === 'total') return L('Ciudades', 'Cities'); if (c === 'exped') return L('Expediciones', 'Expeditions'); return t; };
+  // nota al pasar el cursor: la meta entera y adónde lleva el clic
+  const VA = { libro: L('abrir el Libro de la Crónica', 'open the Book of the Chronicle'), tec: L('ver las técnicas', 'see the techs'), exp: L('ver las expediciones', 'see the expeditions'), exped: L('ver las expediciones', 'see the expeditions'), rec: L('ver los recursos', 'see the resources'), obr: L('ver las grandes obras', 'see the great works'), obras: L('ver las grandes obras', 'see the great works') };
+  const pulsa = (go) => { const c = /^ciu:(\d+)/.exec(go || ''), q = c && cityById(+c[1]); return L('Pulsa para ', 'Click to ') + (q ? L('ir a ', 'go to ') + q.name : VA[go] || VA.libro) + '.'; };
+  function nota(x, go) {
+    const t = limpio(x.t), c = M.clase(t), m = c === 'total' ? (M.sinAtajo(campEra(G.human), campProgress(G.human).stage) ? L(`${num(x.need)} ciudades tuyas. Las de socios y aliados no cuentan.`, `${num(x.need)} cities of your own. Those of partners and allies do not count.`) : L(`${num(x.need)} ciudades. Cuentan las tuyas y las de socios, aliados y pueblos de tu fe.`, `${num(x.need)} cities. Yours count, and those of partners, allies and peoples of your faith.`))
+      : c === 'obra' ? (x.need > 1 ? L(`Termina ${x.need} maravillas, canales o puentes en esta época.`, `Finish ${x.need} wonders, canals or bridges in this era.`) : L('Termina una maravilla, un canal o un puente en esta época.', 'Finish a wonder, a canal or a bridge in this era.')) : M.pide(x.t, x.need) + '.';
+    return (x.ok ? L('Cumplida: ', 'Met: ') : '') + m + '\n' + pulsa(go);
+  }
+  M.notaCro = (x) => (x.w ? x.t + ': ' + x.w : x.t) + '.\n' + pulsa(x.go);
+  function linea(x, sinPista) {
+    const t = limpio(x.t), c = M.clase(t), via = x.ok && x.have != null && x.have < x.need ? x.via : null, [p, go] = x.ok || sinPista ? ['', 'libro'] : ahora(x);
+    const n = x.ok ? '✓' : x.need > 1 ? `${num(Math.min(x.have || 0, x.need))}/${num(x.need)}` : '';
+    return `<div class="pg-l${x.ok ? ' ok' : ''}" ${sinPista ? '' : `title="${esc(nota(x, go))}" data-mtgo="${esc(go)}"`}>${icono(c, t)}<div><em>${esc(nombre(x))}</em>${via ? `<span>${esc(L('lo cubre ', 'covered by ') + VIA[via])}</span>` : p ? `<span>${esc(p)}</span>` : ''}</div><b>${n}</b></div>`;
+  }
+  // las cumplidas, en una sola fila de iconos: el nombre sale en la nota
+  function hecha(x) {
+    const t = limpio(x.t), via = x.have != null && x.have < x.need ? x.via : null;
+    return `<div class="pg-h" title="${esc(nota(x, 'libro') + (via ? '\n' + L('Lo cubre ', 'Covered by ') + VIA[via] + '.' : ''))}" data-mtgo="libro">${icono(M.clase(t), t)}<b>✓</b></div>`;
+  }
+  // todo lo que el panel enseña y puede cambiar sin pasar turno: si cambia, se repinta
+  const uid = new WeakMap(); let nUid = 0;
+  M.firma = function () {
+    const f = G.human, fs = G.fac && G.fac[f]; if (!fs) return G.turn; if (!uid.has(G.fac)) uid.set(G.fac, ++nUid);
+    let c = 0, n = 0, b = 0; for (const q of G.cities) if (q.owner === f && !q.dead) { n++; c = (c * 31 + q.id * 7 + (q.size | 0)) % 1e9; for (const k in q.bld) if (q.bld[k]) b++; const o = q.build && q.build.key; if (o) for (let i = 0; i < o.length; i++) c = (c * 31 + o.charCodeAt(i)) % 1e9; }
+    let p = ''; for (const id in G.proj) { const s = G.proj[id]; if (s.st === 'done') p += id + s.owner; else if (s.prog && s.prog[f]) p += id + (s.prog[f] | 0); }
+    let k = ''; try { k = campProgress(f).items.map((x) => x.have + '/' + x.need + (x.ok ? '+' : '')).join(); } catch (e) { }
+    return [uid.get(G.fac), f, G.turn, n, c, b, fs.research, Object.keys(fs.tech).length, prjActive(f).join(), k, p].join('|');
+  };
+  const _hud = M.hud;
+  M.hud = function () {
+    try {
+      if (!vivo() || G.over) return _hud(); const e = campEra(G.human), d = M.miDef(e); if ((G.camp.eraWon || {})[e] || !d || !d.stages) return _hud();
+      const p = campProgress(G.human), n = M.quedan(p.st), I = p.items, ok = I.filter((x) => x.ok).length;
+      const s = L(`Capítulo ${ROM(p.stage + 1)} de ${ROM(d.stages.length)}`, `Chapter ${ROM(p.stage + 1)} of ${ROM(d.stages.length)}`) + (n > 0 ? L(` · quedan ${num(n)} años`, ` · ${num(n)} years left`) : '');
+      return `<div class="pg"><b class="pg-t">${L('Para ganar', 'To win')}<u>${ok}/${I.length}</u></b><small class="mt-hs">${esc(s)}</small>`
+        + I.filter((x) => !x.ok).map((x) => linea(x)).join('') + (ok ? `<div class="pg-hechas">${I.filter((x) => x.ok).map(hecha).join('')}</div>` : '')
+        + (ok === I.length ? `<small class="mt-hs">${L(`Todo cumplido: se cierra en ${p.wait || 1} ${(p.wait || 1) === 1 ? 'turno' : 'turnos'}`, `All met: it closes in ${p.wait || 1} ${(p.wait || 1) === 1 ? 'turn' : 'turns'}`)}</small>` : '') + '</div>';
+    } catch (e) { err('mapa', e); return _hud(); }
+  };
+
+  // ---------- al cerrar un capítulo: lo que pide el siguiente ----------
+  // las metas del capítulo tal como se van a pedir (en Difícil, con sus cifras y la gran obra)
+  function metasDe(e, k) {
+    const sg = G.camp && G.camp.sg; if (!sg || campEra(G.human) !== e) return null;
+    const v = sg[e]; let p = null; try { sg[e] = k; p = campProgress(G.human); } finally { sg[e] = v; }
+    return p && p.stage === k && p.items && p.items.length ? p.items : null;
+  }
+  const _ci = M.cierre;
+  M.cierre = function (ev, e, k, how, last) {
+    const r = _ci.apply(this, arguments);
+    try {
+      if (!last && vivo()) {
+        const d = M.miDef(e), st = d.stages[k + 1], f = G.human, I = metasDe(e, k + 1) || M.conExped(st.items, e, k + 1).map((it) => { const have = it.have ? it.have(f) : 0; return { t: it.t, need: it.need, have, ok: !!it.have && have >= it.need }; });
+        const h = `<span class="pg pg-av"><b>${L(`Ahora, capítulo ${ROM(k + 2)}: ${esc(st.name)}`, `Now, chapter ${ROM(k + 2)}: ${esc(st.name)}`)}</b>${k + 2 === d.stages.length ? `<small>${L('Complétalo y ganas la campaña.', 'Complete it and you win the campaign.')}</small>` : ''}${I.map((x) => linea(x, 1)).join('').replace(/<(\/?)div/g, '<$1span')}</span>`;
+        ev.text = h + ev.text;
+      }
+    } catch (x) { err('capítulo siguiente', x); }
+    return r;
+  };
+
+  // ---------- meta cumplida: aviso en pantalla ----------
+  let cola = [];
+  const _nt = note;
+  note = function (f, t) {
+    const r = _nt.apply(this, arguments);
+    try { if (f === G.human && !__COOPR && typeof t === 'string') { const m = t.match(/^(?:Objetivo cumplido|Goal met): (.+?)\. (\+\d+ \S+(?: \S+)?)\.(.*)$/); if (m) cola.push(m); } } catch (e) { }
+    return r;
+  };
+  function suelta() {
+    if (G && G.over) cola = []; if (!cola.length) return; if (UI.modal || (typeof BT !== 'undefined' && BT && BT.el)) { setTimeout(suelta, 700); return; }
+    let b = document.getElementById('exp-toasts'); if (!b) { b = document.createElement('div'); b.id = 'exp-toasts'; document.body.appendChild(b); }
+    cola.splice(0).slice(-3).forEach((m, n) => setTimeout(() => {
+      const d = document.createElement('div'); d.className = 'exp-t pg-to';
+      d.innerHTML = m.obra ? `${icono('obra')}<div><b>${L('Ya puedes levantar', 'You can now build')}: ${esc(m.obra)}</b><br>${L('Pulsa aquí y manda un obrero.', 'Click here and send a worker.')}</div>` : `${icono(M.clase(m[1]), m[1])}<div><b>✓ ${L('Meta cumplida', 'Goal met')}: ${esc(m[1])}</b> · ${esc(m[2])}${m[3] ? `<br>${esc(m[3].trim())}` : ''}</div>`;
+      d.onclick = () => { d.remove(); if (m.obra) showWorks(); else openLibro(); }; b.appendChild(d); let v = 0; const iv = setInterval(() => { const ve = !UI.modal; d.classList.toggle('in', ve); if (ve && (v += 250) > 7000) { clearInterval(iv); d.classList.remove('in'); setTimeout(() => d.remove(), 400); } else if (!d.isConnected) clearInterval(iv); }, 250);   // con una ventana abierta espera
+    }, n * 500));
+  }
+  const _hp = handleProposals; handleProposals = function () { const r = _hp.apply(this, arguments); if (cola.length) setTimeout(suelta, 400); return r; };
+
+  // ---------- grandes obras de tu pueblo ----------
+  const WCB = (id) => PRJ_BY[id] && 'WCB'.includes(PRJ_BY[id].kind);
+  const propias = (f) => { try { return civGoals(f).filter((id) => WCB(id) && prjState(id).st === 'open'); } catch (e) { return []; } };
+  // cuánto falta de verdad para una obra: cada técnica cuenta uno, fundar o tomar tierra lejos cuenta cinco, y esperar su año, uno cada veinte turnos
+  M.esfuerzo = function (f, o) {
+    const F = o.falta, p = PRJ_BY[o.id]; let v = F.tech && TECHS[p.tech] ? M.faltanTec(p.tech).length : 0;
+    if (F.ciudad) { const [x, y] = prjTile(p); v += ownCities(f).some((c) => cheb(c.x, c.y, x, y) <= 8) ? 1 : 5; }
+    if (F.antes) v += 4; for (const k of ['fe', 'comercio', 'poder', 'salud']) if (F[k]) v += 2;
+    if (F.fecha) { const m = /(\d+)( a\. C\.| BC)?\)?$/.exec(F.fecha), a = m && (m[2] ? -m[1] : +m[1]); let t = 0; while (m && t < 200 && turnYear(G.turn + t) < a) t += 5; v += t / 20; }
+    return v;
+  };
+  // la obra que más cerca está: en marcha, la de tu pueblo, o la primera que se pueda
+  M.obraCerca = function (f) {
+    const act = prjActive(f).find(WCB); if (act) return { id: act, act: 1 }; const e = campEra(f);
+    const O = PRJ.filter((p) => WCB(p.id)).map((p) => CZM.optPRJ(f, p)).filter((o) => o && M.esObra(PRJ_BY[o.id], Math.max(e, G.fac[f].era | 0)) && M.aTiempo(PRJ_BY[o.id], o, e, 10)), mia = propias(f), n = new Map(O.map((o) => [o, M.esfuerzo(f, o) - (mia.includes(o.id) ? 1 : 0)]));
+    O.sort((a, b) => n.get(a) - n.get(b) || b.valor - a.valor); return O[0] ? { id: O[0].id, o: O[0] } : null;
+  };
+  // qué falta para una obra, todo junto y la técnica primero
+  M.faltaObra = function (id, o) {
+    const F = o.falta, r = []; if (F.tech) r.push(F.tech); if (F.ciudad) r.push(F.ciudad.replace(/ a menos de \d+ casillas| within \d+ tiles/, L(' cerca', ' nearby'))); if (F.antes) r.push(F.antes); for (const k of ['fe', 'comercio', 'poder', 'salud']) if (F[k]) r.push(L(`más ${k}`, `more ${{ fe: 'faith', comercio: 'trade', poder: 'power', salud: 'health' }[k]}`)); if (F.oro && !r.length) r.push(L(`${F.oro} de oro`, `${F.oro} gold`));
+    let cu = F.fecha && ((/\(([^)]*)\)/.exec(F.fecha) || [])[1] || '');
+    if (F.tech) { const y = turnYear(M.turnoObra(PRJ_BY[id], o).tt), m = /(\d+)( a\. C\.| BC)?/.exec(cu || ''), a = m && (m[2] ? -m[1] : +m[1]); if (cu && y > a) { const r = Math.round(y / 50) * 50; cu = L('hacia ', 'around ') + (r < 0 ? -r + L(' a. C.', ' BC') : r); } }
+    return (r.length ? L('falta ', 'needs ') + r.join(', ') + (cu ? ' · ' + cu : '') : F.fecha) || L('empiézala y manda un obrero', 'start it and send a worker');
+  };
+  M.obraPct = function (f, id) { const p = PRJ_BY[id], s = prjState(id); return Math.floor(100 * Math.min(1, (s.prog[f] || 0) / Math.max(1, p.work))); };
+  M.obraHint = function (f) { const c = M.obraCerca(f); if (!c) return ['', 'obr']; const n = PRJ_BY[c.id].n; return [c.act ? `${n}: ${M.obraPct(f, c.id)} %` : `${n}: ${M.faltaObra(c.id, c.o)}`, 'obr']; };
+  function avisaObra() {
+    const f = G.human, w = G.czw = G.czw || {}, v = w.__pgAv = w.__pgAv || {};
+    for (const id of propias(f)) { if (v[id] || prjActive(f).includes(id)) continue; const o = CZM.optPRJ(f, PRJ_BY[id]); if (o && o.listo) { v[id] = G.turn; cola.push({ obra: PRJ_BY[id].n }); note(f, L(`Ya puedes levantar ${PRJ_BY[id].n}: empiézala en Obras y manda un obrero.`, `You can now build ${PRJ_BY[id].n}: start it in Works and send a worker.`)); } }
+  }
+
+  // ---------- la victoria dice por qué ----------
+  function porque(e, k) {
+    return ((G.cro || {}).pages || []).filter((p) => p.kind === 'q' && p.era === e && p.ch === k && !p.miss).map((p) => {
+      const n = +((String(p.text).match(/\d+\/(\d+)/) || [])[1] || 1);
+      return `<span>✓ ${esc(M.pide(p.item, n).replace(/^(Descubrir|Discover) /, ''))}${p.via ? ` <i>(${L('lo cubrió ', 'covered by ')}${VIA[p.via]})</i>` : ''}</span>`;
+    }).join('');
+  }
+  const _go = showGameOver;
+  showGameOver = function () {
+    const o = G && G.over; cola = []; document.querySelectorAll('.pg-to').forEach((x) => x.remove()); const r = _go.apply(this, arguments);
+    try {
+      const u = document.querySelector('#modal-box .mt-caps'); if (o && o.sigue && u && !u.__pg) {
+        u.__pg = 1; u.insertAdjacentHTML('beforebegin', `<p class="pg-por">${L('Has ganado porque completaste el capítulo III, el último de tu época:', 'You won because you completed chapter III, the last of your era:')}</p>`);
+        [...u.children].forEach((li, k) => { const h = porque(o.era, k); if (h) li.insertAdjacentHTML('beforeend', `<div class="pg-pq">${h}</div>`); });
+      }
+    } catch (e) { err('victoria', e); }
+    return r;
+  };
+
+  // ---------- el diario apunta las ciudades que pierdes ----------
+  let mias = null, de = null;
+  const _ct = campTurn;
+  campTurn = function () {
+    try {
+      if (vivo() && window.__LB && __LB.acta) {
+        if (de === G.fac && mias) for (const [id, n] of mias) { const c = cityById(id); if (!c || c.owner !== G.human) __LB.acta(c && !c.dead && FACTIONS[c.owner] ? (isNeutral(c.owner) ? L(`Perdiste ${n}, que se hizo independiente.`, `You lost ${n}, which became independent.`) : L(`Perdiste ${n} ante ${FACTIONS[c.owner].name}.`, `You lost ${n} to ${FACTIONS[c.owner].name}.`)) : L(`Perdiste ${n}, que quedó destruida.`, `You lost ${n}, which was destroyed.`), 'war'); }
+        mias = new Map(ownCities(G.human).map((c) => [c.id, c.name])); de = G.fac;
+      }
+    } catch (e) { err('ciudades', e); }
+    const r = _ct.apply(this, arguments); try { if (vivo() && !G.over) avisaObra(); } catch (e) { err('obras', e); } return r;
+  };
+
+  // en una partida nueva, las metas del primer capítulo con lo que ya tenías
+  const _sg = startGame;
+  startGame = function () { const r = _sg.apply(this, arguments); try { if (vivo()) M.abreDificil(); } catch (e) { err('inicio', e); } return r; };
+
+  const css = document.createElement('style');
+  css.textContent = `
+  body.hilos-min #dec-mis .czm-hud .gch-th{display:flex}   /* plegar «Hilos abiertos» no esconde lo que falta para ganar */
+  #dec-mis .pg{min-width:210px}#dec-mis .pg-t{display:flex;justify-content:space-between;font-size:14px}.pg-t u{text-decoration:none;color:#cdb98a;font-weight:400}
+  .pg-l{display:flex;gap:8px;align-items:center;padding:4px 0}#dec-mis .pg-l,#dec-mis .czm-hud .czm-l{min-height:44px;box-sizing:border-box;align-items:center}#dec-mis .pg-l{pointer-events:auto;cursor:pointer}#dec-mis .pg-l:hover em{text-decoration:underline}
+  .pg-hechas{display:flex;flex-wrap:wrap;gap:2px}.pg-h{position:relative;width:44px;height:44px;display:flex;align-items:center;pointer-events:auto;cursor:pointer}.pg-h .pg-i{opacity:.75}.pg-h:hover .pg-i{opacity:1}.pg-h>b{position:absolute;left:19px;top:20px;font-size:15px;line-height:1;color:#9ccc65!important;text-shadow:0 0 3px #000,0 0 3px #000}
+  .pg-i{flex:0 0 26px;height:26px;border-radius:5px;background:#1a130a center/cover no-repeat;border:1px solid rgba(226,182,80,.35)}
+  .pg-l>div,.pg-l>span{flex:1 1 auto;min-width:0}.pg-l em{font-style:normal;display:block;line-height:1.2}#dec-mis .pg-l span{display:block;font-size:12px;line-height:1.25;color:#cdb98a}.pg-l>b{color:#f0cf7c;white-space:nowrap;font-size:14px}
+  .pg-l.ok{opacity:.62}.pg-l.ok>b{color:#9ccc65!important}
+  .pg-av{display:block;margin:0 0 14px;padding:8px 12px;border:1px solid rgba(226,182,80,.45);border-radius:6px}.pg-av>b{display:block;color:#f0cf7c}.pg-av>small{display:block;color:#cdb98a;font-size:.88em}.pg-av .pg-l{max-width:340px}
+  .exp-t.pg-to .pg-i{flex:0 0 34px;height:34px}
+  .pg-por{color:#f0cf7c;margin:8px 0 2px}.pg-pq{padding:1px 0 3px 22px;font-size:14px;line-height:1.4;color:#d9ccaa}.pg-pq span{display:inline-block;margin-right:12px}.pg-pq i{color:#cdb98a}`;
+  document.head.appendChild(css);
+})();
+/* [/para-ganar] */
