@@ -11650,7 +11650,7 @@ window.addEventListener('load', boot);
 /* Acabado: pantalla completa, créditos y licencia, y suelo de legibilidad para todo el texto de menús y paneles */
 'use strict';
 const GAME_NAME = 'Causa Mundi', GAME_SUB = "Chronicles of Humanity", GAME_VER = '2.2';
-const AUTHOR_URL = 'https://www.instagram.com/hugo.lisbona/';
+const AUTHOR_URL = 'https://www.linkedin.com/in/hugolisbona/';
 function creditHTML(compact) {
   const a = `<a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a>`;
   return compact
@@ -17780,7 +17780,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
   .cv-top .rule{width:min(46vw,620px);height:1px;margin:2vh auto 0;background:linear-gradient(90deg,transparent,#d9b45d,transparent)}
   .cv-foot{margin-bottom:4.5vh;text-align:center;color:#e9dcbc;font-family:Georgia,serif;}
   .cv-go{font-size:clamp(22px,2.3vw,36px);letter-spacing:.22em;font-weight:600;text-transform:uppercase;color:#f3e4c4;animation:cvpulse 2.2s ease-in-out infinite;margin-bottom:3vh}
-  .cv-by{font-size:clamp(16px,1.4vw,22px);opacity:.95}.cv-lic{font-size:clamp(13px,1.05vw,16px);opacity:.78;margin-top:.5vh}
+  .cv-by{font-size:clamp(16px,1.4vw,22px);opacity:.95}.cv-by a{color:#e5c46f;text-decoration:underline}.cv-lic{font-size:clamp(13px,1.05vw,16px);opacity:.78;margin-top:.5vh}
   @keyframes cvpulse{0%,100%{opacity:.45}50%{opacity:1}}`;
   document.head.appendChild(css);
   const _si = showIntro; let shown = false;
@@ -17789,7 +17789,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
     const self = this, args = arguments;
     const d = document.createElement('div'); d.id = 'cover';
     d.innerHTML = `<img class="cv-logo" src="arte/logo_causa_mundi_en.webp?v=24l70" alt="Causa Mundi · Chronicles of Humanity" draggable="false">
-      <div class="cv-foot"><div class="cv-go">Tap to start</div><div class="cv-by">a game by @hugo.lisbona</div><div class="cv-lic">Creative Commons BY-NC-SA 4.0 License</div></div>`;
+      <div class="cv-foot"><div class="cv-go">Tap to start</div><div class="cv-by">a game by <a href="${AUTHOR_URL}" target="_blank" rel="noopener noreferrer">@hugo.lisbona</a></div><div class="cv-lic">Creative Commons BY-NC-SA 4.0 License</div></div>`;
     document.body.appendChild(d);
     let gone = false;
     const go = (ev) => {
@@ -17798,7 +17798,7 @@ const COVER_IMG="img/850f22f934236222.jpg";
       if (!(window.INI && INI.portada(d))) { _si.apply(self, args); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 1000); }, 1600); }   /* la portada se queda 1,6 s más tras pulsar */
       window.removeEventListener('keydown', go, true);
     };
-    d.addEventListener('pointerdown', go); window.addEventListener('keydown', go, true);
+    d.addEventListener('pointerdown', ev => { if (!ev.target.closest('.cv-by a')) go(ev); }); window.addEventListener('keydown', go, true);   /* pulsar el nombre del autor abre su LinkedIn, no empieza la partida */
   };
 })();
 
@@ -20095,7 +20095,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l70";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l71";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
