@@ -6858,7 +6858,7 @@ function showDiplomacy() {
       b.onclick = () => {
         const o = Number(b.dataset.o), a = b.dataset.a; let msg = '';
         if (a === 'war') { confirmBox(`¿Declarar la guerra a ${FACTIONS[o].name}? Se romperán vuestros acuerdos.`, 'Declarar guerra', () => { declareWar(h, o); sfx('warstart'); updateVisibility(); UI.dirty = true; refreshPanel(); showDiplomacy(); $('dip-msg').textContent = `Has declarado la guerra a ${FACTIONS[o].name}.`; }, showDiplomacy); return; }
-        if (a === 'trade') { showTrade(o); return; }
+        if (a === 'trade') { TRADE.vuelve = null; showTrade(o); return; }
         if (a === 'maps') { const rr = proposeTrade(h, o, { gold: 0, map: true, res: [] }, { gold: 0, map: true, res: [] }); msg = rr.msg; if (rr.ok) { sfx('found'); updateVisibility(); } else sfx('error'); UI.dirty = true; refreshPanel(); showDiplomacy(); $('dip-msg').textContent = msg; return; }
         if (a === 'envoy') { const er = trainEnvoy(h, o); msg = er || 'El diplomático ha partido de tu capital.'; sfx(er ? 'error' : 'found'); UI.dirty = true; refreshPanel(); updateTopbar(); showDiplomacy(); $('dip-msg').textContent = msg; return; }
         if (a === 'peace') msg = proposePeace(h, o).msg;
@@ -6906,7 +6906,7 @@ function showTrade(o, keep) {
       ${gold('a', G.fac[o].gold | 0, A.gold)}</div></div>
     <div class="verdict">${verdict}</div>${dealsHtml}<div id="dip-msg" class="msg">${TRADE.msg}</div>
     <div class="mrow"><button class="btn primary" id="t-go">Proponer trato</button><button class="btn" id="t-back">Volver</button></div></div>`, () => {
-    $('t-back').onclick = showDiplomacy;
+    $('t-back').onclick = () => TRADE.vuelve ? TRADE.vuelve() : showDiplomacy();
     $('t-omap').onchange = (e) => { O.map = e.target.checked; showTrade(o, true); };
     $('t-amap').onchange = (e) => { A.map = e.target.checked; showTrade(o, true); };
     document.querySelectorAll('.chip-tech').forEach(b => b.onclick = () => { const T = b.dataset.side === 'o' ? O : A, k = b.dataset.t, i = T.tech.indexOf(k); if (i >= 0) T.tech.splice(i, 1); else T.tech.push(k); showTrade(o, true); });
@@ -20049,7 +20049,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l71";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l72";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -23261,7 +23261,10 @@ ${P} .p5-pza .im>.p5-ruta{display:grid;width:min(100%,300px);height:min(100%,240
       const anchor = body.querySelector('.worksbtn') || body.querySelector('.advrec');
       if (anchor && tab !== 'fe') anchor.after(d.firstElementChild); else body.appendChild(d.firstElementChild);
       const redraw = () => { try { updateTopbar(); } catch (e) { } UI.dirty = true; showAdvisors(); };
-      box.querySelectorAll('[data-cneg]').forEach(b => b.onclick = () => { const o = +b.dataset.cneg; closeModal(); TRADE.o = o; TRADE.offer = { gold: 0, map: false, res: [], tech: [] }; TRADE.ask = { gold: 0, map: false, res: [], tech: [] }; TRADE.msg = ''; if (b.dataset.cask) { TRADE.ask.res = [b.dataset.cask]; const of = b.dataset.cofr; if (of && of[0] === 'g') TRADE.offer.gold = +of.slice(1); else if (of) TRADE.offer.res = [of]; } sfx('click'); showTrade(o, true); });
+      // al volver de una negociación: Comercio con la misma sección abierta y a la misma altura
+      const volverA = (b) => { const q = `[data-cneg="${b.dataset.cneg}"]`, ab = []; for (let e = b; e && e !== document.body; e = e.parentElement) if (e.scrollTop) ab.push([e.id, e.className, e.scrollTop]);
+        return () => { showAdvisors('nav'); const pon = () => { const n = document.querySelector('#modal-box ' + q) || document.querySelector('#modal-box .cm-t'); for (let e = n; e && e !== document.body; e = e.parentElement) { if (e.tagName === 'DETAILS') e.open = true; } for (let e = n; e && e !== document.body; e = e.parentElement) { const s = ab.find((a) => a[0] === e.id && a[1] === e.className); if (s) e.scrollTop = s[2]; } }; pon(); setTimeout(pon, 160); }; };
+      box.querySelectorAll('[data-cneg]').forEach(b => b.onclick = () => { const o = +b.dataset.cneg; TRADE.vuelve = volverA(b); closeModal(); TRADE.o = o; TRADE.offer = { gold: 0, map: false, res: [], tech: [] }; TRADE.ask = { gold: 0, map: false, res: [], tech: [] }; TRADE.msg = ''; if (b.dataset.cask) { TRADE.ask.res = [b.dataset.cask]; const of = b.dataset.cofr; if (of && of[0] === 'g') TRADE.offer.gold = +of.slice(1); else if (of) TRADE.offer.res = [of]; } sfx('click'); showTrade(o, true); });
       box.querySelectorAll('[data-cenv]').forEach(b => b.onclick = () => { const e = trainEnvoy(f, +b.dataset.cenv); UI.cmMsg = e || L('El diplomático sale hacia su corte: con él podrás negociar lujos y recursos estratégicos.', 'The diplomat sets out for their court: with them you can trade luxuries and strategic resources.'); sfx(e ? 'error' : 'found'); redraw(); });
       box.querySelectorAll('[data-ctog]').forEach(b => b.onclick = () => { const k = b.dataset.ctog; G.fac[f][k] = !G.fac[f][k]; sfx('click'); redraw(); });
       box.querySelectorAll('[data-obtask]').forEach(b => b.onclick = () => { const t = obrasPlan(f)[+b.dataset.obtask]; const u = t && assignTask(f, t); UI.obMsg = u === 'busy' ? L('Ya hay un obrero en esa tarea.', 'A worker is already on that task.') : u ? L(`Un obrero va de camino: ${t.t.toLowerCase()}.`, `A worker is on the way: ${t.t}.`) : L('No hay obreros libres en esa tierra: construye uno.', 'No free workers on that landmass: build one.'); sfx(u && u !== 'busy' ? 'found' : 'error'); redraw(); });
@@ -46900,7 +46903,8 @@ try { (function () {
   const nom = (id) => { const n = DISEASES[id].n; return /^[A-Z]{2}/.test(n) || (EN && /Death| of /.test(n)) ? n : n[0].toLowerCase() + n.slice(1); };
   const gente = (c) => !c.dead && !isNeutral(c.owner);
   const amigos = (a, b) => a === b || !atWar(a, b);
-  const quedan = (c) => { const r = Math.max(1, c.ill.until - G.turn); return Math.max(1, Math.ceil(r / (1 + cura(c)))); };
+  const quedan = (c) => { const r = c.ill.until - G.turn, m = cura(c), q = m ? c.ill.mq || 0 : 0; let k = 1; while (k < 99 && k - 1 + Math.floor(q + m * k) < r) k++; return k; };   // pases de turno: el brote se mira antes de sumar el turno, y el médico resta en cada uno
+  const llega = (v) => Math.max(1, v.t1 - G.turn + 1);
   const turnos = (n) => EN ? n + (n === 1 ? ' turn' : ' turns') : n + (n === 1 ? ' turno' : ' turnos');
 
   // ================= 1. por dónde viaja =================
@@ -46980,6 +46984,15 @@ try { (function () {
     if (porTierra(c).some((r) => r.c.ill && gente(r.c) && amigos(c.owner, r.c.owner))) return true;
     return !!c.bld.puerto && G.cities.some((e) => e.ill && e.bld.puerto && porMar(e, c));
   }
+  function focos(c) {
+    const S = new Set(); for (const r of porTierra(c)) if (r.c.ill && gente(r.c) && amigos(c.owner, r.c.owner)) S.add(r.c);
+    if (c.bld.puerto) for (const e of G.cities) if (e !== c && e.ill && e.bld.puerto && !S.has(e) && porMar(e, c)) S.add(e);
+    return [...S].sort((x, y) => quedan(y) - quedan(x));
+  }
+  function abreEn(c, F) {
+    let n = c.ill ? quedan(c) : 0; for (const e of F || focos(c)) n = Math.max(n, quedan(e)); for (const v of enCamino(c)) n = Math.max(n, llega(v));
+    return n ? n + 1 : Math.max(1, 2 - ((c.qua && c.qua.q) || 0));
+  }
   const cuentas = () => { G._ti = null; G._rc = null; G.terrV = (G.terrV || 0) + 1; };
   function cerrar(c, si) { if (si) c.qua = { t: G.turn, q: 0 }; else delete c.qua; cuentas(); UI.dirty = true; }
   function oroCiudad(c) { const q = c.qua; delete c.qua; try { return Math.round(cityTrade(c).g * TURN_ECON); } catch (e) { return 0; } finally { if (q) c.qua = q; } }
@@ -47058,7 +47071,7 @@ try { (function () {
     } catch (e) { console.error('[epidemias]', e); }
     return r;
   };
-  window.__epi = { sale, porTierra, porMar, rutaMar, prende, peligro, cerrar, medicoPara, enviar, cura, quedan, ST };
+  window.__epi = { focos, abreEn, sale, porTierra, porMar, rutaMar, prende, peligro, cerrar, medicoPara, enviar, cura, quedan, ST };
 
   // la ventana del brote deja decidir allí mismo
   const _ep = evPush; evPush = function (ev) {
@@ -47075,13 +47088,19 @@ try { (function () {
   CMD_GLYPH.cuarentena = CMD_GLYPH.fuerte; if (typeof TECH_MED !== 'undefined') CMD_GLYPH.medico = TECH_MED.medicina;
   const css = document.createElement('style');
   css.textContent = `.ep-l{line-height:1.45}.ep-l b{color:#f0c9a8}.ep-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.ep-b .btn.disabled{opacity:.45}
-.ep-b .btn{display:inline-flex;align-items:center;gap:6px}.ep-b img{width:22px;height:22px}#cv-epi{margin:6px 0}.cm-plan .ep-row{display:block!important}.cm-plan .ep-row .ep-b{margin-bottom:3px}`;
+.ep-b .btn{display:inline-flex;align-items:center;gap:6px}.ep-b img{width:22px;height:22px}#cv-epi{margin:6px 0}.cm-plan .ep-row{display:block!important}.cm-plan .ep-row .ep-b{margin-bottom:3px}
+.ep-ok{color:#a9cf8f}.ep-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:0 28px;margin-top:6px}.ep-c{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid rgba(229,196,111,.16)}
+.ep-c .ep-l{flex:1;min-width:0}.ep-c .ep-n{background:none;border:0;padding:0;font:inherit;font-weight:700;color:#f0c9a8;cursor:pointer;text-align:left}.ep-c .ep-n:hover{text-decoration:underline}.ep-c .ep-l div{font-size:.92em;line-height:1.35}.ep-c .ep-b{flex:none;flex-direction:column;align-items:stretch;margin:0!important}.ep-mas{margin-top:10px}`;
   document.head.appendChild(css);
   function estado(c) {
     const t = [];
     if (c.ill) t.push(`<b>${DISEASES[c.ill.id].n}</b>: ${L(quedan(c) === 1 ? 'queda' : 'quedan', '')} ${turnos(quedan(c))}${EN ? ' left' : ''}${cura(c) ? L(`, con ${docN().toLowerCase()}`, `, with a ${docN().toLowerCase()}`) : ''}.`);
-    for (const v of enCamino(c)) { const a = cityById(v.a); t.push(L(`<b>${DISEASES[v.id].n} en camino</b> desde ${a ? a.name : '?'}: llega en ${turnos(Math.max(1, v.t1 - G.turn))}.`, `<b>${DISEASES[v.id].n} on the way</b> from ${a ? a.name : '?'}: arrives in ${turnos(Math.max(1, v.t1 - G.turn))}.`)); }
-    if (c.qua) t.push(L('En cuarentena: no comercia.', 'Under quarantine: no trade.'));
+    for (const v of enCamino(c)) { const a = cityById(v.a); t.push(L(`<b>${DISEASES[v.id].n} en camino</b> desde ${a ? a.name : '?'}: llega en ${turnos(llega(v))}.`, `<b>${DISEASES[v.id].n} on the way</b> from ${a ? a.name : '?'}: arrives in ${turnos(llega(v))}.`)); }
+    if (__cH(c.owner)) {
+      const F = focos(c), a = F.find((e) => conocida(e)) || F[0], mal = c.ill || enCamino(c).length;
+      if (!mal && a) t.push(L(`<b>${DISEASES[a.ill.id].n}</b> ${conocida(a) ? `en ${a.name}` : 'cerca'}`, `<b>${DISEASES[a.ill.id].n}</b> ${conocida(a) ? `in ${a.name}` : 'nearby'}`) + (F.length > 1 ? L(` y en ${F.length - 1} más`, ` and ${F.length - 1} more`) : '') + '.');
+      if (c.qua) { const n = turnos(abreEn(c, F)); t.push(mal || a ? L(`Cerrada, sin comercio. Se abre sola en unos ${n}.`, `Shut, no trade. Opens by itself in about ${n}.`) : `<span class="ep-ok">${L(`Sin peligro: se abre sola en ${n}.`, `No danger: opens by itself in ${n}.`)}</span>`); }
+    } else if (c.qua) t.push(L('En cuarentena: no comercia.', 'Under quarantine: no trade.'));
     return t.join('<br>');
   }
   function botones(c, redraw) {
@@ -47110,14 +47129,19 @@ try { (function () {
     const r = _oc.apply(this, arguments);
     try { const v = document.getElementById('cv-epi'); if (v) v.remove(); const q = document.querySelector('.cvx-q'); if (q && c && __cH(c.owner) && interesa(c)) { const k = tarjeta(c, () => openCityView(c)); k.id = 'cv-epi'; q.insertAdjacentElement('afterend', k); } } catch (e) { console.error('[epidemias] vista', e); }
     return r; };
+  let todas = false;   // lista entera de Comercio, abierta o no
   // Comercio: en vez del decreto para todo el reino, las ciudades propias en peligro, cada una con su cuarentena
+  const orden = (c) => c.ill ? 3 : enCamino(c).length ? 2 : c.qua ? 1 : 0;
   const _sa = showAdvisors; showAdvisors = function () {
     const r = _sa.apply(this, arguments);
     try { const b = document.querySelector('#modal-box [data-ctog="cuarentena"]'), row = b && b.closest('.ob-row');
-      if (row) { const h = G.human, cs = G.cities.filter((c) => c.owner === h && interesa(c)).sort((a, c) => (c.ill ? 2 : enCamino(c).length ? 1 : 0) - (a.ill ? 2 : enCamino(a).length ? 1 : 0)), n = document.createElement('div');
-        n.className = 'ob-row ep-row'; n.innerHTML = `<b>${L('Epidemias', 'Epidemics')}</b><div class="dim">${cs.length ? L('Viajan por caminos, ríos y Puertos. Cada ciudad decide si cierra sus puertas.', 'They travel by road, river and Port. Each city can shut its gates.') : L('Ningún brote puede llegar ahora a tus ciudades.', 'No outbreak can reach your cities right now.')}</div>`;
-        for (const c of cs.slice(0, 6)) { const d = document.createElement('div'); d.style.marginTop = '8px'; const t = estado(c); d.innerHTML = `<div class="ep-l"><b>${c.name}</b> · ${t.replace(/<\/?b>/g, '').replace(/<br>/g, ' ') || L('en peligro', 'at risk')}</div>`; d.appendChild(botones(c, () => { try { updateTopbar(); } catch (e) { } const ab = []; let q = n; while (q && q !== document.body) { if (q.scrollTop) ab.push([q.id, q.className, q.scrollTop]); q = q.parentElement; } showAdvisors(); try { const m = document.querySelector('#modal-box .ep-row'); for (let e = m; e && e !== document.body; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; for (let e = m; e && e !== document.body; e = e.parentElement) { const s = ab.find((a) => a[0] === e.id && a[1] === e.className); if (s) e.scrollTop = s[2]; } } catch (e) { } })); n.appendChild(d); }
-        if (cs.length > 6) n.insertAdjacentHTML('beforeend', `<div class="dim">${L(`Y ${cs.length - 6} más en peligro.`, `And ${cs.length - 6} more at risk.`)}</div>`);
+      if (row) { const h = G.human, cs = G.cities.filter((c) => c.owner === h && interesa(c)).sort((a, c) => orden(c) - orden(a) || a.name.localeCompare(c.name)), n = document.createElement('div');
+        n.className = 'ob-row ep-row'; n.innerHTML = `<b>${L('Epidemias', 'Epidemics')}</b><div class="dim">${cs.length ? L('Viajan por caminos, ríos y Puertos. La cuarentena se abre sola tras dos turnos sin peligro.', 'They travel by road, river and Port. A quarantine opens by itself after two turns without danger.') : L('Ningún brote puede llegar ahora a tus ciudades.', 'No outbreak can reach your cities right now.')}</div>`;
+        const rehace = () => { try { updateTopbar(); } catch (e) { } const ab = []; let q = n; while (q && q !== document.body) { if (q.scrollTop) ab.push([q.id, q.className, q.scrollTop]); q = q.parentElement; } showAdvisors(); try { const m = document.querySelector('#modal-box .ep-row'); for (let e = m; e && e !== document.body; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; for (let e = m; e && e !== document.body; e = e.parentElement) { const s = ab.find((a) => a[0] === e.id && a[1] === e.className); if (s) e.scrollTop = s[2]; } } catch (e) { } };
+        const g = document.createElement('div'); g.className = 'ep-g'; n.appendChild(g);
+        for (const c of todas ? cs : cs.slice(0, 6)) { const d = document.createElement('div'); d.className = 'ep-c'; d.innerHTML = `<div class="ep-l"><button class="ep-n" title="${L('Ver en el mapa', 'See on the map')}">${c.name}</button><div>${estado(c) || L('En peligro.', 'At risk.')}</div></div>`;
+          d.querySelector('.ep-n').onclick = (e) => { e.stopPropagation(); sfx('click'); closeModal(); centerOn(c.x, c.y); UI.dirty = true; }; d.appendChild(botones(c, rehace)); g.appendChild(d); }
+        if (cs.length > 6) { const m = document.createElement('button'); m.className = 'btn sm ep-mas'; m.textContent = todas ? L('Ver menos', 'Show fewer') : L(`Ver las ${cs.length} ciudades`, `Show all ${cs.length} cities`); m.onclick = (e) => { e.stopPropagation(); todas = !todas; sfx('click'); rehace(); }; n.appendChild(m); }
         row.replaceWith(n); } } catch (e) { console.error('[epidemias] Comercio', e); }
     return r; };
 
@@ -53224,7 +53248,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   // ---------- lengua: la elegida aquí; si no, la del navegador cuando es una de las cinco; si no, la del juego ----------
   let leng = null;
   function lengua() {
-    if (leng) return leng; let g = null; try { g = localStorage.getItem('imp.cj'); } catch (e) { }
+    if (window.__cjLee) return leng = __cjLee(); let g = null;
     if (T[g]) return leng = g;
     const n = String(navigator.language || '').slice(0, 2).toLowerCase(); return leng = /^(fr|de|ru|zh|ar)$/.test(n) ? n : EN ? 'en' : 'es';
   }
@@ -53329,7 +53353,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
       const r = $i('mz').querySelector('.kq-r'); $i('m-close').onclick = () => { closeModal(); if (enJuego()) { refreshPanel(); UI.dirty = true; } };
       r.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b || b.id === 'm-close') return; const d = b.dataset;
-        if (d.c != null) va(+d.c); else if (d.l) { leng = d.l; try { localStorage.setItem('imp.cj', d.l); } catch (er) { } sfx('click'); pinta(); }
+        if (d.c != null) va(+d.c); else if (d.l) { leng = d.l; __cjPon(d.l); sfx('click'); pinta(); }
         else if (d.v === 's') { if (cap === 6) cierra(); else va(cap + 1); } else if (d.v === 'p') { closeModal(); showPedia('nov'); } else if (d.v === 'g') __guiaYa();
       });
     }, true);
@@ -54413,3 +54437,217 @@ setTimeout(() => { try { if (__obreros()) Promise.all(__N1prep()).catch(() => { 
   document.head.appendChild(css);
 })();
 /* [/para-ganar] */
+
+/* [pedia] Civilopedia a pantalla completa, en siete lenguas y con el comercio explicado.
+   Español e inglés leen las tablas vivas del juego; las demás lenguas, arte/pedia_XX.json (textos/ y construir.js). En móvil sigue la antigua. */
+(function () {
+  'use strict';
+  if (typeof PEDIA === 'undefined' || typeof showPedia !== 'function') return;
+  const EN = window.IMP_LANG === 'en', JUEGO = EN ? 'en' : 'es', PROPIOS = {"ui":{"t":"Civilopedia","bus":"Buscar","como":"Cómo se juega","cer":"Cerrar","nada":"Nada con ese nombre.","autor":"Autor y licencia","civ":"Pueblos","edi":"Edificios","uni":"Tropas","rec":"Recursos","tec":"Técnicas","obr":"Grandes obras","ter":"Terreno","cos":"Coste","ata":"Ataque","def":"Defensa","mov":"Casillas por turno","man":"Coste por turno","req":"Requiere","des":"Descubre","par":"Sirve para","hoy":"Precio hoy, por turno","yac":"Yacimientos en el mundo","jor":"Jornadas de trabajo","efe":"Efecto","obj":"Objetivos propios","objde":"Objetivo de","jue":"En el juego","est":"Tus estrellas","lux":"Lujo: oro y contento","str":"Estratégico: para tropas y edificios","bon":"Básico: comida","land":"Tierra","sea":"Mar","air":"Aire","civil":"No lucha: quien entra en su casilla la captura","W":"Maravilla","C":"Canal","B":"Túnel o puente","S":"Expedición por mar","L":"Expedición por tierra","settler":"Funda ciudades","worker":"Mejora el terreno","envoy":"Abre embajadas","leader":"Manda un ejército","siege":"Bombardea sin recibir daño","mounted":"A caballo","antiMounted":"Frena a la caballería","cargo":"Lleva tropas: {n}","route":"Abre rutas seguras por mar","reveal":"Descubre: {n}","vision":"Muestra {n} casillas a la redonda","shield":"Nadie te declara la guerra en {n} turnos","free":"Gratis: {n}","eras":"Antigüedad|Clásica|Edad Media|Descubrimientos|Luces|Industrial|Moderna|Contemporánea"},"reg":{"com":["Comercio",[["Qué necesitas","Un recurso en las tierras de una ciudad tuya, o en una colonia unida a ella. El colmado vende los básicos: cereal, ganado, pesca y caza. El mercado vende todos."],["Cómo se vende","Abre Comercio o Diplomacia y propón un trato a un pueblo que conozcas. Cobras oro cada turno mientras dure. Entre tus propias ciudades se gana muy poco."],["Por dónde viaja","Por camino, o por mar con puerto en los dos lados. Cerca de la costa basta un puerto; el océano pide carabelas y una ruta abierta. Con el vapor se llega a todas partes."],["Cuánto vale","Lo escaso vale más. Los básicos son lo más barato; después, los estratégicos, los lujos y las especias."],["Monopolio","Es tuyo si tienes el 60 % de los yacimientos de un lujo o un estratégico. Da oro cada turno, y los demás pagan más por él."],["Ganar más","Mercado: +25 % por camino. Puerto: +25 % por mar. Una buena embajada, hasta +50 %. Espías recientes, +15 %. Si te odian, −20 %."],["Qué lo corta","Los piratas, el hielo, un puerto bloqueado o la cuarentena. Escolta la ruta en Exploración, o vigílala con un barco de guerra."],["Qué más viaja","Los cultivos y el ganado que compras durante años acaban creciendo en tu tierra. Por las mismas rutas llegan las epidemias."]]],"ciu":["Ciudades",[["Fundar","Lo hace el colono, con la tecla B. Busca un río o el mar. No se puede donde todo se hiela en invierno, ni en un desierto extremo sin agua."],["Crecer","La comida que sobra hace crecer la ciudad. Llega a tamaño 6; con acueducto, a 12; con hospital, a más."],["Construir","Elige un edificio o una tropa. Si tienes prisa, compra con oro lo que falta. «Riqueza» convierte la producción en oro."],["Trabajadores","Pulsa + en un edificio para que rinda más. En Asesores orientas todas las ciudades a la vez: comida, producción, oro, ciencia o defensa."],["Contento","Con más descontentos que contentos hay disturbios y la ciudad no produce. Ayudan los templos, los lujos, las bibliotecas y la guarnición."],["Fronteras","Empiezan en las casillas vecinas. Crecen con el tamaño, la cultura y los años. Las montañas y el mar las frenan."],["Invierno","Da menos comida. El granero evita el hambre."],["Epidemias","Llegan por las rutas de comercio. La cuarentena las frena, pero la ciudad deja de comerciar; se abre sola cuando pasa el peligro. Ayudan el acueducto, el hospital y los médicos."]]],"gob":["Gobierno",[["Impuestos","Más impuestos dan más oro. Por encima del 50 %, el pueblo se enfada. Cada forma de gobierno tiene su máximo."],["Tesoro","Los edificios, las obras y las tropas de más cuestan oro cada turno. Si te quedas sin oro, pierdes tropas."],["Ciencia","Sin biblioteca, una ciudad apenas investiga. La universidad y el observatorio suman mucho más."],["Fe","Crece con templos y monjes. Si en tu ciudad gana una fe extranjera, puede cambiar de bando."],["Influencia","Es cuánta tierra trabaja una ciudad. La amplían los templos y el tamaño."],["Cultura","Es el prestigio de tu pueblo. Crece con maravillas, capítulos, conquistas y edificios de saber."],["Diplomacia","Con el Lenguaje firmas la paz; con la Escritura formas diplomáticos. Sin permiso de paso, en paz no entras en tierras ajenas."],["Espías","Los envía el asesor de Guerra. Verás la fuerza del rival y qué orden prefiere en batalla."]]],"mar":["Mar",[["Peligro","Cada barco tiene su mar: remos y velas, cerca de la costa. En mar abierto o entre hielos puede hundirse. El juego te avisa antes."],["Corrientes","Desvían y hunden barcos hasta que llega el vapor."],["Llevar tropas","Mueve la tropa sobre el barco, navega y muévela a tierra."],["Expediciones","Se pagan en Exploración. Abren rutas seguras y dan oro o saber."],["Piratas","Los atrae una ruta rica sin vigilar; las especias, el doble. Si hundes al pirata, recuperas lo robado."],["Polos","Pulsa un polo del globo para verlo desde arriba y mandar allí tus barcos."]]],"bat":["Batalla",[["Carga","Vence a fuego y a flanqueo. La para la línea cerrada."],["Línea cerrada","Vence a carga. Cae ante fuego y flanqueo."],["Fuego","Vence a línea cerrada. Cae ante carga y flanqueo."],["Flanqueo","Vence a línea cerrada y a fuego. Cae ante carga. Pide caballería o tropas tuyas al lado."],["Ventajas","Cuentan el terreno, las murallas y fortificarse. Lanzas contra caballería: +50 %. Cada tropa tuya junto al enemigo: +8 %, hasta 32 %."],["Ejército","Luchan todas las tropas de la casilla. Asciende a una tropa de élite: a general, con cuartel; a almirante, con astillero."],["Bombardeo","La artillería, los aviones y los barcos golpean en tierra sin recibir daño, pero no rematan."],["Veteranos","Cada victoria enseña: recluta, veterano, élite y héroe."]]],"vic":["Victoria",[["Cómo se gana","Completa el capítulo III de tu época. No caduca mientras dure la época."],["Capítulos I y II","Dan oro, influencia y un legado para siempre. Si pasa su fecha, pierdes el premio y sigues con el siguiente."],["Qué te falta","Lo dicen «Para ganar» y el Libro de la Crónica."],["Objetivos propios","Cada pueblo tiene dos o tres obras que le cuestan menos y rinden más. Cumplir una abre otra campaña."],["Estrellas","Hasta tres por campaña: una por objetivo y otra por ganar. Con las tres, ese pueblo se abre en todas sus épocas."],["Qué abren","5: mundo aleatorio. 15: Maestro. 25: Emperador. 50: un pueblo a elegir, en todas sus épocas. 100: todos."],["Épocas","La primera técnica de una época nueva cambia tus ciudades, tus tropas y el nombre de tu pueblo."],["Palacio","Enseña lo que has conseguido. Su jardín crece con los años de contento."]]]},"ter":{"mina":["Mina","Colinas y montañas con mineral: +2 de producción, y +1 más con Siderurgia."],"riego":["Irrigación","Pradera, llanura o desierto junto a un río o a otro riego: +1 de comida, +2 en desierto y +1 más con Agronomía. En colinas junto al agua, bancales."],"aserradero":["Aserradero","Bosque o jungla: +1 de producción y +1 de oro. Espanta la caza."],"fuerte":["Fuerte","Quien lo defiende lucha un 60 % mejor. Reclama la tierra de alrededor."],"aeropuerto":["Aeropuerto","Tus aviones aterrizan y repostan. Defensa +60 %."],"explotacion":["Explotar recurso","Granja, viñedo, cantera, pastizal o pozo: dobla lo que da el recurso."],"colonia":["Colonia","Puesto sobre un lujo o un estratégico fuera de toda frontera, unido por camino, río o tren a una ciudad tuya. Hay que defenderlo."],"baluarte":["Fuerte abaluartado","Un fuerte en estrella: quien lo defiende lucha un 120 % mejor."],"transgenica":["Granja transgénica","Sobre un riego o un cultivo: +2 de comida."],"renovable":["Parque eólico y solar","+2 de producción y +1 de oro."],"camino":["Caminos y puentes","Se avanza tres veces más rápido. Para cruzar un río hace falta un puente, que cuesta más trabajo. Con el tren, casi al instante."],"rio":["Ríos","Dan oro, y comida en llanura y desierto."],"clima":["Nieve y monzón","Cierran el paso, salvo por caminos y ciudades. En invierno se hielan los mares del norte."],"caza":["Caza mayor","Vive en los bosques: +2 de comida, y más con un campamento de caza."]},"pueblos":{"cat":"España","isl":"Mundo islámico","bud":"China","pro":"Alemania","mes":"Mesoamérica","afr":"Etiopía y Nubia","ind":"India","fra":"Francia","ing":"Inglaterra","jap":"Japón","sea":"Siam","ita":"Italia","gre":"Grecia","per":"Persia","egy":"Egipto","mso":"Mesopotamia","vie":"Vietnam","mal":"Malí","usa":"Estados Unidos","bra":"Brasil","rus":"Rusia","kor":"Corea","por":"Portugal","ned":"Países Bajos","pol":"Polonia","car":"Marruecos","inc":"Incas","may":"Mayas","mon":"Mongoles","zul":"Zulúes"}};
+  const $i = (id) => document.getElementById(id), movil = () => document.body.classList.contains('movil');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const LENG = [['es', 'Español'], ['en', 'English'], ['fr', 'Français'], ['de', 'Deutsch'], ['ru', 'Русский'], ['zh', '中文'], ['ar', 'العربية']];
+  const REGLAS = ['com', 'ciu', 'gob', 'bat', 'mar', 'vic'], CATAL = ['civ', 'uni', 'edi', 'rec', 'tec', 'obr', 'ter'];
+  const VIEJAS = { intro: 'com', nov: 'com', ctrl: 'com', eco: 'ciu', cli: 'ciu', epo: 'vic', camp: 'vic', dip: 'gob', fcu: 'gob', ase: 'gob', mando: 'bat', mar2: 'obr', res: 'rec' };
+  // ---------- lengua ----------
+  /* la elegida en «Cómo se juega» o aquí vale para las dos, y solo mientras el juego siga en la misma lengua (es o en) */
+  const elegida = () => { let g = window.__cjLen; if (!g) try { const v = String(localStorage.getItem('imp.cj') || '').split(':'); if (v[0] === JUEGO) g = v[1]; } catch (e) { } return LENG.some((l) => l[0] === g) ? g : null; };
+  const navega = () => { const n = String(navigator.language || '').slice(0, 2).toLowerCase(); return /^(fr|de|ru|zh|ar)$/.test(n) ? n : null; };
+  const lengua = () => elegida() || navega() || JUEGO;
+  window.__cjLee = lengua; window.__cjPon = (l) => { window.__cjLen = l; try { localStorage.setItem('imp.cj', JUEGO + ':' + l); } catch (e) { } };
+  /* el menú habla siempre la lengua del juego; a quien tiene el navegador en otra de las siete se le dice que la pantalla está en la suya */
+  window.__cjNombre = () => (EN ? 'How to play' : 'Cómo se juega') + (navega() && !movil() ? ' · ' + LENG.find((l) => l[0] === navega())[1] : '');
+  // ---------- partidas guardadas: pueblo y fecha en la lengua del juego, se guardaran en la que se guardaran ----------
+  const NOMBRES = [["Íberos y Tartesios","Iberians and Tartessians"],["Iberos y celtíberos","Iberians and Celtiberians"],["Visigodos y reinos cristianos","Visigoths and Christian kingdoms"],["Monarquía Hispánica","Hispanic Monarchy"],["España borbónica","Bourbon Spain"],["España","Spain"],["Pueblos de Arabia","Peoples of Arabia"],["Nabateos y Sabeos","Nabataeans and Sabaeans"],["Califato","Caliphate"],["Imperio Otomano","Ottoman Empire"],["Turquía","Turkey"],["Dinastía Shang","Shang dynasty"],["Imperio Han","Han Empire"],["Tang y Song","Tang and Song"],["Imperio Ming","Ming Empire"],["Imperio Qing","Qing Empire"],["China Qing","Qing China"],["Pueblos del Báltico","Baltic peoples"],["Germanos","Germanic peoples"],["Sacro Imperio","Holy Roman Empire"],["Sacro Imperio protestante","Protestant Holy Roman Empire"],["Prusia y Austria","Prussia and Austria"],["Imperio Alemán","German Empire"],["Alemania","Germany"],["Celtas","Celts"],["Galos","Gauls"],["Francos","Franks"],["Reino de Francia","Kingdom of France"],["Francia de Luis XIV","France of Louis XIV"],["Francia republicana","Republican France"],["Francia","France"],["Jōmon y Yayoi","Jōmon and Yayoi"],["Reino de Yamato","Kingdom of Yamato"],["Japón Heian","Heian Japan"],["Japón de los Estados en guerra","Warring States Japan"],["Japón Tokugawa","Tokugawa Japan"],["Imperio del Japón","Empire of Japan"],["Japón","Japan"],["Ban Chiang y Funán","Ban Chiang and Funan"],["Funán y Champa","Funan and Champa"],["Imperio Jemer","Khmer Empire"],["Ayutthaya y Malaca","Ayutthaya and Malacca"],["Britanos y Pictos","Britons and Picts"],["Britania romana","Roman Britain"],["Anglosajones y vikingos","Anglo-Saxons and Vikings"],["Inglaterra de los Tudor","Tudor England"],["Mancomunidad de Inglaterra","Commonwealth of England"],["Gran Bretaña","Great Britain"],["Imperio Británico","British Empire"],["Reino Unido","United Kingdom"],["Olmecas","Olmecs"],["Teotihuacán y zapotecas","Teotihuacan and the Zapotecs"],["Toltecas y Mixtecos","Toltecs and Mixtecs"],["Imperio Azteca","Aztec Empire"],["Nueva España","New Spain"],["México independiente","Independent Mexico"],["México","Mexico"],["Reino de Kush","Kingdom of Kush"],["Imperio de Axum","Empire of Aksum"],["Zagüe y Etiopía cristiana","Zagwe and Christian Ethiopia"],["Etiopía cristiana","Christian Ethiopia"],["Etiopía gondarina","Gondarine Ethiopia"],["Etiopía de los príncipes","Ethiopia of the Princes"],["Etiopía imperial","Imperial Ethiopia"],["Etiopía","Ethiopia"],["Civilización del Indo","Indus civilization"],["Imperio Maurya","Maurya Empire"],["Gupta y Chola","Gupta and Chola"],["Imperio Mogol","Mughal Empire"],["Mogoles y Marathas","Mughals and Marathas"],["India británica","British India"],["Etruscos y Latinos","Etruscans and Latins"],["República Romana","Roman Republic"],["Ostrogodos y Lombardos","Ostrogoths and Lombards"],["Estados italianos","Italian states"],["Italia ilustrada","Enlightened Italy"],["Reino de Italia","Kingdom of Italy"],["Italia","Italy"],["Micénicos y Minoicos","Mycenaeans and Minoans"],["Grecia clásica y helenística","Classical and Hellenistic Greece"],["Imperio Bizantino","Byzantine Empire"],["Ciudades griegas del Egeo","Greek cities of the Aegean"],["Los fanariotas","The Phanariotes"],["Reino de Grecia","Kingdom of Greece"],["Grecia","Greece"],["Elamitas","Elamites"],["Imperio Persa Aqueménida","Achaemenid Persian Empire"],["Imperio Sasánida","Sasanian Empire"],["Persia safávida","Safavid Persia"],["Persia zand","Zand Persia"],["Persia qayar","Qajar Persia"],["Irán","Iran"],["Egipto faraónico","Pharaonic Egypt"],["Egipto ptolemaico","Ptolemaic Egypt"],["Egipto copto y fatimí","Coptic and Fatimid Egypt"],["Egipto mameluco","Mamluk Egypt"],["Egipto otomano","Ottoman Egypt"],["Jedivato de Egipto","Khedivate of Egypt"],["Egipto","Egypt"],["Sumer y Acad","Sumer and Akkad"],["Babilonia y Asiria","Babylonia and Assyria"],["Mesopotamia cristiana y árabe","Christian and Arab Mesopotamia"],["Mesopotamia otomana","Ottoman Mesopotamia"],["Irak","Iraq"],["Âu Lạc y Nam Việt","Âu Lạc and Nam Việt"],["Đại Việt de los Trịnh y los Nguyễn","Đại Việt of the Trịnh and Nguyễn"],["Đại Việt de los Tây Sơn","Đại Việt of the Tây Sơn"],["Vietnam imperial","Imperial Vietnam"],["Jenné-Jeno y Dhar Tichitt","Jenné-Jeno and Dhar Tichitt"],["Imperio de Ghana","Ghana Empire"],["Imperio de Malí","Mali Empire"],["Imperio Songhai","Songhai Empire"],["Bajalato de Tombuctú","Pashalik of Timbuktu"],["Reinos de Segú y Massina","Kingdoms of Ségou and Massina"],["Imperios del Níger","Empires of the Niger"],["Malí","Mali"],["Estados Unidos","United States"],["Colonias de Norteamérica","North American colonies"],["Brasil","Brazil"],["Colonia portuguesa","Portuguese colony"],["Brasil colonial","Colonial Brazil"],["Imperio del Brasil","Empire of Brazil"],["Rusia","Russia"],["Gran Principado de Moscú","Grand Principality of Moscow"],["Zarato ruso","Tsardom of Russia"],["Imperio Ruso","Russian Empire"],["Unión Soviética","Soviet Union"],["Corea","Korea"],["Reino de Joseon","Kingdom of Joseon"],["Imperio Portugués","Portuguese Empire"],["Portugal restaurado","Restoration Portugal"],["Reino de Portugal","Kingdom of Portugal"],["Países Bajos","Netherlands"],["Países Bajos de los Habsburgo","Habsburg Netherlands"],["República Holandesa","Dutch Republic"],["Reino de los Países Bajos","Kingdom of the Netherlands"],["Polonia","Poland"],["Reino de Polonia","Kingdom of Poland"],["República de las Dos Naciones","Polish-Lithuanian Commonwealth"],["Polonia de las particiones","Partitioned Poland"],["Caral y Chavín","Caral and Chavín"],["Moche y Nazca","Moche and Nazca"],["Wari y Tiwanaku","Wari and Tiwanaku"],["Pueblos andinos","Andean peoples"],["Perú","Peru"],["Mayas preclásicos","Preclassic Maya"],["El Mirador y Tikal","El Mirador and Tikal"],["Mayas clásicos","Classic Maya"],["Ciudades-estado mayas","Maya city-states"],["Mayas libres del Petén","Free Maya of the Petén"],["Mayas de Yucatán y Guatemala","Maya of Yucatán and Guatemala"],["Guatemala y Yucatán","Guatemala and Yucatán"],["Pastores de la estepa","Steppe herders"],["Kaganatos de la estepa","Steppe khaganates"],["Yuan del Norte","Northern Yuan"],["Mongoles jalja","Khalkha Mongols"],["Mongolia Qing","Qing Mongolia"],["Pueblos bantúes","Bantu peoples"],["Agricultores bantúes del sudeste","Bantu farmers of the south-east"],["Mapungubwe y los nguni","Mapungubwe and the Nguni"],["Pueblos nguni","Nguni peoples"],["Jefaturas nguni","Nguni chiefdoms"],["Confederación mthethwa","Mthethwa paramountcy"],["Zululandia y Natal","Zululand and Natal"],["Sudáfrica","South Africa"],["Fenicios de Occidente","Western Phoenicians"],["Cartago","Carthage"],["Califato de Córdoba","Caliphate of Córdoba"],["Marruecos saadí","Saadian Morocco"],["Marruecos alauí","Alaouite Morocco"],["Sultanato de Marruecos","Sultanate of Morocco"],["Marruecos","Morocco"],["Observador","Observer"],["Partida guardada","Saved game"],["Chimú y el Cuzco","Chimú and Cuzco"],["Incas de Vilcabamba","Incas of Vilcabamba"],["Confederación Perú-Boliviana","Peru-Bolivian Confederation"],["Mayas posclásicos","Postclassic Maya"],["Liga de Mayapán","League of Mayapán"],["Imperio mongol","Mongol Empire"],["Imperio Yuan","Yuan Empire"],["Kanato del Bogd","Bogd Khanate"],["Reino zulú","Zulu kingdom"],["Natal y Zululandia","Natal and Zululand"]], PAR = {}; NOMBRES.forEach(([es, en]) => { PAR[EN ? es : en] = EN ? en : es; });
+  if (typeof slotMeta === 'function') { const _m = slotMeta; slotMeta = function () {
+    const m = _m.apply(this, arguments); if (!m) return m;
+    try { if (PAR[m.civ]) m.civ = PAR[m.civ]; if (m.t > 0) m.date = dateLabel(m.t); } catch (e) { console.warn('[pedia] partida', e); } return m;
+  }; }
+  // ---------- tablas del juego, en su lengua ----------
+  const CORTE = /\s*(Efecto|Effect):.*$/;
+  /* lo que una técnica descubre ya sale con su lámina: aquí queda solo lo que cambia */
+  const SOBRA = /^(el|la|los|las|the|irrigation|st peter's|oil|wind) /i, QUEDA = /epidemi|mejorad|improved|mapa|map\b|world|troops|treat/i;
+  const efecto = (s) => String(s || '').replace(/(Desbloquea|Unlocks): ([^.]*\.)/g, (m, a, b) => (SOBRA.test(b) && !QUEDA.test(b) ? '' : b.charAt(0).toUpperCase() + b.slice(1))).replace(/\s+/g, ' ').trim();
+  function vivo() {
+    const o = { uni: {}, edi: {}, rec: {}, tec: {}, obr: {}, civ: {} };
+    for (const k in UNITS) o.uni[k] = [UNITS[k].n, UNITS[k].desc || ''];
+    for (const k in BUILDINGS) if (!BUILDINGS[k].wonder) o.edi[k] = [BUILDINGS[k].n, BUILDINGS[k].desc || ''];
+    for (const k of RES_KEYS) o.rec[k] = [RES[k].n];
+    for (const k in TECHS) o.tec[k] = [TECHS[k].n, efecto(TECHS[k].fx)];
+    for (const p of PRJ) o.obr[p.id] = [p.n, (typeof WFX !== 'undefined' && WFX[p.id]) || '', (p.d || '').replace(CORTE, '')];
+    for (const f of FACTIONS) o.civ[f.key] = [PROPIOS.pueblos[f.key] || f.name, f.bonus || ''];
+    return o;
+  }
+  const DATOS = {}; DATOS[JUEGO] = PROPIOS;
+  const juego = () => { DATOS.vivo = DATOS.vivo || vivo(); return DATOS.vivo; };
+  const carga = (l) => (DATOS[l] ? Promise.resolve(DATOS[l]) : fetch('arte/pedia_' + l + '.json?v=' + (window.IMP_VERSION || '')).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => (DATOS[l] = d)));
+  let L = JUEGO;                                   // lengua que se está pintando (si la suya no llega, la del juego)
+  const D = () => DATOS[L], ui = (k, n) => String(D().ui[k] || k).replace('{n}', n == null ? '' : n);
+  const tx = (c, k) => { const t = (c === 'ter' ? D().ter : L === JUEGO ? juego()[c] : D()[c] || {})[k]; return t || (c === 'ter' ? PROPIOS.ter[k] : juego()[c][k]) || [k, '']; };
+  const nom = (c, k) => tx(c, k)[0], eras = () => ui('eras').split('|');
+  // ---------- láminas ----------
+  const HI = (k) => (typeof HIST_IMG !== 'undefined' && HIST_IMG[k]) || '';
+  const RS = new Set('algodon arroz atun azucar ballenas cacao cafe carbon clavo especias hierro incienso madera maiz marfil nuez oro petroleo piedra pieles pimienta plata porcelana salitre seda tabaco te trigo uranio vino'.split(' '));
+  const TIRA = new Set('arquero_largo barco_tortuga coca diplomatico elefante esclavo fundibulo holkan hombre_armas hondero impi legionario maquinaria paracaidista partisano catapulta espadachin general monje canon_campo'.split(' '));
+  const TER = { mina: 'b_mina', riego: 'b_riego', aserradero: 'b_aserradero', fuerte: 'b_fuerte', explotacion: 'b_granero', colonia: 'b_colonia', baluarte: 'b_fuerte', caza: 'r_venado', clima: 'lv_m_frio', rio: 'lv_a_crecida', camino: 'lv_c_calzada', aeropuerto: 'u_caza', transgenica: 'r_maiz', renovable: 'b_central' };
+  /* pueblos sin retrato y técnicas sin lámina: otra del juego que los cuenta bien */
+  const SUPLE = { ita: 'cs_ita_6', egy: 'prj_karnak', inc: 'cs_inc_7', may: 'cs_may_3', mon: 'cs_mon_1', zul: 'cs_zul_2', lenguaje: 'cs_zul_0', balsas: 'cs_may_4', fisica_clasica: 'b_observatorio', electromagnetismo: 'b_central', antibioticos: 'u_medico' };
+  function lam(c, k) {                              // [dirección, clase]
+    if (c === 'uni') return HI('u_' + k) ? [HI('u_' + k), ''] : TIRA.has(k) ? ['arte/an_' + k + '.webp', 'tira'] : HI('u_' + (UNITS[k] || {}).base) ? [HI('u_' + UNITS[k].base), ''] : k === 'almirante' ? [HI('u_galeon'), ''] : k === 'francotirador' ? [HI('u_fusilero'), ''] : ['', ''];
+    if (c === 'edi') return [HI('b_' + k), ''];
+    if (c === 'rec') return RS.has(k) ? ['arte/rs_' + k + '.webp', 'obj'] : HI('r_' + k) ? [HI('r_' + k), ''] : ['arte/j_' + k + '.webp', 'obj'];
+    if (c === 'obr') return [HI('prj_' + k), ''];
+    if (c === 'civ') return [HI('com_' + k) || HI(SUPLE[k]), ''];
+    if (c === 'ter') return k === 'transgenica' ? ['arte/rs_maiz.webp', 'obj'] : [HI(TER[k]), ''];
+    if (c === 'tec') { const a = typeof TECH_ART !== 'undefined' && HI(TECH_ART[k]); if (a) return [a, '']; if (HI(SUPLE[k])) return [HI(SUPLE[k]), '']; const u = abre(k).find((x) => lam(x[0], x[1])[0]); return u ? lam(u[0], u[1]) : ['', '']; }
+    return ['', ''];
+  }
+  const cuadro = (c, k) => { const [u, cl] = lam(c, k); return `<span class="kp-lam ${cl}">${u ? cl === 'tira' ? `<b style="background-image:url(${u})"></b>` : `<img loading="lazy" src="${u}" alt="">` : `<em>${c === 'tec' ? ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][TECHS[k].era || 0] : '✦'}</em>`}</span>`; };
+  // ---------- listas ----------
+  const eraDe = (t) => (t && TECHS[t] ? TECHS[t].era || 0 : 0), oculto = (k) => /^pir_|^nave_expedicion$/.test(k);
+  const porEra = (ks, e) => { const g = eras().map((n) => [n, []]); ks.forEach((k) => g[e(k)][1].push(k)); return g.filter((x) => x[1].length); };
+  function lista(c) {
+    if (c === 'uni') return porEra(Object.keys(UNITS).filter((k) => !oculto(k)), (k) => eraDe(UNITS[k].tech));
+    if (c === 'edi') return porEra(Object.keys(BUILDINGS).filter((k) => !BUILDINGS[k].wonder), (k) => eraDe(BUILDINGS[k].tech));
+    if (c === 'tec') return porEra(Object.keys(TECHS), eraDe);
+    if (c === 'obr') return porEra(PRJ.map((p) => p.id), (k) => PRJ.find((p) => p.id === k).era);
+    if (c === 'rec') return ['lux', 'str', 'bon'].map((t) => [ui(t), RES_KEYS.filter((k) => RES[k].t === t)]);
+    if (c === 'civ') return [['', FACTIONS.map((f) => f.key).filter((k) => k !== 'neu')]];
+    return [['', Object.keys(PROPIOS.ter)]];
+  }
+  function abre(t) {
+    const r = []; for (const k in UNITS) if (UNITS[k].tech === t && !oculto(k)) r.push(['uni', k]);
+    for (const k in BUILDINGS) if (BUILDINGS[k].tech === t && !BUILDINGS[k].wonder) r.push(['edi', k]);
+    for (const k in IMPROV) if (IMPROV[k].tech === t && PROPIOS.ter[k]) r.push(['ter', k]);
+    for (const k in RES_TECH) if (RES_TECH[k] === t && RES[k]) r.push(['rec', k]);
+    for (const p of PRJ) if (p.tech === t) r.push(['obr', p.id]); return r;
+  }
+  // ---------- ficha ----------
+  const enPartida = () => !!(typeof G !== 'undefined' && G && G.started && G.human >= 0) && !$i('ini');
+  const chips = (t, a) => (a.length ? `<h4>${t}</h4><div class="kp-chips">${a.map(([c, k]) => `<button data-ir="${c}:${k}">${cuadro(c, k)}<span>${esc(nom(c, k))}</span></button>`).join('')}</div>` : '');
+  const cifras = (a) => `<dl class="kp-cif">${a.filter((x) => x[1] != null && x[1] !== '').map(([n, v]) => `<div><dd dir="ltr">${v}</dd><dt>${n}</dt></div>`).join('')}</dl>`;
+  const par = (s, c) => (s ? `<p${c ? ` class="${c}"` : ''}>${esc(s)}</p>` : '');
+  function ficha(c, k) {
+    const t = tx(c, k); let h = '', sub = '';
+    if (c === 'uni') {
+      const U = UNITS[k], r = ['settler', 'worker', 'envoy', 'leader', 'siege', 'mounted', 'antiMounted'].filter((x) => U[x]).map((x) => ui(x)); if (U.cargo) r.push(ui('cargo', U.cargo)); if (U.kind === 'civil') r.push(ui('civil'));
+      sub = U.kind === 'civil' ? '' : ui(U.kind);
+      h = cifras([[ui('cos'), U.cost], [ui('ata'), U.a], [ui('def'), U.d], [ui('mov'), Math.round(U.mp / 3)]]) + (r.length ? `<ul>${r.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '') + par(t[1], 'his') + chips(ui('req'), [].concat(U.tech && TECHS[U.tech] ? [['tec', U.tech]] : [], (U.res || []).map((x) => ['rec', x]), U.req && BUILDINGS[U.req] ? [['edi', U.req]] : []));
+    } else if (c === 'edi') {
+      const B = BUILDINGS[k]; h = cifras([[ui('cos'), B.cost], [ui('man'), B.upkeep || 0]]) + par(t[1]) + chips(ui('req'), [].concat(B.tech && TECHS[B.tech] ? [['tec', B.tech]] : [], B.reqB ? [['edi', B.reqB]] : [], (B.res || []).map((x) => ['rec', x])));
+    } else if (c === 'rec') {
+      const us = [].concat(Object.keys(UNITS).filter((u) => !oculto(u) && (UNITS[u].res || []).includes(k)).map((u) => ['uni', u]), Object.keys(BUILDINGS).filter((b) => (BUILDINGS[b].res || []).includes(k)).map((b) => ['edi', b]));
+      sub = ui(RES[k].t); if (enPartida()) try { h = cifras([[ui('hoy'), `${Math.round(resVal(k) * 1.6 * TURN_ECON)}<i class="ic ic-oro"></i>`], [ui('yac'), resWorldCount(k)]]); } catch (e) { }
+      h += chips(ui('req'), RES_TECH[k] && TECHS[RES_TECH[k]] ? [['tec', RES_TECH[k]]] : []) + chips(ui('par'), us);
+    } else if (c === 'tec') {
+      const T = TECHS[k]; sub = eras()[T.era || 0]; h = par(t[1]) + chips(ui('req'), (T.req || T.pre || []).map((x) => ['tec', x])) + chips(ui('des'), abre(k));
+    } else if (c === 'obr') {
+      const p = PRJ.find((x) => x.id === k), x = (typeof PRJ_FX2 !== 'undefined' && PRJ_FX2[k]) || {}, r = []; sub = ui(p.kind) + ' · ' + eras()[p.era];
+      if (!t[1]) { if (x.vision) r.push(ui('vision', x.vision)); if (x.shield) r.push(ui('shield', x.shield)); if (x.route) r.push(ui('route')); if (x.res) r.push(ui('reveal', x.res.map((y) => nom('rec', y)).join(', '))); if (x.free) r.push(ui('free', `${x.free[2]} × ${nom('uni', x.free[0])}`)); }
+      let g = []; try { g = Object.keys(CIV_GOALS).filter((y) => CIV_GOALS[y].includes(k)).map((y) => ['civ', y]); } catch (e) { }
+      h = par(t[2], 'his') + (t[1] || r.length ? `<h4>${ui('efe')}</h4>` : '') + par(t[1]) + (r.length ? `<ul>${r.map((y) => `<li>${esc(y)}</li>`).join('')}</ul>` : '') + chips(ui('req'), p.tech && TECHS[p.tech] ? [['tec', p.tech]] : []) + chips(ui('objde'), g);
+    } else if (c === 'civ') { let g = []; try { g = (CIV_GOALS[k] || []).map((x) => ['obr', x]); } catch (e) { } h = par(t[1]) + chips(ui('obj'), g); }
+    else { const I = IMPROV[k]; h = (I ? cifras([[ui('jor'), I.work]]) : '') + par(t[1]) + chips(ui('req'), I && I.tech && TECHS[I.tech] ? [['tec', I.tech]] : []); }
+    const v = c === 'ter' ? PROPIOS.ter[k][0] : c === 'civ' ? (FACTIONS.find((f) => f.key === k) || {}).name : juego()[c][k][0];
+    return `<div class="kp-gran">${cuadro(c, k)}</div><h3 class="kq-t">${esc(t[0])}</h3><p class="kp-sub">${[sub && esc(sub), v !== t[0] && L !== JUEGO || c === 'civ' && v !== t[0] ? `${ui('jue')}: <bdi>${esc(v)}</bdi>` : ''].filter(Boolean).join(' · ')}</p>${h}`;
+  }
+  // ---------- reglas ----------
+  const med = (u) => `<img src="${u}" alt="">`, I = 'img/', g = (k) => () => (HI(k) ? med(HI(k)) : ''), a = (u) => () => med(u);
+  const MER = 'arte/g_comercio.webp', GUE = I + 'd432e5cbfab0c2f0.webp', HAC = I + '3c3a695e6cc9bf66.webp', OBR = I + 'b5695f44a25cb1af.webp', CUL = 'arte/i_culto.webp', CIE = I + 'acea0bd4fa4d0f48.webp', DIP = 'arte/i_dip.webp', CIU = I + 'e54f6fb3cff0c74b.webp', PED = I + '11bbc5b5f7a2bdac.webp';
+  const PAG = {
+    com: ['lv_m_feria', 40, [g('b_colmado'), a(DIP), g('u_carabela'), a('arte/rs_especias.webp'), a(HAC), g('b_puerto'), g('u_pir_bergantin'), a('arte/rs_trigo.webp')]],
+    ciu: ['venecia', 50, [g('u_colono'), g('b_acueducto'), a(OBR), g('b_taller'), g('b_templo'), a(CIU), g('b_granero'), g('b_hospital')]],
+    gob: ['ev2_palacio_ala', 35, [a(HAC), g('b_banco'), a(CIE), a(CUL), a(CIU), a(PED), a(DIP), a(GUE)]],
+    bat: ['ev2_pavia', 40, [g('u_caballero'), g('u_piquero'), g('u_mosquetero'), g('u_jinete_arquero'), g('b_murallas'), a(GUE), g('u_canon'), g('b_cuartel')]],
+    mar: ['ev2_armada', 40, [g('u_trirreme'), g('u_vapor'), g('u_galeon'), g('u_nave_expedicion'), g('u_pir_bergantin'), a('arte/rs_ballenas.webp')]],
+    vic: ['lv_c_juegos', 40, [a(PED), a(HAC), a(OBR), g('prj_piramides'), a(CUL), a(CIU), a(CIE), g('prj_versalles')]] };
+  const reglas = (c) => { const P = PAG[c]; return `<div class="kp-ban"><img src="${HI(P[0])}" alt="" style="object-position:50% ${P[1]}%"><h3 class="kq-t">${esc(D().reg[c][0])}</h3>${c === 'vic' && typeof starsTotal === 'function' ? `<p dir="auto">★ ${starsTotal()} · ${ui('est')}</p>` : ''}</div><div class="kp-reg">${D().reg[c][1].map((r, i) => `<section><i>${P[2][i] ? P[2][i]() : ''}</i><div><h4>${esc(r[0])}</h4><p>${esc(r[1])}</p></div></section>`).join('')}</div>`; };
+  // ---------- pantalla ----------
+  let pag = 'com', sel = {}, abierta = false, busca = '';
+  const raiz = () => document.querySelector('#modal-box.kp .kq-r'), nPag = (c) => (D().reg[c] ? D().reg[c][0] : ui(c));
+  const carta = (c, k, on) => `<button data-${busca ? 'ir' : 'k'}="${busca ? c + ':' + k : k}"${on ? ' class="on" aria-current="true"' : ''}>${cuadro(c, k)}<span>${esc(nom(c, k))}</span></button>`;
+  const llano = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').toLowerCase();
+  function halla() {
+    const q = llano(busca).trim(), r = []; for (const c of CATAL) for (const [, ks] of lista(c)) for (const k of ks) if (llano(nom(c, k)).includes(q) || c !== 'ter' && llano(juego()[c][k][0]).includes(q)) r.push([c, k]);
+    const w = REGLAS.filter((c) => llano(D().reg[c][0]).includes(q) || D().reg[c][1].some((x) => llano(x[0]).includes(q)));
+    return `<div class="kp-cat solo"><div class="kp-lis">${w.length ? `<div class="kp-chips">${w.map((c) => `<button data-p="${c}"><span>${esc(nPag(c))}</span></button>`).join('')}</div>` : ''}${r.length ? `<div class="kp-rej">${r.slice(0, 80).map((x) => carta(x[0], x[1])).join('')}</div>` : w.length ? '' : `<p class="kp-nada">${ui('nada')}</p>`}</div></div>`;
+  }
+  function cuerpo() {
+    const m = raiz().querySelector('main'); m.dataset.p = busca ? 'busca' : pag;
+    if (busca) { m.innerHTML = halla(); return; }
+    if (PAG[pag]) { m.innerHTML = reglas(pag); return; }
+    if (pag === 'autor') { m.innerHTML = `<div class="kp-aut" dir="ltr" lang="${JUEGO}"><h3 class="kq-t">${ui('autor')}</h3>${PEDIA.find((p) => p[0] === 'autor')[2]()}</div>`; return; }
+    const ls = lista(pag); if (!sel[pag]) sel[pag] = ls[0][1][0];
+    m.innerHTML = `<div class="kp-cat"><div class="kp-lis" tabindex="-1"><h3 class="kq-t">${esc(ui(pag))}</h3>${ls.map(([n, ks]) => `${n ? `<h4>${esc(n)}</h4>` : ''}<div class="kp-rej">${ks.map((k) => carta(pag, k, k === sel[pag])).join('')}</div>`).join('')}</div><article class="kp-fic">${ficha(pag, sel[pag])}</article></div>`;
+    ve();
+  }
+  const ve = () => { const l = raiz().querySelector('.kp-lis'), o = l && l.querySelector('.on'); if (o) { const q = o.getBoundingClientRect(), z = l.getBoundingClientRect(); if (q.top < z.top || q.bottom > z.bottom) l.scrollTop += q.top - z.top - z.height / 3; } };
+  function lado() {
+    const r = raiz(), rtl = L === 'ar'; r.lang = L === 'zh' ? 'zh-Hans' : L; r.dir = rtl ? 'rtl' : 'ltr';
+    r.querySelector('h2').textContent = ui('t'); const b = r.querySelector('input'); b.placeholder = ui('bus'); b.setAttribute('aria-label', ui('bus'));
+    const f = (cs) => `<div>${cs.map((c) => `<button data-p="${c}"${c === pag && !busca ? ' class="on" aria-current="page"' : ''}>${esc(nPag(c))}</button>`).join('')}</div>`;
+    r.querySelector('.kq-nav').innerHTML = f(REGLAS) + f(CATAL);
+    r.querySelector('.kq-pie').innerHTML = `<button data-v="c">${ui('como')}</button><button data-p="autor"${pag === 'autor' ? ' class="on"' : ''}>${ui('autor')}</button>`;
+    r.querySelector('.kq-len').innerHTML = LENG.map(([k, n]) => `<button data-l="${k}" lang="${k === 'zh' ? 'zh-Hans' : k}"${k === L ? ' class="on" aria-current="true"' : ''}>${n}</button>`).join('');
+    r.querySelector('.kq-x').setAttribute('aria-label', ui('cer'));
+  }
+  const pinta = () => { if (raiz()) { lado(); cuerpo(); } };
+  let pide = 0;
+  function pon(l) { const n = ++pide; return carga(l).then(() => { if (n === pide) { L = l; pinta(); } }, (e) => { console.warn('[pedia] ' + l, e); if (n === pide) { L = JUEGO; pinta(); } }); }
+  function va(p, k) { const lm = raiz().querySelector('input'); busca = lm.value = ''; if (k) sel[p] = k; pag = p; sfx('click'); pinta(); }
+  function elige(k) {
+    sel[pag] = k; sfx('click'); const r = raiz(); r.querySelectorAll('.kp-rej .on').forEach((b) => { b.classList.remove('on'); b.removeAttribute('aria-current'); });
+    const b = r.querySelector(`.kp-rej [data-k="${k}"]`); if (b) { b.classList.add('on'); b.setAttribute('aria-current', 'true'); } const f = r.querySelector('.kp-fic'); f.innerHTML = ficha(pag, k); f.scrollTop = 0; ve();
+  }
+  const _sp = showPedia;
+  showPedia = function (s) {
+    if (movil()) return _sp.apply(this, arguments);
+    const k = VIEJAS[s] || s; if (k && (PAG[k] || CATAL.includes(k) || k === 'autor')) pag = k; busca = ''; DATOS.vivo = null;
+    showModal('<div class="kq-r"><aside><h2></h2><input type="search" maxlength="30" spellcheck="false" autocomplete="off"><nav class="kq-nav"></nav><div class="kq-aj"><div class="kq-pie"></div><div class="kq-len"></div></div></aside><main></main><button class="kq-x" id="m-close">✕</button></div>', () => {
+      const r = $i('mz').querySelector('.kq-r'); $i('m-close').onclick = () => { closeModal(); if (enPartida()) { refreshPanel(); UI.dirty = true; } };
+      r.querySelector('input').addEventListener('input', (e) => { busca = e.target.value.trim(); lado(); cuerpo(); });
+      r.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b || b.id === 'm-close') return; const d = b.dataset;
+        if (d.p) va(d.p); else if (d.k) elige(d.k); else if (d.ir) { const [c, k] = d.ir.split(':'); va(c, k); } else if (d.v === 'c') { closeModal(); showHelp(); }
+        else if (d.l) { __cjPon(d.l); sfx('click'); pon(d.l); }
+      });
+    }, true);
+    const b = $i('modal-box'); $i('modal').style.background = 'none'; b.classList.add('kq', 'kp'); document.body.classList.add('kq-on'); abierta = true; fitModal();
+    if (!DATOS[L]) L = JUEGO; const l = lengua(); if (DATOS[l]) { L = l; pinta(); } else pon(l);
+  };
+  const quita = () => { abierta = false; const b = $i('modal-box'); if (b) b.classList.remove('kp'); };
+  const _c = closeModal; closeModal = function () { if (abierta) quita(); return _c.apply(this, arguments); };
+  const _s = showModal; showModal = function () { if (abierta) quita(); return _s.apply(this, arguments); };
+  addEventListener('keydown', (e) => {
+    if (!abierta || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key, en = document.activeElement, esc1 = en && en.tagName === 'INPUT';
+    e.stopImmediatePropagation(); if (k === 'Escape') { e.preventDefault(); if (busca) { va(pag); } else $i('m-close').click(); return; }
+    if (esc1 || k === 'Tab' || k === 'Enter' || k === ' ' || !/^Arrow/.test(k) || busca) return; e.preventDefault();
+    const d = (k === 'ArrowDown' ? 1 : k === 'ArrowUp' ? -1 : (k === 'ArrowRight' ? 1 : -1) * (L === 'ar' ? -1 : 1));
+    if (CATAL.includes(pag)) { const ks = lista(pag).flatMap((x) => x[1]), i = ks.indexOf(sel[pag]) + d; if (ks[i]) elige(ks[i]); } else { const i = REGLAS.indexOf(pag) + d; if (REGLAS[i]) va(REGLAS[i]); }
+  }, true);
+  window.__pedia = { vivo, REGLAS, CATAL, lista: (c) => lista(c), pon, tx, ve: (p, k) => va(p, k) };
+  // ---------- estilo (sobre el de «Cómo se juega») ----------
+  const css = document.createElement('style');
+  css.textContent = `
+  .kp .kq-r{grid-template-columns:clamp(348px,26vw,470px) minmax(0,1fr)}.kp .kq-r aside{padding-top:clamp(12px,3.200vh,40px)}#modal-box.kp h2{margin-bottom:clamp(6px,1.600vh,18px)!important}
+  #modal-box.kp input{box-sizing:border-box;width:100%;height:44px;margin:0 0 clamp(6px,1.800vh,20px);padding:0 14px;font:400 17px/1.300 var(--l);color:#f3e4c4;background:#00110c;border:1px solid #8f7b45;border-radius:3px;flex:none}#modal-box.kp input::placeholder{color:#a99d7d}#modal-box.kp input:focus{outline:2px solid #f3d88f;outline-offset:1px}
+  .kp .kq-nav{flex-direction:row;gap:14px;align-items:flex-start}.kp .kq-nav::before{display:none}.kp .kq-nav>div{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column}.kp .kq-nav>div::before{content:"";position:absolute;inset-inline-start:8px;top:22px;bottom:22px;width:2px;background:#e0281f}
+  #modal-box.kp .kq-nav button{font-size:clamp(16px,1.200vw,21px);line-height:1.150;padding:3px 0;padding-inline-start:26px;min-height:max(44px,min(5.800vh,56px));overflow-wrap:anywhere;hyphens:auto}#modal-box.kp .kq-pie .on{color:#fff1cd;text-decoration:underline 2px #e0281f;text-underline-offset:7px}
+  .kp main{height:100%}.kp h4{font:400 clamp(17px,1.200vw,21px)/1.250 var(--l)!important;letter-spacing:0!important;text-transform:none!important;font-variant:normal!important;color:#f3d88f!important;margin:0 0 4px!important;padding:0!important;border:0!important;text-align:start}#modal-box.kp h4::before,#modal-box.kp h4::after{display:none!important}
+  .kp-ban{position:relative;flex:1 1 0;min-height:74px;overflow:hidden;background:#00110c}.kp-ban img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:kqE .4s}.kp-ban::after{content:"";position:absolute;inset:0;background:linear-gradient(#07130f33 30%,#07130f)}.kp-ban .kq-t,.kp-ban p{position:absolute;z-index:1;bottom:4px;inset-inline-start:clamp(24px,3vw,60px);margin:0!important}.kp-ban p{inset-inline-start:auto;inset-inline-end:clamp(24px,3vw,60px);color:#f3d88f;font-size:18px;text-shadow:0 1px 6px #000}
+  .kp-reg{flex:none;max-height:calc(100% - 74px);box-sizing:border-box;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2.200vh,28px) clamp(24px,3vw,56px);padding:clamp(8px,1.800vh,22px) clamp(24px,3vw,60px) clamp(10px,2.600vh,34px);scrollbar-width:thin;scrollbar-color:#5b4f30 transparent}
+  .kp-reg section{display:flex;gap:14px;align-items:flex-start}.kp-reg i{flex:none;width:clamp(44px,3.600vw,64px);aspect-ratio:1;border-radius:50%;overflow:hidden;background:#00110c;box-shadow:0 0 0 1px #8f7b45}.kp-reg i img{width:100%;height:100%;object-fit:cover;display:block}.kp-reg p{margin:0;font-size:clamp(15.500px,1.130vw,20px);line-height:1.380;color:#efe2c0;text-wrap:pretty}
+  .kp-cat{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,31vw,520px)}.kp-cat.solo{grid-template-columns:1fr;padding-inline-end:70px}.kp-lis,.kp-fic,.kp-aut{overflow:auto;min-height:0;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#5b4f30 transparent}
+  .kp-lis{padding:clamp(14px,3vh,38px) clamp(16px,1.800vw,34px) 30px;outline:0}.kp-lis h4{margin:0 0 8px!important}.kp-rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(112px,8.400vw,160px),1fr));gap:12px;margin:0 0 22px}
+  #modal-box.kp .kp-rej button{display:flex;flex-direction:column;padding:0;background:#0d1a15;border:1px solid #8f7b4588;border-radius:3px;overflow:hidden;color:#e6d9b6;transition:border-color .15s,color .15s}#modal-box.kp .kp-rej button:hover{border-color:#f3d88f;color:#fff1cd}#modal-box.kp .kp-rej .on{border-color:#ffe9b0;color:#fff1cd;box-shadow:0 0 0 2px #e0281f}
+  .kp-rej button>span:last-child{flex:1;display:grid;place-items:center;width:100%;box-sizing:border-box;padding:6px 5px 7px;font-size:clamp(14px,1vw,17px);line-height:1.180;text-align:center;overflow-wrap:anywhere;hyphens:auto}
+  .kp-lam{display:block;position:relative;width:100%;aspect-ratio:1.250;background:radial-gradient(circle at 50% 40%,#23372c,#0a1712);overflow:hidden}.kp-lam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%;display:block}.kp-lam.obj img{object-fit:contain;padding:9%;box-sizing:border-box}.kp-lam.tira b{position:absolute;left:50%;top:50%;height:92%;aspect-ratio:1;transform:translate(-50%,-50%);background-size:800% 100%;background-repeat:no-repeat}.kp-lam em{position:absolute;inset:0;display:grid;place-items:center;font:400 30px/1 Georgia,serif;color:#a98f4f}
+  .kp-fic{border-inline-start:1px solid #8f7b45;padding:0 clamp(18px,1.700vw,32px) 26px;background:#0a1712}.kp-gran{margin:0 calc(-1*clamp(18px,1.700vw,32px)) 14px}.kp-gran .kp-lam{aspect-ratio:auto;height:clamp(170px,36vh,420px)}.kp-gran .kp-lam em{font-size:64px}
+  #modal-box.kp .kp-fic .kq-t{margin:0 0 2px!important;font-size:clamp(23px,1.800vw,34px)!important}.kp-fic p,.kp-fic li{font-size:clamp(16px,1.130vw,20px);line-height:1.420;color:#efe2c0;margin:0 0 12px;text-wrap:pretty}.kp-fic p.kp-sub{color:#c9bb95;font-size:clamp(14.500px,1vw,18px);margin-bottom:14px}.kp-fic p.his{color:#d8caa2;font-style:italic}.kp-fic:is(:lang(zh),:lang(ar)) p.his{font-style:normal}#modal-box.kp .kp-fic ul{list-style:none;margin:0 0 12px;padding:0}.kp-fic li{margin:0 0 4px;padding-inline-start:16px;position:relative}.kp-fic li::before{content:"";position:absolute;inset-inline-start:0;top:.6em;width:7px;height:7px;border-radius:50%;background:#e0281f}
+  .kp-cif{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0 0 14px}.kp-cif dd{margin:0;font-size:clamp(23px,1.700vw,32px);line-height:1.100;color:#fff1cd;text-align:start}.kp-cif dt{font-size:14px;line-height:1.300;color:#c9bb95}.kp-cif .ic{margin-inline-start:4px}
+  .kp-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}#modal-box.kp .kp-chips button{display:flex;align-items:center;gap:9px;min-height:44px;min-width:44px;padding:0;padding-inline-end:12px;background:#12231c;border:1px solid #8f7b4588;border-radius:3px;overflow:hidden;font-size:15.500px;line-height:1.200;color:#f3e4c4;text-align:start}#modal-box.kp .kp-chips button:hover{border-color:#f3d88f;color:#fff1cd}.kp-chips .kp-lam{width:46px;height:44px;aspect-ratio:auto;flex:none}.kp-chips .kp-lam em{font-size:16px}.kp-chips button>span:only-child{padding-inline-start:12px}
+  .kp-nada{font-size:19px;color:#c9bb95;margin:30px 0}.kp-aut{padding:clamp(18px,4vh,50px) clamp(70px,5vw,100px) 40px clamp(24px,3vw,60px);font-size:17px;line-height:1.500}.kp-aut a{color:#f3d88f}
+  .kp:not(:has(.kp-ban)) .kq-x{background:#07130fd8!important}@media (prefers-reduced-motion:reduce){.kp-ban img{animation:none}}`;
+  document.head.appendChild(css);
+})();
+/* [/pedia] */
