@@ -13,8 +13,12 @@ self.addEventListener('fetch', e => {
   if (u.origin !== location.origin || !u.pathname.startsWith(SCOPE)) return;
   const key = decodeURIComponent(u.pathname.slice(SCOPE.length)), it = IDX[key];
   if (it) e.respondWith(serve(key, it, e.request));
-  else if (MOVED[key]) e.respondWith(fetch(new URL('arte/arte' + MOVED[key] + '/' + key.slice(5), self.registration.scope).href).catch(() => fetch(e.request)));
+  else if (MOVED[key]) e.respondWith(turno(() => fetch(new URL('arte/arte' + MOVED[key] + '/' + key.slice(5), self.registration.scope).href)).catch(() => fetch(e.request)));
 });
+/* [carga] de 6 en 6, la última pedida primero */
+const espera = []; let vivas = 0;
+function sigue() { while (vivas < 6 && espera.length) espera.pop()(); }
+function turno(f) { return new Promise((ok, no) => { espera.push(() => { vivas++; f().then(ok, no).finally(() => { vivas--; sigue(); }); }); sigue(); }); }
 const pending = {};
 async function blobFor(key, it) {
   const url = new URL(key, self.registration.scope).href, c = await caches.open(V);
@@ -25,10 +29,12 @@ async function blobFor(key, it) {
     let b;
     for (let tries = 0; ; tries++) {
       try {
-        const r = await fetch(pack, { headers: { Range: `bytes=${off}-${off + len - 1}` } });
-        if (r.status === 206) b = await r.blob();
-        else if (r.ok) b = (await r.blob()).slice(off, off + len);
-        else throw new Error('HTTP ' + r.status);
+        b = await turno(async () => {
+          const r = await fetch(pack, { headers: { Range: `bytes=${off}-${off + len - 1}` } });
+          if (r.status === 206) return r.blob();
+          if (r.ok) return (await r.blob()).slice(off, off + len);
+          throw new Error('HTTP ' + r.status);
+        });
         if (b.size !== len) throw new Error('tamaño ' + b.size);
         break;
       } catch (err) { if (tries >= 2) { delete pending[key]; throw err; } await new Promise(r => setTimeout(r, 400 * (tries + 1))); }

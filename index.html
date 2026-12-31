@@ -578,23 +578,78 @@ addEventListener('pointerdown',un,{once:true,capture:true}); addEventListener('k
 })();
 </script>
 
-<div id="imp-load" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000f08;color:#f3e4c4;font:28px Georgia,serif;letter-spacing:.2em"><img src="arte/icono_causa_mundi.webp?v=24l70" alt="" width="96" height="96">CAUSA MUNDI<small style="font-size:14px;letter-spacing:.05em;color:#aeb9c7" id="imp-load-t">Cargando…</small></div>
+<style>
+#imp-load{position:fixed;inset:0;z-index:99999;background:#000f08;color:#f3e4c4;font-family:Georgia,'Times New Roman',serif;transition:opacity .6s}
+#imp-load.fuera{opacity:0;pointer-events:none}
+#il-marca{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:28px;letter-spacing:.2em;transition:opacity .6s}
+#il-obra{position:absolute;inset:4vh 5vw 88px;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;transition:opacity .8s}
+#il-obra.ve{opacity:1}#imp-load.con-obra #il-marca{opacity:0}
+#il-obra img{display:block;max-width:min(100%,880px);max-height:60vh;min-height:0;object-fit:contain}
+#il-obra figcaption{max-width:660px;text-align:center}
+#il-pie{margin-top:12px;font-size:14px;color:#a99f8a}#il-dato{margin-top:18px;font-size:20px;line-height:1.45;text-wrap:balance}
+#il-hilo{position:absolute;left:50%;bottom:56px;width:190px;height:2px;margin-left:-95px;overflow:hidden}
+#il-hilo i{display:block;height:100%;background:#e0281f;transform-origin:0 50%;animation:ilHilo 1.5s ease-in-out infinite alternate}
+@keyframes ilHilo{from{transform:scaleX(.08)}}
+#imp-load-t{position:absolute;left:0;right:0;bottom:26px;padding:0 20px;text-align:center;font-size:14px;color:#aeb9c7}
+#imp-load.aviso #il-hilo{display:none}#imp-load.aviso #imp-load-t{font-size:18px;color:#f3e4c4;bottom:40px}
+@media (prefers-reduced-motion:reduce){#il-hilo i{animation:none}#imp-load,#imp-load *{transition:none}}
+</style>
+<div id="imp-load"><div id="il-marca"><img src="arte/icono_causa_mundi.webp?v=24l70" alt="" width="96" height="96">CAUSA MUNDI</div><figure id="il-obra"><img alt=""><figcaption><div id="il-pie"><i></i><span></span></div><div id="il-dato"></div></figcaption></figure><div id="il-hilo"><i></i></div><small id="imp-load-t">Cargando…</small></div>
 <script>
 (function () {
-  var V = '24l77', SW = navigator.serviceWorker, started = false, LANG = 'es';
+  var V = '24l79', SW = navigator.serviceWorker, started = false, LANG = 'es';
   try { var q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'es') localStorage.setItem('imp.lang', q); LANG = localStorage.getItem('imp.lang') || ((navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { LANG = (navigator.language || 'es').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'; }
   var EN = LANG === 'en';
   if (EN) { document.documentElement.lang = 'en'; document.title = 'Causa Mundi · Chronicles of Humanity'; }
   var TX = EN ? ['Loading…', 'The game could not be loaded. Reload the page.', 'This browser cannot load the game. Use an up-to-date Chrome, Edge, Firefox or Safari, outside private mode.', 'The game could not be prepared: ', 'This is taking longer than usual. Reload the page.']
               : ['Cargando…', 'No se pudo cargar el juego. Recarga la página.', 'Este navegador no puede cargar el juego. Usa Chrome, Edge, Firefox o Safari actualizados, fuera del modo privado.', 'No se pudo preparar el juego: ', 'Está tardando más de lo normal. Recarga la página.'];
-  function msg(t) { var e = document.getElementById('imp-load-t'); if (e) e.textContent = t; }
+  function msg(t) { var e = document.getElementById('imp-load-t'); if (e) { e.textContent = t; e.parentNode.classList.toggle('aviso', t !== TX[0]); } }
   msg(TX[0]);
+  /* [carga] Un cuadro y un dato de historia mientras llega el juego (idea de un jugador, 28-dic). Solo sale si la espera pasa de 0,7 s. */
+  var OBRAS = [["nebamun","Nebamun cazando en las marismas","Nebamun Hunting in the Marshes","tumba de Nebamun, Tebas","tomb of Nebamun, Thebes","hacia 1350 a. C.","c. 1350 BC","Nebamun contaba el grano de un templo egipcio. Para su tumba no pidió cuentas, sino una mañana de caza con su familia y su gato.","Nebamun counted the grain of an Egyptian temple. For his tomb he asked for no accounts, but for a morning out hunting with his family and his cat."],
+    ["atenas","La escuela de Atenas","The School of Athens","Rafael","Raphael","1509-1511","1509–1511","En el centro, Platón señala al cielo y Aristóteles extiende la mano hacia la tierra: dos maneras de buscar la verdad que aún discutimos.","At the centre, Plato points to the sky and Aristotle reaches out towards the earth: two ways of seeking truth that we still argue about."],
+    ["qingming","El río durante el festival Qingming (detalle)","Along the River During the Qingming Festival (detail)","Zhang Zeduan","Zhang Zeduan","siglo XII","12th century","La China de los Song ya pagaba con billetes de papel. En Europa los primeros llegaron en 1661, en Suecia.","Song China was already paying with paper money. Europe’s first banknotes came in 1661, in Sweden."],
+    ["mansa","Mansa Musa, Atlas catalán (detalle)","Mansa Musa, Catalan Atlas (detail)","atribuido a Abraham Cresques","attributed to Abraham Cresques","1375","1375","El rey de Malí fue a La Meca en 1324 y repartió tanto oro en El Cairo que allí el oro perdió valor durante años.","The king of Mali went to Mecca in 1324 and gave away so much gold in Cairo that gold there lost value for years."],
+    ["cantino","Planisferio de Cantino","Cantino Planisphere","autor portugués desconocido","unknown Portuguese artist","1502","1502","Portugal guardaba sus mapas en secreto. Este lo sacó de Lisboa Alberto Cantino, agente del duque de Ferrara, por doce ducados de oro.","Portugal kept its maps secret. This one was smuggled out of Lisbon by Alberto Cantino, agent of the Duke of Ferrara, for twelve gold ducats."],
+    ["tenoch","Tenochtitlan y el golfo de México","Tenochtitlan and the Gulf of Mexico","cartas de Hernán Cortés","letters of Hernán Cortés","1524","1524","La capital mexica se alzaba sobre un lago, unida a tierra por calzadas. Así la vieron por primera vez los lectores europeos, tres años después de su caída.","The Mexica capital stood on a lake, joined to the shore by causeways. This is how European readers first saw it, three years after its fall."],
+    ["segadores","Los cosechadores","The Harvesters","Pieter Bruegel el Viejo","Pieter Bruegel the Elder","1565","1565","Durante casi toda la historia, la mayoría de la gente ha trabajado la tierra. De una cosecha como esta dependía pasar el invierno.","For most of history, most people have worked the land. Getting through the winter depended on a harvest like this one."],
+    ["taqi","El observatorio de Taqi al-Din en Estambul","Taqi al-Din’s Observatory in Istanbul","Ala ad-Din Mansur-Shirazi","Ala ad-Din Mansur-Shirazi","hacia 1574-1595","c. 1574–1595","Era uno de los mejores observatorios de su tiempo. El sultán lo mandó derribar en 1580, a los pocos años de abrirse.","It was one of the finest observatories of its day. The sultan had it torn down in 1580, only a few years after it opened."],
+    ["geografo","El geógrafo","The Geographer","Johannes Vermeer","Johannes Vermeer","1669","1669","Su bata es de estilo japonés. Los holandeses las conocieron comerciando en Nagasaki, y en su país se pusieron de moda entre los sabios.","His robe is in the Japanese style. The Dutch came to know them trading at Nagasaki, and back home they became the fashion among scholars."],
+    ["coalbrookdale","Coalbrookdale de noche","Coalbrookdale by Night","Philip James de Loutherbourg","Philip James de Loutherbourg","1801","1801","En este valle inglés, en 1709, Abraham Darby fundió hierro con coque en lugar de carbón vegetal. De hornos como estos salió la era industrial.","In this English valley, in 1709, Abraham Darby smelted iron with coke instead of charcoal. The industrial age came out of furnaces like these."],
+    ["ola","La gran ola de Kanagawa","The Great Wave off Kanagawa","Katsushika Hokusai","Katsushika Hokusai","hacia 1830-1832","c. 1830–1832","El azul de la ola es azul de Prusia: se inventó en Berlín hacia 1705 y llegó a Japón a través del comercio.","The blue of the wave is Prussian blue: invented in Berlin around 1705, it reached Japan through trade."],
+    ["tren","Lluvia, vapor y velocidad","Rain, Steam and Speed","J. M. W. Turner","J. M. W. Turner","1844","1844","Cada ciudad inglesa tenía su propia hora. Esta línea de tren, la Great Western, puso todos sus horarios con la de Londres en 1840.","Every English town kept its own time. This railway, the Great Western, set all its timetables to London time in 1840."]];
+  var L = document.getElementById('imp-load'), F = document.getElementById('il-obra'), fin = false, visto = 0, pasa = 0;
+  function obra() {
+    if (fin) return;
+    var n = Math.floor(Math.random() * 12); try { var a = localStorage.getItem('imp.carga'); if (a !== null) n = (+a + 5) % 12 || 0; localStorage.setItem('imp.carga', n); } catch (e) { }
+    var o = OBRAS[n], im = new Image();
+    im.onload = function () {
+      if (fin) return; F.className = '';
+      setTimeout(function () {
+        if (fin) return; var q = F.querySelectorAll('img,#il-pie i,#il-pie span,#il-dato'), k = EN ? 1 : 0;
+        q[0].src = im.src; q[0].alt = q[1].textContent = o[1 + k]; q[2].textContent = ' · ' + o[3 + k] + ' · ' + o[5 + k]; q[3].textContent = o[7 + k];
+        L.classList.add('con-obra'); F.className = 've'; visto = visto || Date.now(); pasa = setTimeout(obra, 12000);
+      }, visto ? 800 : 0);
+    };
+    im.src = 'arte/carga_' + o[0] + '.webp?v=' + V;
+  }
+  setTimeout(function () { if (document.readyState === 'complete') obra(); else window.addEventListener('load', obra); }, 700);
+  // se va cuando la portada ya está pintada; un cuadro recién puesto se queda al menos 1,5 s para que no parpadee
+  function quita() {
+    var t0 = Date.now(), c = document.querySelector('#cover .cv-logo');
+    function ya() { if (fin) return; var r = visto ? 1500 - (Date.now() - visto) : 0; if (r > 0) { setTimeout(ya, r); return; } fin = true; clearTimeout(pasa); L.classList.add('fuera'); setTimeout(function () { L.remove(); }, 650); }
+    (function mira() { if (!c || (c.complete && c.naturalWidth) || Date.now() - t0 > 4000) requestAnimationFrame(function () { setTimeout(ya, 0); }); else setTimeout(mira, 50); })();
+  }
+  /* [/carga] */
   function go() {
-    if (started) return; started = true;
+    if (started) return;
+    if (document.readyState !== 'complete') { if (!go.w) { go.w = 1; window.addEventListener('load', function () { setTimeout(go, 0); }); } return; }
+    started = true;
     var s = document.createElement('script'); s.src = (EN ? 'juego-en.js' : 'juego.js') + '?v=' + V;
-    s.onload = function () { var l = document.getElementById('imp-load'); if (l) l.remove(); if (document.readyState === 'complete') window.dispatchEvent(new Event('load')); };
+    s.onload = function () { window.dispatchEvent(new Event('load')); quita(); };
     s.onerror = function () { if (EN && !go.fb) { go.fb = 1; started = false; EN = false; try { localStorage.setItem('imp.lang', 'es'); } catch (e) { } document.documentElement.lang = 'es'; s.remove(); go(); return; } msg(TX[1]); };
     document.body.appendChild(s);
+    go.i = ['logo_causa_mundi_' + (EN ? 'en' : 'es') + '.webp?v=24l70', 'ini_tierra.webp', 'ini_mar.webp'].map(function (n) { var i = new Image(); i.src = 'arte/' + n; return i; });   // la portada y el mapa de inicio, antes que las demás láminas
   }
   if (!SW) { msg(TX[2]); return; }
   function ok() { var c = SW.controller; return !!c && c.scriptURL.indexOf('sw.js?v=' + V) >= 0; }
