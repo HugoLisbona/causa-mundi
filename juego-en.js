@@ -11551,9 +11551,9 @@ function setupInput() {
         if (window.__campoFijo && __campoFijo(1)) { if (UI.drag && UI.drag.moved) return; UI.hover = inB(x, y) ? { x, y } : null; window.__BB.sig = ''; } else if (window.__llano && __llano.senala(x, y)) { if (UI.drag && UI.drag.moved) return; } else { UI.hover = inB(x, y) ? { x, y } : null; UI.dirty = true; }   /* [fluidez] */
         if (UI.hover) {
           const i = gi(x, y);
-          if (!isExplored(i)) setStatus("Unexplored territory");
-          else { const city = G.cmap.get(i); const lon = xToLon(x), lat = yToLat(y);
-            setStatus(`${terrainInfo(i)} · ${Math.abs(lat).toFixed(0)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(0)}°${lon >= 0 ? 'E' : 'W'}${city ? ' · ' + city.name : ''}${typeof attackPreview === 'function' ? attackPreview(x, y) : ''}`); }
+          if (!isExplored(i) && !(window.__vc81Tapa && __vc81Tapa(i))) setStatus("Unexplored territory");
+          else { const city = window.__vc81Tapa && __vc81Tapa(i) ? null : G.cmap.get(i); const lon = xToLon(x), lat = yToLat(y);
+            setStatus(`${(window.__vc81Txt || terrainInfo)(i)} · ${Math.abs(lat).toFixed(0)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(0)}°${lon >= 0 ? 'E' : 'W'}${city ? ' · ' + city.name : ''}${typeof attackPreview === 'function' ? attackPreview(x, y) : ''}`); }
         }
       }
     }
@@ -20139,7 +20139,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l80";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l81";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -44835,6 +44835,7 @@ try { (function () {
       // y no más de dos en carrera por la misma
       if (!isH(f)) { let n = 0; for (const g in (G.aiExp || {})) if (G.aiExp[g] && G.aiExp[g].id === p.id) n++; if (n >= 2) return null; } }
     if (!prjTechOK(f, p)) falta.tech = TECHS[p.tech] ? TECHS[p.tech].n : p.tech;
+    if (isH(f) && p.kind === 'S' && prjOceanic(p) && !G.cities.some((c) => c.owner === f && !c.dead && c.bld && c.bld.observatorio)) falta.obs = tz('un Observatorio en una de tus ciudades', 'an Observatory in one of your cities');   // [detalles81]
     { const y0 = YR[p.id], yf = FIN[p.id]; let gate = y0 != null ? y0 - LEAD(y0) : null; if (yf != null) gate = Math.max(gate == null ? -1e9 : gate, yf - FINM(yf) + 3); const yS = y0 != null ? Math.max(y0, gate) : gate; if (gate != null && turnYear(G.turn) < gate) falta.fecha = tz(`su tiempo aún no ha llegado (hacia ${yS < 0 ? -yS + ' a. C.' : yS})`, `its time has not come yet (around ${yS < 0 ? -yS + ' BC' : yS})`); }
     try { const pm = window.prjMissing && window.prjMissing(p.id); if (pm) falta.antes = (PRJ_BY[pm] || {}).n || pm; } catch (e) { }
     let v = motScore(f, mot, city); if (p.id === 'capitolio' && FACTIONS[f].key === 'usa') v = Math.max(v, NEED[mot]); if (v < NEED[mot]) falta[mot] = why(f, mot, v);
@@ -44901,7 +44902,7 @@ try { (function () {
       const o = optPRJ(f, p); if (!o) { window.czStart.err = tz('Esta obra ya no está disponible para ti.', 'This work is no longer available to you.'); return false; }
       const soloOro = !o.listo && opt.dry && !isH(f) && Object.keys(o.falta).every((k) => k === 'oro');   // en sequía, a quien tiene motivo y solo le falta oro le basta con empezar: lo pagará con la obra
       if (soloOro) o.coste = Math.max(0, Math.min(o.coste, Math.floor(G.fac[f].gold)));
-      if (!o.listo && !soloOro) { const fl = o.falta; window.czStart.err = (fl.fe || fl.comercio || fl.poder || fl.salud ? tz('Aún no hay motivo en tu reino: ', 'There is no reason for it yet in your realm: ') + (fl.fe || fl.comercio || fl.poder || fl.salud) + '. ' : '') + [fl.fecha && fl.fecha.charAt(0).toUpperCase() + fl.fecha.slice(1), fl.ciudad && tz('Falta ', 'Missing ') + fl.ciudad, fl.tech && tz('Requiere ', 'Requires ') + fl.tech, fl.antes && tz('Antes hay que completar ', 'First complete ') + fl.antes, fl.oro && tz(`Faltan ${fl.oro} de oro`, `${fl.oro} gold short`)].filter(Boolean).join('. '); return false; }
+      if (!o.listo && !soloOro) { const fl = o.falta; window.czStart.err = (fl.fe || fl.comercio || fl.poder || fl.salud ? tz('Aún no hay motivo en tu reino: ', 'There is no reason for it yet in your realm: ') + (fl.fe || fl.comercio || fl.poder || fl.salud) + '. ' : '') + [fl.fecha && fl.fecha.charAt(0).toUpperCase() + fl.fecha.slice(1), fl.ciudad && tz('Falta ', 'Missing ') + fl.ciudad, fl.tech && tz('Requiere ', 'Requires ') + fl.tech, fl.antes && tz('Antes hay que completar ', 'First complete ') + fl.antes, fl.obs && tz('Falta ', 'Missing ') + fl.obs, fl.oro && tz(`Faltan ${fl.oro} de oro`, `${fl.oro} gold short`)].filter(Boolean).join('. '); return false; }
       if (isH(f)) { inside++; let r; try { r = _ps(f, id); } finally { inside--; } if (r) { window.czStart.err = r; return false; } record(f, o); return true; }
       // IA: expediciones con avance abstracto (como hacía la IA), obras con avance propio
       const fs = G.fac[f];
@@ -44941,7 +44942,7 @@ try { (function () {
         for (const p of PRJ) { if (prjState(p.id).st !== 'open') continue; const tag = h.includes(`★ ${p.n}</b>`) ? `★ ${p.n}</b>` : `<b>${p.n}</b>`, i = h.indexOf(tag); if (i < 0) continue;
           const o = optPRJ(f, p), m = MOT[p.id]; let line;
           if (!o) line = tz(`Motivo: ${MNAME[m]} · fuera de tu alcance o de su época`, `Reason: ${MNAME[m]} · out of your reach or past its age`);
-          else { const fm = o.falta.fe || o.falta.comercio || o.falta.poder || o.falta.salud; line = o.falta.fecha && !'WCB'.includes(p.kind) ? o.falta.fecha : Object.keys(o.falta).length && 'WCB'.includes(p.kind) ? METAS.faltaObra(p.id, o) : fm ? tz('Aún no hay motivo: ', 'No reason yet: ') + fm : tz(`Motivo: ${MNAME[m]} ${o.pct} % ✓`, `Reason: ${MNAME[m]} ${o.pct}% ✓`); }
+          else { const fm = o.falta.fe || o.falta.comercio || o.falta.poder || o.falta.salud; line = o.falta.fecha && !'WCB'.includes(p.kind) ? o.falta.fecha : o.falta.obs ? tz('falta ', 'needs ') + o.falta.obs : Object.keys(o.falta).length && 'WCB'.includes(p.kind) ? METAS.faltaObra(p.id, o) : fm ? tz('Aún no hay motivo: ', 'No reason yet: ') + fm : tz(`Motivo: ${MNAME[m]} ${o.pct} % ✓`, `Reason: ${MNAME[m]} ${o.pct}% ✓`); }
           h = h.slice(0, i + tag.length) + `<div class="czm-mot ${o && !(o.falta.fe || o.falta.comercio || o.falta.poder || o.falta.salud) ? 'ok' : ''}">${esc(line)}</div>` + h.slice(i + tag.length); }
       } catch (e) { }
       return h;
@@ -45397,7 +45398,7 @@ try { (function () {
   function faltaTxt(fl) {
     const k = Object.keys(fl)[0], v = fl[k];
     if (k === 'oro') return tz(`tu ${'pueblo'} la pide · faltan ${v} de oro`, `your people call for it · ${v} gold short`);
-    if (k === 'tech') return tz('requiere ', 'requires ') + v; if (k === 'antes') return tz('antes: ', 'first: ') + v; if (k === 'ciudad') return tz('falta ', 'missing ') + v; if (k === 'fecha') return v;
+    if (k === 'tech') return tz('requiere ', 'requires ') + v; if (k === 'antes') return tz('antes: ', 'first: ') + v; if (k === 'ciudad' || k === 'obs') return tz('falta ', 'missing ') + v; if (k === 'fecha') return v;
     return tz('aún no hay motivo: ', 'no reason yet: ') + v;
   }
   function hudLines() {
@@ -58497,7 +58498,21 @@ window.__rp78Fr = function (f) {
   window.__vc80Mapa = (S) => { if (!G.vc) return; let n = 0; for (const c of G.cities) { const i = gi(c.x, c.y); if (S[i] && G.vc[c.id] !== 1) { G.vc[c.id] = 1; n = 1; } } if (n) cambia(1); };   // mapas que comparte otro pueblo
   const _uv = updateVisibility; updateVisibility = function () { const r = _uv.apply(this, arguments); try { mira(); } catch (e) { console.error('[vistas80]', e); } return r; };
   const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { if (G && (G.startEra | 0) === 0) mira(true); } catch (e) { console.error('[vistas80] inicio', e); } return r; };
-  const _ie = isExplored; isExplored = function (i) { if (!_ie(i)) return false; if (G.human < 0 || !G.vc) return true; const c = G.cmap.get(i); return !c || sabe(c); };
+  // [detalles81] la casilla señalada o elegida: si tiene una ciudad por ver, se lee como tierra sin ciudad ni dueño
+  let abre = -1;
+  window.__vc81Tapa = (i) => { const c = G && G.vc && G.human >= 0 && G.cmap.get(i); return !!c && !sabe(c) && G.explored[i] === 1; };
+  const como = (q, fn) => {
+    if (!G || !G.vc || !(G.human >= 0) || !q || !inB(nrmX(q.x), q.y) || abre >= 0) return fn();
+    const i = gi(nrmX(q.x), q.y), t = __vc81Tapa(i), C = G.cmap, c = t && C.get(i), O = G.tileOwner, o = O ? O[i] : -1, m = o >= 0 && __vc80Due()[i] !== o;
+    if (!t && !m) return fn();
+    const r = t && G.road ? G.road[i] : 0;   // toda ciudad lleva camino: tampoco se dice
+    if (t) { abre = i; C.set(i, undefined); if (r) G.road[i] = 0; } if (m) O[i] = -1;
+    try { return fn(); } finally { if (t) { abre = -1; C.set(i, c); if (r) G.road[i] = r; } if (m) O[i] = o; }
+  };
+  window.__vc81Txt = (i) => como({ x: i % MAP_W, y: Math.floor(i / MAP_W) }, () => terrainInfo(i));
+  const _rp81 = refreshPanel; refreshPanel = function () { const a = arguments; return como(UI.selTile, () => _rp81.apply(this, a)); };
+  const _ss81 = setStatus; setStatus = function () { const a = arguments; return como(UI.hover, () => _ss81.apply(this, a)); };
+  const _ie = isExplored; isExplored = function (i) { if (!_ie(i)) return false; if (G.human < 0 || !G.vc || i === abre) return true; const c = G.cmap.get(i); return !c || sabe(c); };
   // el territorio de una ciudad no vista tampoco se pinta
   const M = { k: '', m: null };
   window.__vc80Due = function () {
@@ -58672,7 +58687,7 @@ window.__rp78Fr = function (f) {
     unaVez(R, '.min-sub,.prj>p.dim', (p) => { const h = R.querySelector('h2'); if (!h) return; const v = h.querySelector('.p80-i'); if (v) v.title += ' ' + p.textContent.trim(); else h.append(punto(p.textContent)); p.style.setProperty('display', 'none', 'important'); });
     unaVez(R, '.prj>h4', (h) => { h.style.display = 'none'; });
     unaVez(R, '.prj table.dip tr', (r) => { const c = r.cells; if (c.length < 3 || r.querySelector('th')) return; r.classList.add('p80-o');
-      for (const d of c[0].querySelectorAll('div')) { const t = d.textContent.trim(); if (d.matches('.czm-mot')) { const y = t.match(/\b\d{3,4}\b(?!\s*%)(?: a\. C\.| BC)?/); d.title = t; d.innerHTML = y ? I.reloj + ' ' + y[0] : I.info; } else if (d.matches('.dim') && !d.children.length) { nota(c[0], t); d.remove(); } }
+      for (const d of c[0].querySelectorAll('div')) { const t = d.textContent.trim(); if (d.matches('.czm-mot')) { const y = t.match(/\b\d{3,4}\b(?!\s*%)(?: a\. C\.| BC)?/); d.title = t; d.innerHTML = y ? I.reloj + ' ' + y[0] : /(?:falta un|needs an) Observator/.test(t) ? I.info + ' ' + L('Observatorio', 'Observatory') : I.info; } else if (d.matches('.dim') && !d.children.length) { nota(c[0], t); d.remove(); } }
       const T = c[1].textContent.replace(/\s+/g, ' ').trim(), H = []; for (const d of c[1].querySelectorAll('.dim')) for (const q of d.textContent.replace(/^[^:]{4,14}:\s*/, '').split(' · ')) { if (/cada 3|every 3|mantenimiento|upkeep|coste|cost/i.test(q) || H.length > 2) continue; const n = q.match(/[+−-]\s?\d[\d.,]*(?:\s?%)?/), k = n && PREM.find((x) => x[0].test(q)); if (k) H.push(`<span title="${esc(q.trim())}">${n[0]} <i class="${k[1]}"></i></span>`); }
       if (!c[1].querySelector('button,input,select,.bar,progress')) { const q = c[1].cloneNode(true); q.querySelectorAll('.dim').forEach((d) => d.remove()); const D = q.textContent.replace(/\s+/g, ' ').trim(), k = D.search(/(?:Efecto|Effect): /), que = (k < 0 ? D : D.slice(0, k)).trim(), ef = k < 0 ? '' : D.slice(k).replace(/^\S+ /, ''); c[1].innerHTML = `<p class="p80-q">${esc(que)}</p>${ef ? `<p class="p80-e">${esc(ef[0].toUpperCase() + ef.slice(1))}</p>` : ''}${H.length ? `<div class="p80-pr">${H.join('')}</div>` : ''}`; c[1].title = T; }
       const b = c[2].querySelector('[data-ps]'); if (b) { const t = c[2].cloneNode(true); t.querySelectorAll('button').forEach((q) => q.remove()); const Q = t.textContent.replace(/\s+/g, ' ').trim(), o = Q.match(/(\d[\d.,]*)\s*(?=en total|in total|·|$)/g), g = t.innerHTML.match(/(\d[\d.,]*)\s*<i class="ic ic-oro"/), w = Q.match(/(?:1 obrero|1 worker): (\d+)/); c[2].title = Q; const A = b.parentNode; c[2].textContent = ''; c[2].append(el(`<div class="p80-pr">${g ? `<span>${g[1]} <i class="ic ic-oro"></i></span>` : ''}${w ? `<span>${I.reloj} ${w[1]}</span>` : ''}${(Q.match(/(?:mantenimiento|upkeep) (\d[\d.,]*)/) || [])[1] ? `<span>−${Q.match(/(?:mantenimiento|upkeep) (\d[\d.,]*)/)[1]} <i class="ic ic-oro"></i>/${L('turno', 'turn')}</span>` : ''}</div>`), A); nota(b, b.textContent); b.textContent = b.textContent.replace(/ (la obra|the work|work|building)$/i, ''); } });
