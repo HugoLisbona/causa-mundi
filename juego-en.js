@@ -3307,8 +3307,8 @@ function applyTrade(p, r, offer, ask) {
   G.fac[p].gold += (ask.gold || 0) - (offer.gold || 0);
   G.fac[r].gold += (offer.gold || 0) - (ask.gold || 0);
   if (offer.map || ask.map) {
-    if (ask.map && __cH(p)) { const ak = aiKnown(r); for (let i = 0; i < ak.length; i++) if (ak[i]) G.explored[i] = 1; }
-    if (offer.map && __cH(r)) { const ak = aiKnown(p); for (let i = 0; i < ak.length; i++) if (ak[i]) G.explored[i] = 1; }
+    if (ask.map && __cH(p)) { const ak = aiKnown(r); window.__vc80Mapa && __vc80Mapa(ak); for (let i = 0; i < ak.length; i++) if (ak[i]) G.explored[i] = 1; }
+    if (offer.map && __cH(r)) { const ak = aiKnown(p); window.__vc80Mapa && __vc80Mapa(ak); for (let i = 0; i < ak.length; i++) if (ak[i]) G.explored[i] = 1; }
   }
   for (const id of (offer.tech || [])) techReceive(r, id, p);
   for (const id of (ask.tech || [])) techReceive(p, id, r);
@@ -8434,7 +8434,7 @@ function dipOnWar(a, b) {
 // cada turno: aliados comparten mapa; las IA desean recursos y piden pactos
 function dipTurn() {
   dipInit(); const h = G.human; if (h < 0) return;
-  if (G.turn % 4 === 0) for (const o of alliesOf(h)) { const ak = aiKnown(o); for (let i = 0; i < ak.length; i++) if (ak[i]) G.explored[i] = 1; }
+  if (G.turn % 4 === 0) for (const o of alliesOf(h)) { const ak = aiKnown(o); window.__vc80Mapa && __vc80Mapa(ak); for (let i = 0; i < ak.length; i++) if (ak[i]) G.explored[i] = 1; }
   for (const k of Object.keys(G.emb)) { const [a, b] = k.split('_').map(Number); if (G.emb[k] && G.attitude[b][a] < -60 && G.rng() < 0.01) delete G.emb[k]; }
   for (let o = 0; o < FACTIONS.length; o++) {
     if (o === h || isNeutral(o) || !G.fac[o].alive || !G.contact[h][o] || atWar(h, o)) continue;
@@ -16051,7 +16051,7 @@ function btMapCrop(cx, cy, tw, th, ts) {
 (function () {
   const _dm = drawDamageMarks;
   drawDamageMarks = function (ctx, sx, sy, ts, x0, y0, x1, y1) {
-    try { if (G.tileOwner && ts >= 6 && !(window.__vcBorders && window.__vcBorders(ctx, sx, sy, ts, x0, y0, x1, y1))) drawBorders(ctx, sx, sy, ts, x0, y0, x1, y1); } catch (e) { /* sin fronteras */ }
+    { const to80 = G.tileOwner; try { if (to80 && window.__vc80Due) G.tileOwner = __vc80Due(); if (G.tileOwner && ts >= 6 && !(window.__vcBorders && window.__vcBorders(ctx, sx, sy, ts, x0, y0, x1, y1))) drawBorders(ctx, sx, sy, ts, x0, y0, x1, y1); } catch (e) { /* sin fronteras */ } finally { G.tileOwner = to80; } }
     return _dm.apply(this, arguments);
   };
   function drawBorders(ctx, sx, sy, ts, x0, y0, x1, y1) {
@@ -20139,7 +20139,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l79";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l80";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -58478,3 +58478,235 @@ window.__rp78Fr = function (f) {
   window.__luzSuelo = pon;
 })();
 /* [/luz] */
+/* [vistas80] Una ciudad ajena no sale en el mapa hasta que se ha visto (1-ene). Antes bastaba con que su terreno fuera conocido:
+   la comarca de partida enseñaba Jerusalén sin haber ido, y las ciudades fundadas después aparecían solas en la niebla.
+   G.vc: id → 1 vista; 0 su terreno se conoce pero la ciudad no; 2 terreno sin explorar. */
+(function () {
+  'use strict';
+  const sabe = (c) => !G.vc || c.owner === G.human || G.vc[c.id] === 1 || !!G.__satDone || !!(G.__sat && G.__sat[G.human]);
+  const cambia = (ya) => { G.ownV = (G.ownV || 0) + 1; M.k = ''; if (ya) MM.t = -1e9; UI.dirty = true; };   // el mapa pequeño se rehace solo cada veinte segundos; aquí, solo al empezar y con mapas regalados
+  function mira(ini) {   // ini: partida recién empezada en la Antigüedad; solo cuenta lo que está a la vista
+    if (!G || !(G.human >= 0) || !G.explored) return; let n = 0;
+    if (!G.vc || ini) { const viejo = !ini; G.vc = {}; n = 1; for (const c of G.cities) { const i = gi(c.x, c.y); G.vc[c.id] = !G.explored[i] ? 2 : viejo || G.visible[i] ? 1 : 0; } }
+    for (const c of G.cities) { if (c.dead) continue; const i = gi(c.x, c.y), a = G.vc[c.id]; if (a === 1) continue;
+      // se ve, es propia o aliada, o el terreno se acaba de conocer con la ciudad ya en pie (mapas comprados, expediciones, satélites)
+      const v = G.visible[i] || c.owner === G.human || allied(G.human, c.owner) && G.explored[i] || a === 2 && G.explored[i] ? 1 : G.explored[i] ? 0 : 2;
+      if (v !== a) { G.vc[c.id] = v; if (v !== 2) n = 1; } }
+    if (n) cambia(ini);
+  }
+  window.__vc80Mapa = (S) => { if (!G.vc) return; let n = 0; for (const c of G.cities) { const i = gi(c.x, c.y); if (S[i] && G.vc[c.id] !== 1) { G.vc[c.id] = 1; n = 1; } } if (n) cambia(1); };   // mapas que comparte otro pueblo
+  const _uv = updateVisibility; updateVisibility = function () { const r = _uv.apply(this, arguments); try { mira(); } catch (e) { console.error('[vistas80]', e); } return r; };
+  const _sg = startGame; startGame = function () { const r = _sg.apply(this, arguments); try { if (G && (G.startEra | 0) === 0) mira(true); } catch (e) { console.error('[vistas80] inicio', e); } return r; };
+  const _ie = isExplored; isExplored = function (i) { if (!_ie(i)) return false; if (G.human < 0 || !G.vc) return true; const c = G.cmap.get(i); return !c || sabe(c); };
+  // el territorio de una ciudad no vista tampoco se pinta
+  const M = { k: '', m: null };
+  window.__vc80Due = function () {
+    if (!G.vc || !(G.human >= 0) || !G.tileCity) return G.tileOwner; const N = new Set(); for (const c of G.cities) if (!c.dead && !sabe(c)) N.add(c.id); if (!N.size) return G.tileOwner;
+    const k = [G.turn, G.terrV | 0, G.ownV | 0, N.size].join(':'); if (M.k === k && M.g === G.tileOwner) return M.m;
+    const m = G.tileOwner.slice(), t = G.tileCity; for (let i = 0; i < m.length; i++) if (t[i] >= 0 && N.has(t[i])) m[i] = -1; M.k = k; M.g = G.tileOwner; M.m = m; return m;
+  };
+  const _mm = drawMinimap; drawMinimap = function () { const o = G && G.tileOwner; if (!o) return _mm.apply(this, arguments); G.tileOwner = __vc80Due(); try { return _mm.apply(this, arguments); } finally { G.tileOwner = o; } };
+  // [arreglo_vistas80] avisos y ventanas: sin lugar en el mapa si la casilla no se ha visto, y sin el nombre de la ciudad por ver
+  const sinVer = (x, y) => x != null && y != null && inB(nrmX(Math.round(x)), Math.round(y)) && !isExplored(gi(nrmX(Math.round(x)), Math.round(y)));
+  const calla = (t) => { if (typeof t !== 'string' || !/desde |from |frontera|border|\b(En|In) /.test(t)) return t;
+    for (const c of G.cities) { if (c.dead || !t.includes(c.name) || isExplored(gi(c.x, c.y))) continue; const n = c.name;
+      t = t.split(`, desde ${n}.`).join('.').split(`, from ${n}.`).join('.').split(`la frontera de ${n}`).join('la frontera que comparten').split(`the border at ${n}`).join('their shared border').split(`En ${n}, `).join('En una ciudad lejana, ').split(`In ${n}, `).join('In a distant city, '); }
+    return t; };
+  const _nt80 = note; note = function (f, t, x, y) { try { if (G && f === G.human && G.explored && G.cities) { t = calla(t); if (sinVer(x, y)) return _nt80.call(this, f, t); return _nt80.apply(this, [f, t].concat([].slice.call(arguments, 2))); } } catch (e) { console.error('[vistas80] aviso', e); } return _nt80.apply(this, arguments); };
+  const _ev80 = evPush; evPush = function (v) { try { if (v && G && G.human >= 0 && G.explored) { v.text = calla(v.text); if (sinVer(v.x, v.y)) { delete v.x; delete v.y; } } } catch (e) { console.error('[vistas80] ventana', e); } return _ev80.apply(this, arguments); };
+})();
+/* [/vistas80] */
+/* [paneles80] Paneles con lo mínimo escrito: cifras con icono; lo demás, en la nota flotante (1-ene). Todos los ministerios, Ciudades, Diplomacia y las ventanas de trabajo. */
+(function () {
+  'use strict';
+  const EN = window.IMP_LANG === 'en', L = (a, b) => EN ? b : a, esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const S = (d, x) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${x || 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+  const I = {
+    espadas: S('<path d="M4 4l11 11M4 4v3l9.5 9.5M4 4h3l9.5 9.5M13 17l4-4M15 15l5 5M20 4l-7 7M20 4v3l-5.500 5.500M20 4h-3l-5.500 5.500M11 17l-4-4M9 15l-5 5"/>'),
+    escudo: S('<path d="M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6z"/>'), escudoNo: S('<path d="M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6zM9 9l6 6M15 9l-6 6"/>'),
+    fuerte: S('<path d="M4 21V5h3v3h3V5h4v3h3V5h3v16zM10 21v-5a2 2 0 0 1 4 0v5"/>'), paz: S('<path d="M5 19C9 15 13 10 20 4M9 15c-3 .3-4.600-1-5-3.500 2.800-.2 4.500.8 5 3.500zM13 11c-3 .3-4.600-1-5-3.500 2.800-.2 4.500.8 5 3.500zM11 13c.3 3 2 4.200 4.500 4 0-2.600-1.500-4-4.500-4zM15 9c.3 3 2 4.200 4.500 4 0-2.600-1.500-4-4.500-4z"/>'),
+    ciudad: S('<path d="M3 21V10l5-3 5 3v11M13 21V6l4-3 4 3v15M3 21h18M7 13h2M7 17h2M16 9h2M16 13h2M16 17h2"/>'), ojo: S('<path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="2.800"/>'),
+    archivo: S('<path d="M4 5h16v4H4zM5 9v11h14V9M10 13h4"/>'), consejo: S('<circle cx="12" cy="7" r="3"/><path d="M6.500 20c0-4 2.200-6.500 5.500-6.500s5.500 2.500 5.500 6.500"/><circle cx="4.500" cy="9.500" r="1.900"/><circle cx="19.500" cy="9.500" r="1.900"/>'),
+    camino: S('<path d="M8 21L11 3M16 21L13 3M12 6v2M12 11v2M12 16v3"/>'), puente: S('<path d="M2 18V9M22 18V9M2 11h20M5 18v-2a3.500 3.500 0 0 1 7 0v2M12 18v-2a3.500 3.500 0 0 1 7 0v2"/>'), obrero: S('<path d="M4 20L15 9M13 5c3-2 6-1 8 2l-3 1-3 3-3-3z"/>'),
+    barco: S('<path d="M3 16h18l-3 5H6zM12 16V3M12 4c4 1 6 4 6 8h-6M12 6c-3 1-5 3-5 6h5"/>'), cofre: S('<path d="M4 10a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v9H4zM4 12h16M10.500 12v3h3v-3"/>'), costa: S('<path d="M2 8c3-3 5 3 8 0s5 3 8 0 4 1 4 0M2 14c3-3 5 3 8 0s5 3 8 0 4 1 4 0M2 20c3-3 5 3 8 0s5 3 8 0 4 1 4 0"/>'), ancla: S('<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 11h8M4 14c0 4 4 7 8 7s8-3 8-7"/>'), colonia: S('<path d="M6 21V3l12 4-12 4"/>'), mundo: S('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.500 3 3.500 15 0 18M12 3c-3.500 3-3.500 15 0 18"/>'), trato: S('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
+    mercado: S('<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6"/>'), lujo: S('<path d="M7 4h10l4 6-9 11L3 10zM3 10h18M12 21L8.500 10 12 4l3.500 6z"/>'), templo: S('<path d="M3 9l9-6 9 6zM5 9v9M10 9v9M14 9v9M19 9v9M3 21h18M4 18h16"/>'), mal: S('<circle cx="12" cy="12" r="5"/><path d="M12 7V3M12 21v-4M7 12H3M21 12h-4M8.500 8.500L5.600 5.600M18.400 18.400l-2.900-2.900M15.500 8.500l2.900-2.900M5.600 18.400l2.900-2.900"/>'),
+    nube: S('<path d="M7 15a4 4 0 1 1 1-7.800A5 5 0 0 1 17.500 9 3.200 3.200 0 0 1 18 15zM8 18l-1 3M12.500 18l-1 3M17 18l-1 3"/>'), calma: S('<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.800 2.400 2.600 4 2.600s3-.8 4-2.600M9 9.500v.1M15 9.500v.1"/>'), ira: S('<circle cx="12" cy="12" r="9"/><path d="M8 16.500c1-1.800 2.400-2.600 4-2.600s3 .8 4 2.600M8 8.500l2 1M16 8.500l-2 1"/>'), gota: S('<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'),
+    libro: S('<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>'), saber: S('<path d="M9 3h6M10 3v6l-5.500 9.500A1.700 1.700 0 0 0 6 21h12a1.700 1.700 0 0 0 1.500-2.500L14 9V3M7.500 15h9"/>'), info: S('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.300v.1"/>'), reloj: S('<path d="M6 3h12M6 21h12M7 3c0 5 3 6 5 9-2 3-5 4-5 9M17 3c0 5-3 6-5 9 2 3 5 4 5 9"/>'), mapa: S('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'), si: S('<path d="M5 13l4.500 4.500L19 7"/>'), embajada: S('<path d="M4 20V4h9l1 2h6v9h-7l-1-2H4"/>'), fama: S('<path d="M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>'), pluma: S('<path d="M4 20c2-8 7-14 16-16-1 8-6 13-13 13M4 20l7-8"/>'),
+    bolsa: S('<path d="M9 7l-2-4h10l-2 4M9 7c-4 3-5 6-5 9 0 3.500 3 5 8 5s8-1.500 8-5c0-3-1-6-5-9zM9 7h6"/>') };
+  const st = document.createElement('style'); st.textContent = `
+.p80 .min-sub,.p80 .ac-name,.p80 .ac-field,.p80 .ac-por,.p80 .advrec>b,.p80 .advrec .rec span,.p80 #cj-open+.dim{display:none!important}
+.p80 svg{width:1.25em;height:1.25em;vertical-align:-.26em;flex:none}
+.p80 .p80-t{display:flex;align-items:center;gap:14px}.p80 .p80-t h2{flex:1;margin:0}.p80 .advcard.big{display:block;padding:14px 16px}
+.p80-c{display:flex;flex-wrap:wrap;gap:12px;margin:2px 0 14px}.p80-n{display:flex;align-items:center;gap:10px;padding:9px 16px;border:1px solid #3a3322;background:#15161b;font:600 25px var(--serif);color:#f0e6cc}.p80-n svg{color:var(--gold2);width:30px;height:30px}.p80-n.mal{border-color:#8a3b32;color:#f0a79c}.p80-n.mal svg{color:#e0705f}.p80-n.ok svg{color:#8fc98a}
+.p80-u{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}.p80-u .uchip{position:relative;padding:0!important;width:74px;height:74px;border:1px solid #57492a!important;background:#1b1a18!important;overflow:hidden}.p80-u .uchip canvas{width:100%;height:100%;object-fit:cover;display:block}.p80-u .uchip b{position:absolute;right:0;bottom:0;background:#0c0d11e6;color:#f4e7c3;font:600 17px var(--serif);padding:1px 7px;border-top-left-radius:5px}
+.p80-r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}.p80-f{display:grid;grid-template-columns:1fr auto auto;gap:3px 12px;align-items:center;padding:8px 10px 9px;background:#15161b;border-left:4px solid var(--c)}.p80-f.gue{background:#2a1513}.p80-f>b{font:600 16px var(--serif);color:#eadfc2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p80-f>span{color:#b9b3a3;font-size:15px}.p80-f>span svg{color:#8f8872}
+.p80-f>i{grid-column:1/3;height:6px;background:linear-gradient(90deg,#a8473a 0 50%,#3d6b41 50%);position:relative;border-radius:3px}.p80-f>i::after{content:'';position:absolute;left:var(--p);top:-4px;width:4px;height:14px;margin-left:-2px;background:#f6ecd0;border-radius:2px}
+.p80-f button{grid-row:1/3;grid-column:3;min-width:0!important;padding:5px 9px!important;letter-spacing:0!important}.p80-f.no>b{color:#8d8879}
+.p80 .advrec{display:flex;flex-wrap:wrap;gap:10px;padding:0;border:0;background:none;margin:16px 0 0}.p80 .advrec .rec{margin:0}
+.p80g .spyrow,.p80g .ac-body>.advops{display:none!important}.p80 .p80-t .btn,.p80-x .btn{display:inline-flex;align-items:center;gap:7px}
+.p80-x{display:flex;gap:10px;margin-top:14px}
+.cities.p80{width:auto!important;max-width:none!important}.cities.p80 .govbar>b,.cities.p80 .govbar>.dim,.cities.p80 .govbar>p,.cities.p80>p.dim{display:none!important}.cities.p80 .govbar{margin:10px 0 12px}
+.cities.p80 table{width:100%}.cities.p80 .ctab td{padding:6px 10px!important;font-size:17px!important}.cities.p80 .ctab th svg{width:20px;height:20px}
+.p80-h{display:inline-flex;gap:12px;align-items:center}.p80-h span{display:inline-flex;gap:4px;align-items:center}.p80-h .ic-feliz{color:#ffd54f}.p80-h .ic-contento{color:#90a4ae}.p80-h .ic-triste{color:#ef5350}
+.p80-co{display:inline-flex;gap:6px;align-items:center;margin:0 6px;color:#e3b54e;font-size:15px}.p80-n{cursor:default}.p80-i{display:inline-flex;margin-left:8px;color:#9d957d;font-size:15px}.p80-i svg,.p80d svg{width:1.25em;height:1.25em;vertical-align:-.26em}.p80-g{margin-left:10px;background:#0c0d1155;padding:0 8px;border-radius:9px;letter-spacing:0}
+.p80 .tax29 .tinfo{margin-top:2px}.p80 .minfn h3{display:flex;align-items:center;gap:8px}.p80 .p80-s{margin-left:auto;font-size:20px}.p80-2{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;align-items:start}.p80-2 table{width:100%}
+.p80-inv{margin:2px 0 14px}.p80-inv b{font:600 22px var(--serif);color:#f0e6cc}.p80-inv i{display:block;height:8px;margin-top:8px;border-radius:4px;background:linear-gradient(90deg,#7fb0cf var(--p),#22262e var(--p))}
+.p80 .cm-lux{display:flex;gap:12px;margin:10px 0}.p80-so{padding:3px!important}.p80-so.off{opacity:.38}.p80-tr{display:flex;align-items:center;gap:6px;color:#8f8872}.p80-tr.ok{color:#8fc98a}.p80 .cm-t .rimg{display:inline-block;width:32px!important;height:32px!important;margin:0!important;vertical-align:middle}.p80 .cm-t .p80-tr{margin-bottom:5px}.p80 .cg-ot .rimg{width:28px!important;height:28px!important}.p80-vs{margin-left:10px;color:#e0a08f}.p80-vs.ok{color:#8fc98a}.p80 .ob-row{min-height:0;padding-top:5px;padding-bottom:5px}.p80 .cz-adv h3{display:flex;align-items:center;gap:6px}.p80 .cz-adv h3 .btn{margin-left:auto}
+.evt .p80-i svg,.works .p80-i svg,.trade .p80-i svg,.adv .p80-i svg,#modal h2 .p80-i svg,.evt-say .p80-i svg{width:1.25em;height:1.25em;vertical-align:-.26em}
+.works .p80-o td{vertical-align:middle}.works .p80-o td:nth-child(2){width:56%}.p80-q{margin:0 0 4px;font:400 18px/1.35 var(--serif)!important;color:#f0e8d2}.p80-e{margin:0 0 5px;font-size:15px!important;line-height:1.35;color:#8fc98a}.p80-pr{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.p80-pr>span{font:600 17px var(--serif);color:#f0e6cc;white-space:nowrap}.p80-o svg{width:1.1em;height:1.1em;vertical-align:-.2em}
+.trade .chip-res.p80-so{padding:4px 9px!important;min-height:34px}.trade .chip-res.p80-so .rimg{width:28px;height:28px;margin:0 3px 0 0}
+#modal .tn-xr,#modal .tt-fx,.stk-row>.dim,#dec-mis .gch-th div>span{display:none!important}#ficha .fi-lin em svg{width:17px;height:17px;vertical-align:-3px;margin-right:4px;color:#c9b27a}
+.p80-n svg{width:26px;height:26px}.p80-k svg,.rr-pend .p80-i svg,#modal h3 .p80-i svg{width:1.25em;height:1.25em;vertical-align:-.25em}
+.rt-ok svg{width:1.2em;height:1.2em;vertical-align:-.25em}
+.p80d .dc-stats{gap:16px}.p80d .dc-stats svg{margin-right:5px;color:#a79f88}
+.cities.p80 .crow{cursor:pointer}.cities.p80 .crow:hover td{background:#1c1d23}.cities.p80 [data-v]{display:none!important}.cities.p80 [data-buy]{min-width:86px;white-space:nowrap}.cities.p80 .sg-prod select{width:270px}`;
+  document.head.appendChild(st);
+  const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; };
+  const num = (v) => v >= 99.5 ? '99+' : v >= 9.95 ? String(Math.round(v)) : (Math.round(v * 10) / 10).toString().replace('.', EN ? '.' : ',');
+
+  function cabeza(R, sub) {   // el título se queda; su explicación va en la nota
+    const h = R.querySelector('h2'), c = R.querySelector('#cj-open'); if (!h) return; if (sub) h.title = sub; const t = el('<div class="p80-t"></div>'); h.before(t); t.append(h);
+    if (c) { const fila = c.parentNode; c.innerHTML = I.consejo; c.title = L('Reunir el consejo: cada asesor propone en qué gastar el oro', 'Call the council: each adviser suggests how to spend the gold'); c.setAttribute('aria-label', c.title); t.append(c); fila.style.display = 'none'; }
+    return t;
+  }
+  function guerra(R) {
+    const f = G.human, ul = R.querySelector('ul.rep'), cu = R.querySelector('.ac-body'); if (!ul || !cu) return; R.classList.add('p80', 'p80g'); const sub = R.querySelector('.min-sub'); cabeza(R, sub && sub.textContent);
+    const mis = G.units.filter((u) => u.owner === f && !u.dead && !u.envoy && UNITS[u.type].a > 0), cs = factionCities(f), sin = cs.filter((c) => !unitsAt(gi(c.x, c.y)).some((u) => u.owner === f && UNITS[u.type].a > 0 && UNITS[u.type].kind === 'land'));
+    let fu = 0; for (let i = 0; i < G.imp.length; i++) if (G.imp[i] === 3 && G.impOwner[i] === f) fu++;
+    const en = G.fac.filter((x) => x.alive && x.id !== f && !isNeutral(x.id) && atWar(f, x.id)), n = (ic, v, t, c) => `<div class="p80-n ${c || ''}" title="${esc(t)}" tabindex="0">${ic}${v}</div>`;
+    const A = el(`<div class="p80-c">${en.length ? n(I.espadas, en.length, L('En guerra con ', 'At war with ') + en.map((x) => FACTIONS[x.id].name).join(', '), 'mal') : n(I.paz, '', L('En paz', 'At peace'), 'ok')}${n(I.escudo, mis.length, L('Unidades de combate', 'Combat units'))}${n(I.fuerte, fu, L('Fuertes', 'Forts'))}${sin.length ? n(I.escudoNo, sin.length, L('Sin guarnición: ', 'No garrison: ') + sin.slice(0, 8).map((c) => c.name).join(', ') + (sin.length > 8 ? '…' : ''), 'mal') : ''}</div>`);
+    const U = el('<div class="p80-u"></div>'), fama = (G.fac[f].fame) || {};
+    for (const b of ul.querySelectorAll('.uchip')) { const k = b.dataset.ut, N = G.units.filter((u) => u.owner === f && !u.dead && u.type === k).length; b.textContent = ''; try { b.append(itemIcon('unit', (UNITS[k] && UNITS[k].almDe) || k, FACTIONS[f].key, 72)); } catch (e) { b.textContent = UNITS[k].n.slice(0, 3); } b.append(el(`<b>${N}</b>`)); b.title = UNITS[k].n + (fama[k] > 0 ? L(' · fama: ', ' · fame: ') + fama[k] : '') + L(' · pulsa para ir', ' · click to go'); U.append(b); }
+    const sel = R.querySelector('#spysel'), go = R.querySelector('#spygo'), cos = {}; if (sel) for (const o of sel.options) cos[o.value] = o.textContent;
+    const yo = strengthOf(f), inf = G.fac[f].intel || {}, F = G.fac.filter((x) => x.alive && x.id !== f && !isNeutral(x.id) && G.contact[f][x.id]).map((x) => { const it = inf[x.id], ok = it && G.turn - it.t <= 24; return { x, it: ok && it, r: ok ? yo / Math.max(1, it.mil) : null, g: atWar(f, x.id) }; }).sort((a, b) => b.g - a.g || (a.r == null) - (b.r == null) || a.r - b.r);
+    const T = el('<div class="p80-r"></div>');
+    for (const q of F) { const id = q.x.id, nm = FACTIONS[id].name, c = cos[id], oro = c && (c.match(/· (\d[\d.,]*)/) || [])[1], caro = c && /\(/.test(c);
+      const d = el(`<div class="p80-f ${q.g ? 'gue' : ''} ${q.it ? '' : 'no'}" style="--c:${FACTIONS[id].color}" title="${esc(q.it ? L(`${nm}: somos ${num(q.r)} veces su fuerza · ${q.it.cities} ciudades · ${q.it.techs} técnicas · informe de hace ${G.turn - q.it.t} turnos`, `${nm}: we are ${num(q.r)} times as strong · ${q.it.cities} cities · ${q.it.techs} technologies · report ${G.turn - q.it.t} turns old`) : nm + L(': sin informe', ': no report'))}"><b>${esc(nm)}</b><span>${q.it ? '×' + num(q.r) : '?'}</span><i style="--p:${q.it ? Math.max(3, Math.min(97, 50 + Math.log2(q.r) * 12)) : 50}%;${q.it ? '' : 'opacity:.25'}"></i></div>`);
+      if (oro && go) { const b = el(`<button class="btn sm" title="${esc(L('Enviar espías', 'Send spies') + ' · ' + oro + L(' de oro', ' gold') + (caro ? L(' · no te llega', ' · not enough') : ''))}" ${caro ? 'disabled' : ''}>${I.ojo}</button>`); b.onclick = (e) => { e.stopPropagation(); sel.value = String(id); sel.dispatchEvent(new Event('change', { bubbles: true })); go.dataset.spy = String(id); go.click(); }; d.append(b); } T.append(d); }
+    ul.replaceWith(A, U, T);
+    { const v = R.querySelector('.advrec>.dim'); if (v && !R.querySelector('.advrec .rec')) v.parentNode.remove(); } for (const r of R.querySelectorAll('.advrec .rec')) { const s = r.querySelector('span'), b = r.querySelector('button'); if (s && b) b.title = s.textContent; }
+    const ar = R.querySelector('#archgo'), po = R.querySelector('[data-pol="fuerte"]'), X = el('<div class="p80-x"></div>'); if (ar) { ar.title = ar.textContent; ar.innerHTML = I.archivo; ar.style.marginLeft = 0; X.append(ar); } if (po) { po.title = L('Los obreros levantan fuertes', 'Workers build forts'); po.innerHTML = I.fuerte; X.append(po); } if (X.children.length) cu.append(X);
+  }
+  /* [arreglo_paneles80] lo que cuesta un cambio se ve siempre, junto a sus botones */
+  const coste = (t) => { const o = t.match(/(\d[\d.,]*) (?:de oro|gold)/), n = t.match(/(\d+) (?:turnos|turns)/); return el(`<span class="p80-co" title="${esc(t.replace(/\s+/g, ' ').trim())}">${o ? `${o[1]} <i class="ic ic-oro"></i>` : ''}${n ? ` ${I.reloj} ${n[1]}` : ''}</span>`); };
+  function ciudades(R) {
+    R.classList.add('p80'); const t = R.querySelector('table.ctab'); if (!t) return; const g = R.querySelector('.govbar>.dim'), h = R.querySelector('h2'); if (g && h) { const o = R.querySelector('.govbar .advops'); if (o) { o.append(coste(L('Gobierno ', 'Government ') + g.textContent.replace(/:$/, ''))); } }
+    for (const b of R.querySelectorAll('[data-gov]')) { const p = b.textContent.split(' · '); if (p[1]) b.textContent = p[0]; }
+    const H = t.querySelectorAll('tr:first-child th'), n = [[0, I.ciudad, L('Ciudad', 'City')], [1, '<i class="ic ic-pop"></i>', L('Tamaño', 'Size')], [2, '<i class="ic ic-feliz"></i>', L('Ánimo: si hay más descontentos que felices, hay disturbios', 'Mood: if the unhappy outnumber the happy, there is unrest')], [7, '<i class="ic ic-prod"></i>', L('Qué produce', 'Producing')]]; for (const [i, ic, w] of n) if (H[i]) { H[i].innerHTML = ic; H[i].title = w; }
+    for (const r of t.querySelectorAll('tr.crow')) { const d = r.querySelector('.hap'); if (d) { const q = (c) => d.querySelectorAll(c + ' .ic').length, v = [q('.hh'), q('.hc'), q('.hu')]; d.innerHTML = `<span class="p80-h"><span><i class="ic ic-feliz"></i>${v[0]}</span><span><i class="ic ic-contento"></i>${v[1]}</span>${v[2] ? `<span><i class="ic ic-triste"></i>${v[2]}</span>` : ''}</span>`; }
+      const ver = r.querySelector('[data-v]'), b = r.querySelector('[data-buy]'); if (ver) { r.title = ''; r.addEventListener('click', (e) => { if (!e.target.closest('button,select,input,.sg-prod')) ver.click(); }); }
+      if (b) { const m = b.textContent.match(/[\d.,]+/); if (m) { b.innerHTML = `<i class="ic ic-oro"></i> ${m[0]}`; b.title = L('Comprar ahora. ', 'Buy now. ') + (b.title || ''); } } }
+  }
+  /* cifras: cada línea del informe del ministro, en una ficha; la frase entera, en su nota */
+  const IC = [[/guerra|at war/i, 'espadas', 1], [/en paz|at peace/i, 'paz', 2], [/sin acueducto|without (an )?aqueduct/i, 'gota', 1], [/epidemi|peste|plague/i, 'mal', 1], [/clima|climate|weather/i, 'nube'], [/caminos despejados|roads (are )?clear/i, 'nube', 2], [/disturbio|unrest|riot/i, 'ira', 1], [/en calma|calm/i, 'calma', 2], [/templo|temple/i, 'templo'], [/carretera|by road|linked|networks/i, 'camino'], [/puentes|bridge/i, 'puente'], [/acueducto|aqueduct/i, 'gota'], [/acuerdo|agreement|deal/i, 'trato'], [/mercado|market/i, 'mercado'], [/puertos|ports|harbou?r/i, 'ancla'], [/colonia|colon/i, 'colonia'], [/obrero|worker/i, 'obrero'], [/tierra conocida|known land|world/i, 'mundo'], [/barco|ship/i, 'barco'], [/coste|costa|coast/i, 'costa'], [/lujo|luxur/i, 'lujo'], [/investiga|research/i, 'saber'], [/conocidas|known/i, 'libro'], [/escritura|writing|script/i, 'pluma'], [/embajada|embass/i, 'embajada'], [/sin diplom|without a diplom/i, 'embajada'], [/fama|fame/i, 'fama'], [/tesoro|treasury/i, 'cofre'], [/ingresos|income|comercio|trade|por turno|per turn/i, 'bolsa']];
+  const cifra = (t) => { const tr = t.match(/\+(\d+)\D+\+(\d+) (?:con otras civ|with other civ)/); if (tr) return '+' + (+tr[1] + +tr[2]); const d = t.match(/(\d[\d.,]*)\s*(?:de|of|para|for|\/)\s*(?:las |the )?(\d[\d.,]*)/); if (d) return d[1] + '/' + d[2]; const n = t.match(/[+−-]?\d[\d.,]*\d(?:\s?%)?|[+−-]?\d(?:\s?%)?/); return n ? n[0].replace(/[.,]$/, '') : ''; };
+  function fichas(ul, R0) {
+    const C = el('<div class="p80-c"></div>'); let n = 0, raras = [];
+    const cie = R0 && R0.dataset.f === 'cie', eco = R0 && R0.dataset.f === 'eco'; for (const li of ul.children) { const T = li.textContent.replace(/\s+/g, ' ').trim(); if (!T || eco && /^(ingresos|net income|income)/i.test(T)) continue; if (li.querySelector('button,select,input,a')) { raras.push(li); continue; }
+      for (const t of (/^(clima|climate|epidemi|plague|investig|research|fama|en guerra|at war)/i.test(T) ? [T] : T.split(' · '))) { const k = IC.find((x) => x[0].test(t)), v = cifra(t); let ic = cie && /por turno|per turn/.test(t) ? I.saber : k ? I[k[1]] : I.info, c = k && k[2] === 1 ? 'mal' : k && k[2] === 2 ? 'ok' : ''; if (/^-|−/.test(v)) c = 'mal';
+        const sinN = k && /nube|mal/.test(k[1]) && !/sin acue|ciudades|cities/i.test(t); C.append(el(`<div class="p80-n ${c}" title="${esc(t)}" aria-label="${esc(t)}" tabindex="0">${ic}${sinN ? '' : esc(v)}</div>`)); n++; } }
+    if (!n) return; ul.before(C); if (raras.length) { for (const l of [...ul.children]) if (!raras.includes(l)) l.remove(); } else ul.remove(); return C;
+  }
+  const nota = (e, t) => { if (e && t) { t = t.replace(/\s+/g, ' ').trim(); if (!e.title) e.title = t; else if (!e.title.includes(t)) e.title += ' · ' + t; } };
+  const unaVez = (R, q, fn) => { for (const e of R.querySelectorAll(q)) if (!e.__p8) { e.__p8 = 1; fn(e); } };
+  const punto = (t) => el(`<span class="p80-i" tabindex="0" title="${esc(t.replace(/\s+/g, ' ').trim())}">${I.info}</span>`);
+  function comun(R) {
+    unaVez(R, '.advrec .rec', (r) => { const s = r.querySelector('span'), b = r.querySelector('button'); if (s && b) nota(b, s.textContent); });
+    unaVez(R, '.worksbtn', (w) => { const b = w.querySelector('button'), d = w.querySelector('.dim'); if (!b) return; const t = b.textContent, n = d && d.textContent.match(/\d+/g); nota(b, t + (d ? ' · ' + d.textContent : '')); b.textContent = t.split(':')[0]; if (n && n.length > 1) b.append(el(`<b class="p80-g">${+n[0] ? n[0] + ' / ' : ''}${n[1]}</b>`)); if (d) d.remove(); });
+    unaVez(R, '.cz-adv', (z) => { const n = z.querySelector('.pul-nota'), h = z.querySelector('h3'), b = z.querySelector('[data-czlib]'); if (n && h) { h.append(punto(n.textContent)); n.remove(); } if (b && h) { nota(b, b.textContent); b.innerHTML = I.libro; const f = b.parentNode; h.append(b); if (!f.children.length) f.remove(); } for (const d of z.querySelectorAll('.cz-an .dim')) { const m = d.textContent.match(/\d+\s?%/); if (m) { d.title = d.textContent; d.textContent = m[0]; } } });
+    unaVez(R, '[data-go="tech"]', (b) => { nota(b, b.textContent); b.innerHTML = I.saber + ' ' + L('Árbol de técnicas', 'Technology tree'); });
+    unaVez(R, '.advops>[data-pol]', (b) => { const t = b.textContent, k = t.indexOf(' ('); if (k > 0) { nota(b, t); b.textContent = t.slice(0, k); } const d = b.parentNode.querySelector('.dim'); if (d) { nota(b, d.textContent.replace(/:$/, '')); d.style.display = 'none'; } });
+    unaVez(R, '.ob-row', (r) => { const a = r.children[0], b = a && a.querySelector('b'); if (!b) return; for (const d of a.querySelectorAll('div.dim')) { nota(a, d.textContent); const m = d.textContent.match(/(\d+) · (?:la suya|theirs) (\d+)/); if (m) b.after(el(`<span class="p80-vs ${+m[1] > +m[2] ? 'ok' : ''}">${m[1]} : ${m[2]}</span>`)); d.remove(); }
+      for (const c of r.children) { if (c.matches('.dim')) { nota(c, c.textContent); c.innerHTML = /curso|progress|under way|way/i.test(c.textContent) ? I.reloj : c.innerHTML; } if (c.matches('[data-oblook]')) { nota(c, c.textContent); c.innerHTML = I.ojo; } } });
+    unaVez(R, '.ob-all>.dim', (d) => { nota(d.parentNode.querySelector('button'), d.textContent); d.remove(); });
+    unaVez(R, 'details.sg-sec h4', (h) => h.remove());
+  }
+  function ministerio(R) {
+    if (!R.classList.contains('p80')) { const sub = R.querySelector('.min-sub'); R.classList.add('p80'); cabeza(R, sub && sub.textContent); }
+    unaVez(R, '.ac-body>ul.rep', (u) => { const a = R.querySelector('.ac-por'); if (!a || a.dataset.f !== 'cie') return fichas(u, a); const li = [...u.children].map((x) => x.textContent).find((t) => /\d+\/\d+\)/.test(t)), C = fichas(u, a), m = li && li.match(/^\S+ (?:en |are researching )?(.+) \((\d+)\/(\d+)\)/); if (m && C) { C.firstElementChild.remove(); C.before(el(`<div class="p80-inv" title="${esc(li)}"><b>${esc(m[1])}</b><i style="--p:${Math.min(100, 100 * m[2] / m[3])}%"></i></div>`)); } });
+    comun(R);
+    unaVez(R, '.ci-op', (d) => { if (/^(Cambiar cuesta|Changing costs|Podrás volver|You can change)/.test(d.textContent.trim())) d.replaceWith(coste(d.textContent)); });
+    /* Hacienda */
+    unaVez(R, '.tax29 .tk', (t) => t.remove()); unaVez(R, '.mec77>.dim', (d) => { nota(d.parentNode.querySelector('button'), d.textContent); d.remove(); });
+    unaVez(R, '.eco-bk>table.ct', (t) => { const G2 = [[], []]; let k = -1, s; for (const r of [...t.rows]) { const c = r.cells; if (r.matches('.ct-s')) { s = r; continue; } if (r.matches('.ct-g')) { k++; } const n = c[0].textContent.trim(); if (!r.matches('.ct-g')) { r.title = n; const ic = c[0].querySelector('.ic'); c[0].textContent = ' ' + n.replace(/\s*\(.*$/, '').replace(/ (de|from) \d.*$/, '').replace(/^(Taxes|Impuestos).*/, '$1').replace(/^(Ventas|Sales).*/, '$1').replace(/^(Comercio|Trade).*/, L('Entre ciudades', 'Between cities')).replace(/,.*| (y|and) .*$/, '').replace(/^(Lujos|Luxuries).*/, '$1').replace(/^(Cobros|Pagos|Mantenimiento|Escoltas|Upkeep|Escorts|Payments).*/, '$1'); if (ic) c[0].prepend(ic); } if (G2[k]) G2[k].push(r); }
+      const W = el('<div class="p80-2"></div>'); for (const g of G2) { const T = document.createElement('table'); T.className = t.className; T.append(...g); W.append(T); } const P = t.parentNode, h = P.querySelector('h3'), d = P.querySelector('p.dim'); t.replaceWith(W); if (s && h) h.append(el(`<b class="p80-s ${/−|-/.test(s.cells[1].textContent) ? 'bad' : 'good'}">${s.cells[1].textContent}</b>`)); if (d) { nota(h, d.textContent); d.remove(); } });
+    /* Comercio */
+    unaVez(R, '.cg-t>small', (d) => { nota(d.parentNode, d.textContent); d.remove(); }); unaVez(R, '.cg-n>small', (d) => { nota(d.closest('.cg-r'), d.textContent); d.remove(); });
+    unaVez(R, '.cm-lux', (x) => { const m = x.querySelector('.cm-chip.moda'), t = x.textContent, k = t.search(/De moda|In fashion|Fashion/i), a = k > 0 ? t.slice(0, k) : t, mo = k > 0 ? t.slice(k) : ''; const n = a.match(/\d+/); x.textContent = ''; x.append(el(`<div class="p80-n" title="${esc(a.trim())}">${I.lujo}${n ? n[0] : ''}</div>`)); if (m) { const q = el(`<div class="p80-n" title="${esc(mo.trim())}">${I.fama}</div>`); m.title = mo.trim(); q.append(m); x.append(q); } });
+    unaVez(R, '.cm-t tr', (r) => { const c = r.cells; if (!c || c.length < 4) return; if (r.querySelector('th')) { const t = [I.mundo, I.trato, I.bolsa, I.si]; [...c].forEach((h, i) => { h.title = h.textContent; if (i) h.textContent = [0, L('Te falta', 'You lack'), L('Les falta', 'They lack'), L('Trato', 'Deal')][i]; }); return; }
+      const d0 = c[0].querySelector('.dim'); if (d0) { nota(c[0], d0.textContent); d0.remove(); }
+      for (const q of [c[1], c[2]]) { const d = q.querySelector('.dim'), txt = d ? d.innerHTML.split(/<br\s*\/?>/).map((h) => { const e = document.createElement('div'); e.innerHTML = h; e.querySelectorAll('button').forEach((b) => b.remove()); return e.textContent; }) : [];
+        for (const h of q.querySelectorAll('.cm-chip')) { const n = h.textContent.trim(), y = txt.filter((t) => t.split(':')[0].includes(n)).map((t) => t.slice(t.indexOf(':') + 1).trim()); if (!h.title.includes(n)) h.title = n + (h.title ? ': ' + h.title : ''); if (y.length) nota(h, y.join(' ')); for (const k of [...h.childNodes]) if (k.nodeType === 3) k.remove(); h.classList.add('p80-so'); }
+        if (d) { const V = new Set(); for (const b of d.querySelectorAll('button')) { const k = b.dataset.corte.split(',').slice(0, 2).join(); if (V.has(k)) continue; V.add(k); nota(b, b.textContent + (txt.find((t) => /falta camino|missing road|road|gap/i.test(t)) ? ' · ' + txt.find((t) => /falta camino|road|gap/i.test(t)).trim() : '')); b.innerHTML = I.mapa; q.append(b); } d.remove(); } }
+      const v = c[3].querySelector('div'), b = c[3].querySelector('[data-cofr]'); if (v && b) { const t = v.textContent, e = /acept|accept/i.test(t); nota(b, t); const ch = (k) => `<span class="rimg r-${k}"></span>`; v.innerHTML = `${ch(b.dataset.cofr)}${I.trato}${ch(b.dataset.cask)}`; v.title = t; v.className = 'p80-tr ' + (e ? 'ok' : ''); } });
+    unaVez(R, '.cg-ot .cm-chip', (h) => { for (const k of [...h.childNodes]) if (k.nodeType === 3 && k.textContent.trim()) { nota(h, k.textContent); k.remove(); } });
+    /* Culto */
+    unaVez(R, '[data-k="fe:how"]', (d) => { const h = R.querySelector('h2'); if (h) h.append(punto(d.querySelector('.sg-in').textContent)); d.remove(); });
+    unaVez(R, '.relt tr', (r) => { const c = r.cells; if (c.length < 2) return; const t = c[1].textContent; c[1].title = t; c[1].innerHTML = I.ciudad + ' ' + cifra(t); const e = c[0].querySelector('b:nth-of-type(2)'); if (e) { nota(c[0], e.textContent.replace(/[()]/g, '')); e.innerHTML = I.templo; } });
+    unaVez(R, '.colsites', (c) => { const D = c.closest('details') || c; if (!c.querySelector('[data-col],.warn')) return D.remove(); const t = [...c.querySelectorAll(':scope>.dim,.sg-in>.dim')].map((d) => { const x = d.textContent; d.remove(); return x; }).join(' '), h = D.querySelector('summary') || c.querySelector('b'); if (h && t) h.append(punto(t)); });
+    unaVez(R, '.ob-plan .dim', (d) => { const b = d.querySelectorAll('button'), t = d.cloneNode(true); if (!b.length) return; t.querySelectorAll('button').forEach((x) => x.remove()); d.textContent = ''; b.forEach((x) => { nota(x, t.textContent); d.append(x); }); });
+    unaVez(R, '.advrec>.dim', (d) => { const a = d.parentNode; if (!a.querySelector('.rec')) a.remove(); });
+    unaVez(R, '.ac-body>.dim', (d) => { if (!d.querySelector('button,b,input') && d.nextElementSibling && d.nextElementSibling.matches('.p80-c,.p80-inv,ul')) { nota(R.querySelector('h2'), d.textContent); d.remove(); } });
+    /* textos largos sin botones: un punto con su nota */
+    unaVez(R, '.ac-body .dim, .minfn .dim, .sg-in .dim, .cm-tog .dim', (d) => { if (d.textContent.trim().length < 45 || d.querySelector('button,input,select,canvas,.rimg') || d.closest('.p80-c,table')) return; const q = punto(d.textContent), a = d.previousElementSibling, z = d.closest('.sg-in'); if (/^(DIV|P)$/.test(d.tagName) && a && /^(H\d|B|STRONG)$/.test(a.tagName)) { a.append(q); d.remove(); } else if (z && z.firstElementChild === d && z.parentNode.querySelector('summary')) { z.parentNode.querySelector('summary').append(q); d.remove(); } else d.replaceWith(q); });
+  }
+  function diplomacia(M) {
+    const me = M.querySelector('.fl-me'); if (me && !me.__p8) { me.__p8 = 1; const h = M.querySelector('h2'); const v = h && h.querySelector('.p80-i'); if (v) v.remove(); if (h) h.append(punto(me.textContent)); me.style.display = 'none'; }
+    unaVez(M, '.dcards~p.dim[title],.dcards~* p.dim[title]', (p) => { const t = p.title; p.title = ''; p.replaceWith(punto(t)); }); const cj = M.querySelector('.dcards'); if (cj) M.classList.add('p80d');
+    unaVez(M, '.dcard', (c) => { const l = c.querySelector('.dc-lead'), h = c.querySelector('h3'); if (l && h) { nota(h, l.textContent); l.remove(); }
+      const s = c.querySelectorAll('.dc-stats>span'); for (const q of s) { const t = q.textContent.trim(), n = cifra(t); q.title = t; if (/ciudad|cit(y|ies)/i.test(t)) q.innerHTML = I.ciudad + n; else if (/embajad|embass/i.test(t)) q.innerHTML = n ? I.embajada + `<b>${n}</b>` : ''; else if (/actitud|attitude/i.test(t)) { const a = c.querySelector('.dc-att'); if (a) a.title = t; q.remove(); } }
+      const w = c.querySelector('.fl-why>i'); if (w) w.remove(); });
+  }
+  /* acontecimientos y propuestas: una frase y las cifras de cada opción; lo demás, en la nota */
+  function corta(e, max) {   // deja la primera frase y devuelve el texto entero si ha quitado algo
+    const t = e.textContent; if (t.length <= max || e.querySelector('button,input,select,canvas,img')) return ''; const rx = /[.!?»…](?=\s)/g; let m, k = -1; while ((m = rx.exec(t))) { if (m.index >= 30 && !/(a|d|C|S|Sr|St|Mr|Dr)\.$/.test(t.slice(0, m.index + 1).replace(/^.*[\s(]/, ''))) { k = m.index + 1; break; } } if (k < 0 || t.length - k < 20) return '';
+    const W = document.createTreeWalker(e, 4); let n, s = 0; while ((n = W.nextNode())) { if (s + n.length >= k) { const r = document.createRange(); r.setStart(n, k - s); r.setEnd(e, e.childNodes.length); r.deleteContents(); const z = e.textContent; if (z.split('«').length > z.split('»').length) e.append('»'); if (z.split('“').length > z.split('”').length) e.append('”'); if (z.split('"').length % 2 === 0) e.append('"'); return t; } s += n.length; } return '';
+  }
+  function suceso(M) {
+    unaVez(M, '.evt-say', (p) => { const t = corta(p, 80); if (t) p.append(punto(t)); });
+    unaVez(M, '.evt-body>.evt-note', (p) => { if (p.textContent.length < 40 || p.querySelector('button,input,select')) return; const h = M.querySelector('.evt-body h2'); if (!h) return; h.append(punto(p.textContent)); p.remove(); });
+    unaVez(M, '.evt-opts button .dim', (d) => { const t = d.textContent.trim(); if (t.length < 50) return; const P = d.innerHTML.split(/(?<=[.;])\s+/), N = P.filter((x) => /\d/.test(x.replace(/<[^>]*>/g, ''))), K = N.length ? N : [P[0]]; if (K.length < P.length) { nota(d.closest('button'), t); d.innerHTML = K.join(' '); } });
+  }
+  const PREM = [[/contento|content|happ/i, 'ic ic-feliz'], [/ciencia|science/i, 'ic ic-ciencia'], [/producci|production/i, 'ic ic-prod'], [/comida|food/i, 'ic ic-comida'], [/\boro\b|gold/i, 'ic ic-oro'], [/influencia|influence/i, 'ic ic-estrella'], [/\bfe\b|faith/i, 'ic ic-pergamino'], [/militar|ataque|attack|strength/i, 'ic ic-guerra']];
+  function obras(R) {
+    unaVez(R, '.min-sub,.prj>p.dim', (p) => { const h = R.querySelector('h2'); if (!h) return; const v = h.querySelector('.p80-i'); if (v) v.title += ' ' + p.textContent.trim(); else h.append(punto(p.textContent)); p.style.setProperty('display', 'none', 'important'); });
+    unaVez(R, '.prj>h4', (h) => { h.style.display = 'none'; });
+    unaVez(R, '.prj table.dip tr', (r) => { const c = r.cells; if (c.length < 3 || r.querySelector('th')) return; r.classList.add('p80-o');
+      for (const d of c[0].querySelectorAll('div')) { const t = d.textContent.trim(); if (d.matches('.czm-mot')) { const y = t.match(/\b\d{3,4}\b(?!\s*%)(?: a\. C\.| BC)?/); d.title = t; d.innerHTML = y ? I.reloj + ' ' + y[0] : I.info; } else if (d.matches('.dim') && !d.children.length) { nota(c[0], t); d.remove(); } }
+      const T = c[1].textContent.replace(/\s+/g, ' ').trim(), H = []; for (const d of c[1].querySelectorAll('.dim')) for (const q of d.textContent.replace(/^[^:]{4,14}:\s*/, '').split(' · ')) { if (/cada 3|every 3|mantenimiento|upkeep|coste|cost/i.test(q) || H.length > 2) continue; const n = q.match(/[+−-]\s?\d[\d.,]*(?:\s?%)?/), k = n && PREM.find((x) => x[0].test(q)); if (k) H.push(`<span title="${esc(q.trim())}">${n[0]} <i class="${k[1]}"></i></span>`); }
+      if (!c[1].querySelector('button,input,select,.bar,progress')) { const q = c[1].cloneNode(true); q.querySelectorAll('.dim').forEach((d) => d.remove()); const D = q.textContent.replace(/\s+/g, ' ').trim(), k = D.search(/(?:Efecto|Effect): /), que = (k < 0 ? D : D.slice(0, k)).trim(), ef = k < 0 ? '' : D.slice(k).replace(/^\S+ /, ''); c[1].innerHTML = `<p class="p80-q">${esc(que)}</p>${ef ? `<p class="p80-e">${esc(ef[0].toUpperCase() + ef.slice(1))}</p>` : ''}${H.length ? `<div class="p80-pr">${H.join('')}</div>` : ''}`; c[1].title = T; }
+      const b = c[2].querySelector('[data-ps]'); if (b) { const t = c[2].cloneNode(true); t.querySelectorAll('button').forEach((q) => q.remove()); const Q = t.textContent.replace(/\s+/g, ' ').trim(), o = Q.match(/(\d[\d.,]*)\s*(?=en total|in total|·|$)/g), g = t.innerHTML.match(/(\d[\d.,]*)\s*<i class="ic ic-oro"/), w = Q.match(/(?:1 obrero|1 worker): (\d+)/); c[2].title = Q; const A = b.parentNode; c[2].textContent = ''; c[2].append(el(`<div class="p80-pr">${g ? `<span>${g[1]} <i class="ic ic-oro"></i></span>` : ''}${w ? `<span>${I.reloj} ${w[1]}</span>` : ''}${(Q.match(/(?:mantenimiento|upkeep) (\d[\d.,]*)/) || [])[1] ? `<span>−${Q.match(/(?:mantenimiento|upkeep) (\d[\d.,]*)/)[1]} <i class="ic ic-oro"></i>/${L('turno', 'turn')}</span>` : ''}</div>`), A); nota(b, b.textContent); b.textContent = b.textContent.replace(/ (la obra|the work|work|building)$/i, ''); } });
+  }
+  function trato(R, M) {
+    unaVez(R, 'h2~p.dim', (p) => { if (p.querySelector('button,input')) return; const h = R.querySelector('h2'); const v = h.querySelector('.p80-i'); if (v) v.title += ' · ' + p.textContent.replace(/\s+/g, ' ').trim(); else h.append(punto(p.textContent)); p.remove(); });
+    unaVez(R, '.chip-res[data-k]', (b) => { for (const k of [...b.childNodes]) if (k.nodeType === 3) { if (k.textContent.trim()) nota(b, k.textContent); k.remove(); } b.classList.add('p80-so'); });
+    unaVez(R, '.tcol .dim,.tcols~.dim,.tcols~* .dim', (d) => { const t = d.textContent.trim(); if (t.length < 60 || d.querySelector('button,input')) return; d.replaceWith(punto(t)); });
+  }
+  function tecnicas(M) {
+    unaVez(M, '.tt-help', (d) => { const h = M.querySelector('h2'); if (h) h.append(punto(d.textContent)); d.remove(); const p = [...h.parentNode.querySelectorAll('p.dim')]; if (p.length > 1) { nota(h, p[0].textContent); p[0].remove(); } });
+    unaVez(M, '.tn-xr', (x) => { const n = x.nextSibling; if (n && n.nodeType === 3) n.textContent = n.textContent.replace(/^\s*·\s*/, ''); x.textContent = ''; }); unaVez(M, '.era-tab small', (d) => { const t = d.textContent; nota(d.parentNode, t); d.textContent = t.split(' · ')[0]; });
+  }
+  function rutas(M) { unaVez(M, '.rt-list>p.dim', (p) => { const h = M.querySelector('h2'); if (h) (h.querySelector('button') || { before: (x) => h.append(x) }).before(punto(p.textContent)); p.remove(); }); unaVez(M, '.rt-list .rt-ok', (x) => { x.title = x.textContent; x.innerHTML = I.si; }); unaVez(M, '.rt-list .minfn-c>p', (p) => { nota(p.parentNode, p.textContent); p.remove(); }); }
+  function recursos(M) {
+    const h = M.querySelector('h2'); if (!h) return; unaVez(M, '.rsx-intro,.rsx-intro~p.dim', (p) => { if (p.querySelector('button')) return; h.append(punto(p.textContent)); p.remove(); });
+    unaVez(M, '.rr-pend', (d) => { const x = d.querySelector(':scope>.dim'), b = d.querySelector(':scope>b'); if (x && b) { b.append(punto(x.textContent.replace(/^—\s*/, ''))); x.remove(); } const l = d.querySelectorAll('li'); if (l.length === 1 && l[0].matches('.dim') && !d.querySelector('button')) d.remove(); });
+    unaVez(M, '.rsx3 table td:nth-child(3)', (c) => { const t = c.textContent.trim(); if (/^\d+ \S+$/.test(t)) { c.title = t; c.textContent = t.match(/\d+/)[0]; } else if (/^(por comercio|from trade|by trade|through trade|via trade)$/i.test(t)) { c.title = t; c.innerHTML = I.trato; c.classList.add('p80-k'); } });
+  }
+  function mundo(M) {
+    const h = M.querySelector('h2'), t = M.querySelector('table.dip'); if (!h || h.__p8) return; h.__p8 = 1; const a = M.querySelector('h3~p'); if (a && !a.querySelector('button') && t && (a.compareDocumentPosition(t) & 4)) { const q = M.querySelector('h3'); (q || h).append(punto(a.textContent)); a.remove(); }
+    const K = [[/poblaci|populat/i, '<i class="ic ic-pop"></i>'], [/^producci|^production/i, '<i class="ic ic-prod"></i>'], [/^(oro|gold)$/i, '<i class="ic ic-oro"></i>'], [/influ/i, '<i class="ic ic-estrella"></i>'], [/militar/i, '<i class="ic ic-guerra"></i>'], [/maravi|wonder/i, I.templo], [/proyect|project/i, I.obrero], [/expedi/i, I.barco]];
+    for (const c of t.querySelectorAll('th')) { const x = c.textContent.trim(), k = K.find((q) => q[0].test(x)); if (k) { c.title = x + (c.title ? ' · ' + c.title : ''); c.innerHTML = k[1]; c.classList.add('p80-k'); } }
+    bandos(M);
+  }
+  function bandos(M) { for (const b of M.querySelectorAll('b')) { const w = /^(En guerra|At war):/.test(b.textContent), a = /^(Alianzas|Alliances):/.test(b.textContent); if (!w && !a) continue; const c = b.parentNode, L0 = []; let n = b.nextSibling; while (n && n.nodeType === 3) { L0.push(n); n = n.nextSibling; } const t = L0.map((x) => x.textContent).join('').trim(), k = t.split(' · ').filter(Boolean).length; if (!t || L0.some((x) => !x.parentNode)) continue; L0.forEach((x) => x.remove()); if (n && n.nodeName === 'BR') n.remove(); b.replaceWith(el(`<span class="p80-n ${w ? 'mal' : 'ok'}" style="display:inline-flex;margin:8px 10px 0 0" title="${esc(b.textContent + ' ' + t)}">${w ? I.espadas : I.trato}${k}</span>`)); } }
+  /* mapa: ficha de la unidad y avisos */
+  const FI = { Vida: '<path d="M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500c0 3-2 6.500-9 11.500z"/>', Mov: '<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>', At: '<path d="M4 20l4-4M6 14l4 4M9 15L20 4v3L12 15"/>', De: '<path d="M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6z"/>' }; FI.HP = FI.Hea = FI.Life = FI.Vida; FI.Str = FI.At;
+  function ficha(F) { for (const e of F.querySelectorAll('.fi-lin em')) { const t = e.textContent.trim(), k = Object.keys(FI).find((q) => t.startsWith(q)); if (!k) continue; e.parentNode.title = { Vida: L('Vida', 'Health'), HP: 'Health', Hea: 'Health', Life: 'Health', Mov: L('Movimiento', 'Movement'), At: L('Ataque', 'Attack'), Str: 'Attack', De: L('Defensa', 'Defence') }[k]; e.innerHTML = S(FI[k]); } const s = F.querySelector('.sa-cap span'); if (s && /^(Esperando órdenes|Awaiting orders|Waiting for orders)$/.test(s.textContent)) s.textContent = ''; }
+  function avisos(D) { for (const r of D.querySelectorAll('.logrow:not(.avh-btn)')) { if (r.__p8 === r.textContent || r.querySelector('button') || r.textContent.length < 70) continue; const t = r.textContent, m = t.match(/^.{24,}?(?:[:;.](?=\s)|,(?= (?:y|pero|and|but) ))/); if (m && t.length - m[0].length > 15) { r.title = t; r.textContent = m[0].replace(/[:;,.]$/, ''); } r.__p8 = r.textContent; } }
+  function pule() { const m = document.getElementById('modal'); if (!m || m.classList.contains('hidden')) return; const A = m.querySelector('.adv:not(.p80)'), C = m.querySelector('.cities:not(.p80)'), on = m.querySelector('.mn-b.on'); const B = m.querySelector('.adv'), k = on && on.dataset.mn; if (A && k === 'mil') guerra(A); else if (B && B.querySelector('.ac-body')) { ministerio(B); } if (C) ciudades(C); if (m.querySelector('.dcards')) diplomacia(m); if (m.querySelector('.evt')) suceso(m); const w = m.querySelector('.works'); if (w) obras(w); const t = m.querySelector('.trade'); if (t) trato(t); if (m.querySelector('.tt-help,.era-tab')) tecnicas(m); if (m.querySelector('.rt-list')) rutas(m); if (m.querySelector('.rsx-intro,.rsx3')) recursos(m); const u = m.querySelector('h2'); if (u && /^(Panorama mundial|World (overview|panorama|outlook|picture))/.test(u.textContent)) mundo(m); }
+  const va = () => { try { pule(); } catch (e) { console.error('[paneles80]', e); } };
+  const mira = (id, fn) => { const e = document.getElementById(id); if (!e) return; const v = () => { try { fn(e); } catch (x) { console.error('[paneles80]', x); } }; new MutationObserver(v).observe(e, { childList: true, subtree: true }); v(); };
+  const pon = () => { mira('ficha', ficha); mira('log', avisos); }; if (document.getElementById('ficha')) pon(); else setTimeout(pon, 1500);
+  new MutationObserver(va).observe(document.getElementById('modal'), { childList: true, subtree: true });
+})();
+/* [/paneles80] */
