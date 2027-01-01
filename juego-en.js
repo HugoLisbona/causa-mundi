@@ -11542,7 +11542,7 @@ function setupInput() {
       if (UI.drag.unit && UI.drag.moved) {
         UI.drag.unitDrag = true;
         const [hx, hy] = tileAtPx(px, py), key = hx + ',' + hy;
-        if (UI.drag.key !== key && inB(hx, hy)) { UI.drag.key = key; const u = UI.drag.unit; const p = cheb(u.x, u.y, hx, hy) > 0 ? findPath(u, hx, hy) : null; UI.dragPath = p ? { pts: [[u.x, u.y]].concat(p.map(i => [i % MAP_W, Math.floor(i / MAP_W)])), ok: true } : { pts: [[u.x, u.y], [hx, hy]], ok: false }; UI.dirty = true; }
+        if (UI.drag.key !== key && inB(hx, hy)) { UI.drag.key = key; const u = UI.drag.unit; const p = cheb(u.x, u.y, hx, hy) > 0 ? (window.__vc82Ruta || findPath)(u, hx, hy) : null; UI.dragPath = p ? { pts: [[u.x, u.y]].concat(p.map(i => [i % MAP_W, Math.floor(i / MAP_W)])), ok: true } : { pts: [[u.x, u.y], [hx, hy]], ok: false }; UI.dirty = true; }
       } else if (UI.drag.moved && !(window.__campoMueve && __campoMueve(UI.drag.cx - dx / UI.cam.ts, UI.drag.cy - dy / UI.cam.ts))) { UI.cam.x = UI.drag.cx - dx / UI.cam.ts; UI.cam.y = UI.drag.cy - dy / UI.cam.ts; clampCam(); UI.dirty = true; }
     }
     if (px >= 0 && py >= 0 && px < r.width && py < r.height && !(window.__fichaBajo && __fichaBajo(e))) {
@@ -16992,7 +16992,7 @@ function wondersTurn() {
       if (wOwn(f, 'schonbrunn') && typeof allied === 'function') for (let o = 0; o < G.fac.length; o++) if (o !== f && G.attitude[o] && allied(f, o)) G.attitude[o][f] = Math.min(100, G.attitude[o][f] + 4);
     }
     // San Basilio: General Invierno
-    if (wOwn(f, 'san_basilio') && seasonOf() === 'invierno') for (const u of G.units.slice()) { if (u.owner === f || u.dead || UNITS[u.type].kind !== 'land' || G.tileOwner[gi(u.x, u.y)] !== f || !atWar(u.owner, f)) continue; u.hp = Math.max(1, u.hp - 1); }
+    if (wOwn(f, 'san_basilio') && seasonOf() === 'invierno') for (const u of G.units.slice()) { if (u.owner === f || u.dead || UNITS[u.type].kind !== 'land' || G.tileOwner[gi(u.x, u.y)] !== f || !atWar(u.owner, f)) continue; if (u.hp > 1) __RON.clima(u, 1); u.hp = Math.max(1, u.hp - 1); }
     // Centro Espacial
     if (__cH(f) && wOwn(f, 'centro_espacial') && !G.__satDone) { for (let i = 0; i < G.explored.length; i++) G.explored[i] = 1; G.__satDone = true; try { updateVisibility(); } catch (e) { } }
   }
@@ -20139,7 +20139,7 @@ function bmbAiTry(u) {
 })();
 
 
-window.IMP_VERSION="24l81";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
+window.IMP_VERSION="24l82";window.IMP_FORM={"action": "https://docs.google.com/forms/d/e/1FAIpQLSduR9PrLnq2RGqVa48t7gcQNOuowIatqSl15rtXjTHMtAxYfw/formResponse", "nota": "entry.1334202907", "contexto": "entry.1647988150"};
 
 /* ===== Sugerir mejora: el jugador escribe una nota y se envía con el contexto de la partida ===== */
 (function () {
@@ -48541,9 +48541,9 @@ ${P}#ficha .stk-row{flex-wrap:nowrap!important;gap:5px!important}${P}#ficha .stk
 ${P}#ficha .sa-cap .row{display:flex;align-items:center;gap:4px;margin:0}${P}#ficha .sa-cap .row h3{font:500 21px Georgia,serif;color:#e8d5a0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P}#fi-vida.si{display:block;flex:none;height:4px;background:#000}#fi-vida i{display:block;height:100%}
 .fi-lin{display:flex;flex-wrap:wrap;gap:3px 13px;white-space:nowrap;font-size:14px;color:#e9e3d2;margin:0 0 8px}.fi-lin em{font-style:normal;color:#a9a18c;margin-right:5px}
-${P}#ficha .card.unit .acts.ibrow{display:grid!important;grid-template-columns:repeat(6,1fr)!important;gap:5px!important;margin:0 0 6px!important;border:0!important;padding:0!important}
+${P}#ficha .card.unit .acts.ibrow{display:grid!important;grid-template-columns:repeat(6,1fr)!important;gap:2px!important;margin:0 -4px 2px!important;border:0!important;padding:0!important}
 ${P}#ficha .card.unit .acts.ibrow.siete{grid-template-columns:repeat(7,1fr)!important}
-${P}#ficha .card.unit .acts.ibrow .ibtn{width:100%!important;height:40px!important}${P}#ficha .card.unit .acts.ibrow.siete .ibtn{height:36px!important}
+${P}#ficha .card.unit .acts.ibrow .ibtn{width:100%!important;max-width:none!important;height:44px!important}${P}#ficha .card.unit .acts.ibrow.siete .ibtn{height:44px!important}
 ${P}#fi-lab:not(:empty){display:block;position:absolute;left:0;right:0;top:calc(100% + 6px);background:#15171cf5;border:1px solid #6b5a30;border-radius:6px;padding:7px 12px;font:italic 13.5px/1.35 Georgia,serif;color:#d9cfb4;pointer-events:none}
 ${P}#ficha #panel>.card.fi-pie{position:sticky;bottom:0;display:flex;align-items:center;gap:11px;margin:0 -14px!important;padding:8px 14px!important;border-top:1px solid #3a3428!important;background:#15171c!important;border-radius:0 0 7px 7px!important;font-size:14px;color:#cfc8b4}
 .fi-pie b{font:600 14.5px Georgia,serif;color:#d9c48c;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fi-pie span{white-space:nowrap}
@@ -49719,15 +49719,18 @@ try { (function () {
   'use strict';
   const TIRA = /*TIRAS*/{"iman":{"H":240,"c":"pie"},"monje_oriente":{"H":240,"c":"pie"},"arcabucero_jap":{"H":240,"c":"pie","t":1},"infante_aleman":{"H":240,"c":"pie","t":1},"caballero_liso":{"H":340,"c":"cab","m":1.2},"arcabucero_1492":{"H":240,"c":"pie","t":1},"canon_1492":{"H":240,"c":"maq","p":1.15,"m":0.85},"guerrero_ibero":{"H":240,"c":"pie"},"guerrero_andalusi":{"H":240,"c":"pie"},"guerrero_otomano":{"H":240,"c":"pie"},"ming_sable":{"H":240,"c":"pie"},"ming_lanza":{"H":240,"c":"pie"},"jinete_1880":{"H":240,"c":"cab","m":1.2},"infante_1880":{"H":240,"c":"pie"},"artilleria_1936":{"H":240,"c":"maq","m":1.3,"p":0.6,"v":1,"k":1.35},"obrero_antiguo":{"H":240,"c":"obra"},"obrero_1880":{"H":240,"c":"obra"},"obrero_moderno":{"H":240,"c":"obra"},"esclavo":{"H":240,"c":"obra"},"caza":{"H":174,"c":"aire","campo":1,"largo":62},"bombardero":{"H":135,"c":"aire","campo":1,"largo":80},"dron":{"H":200,"c":"aire","campo":1,"largo":54},"icbm":{"H":174,"c":"aire","campo":1,"largo":62,"suelo":1},"sub_nuc":{"H":124,"c":"mar","v":1,"campo":1,"largo":.86},"legionario":{"H":240,"c":"pie"},"jinete_antiguo":{"H":240,"c":"cab","m":1.2},"arquero":{"H":240,"c":"pie","t":1},"catapulta":{"H":240,"c":"maq","p":0.68,"m":1.2},"lancero":{"H":240,"c":"pie"},"piquero":{"H":240,"c":"pie","cu":1},"espadachin":{"H":240,"c":"pie"},"caballero_pesado":{"H":240,"c":"cab","m":1.2},"hombre_armas":{"H":240,"c":"pie"},"hondero":{"H":240,"c":"pie","t":1},"ballestero":{"H":240,"c":"pie","t":1},"arquero_largo":{"H":240,"c":"pie","t":1},"fusilero":{"H":240,"c":"pie","t":1},"partisano":{"H":240,"c":"pie","t":1},"mosquetero":{"H":240,"c":"pie","t":1},"conquistador":{"H":240,"c":"cab","m":1.2},"canon":{"H":240,"c":"maq","p":1.15,"m":0.85},"fundibulo":{"H":240,"c":"maq","p":0.63,"m":1.45},"canon_campo":{"H":240,"c":"maq","p":1.12,"m":0.85},"husar_alado":{"H":240,"c":"cab","m":1.2},"jinete_dragon":{"H":240,"c":"cab","m":1.2},"jinete_arquero":{"H":240,"c":"cab","t":1,"m":1.2},"cosaco":{"H":240,"c":"cab","m":1.2},"hoplita":{"H":240,"c":"pie"},"inmortal":{"H":240,"c":"pie"},"arquero_kush":{"H":240,"c":"pie","t":1},"carro_guerra":{"H":240,"c":"maq","m":1.3,"p":0.62,"k":1.2},"samurai":{"H":240,"c":"pie","dup":[[6,8]]},"chu_ko_nu":{"H":240,"c":"pie","t":1},"guerrero_jaguar":{"H":240,"c":"pie"},"hondero_inca":{"H":240,"c":"pie","t":1},"rajput":{"H":240,"c":"pie"},"tercio":{"H":240,"c":"pie"},"jinete_mandinga":{"H":240,"c":"cab","m":1.2},"jenizaro":{"H":240,"c":"pie","t":1},"casaca_roja":{"H":240,"c":"pie","t":1},"tanque":{"H":240,"c":"maq","m":1.3,"p":0.54,"v":1,"k":1.4},"obus":{"H":240,"c":"maq","m":1.3,"p":0.72,"k":1.25},"fusilero_adua":{"H":240,"c":"pie","t":1},"granadero_guardia":{"H":240,"c":"pie","t":1},"panzer":{"H":240,"c":"maq","m":1.3,"p":0.56,"v":1,"k":1.4},"elefante":{"H":240,"c":"maq","m":1.3,"p":0.46,"k":1.45},"colono":{"H":240,"c":"pie"},"infanteria_mec":{"H":240,"c":"pie","t":1},"paracaidista":{"H":240,"c":"pie","t":1},"obrero":{"H":240,"c":"obra"},"diplomatico":{"H":240,"c":"pie"},"sanador":{"H":240,"c":"pie"},"maquinaria":{"H":240,"c":"obra"},"medico":{"H":240,"c":"pie"},"monje":{"H":240,"c":"pie"},"general":{"H":240,"c":"pie"},"trirreme":{"H":240,"c":"mar","r":1},"pir_galera":{"H":240,"c":"mar","r":1},"carabela":{"H":240,"c":"mar"},"fragata":{"H":240,"c":"mar"},"pir_galeota":{"H":240,"c":"mar","r":1},"pir_coca":{"H":240,"c":"mar"},"barco_tortuga":{"H":240,"c":"mar","r":1,"largo":0.68},"pir_junco":{"H":240,"c":"mar"},"vapor":{"H":240,"c":"mar","v":1},"destructor":{"H":240,"c":"mar","v":1},"galeon":{"H":240,"c":"mar"},"portaaviones":{"H":240,"c":"mar","v":1},"pir_drakkar":{"H":240,"c":"mar","r":1},"coca":{"H":240,"c":"mar"},"crucero":{"H":240,"c":"mar","v":1},"pir_bergantin":{"H":240,"c":"mar"},"holkan":{"H":240,"c":"pie"},"impi":{"H":240,"c":"pie"},"pir_lancha":{"H":110,"c":"mar","v":1,"alto":110},"cirujano":{"H":240,"c":"pie"},"mech":{"H":240,"c":"maq","m":1.3,"p":0.53,"v":1,"k":1.5},"fijo_0_ib":{"H":227,"c":"pie","fijo":1},"fijo_1_is":{"H":269,"c":"pie","fijo":1},"fijo_2_is":{"H":271,"c":"pie","fijo":1},"fijo_4_2":{"H":276,"c":"cab","fijo":1,"m":1.2},"fijo_4_0":{"H":240,"c":"pie","fijo":1,"t":1,"n":4,"marcha":"infante_1880"},"fijo_0_1":{"H":212,"c":"pie","fijo":1,"t":1}}/*FIN*/, SUELTO = /*CAIDOS*/{"0_0":[0,0,289,81,284],"0_1":[293,0,228,76,270],"1_0":[525,0,239,113,270],"1_1":[768,0,231,79,270],"2_0":[0,117,247,95,297],"2_1":[251,117,226,96,270],"3_0":[481,117,223,57,310],"3_1":[708,117,293,110,273],"4_0":[0,231,221,85,320],"4_1":[225,231,229,119,299],"5_0":[458,231,286,120,326],"0_2":[0,355,318,172,215],"1_2":[322,355,307,186,238],"2_2":[633,355,307,199,255],"3_2":[0,558,307,196,261],"4_2":[311,558,322,195,240],"jin":[637,558,298,219,285],"mon":[0,781,297,228,285]}/*FINC*/, IM = {}, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hs = a => { const x = Math.sin(a * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   /* [jinetes_talla] m: campo; k: mapa y generales; b: batalla (allí ya van a 1,12). Todo jinete nuevo (c: 'cab') necesita aquí su altura en la tira */
-  { const ALTO = {"caballero_liso":226,"jinete_antiguo":246,"caballero_pesado":218,"conquistador":216,"husar_alado":200,"jinete_dragon":236,"jinete_arquero":238,"cosaco":238,"jinete_mandinga":207,"jinete_1880":260,"fijo_4_2":268}; for (const n in TIRA) { const d = TIRA[n]; if (d.c === 'cab') { d.m = d.k = 1.36 * d.H / (ALTO[n] || d.H * .95); d.b = d.k / 1.12; } } if (TIRA.carro_guerra) TIRA.carro_guerra.m = TIRA.carro_guerra.k = 1.5; if (TIRA.elefante) TIRA.elefante.m = TIRA.elefante.k = 1.9; }
+  for (const k of ['gen_asi', 'gen_ori', 'gen_mso']) TIRA[k] = { H: 240, c: 'cab', m: 1.2 };
+  { const ALTO = {"gen_asi":261,"gen_ori":249,"gen_mso":245,"caballero_liso":226,"jinete_antiguo":246,"caballero_pesado":218,"conquistador":216,"husar_alado":200,"jinete_dragon":236,"jinete_arquero":238,"cosaco":238,"jinete_mandinga":207,"jinete_1880":260,"fijo_4_2":268}; for (const n in TIRA) { const d = TIRA[n]; if (d.c === 'cab') { d.m = d.k = 1.36 * d.H / (ALTO[n] || d.H * .95); d.b = d.k / 1.12; } } if (TIRA.carro_guerra) TIRA.carro_guerra.m = TIRA.carro_guerra.k = 1.5; if (TIRA.elefante) TIRA.elefante.m = TIRA.elefante.k = 1.9; }
   const U = t => UNITS[t] || {};
   /* qué tira usa cada tipo: la suya; el Jinete cambia con el año, como su lámina */
   /*[general]*/
   /* el general, como en su tiempo: a caballo hasta 1650, casaca hasta 1850 y uniforme después (figura fija, sin tira). Quien no tenía caballos ni hierro, con lo suyo */
   function anoGen() { try { const y = turnYear(); if (typeof y === 'number') return y; } catch (e) { } return 1700; }
+  /* [generales_pueblo] quien no iba como en Europa, con lo suyo hasta que llega el uniforme */
+  const asia = () => 'gen_asi', orie = y => y < 1850 && 'gen_ori', SUYA = { bud: asia, kor: asia, vie: asia, jap: y => y < 500 && 'gen_asi', sea: () => 'elefante', mon: () => 'jinete_arquero', mal: () => 'jinete_mandinga', zul: () => 'impi', afr: y => y < 500 ? 'arquero_kush' : 'jinete_mandinga', ind: y => y < 500 ? 'elefante' : 'rajput', isl: orie, mso: y => y < 500 ? 'gen_mso' : orie(y), per: y => y < 500 ? 'inmortal' : orie(y), egy: y => y < -304 ? 'carro_guerra' : y >= 500 && orie(y), car: y => y >= 500 && orie(y) };
   function generalDe() {
     const y = anoGen(), o = window.__skinOwner != null ? window.__skinOwner : window.__genDe, F = o != null && FACTIONS[o], k = F ? F.key : '';
-    const n = y >= 1850 ? null : k === 'jap' && y >= 500 && y < 1868 ? 'samurai' : k === 'mes' && y < 1521 ? 'guerrero_jaguar' : k === 'may' && y < 1697 ? 'holkan' : k === 'inc' && y < 1572 ? 'hondero_inca' : y < 500 ? 'jinete_antiguo' : y < 1650 && k === 'mon' ? 'jinete_arquero' : y < 1650 && k === 'mal' ? 'jinete_mandinga' : y < 1650 && k === 'ind' ? 'rajput' : y < 1492 ? 'caballero_pesado' : y < 1650 ? 'conquistador' : 'general';
+    const n = y >= 1914 ? null : SUYA[k] && SUYA[k](y) ? SUYA[k](y) : y >= 1850 ? null : k === 'jap' && y >= 500 && y < 1868 ? 'samurai' : k === 'mes' && y < 1521 ? 'guerrero_jaguar' : k === 'may' && y < 1697 ? 'holkan' : k === 'inc' && y < 1572 ? 'hondero_inca' : y < 500 ? 'jinete_antiguo' : y < 1492 ? 'caballero_pesado' : y < 1650 ? 'conquistador' : 'general';
     return n && TIRA[n] ? n : null;
   }
   window.__generalDe = generalDe;
@@ -50038,7 +50041,7 @@ try { (function () {
   function apoyo(g, s, x, y, k, izq, now) {
     window.__genDe = s.u.owner; window.__skinOwner = null; const q = tira(nombre(s.u.type)); if (!q || q.d.c !== 'pie' && s.u.type !== 'general') return false; const z = s.anT ? now - s.anT : 9e9, gen = s.k === 'gen', r = (now + (s.u.id || 0) * 1300) % 9000;
     const f = z < 700 ? (gen ? 6 : 5) : z < 2600 ? (gen ? 7 : 6) : gen && r < 2600 ? 5 : s.k === 'monk' && r < 1800 ? 7 : 4, e = 111 * k / q.d.H * (q.d.k || 1) * (1 + (f === 4 ? Math.sin(now / 820 + (s.u.id || 0)) * .004 : 0));
-    g.save(); g.translate(x, y); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; sombra(g, q.F[f], 0, 0, e, izq ? -1 : 1); pon(g, q, f, 0, 0, e); g.restore(); return true;
+    const maq = gen && q.d.c === 'maq', e2 = maq ? e * (q.d === TIRA.elefante ? .9 : 1.1) : e; g.save(); g.translate(maq ? x + (izq ? -1 : 1) * 62 * k : x, y); if (izq) g.scale(-1, 1); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; sombra(g, q.F[f], 0, 0, e2, izq ? -1 : 1); pon(g, q, f, 0, 0, e2); g.restore(); return true;
   }
   /* barcos en batalla: el lienzo del fotograma que toca, con las medidas del primero para que el casco no se mueva */
   const ESL = { coca: .8, barco_tortuga: .9 };
@@ -53045,7 +53048,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   function azota(t) {
     const s = S(); let ruina = 0;
     for (const u of G.units) { if (u.dead || !tierra(u) && (UNITS[u.type] || {}).kind !== 'sea' || !dentro(t, u.x, u.y)) continue; const i = gi(u.x, u.y), g = G.terrain[i]; if (G.cmap.has(i) || g === T.FOREST || g === T.JUNGLE || G.imp[i] === 3) continue;   // en puerto, bosque o fuerte hay abrigo; en alta mar, no
-      u.trm = G.turn; if (u.hp > 2) { u.hp -= 1; if (__cH(u.owner) && isWaterT(g) && !t.mar) t.mar = [u.owner, u.x, u.y]; if (__cH(u.owner)) flota(u.x, u.y, '−1', '#bcd8ff', now() + 500); } u.mp = Math.ceil(u.mp / 2); }
+      u.trm = G.turn; if (u.hp > 2) { u.hp -= 1; __RON.clima(u, 1); if (__cH(u.owner) && isWaterT(g) && !t.mar) t.mar = [u.owner, u.x, u.y]; if (__cH(u.owner)) flota(u.x, u.y, '−1', '#bcd8ff', now() + 500); } u.mp = Math.ceil(u.mp / 2); }
     if (Array.isArray(t.mar)) {
       const [f, x, y] = t.mar; t.mar = 1; let c = null, d = 13; for (const q of G.cities) { const k = cheb(q.x, q.y, x, y); if (!q.dead && k < d && (q.owner === f || G.explored && G.explored[gi(q.x, q.y)])) { d = k; c = q; } }
       const donde = c ? L('frente a ' + c.name, 'off ' + c.name) : L('en alta mar', 'on the high seas');
@@ -53068,7 +53071,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
       const V = DIRS8.map(([a, b]) => [nrmX(x + a), y + b]).filter(([a, b]) => inB(a, b) && seco(gi(a, b))); if (!V.length) continue; alud(x, y, V[Math.floor(G.rng() * V.length)]); s.ua = G.turn; return; }
   }
   function alud(x, y, [a, b]) {
-    const i = gi(a, b); let n = 0, t0 = now() + 400; for (const u of unitsAt(i).slice()) if (tierra(u)) { u.hp = Math.max(1, u.hp - 3); u.mp = 0; n++; flota(a, b, '−3', '#dff0ff', t0 + 700); }
+    const i = gi(a, b); let n = 0, t0 = now() + 400; for (const u of unitsAt(i).slice()) if (tierra(u)) { const hp0 = u.hp; u.hp = Math.max(1, u.hp - 3); __RON.clima(u, hp0 - u.hp); u.mp = 0; n++; flota(a, b, '−3', '#dff0ff', t0 + 700); }
     const via = G.road[i]; if (via) { G.road[i] = 0; if (G.rail) G.rail[i] = 0; } if (G.imp[i]) { G.imp[i] = 0; G.impWork[i] = 0; G.impOwner[i] = -1; } G.terrV = (G.terrV || 0) + 1; G._rc = null;
     ruinaDe(a, b, L('Restos del alud', 'Avalanche remains'));
     const cz = G.cities.filter((c) => !c.dead && cheb(c.x, c.y, a, b) <= 8).sort((p, q) => cheb(p.x, p.y, a, b) - cheb(q.x, q.y, a, b))[0];
@@ -53996,9 +53999,28 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
   }
   // el general, como la figura que lleva en el mapa (__generalDe: por año y pueblo). Con arte/u_general_<figura>.webp se usa la pintada; si no, se compone con la figura
   const PINTADAS = ['caballero_pesado', 'conquistador', 'jinete_antiguo', 'uniforme_1850', 'uniforme_1914'], GEN = {}, TIRAS = {};
+  /* [generales_pueblo] láminas de general por cultura que ya pintaba el juego para los personajes (arte/lv_gp_g_*.webp). NUEVAS: arte/u_general_<nombre>.webp (1-ene). Las PINTADAS son europeas: solo para Europa y donde de verdad se vestía así */
+  Object.assign(PROPIO, { gp_afr: [.42, 0, .84], gp_ame: [.46, 0, .84], gp_asi: [.44, 0, .84], gp_ind: [.44, 0, .84], gp_ori: [.5, 0, .84], gp_mox: [.5, .03, .9] });
+  const NUEVAS = { galo: 1, sahel: 1, mesopotamia: 1, jemer: 1, inca: 1 };
+  const ZONA = { afr: 'afr', mal: 'afr', zul: 'afr', ind: 'ind', bud: 'asi', jap: 'asi', sea: 'asi', vie: 'asi', kor: 'asi', mon: 'asi', isl: 'ori', per: 'ori', mso: 'ori', egy: 'ori', car: 'ori', mes: 'ame', may: 'ame' };
+  function suyo(k, y) {   // null: se queda la de siempre
+    if (y < 500 && (k === 'fra' || k === 'pro' || k === 'cat' || k === 'ing' && (y < 43 || y >= 410))) return 'galo';   // Britania fue romana del 43 al 410
+    if (k === 'mal' && y >= 500 && y < 1914) return 'sahel'; if (k === 'sea' && y < 1914) return y < 800 ? null : 'jemer'; if (k === 'inc' && y < 1572) return 'inca'; if (k === 'mso' && y < 500) return 'mesopotamia';
+    const z = ZONA[k]; if (!z) return null;
+    if (z === 'ame') return y < (k === 'mes' ? 1521 : 1697) ? 'gp_ame' : null;
+    if (z === 'ori') return y >= 1850 || y < 500 && (k === 'car' || k === 'per' || k === 'egy') ? null : 'gp_ori';
+    if (k === 'jap' && y >= 500 && y < 1914 || k === 'mon' && y < 1914 || k === 'ind' && y >= 500 && y < 1650) return null;   // ya llevan su propia figura
+    return y >= 1914 ? 'gp_mox' : 'gp_' + z;
+  }
+  window.__generalLamina = suyo;
+  /* [notasqa82] clave de HIST_IMG con la lámina de la ficha del general de ese pueblo; null: la de siempre */
+  const fija = (n, src) => { HIST_IMG['gf_' + n] = src; return 'gf_' + n; };
+  if (typeof HIST_IMG !== 'undefined') { for (const n in NUEVAS) fija(n, 'arte/u_general_' + n + '.webp'); for (const n of PINTADAS) fija(n, 'arte/u_general_' + n + '.webp'); for (const n of ['afr', 'ame', 'asi', 'ind', 'ori', 'mox']) fija('gp_' + n, 'arte/lv_gp_g_' + n + '.webp'); fija('roma', 'arte/lv_c_general.webp'); }
+  if (typeof HIST_ALIAS !== 'undefined') for (const n of ['samurai', 'rajput', 'inmortal', 'carro_guerra', 'elefante', 'jinete_arquero', 'guerrero_jaguar', 'holkan', 'hondero_inca', 'impi', 'arquero_kush', 'jinete_mandinga']) HIST_ALIAS['gf_' + n] = 'ev2_pavia';   // al cargar una partida, hasta que se componga
+  window.__generalImg = (o) => { try { const r = general(o); if (!r || !r.clave) return null; for (const q in GEN) if (GEN[q] === r) { const k = 'gf_' + q; if (!HIST_IMG[k]) HIST_IMG[k] = r.im.src; return k; } } catch (e) { console.error('[notasqa82] lámina', e); } return null; };
   function general(o) {
     const antes = window.__genDe; let n = null, y = 1700; window.__genDe = o; try { n = window.__generalDe(); y = turnYear(); } finally { window.__genDe = antes; }
-    const roma = n === 'jinete_antiguo' && (FACTIONS[o] || {}).key === 'ita' && y >= -804, q = roma ? 'roma' : n || (y < 1850 ? 'general' : y < 1914 ? 'uniforme_1850' : 'uniforme_1914'); if (GEN[q]) return GEN[q];
+    const roma = n === 'jinete_antiguo' && (FACTIONS[o] || {}).key === 'ita' && y >= -804, q = roma ? 'roma' : n || (y < 1850 ? 'general' : y < 1914 ? 'uniforme_1850' : 'uniforme_1914'); const de = suyo((FACTIONS[o] || {}).key, y); if (de) return GEN[de] || (GEN[de] = { im: Object.assign(new Image(), { src: NUEVAS[de] ? 'arte/u_general_' + de + '.webp' : 'arte/lv_gp_g_' + de.slice(3) + '.webp' }), clave: NUEVAS[de] ? 'pintada' : de }); if (GEN[q]) return GEN[q];
     const pon = (src, clave) => { const im = new Image(); im.src = src; return GEN[q] = { im, clave }; };
     if (PINTADAS.includes(q)) return pon(`arte/u_general_${q}.webp`, 'pintada');
     if (roma) return pon('arte/lv_c_general.webp', 'roma');   // el triunfo romano que ya pinta el acontecimiento del general; Italia se llama República Romana desde -804
@@ -54026,7 +54048,7 @@ setTimeout(() => { const _sg = startGame; startGame = function () { const r = _s
       if (suya && !suya.clave) otra(suya);   // la figura aún se está cargando: se repite cuando llegue
       // las láminas de tropa se componen poco a poco al empezar la partida: la que se pide ahora se hace ya, y si aún no puede, se repite en cuanto esté
       if (!HIST_IMG[k] && typeof window.lam13 === 'function') { const d = window.lam13(k.slice(2)); if (d) HIST_IMG[k] = d; }
-      if (!HIST_IMG[k]) { otra(); return r; }
+      if (!HIST_IMG[k] && !(suya && suya.clave)) { otra(); return r; }
       const n = document.createElement('canvas'); n.width = W * K; n.height = H * K; n.className = c.className + ' lam-fic'; n.__obra = c.__obra;
       const g = n.getContext('2d'); g.fillStyle = '#15171c'; g.fillRect(0, 0, n.width, n.height);
       const ya = suya && suya.clave ? suya.im : _histLoaded[k], cl = suya && suya.clave || k;
@@ -57858,27 +57880,30 @@ window.__rp78Fr = function (f) {
   const esGen = (u) => !!u && UNITS[u.type] && UNITS[u.type].leader && !UNITS[u.type].almDe && UNITS[u.type].kind !== 'sea';
   const rescate = (g) => Math.round(80 * (1 + .5 * eraOf(g.owner)) * (1 + .15 * (g.lvl || 0)) / 10) * 10;
   function devuelve(g) {
-    const C = factionCities(g.owner); if (!C.length) return null; const c = C.slice().sort((p, q) => dist(p, g) - dist(q, g))[0];
+    let C = factionCities(g.owner); if (!C.length) C = G.units.filter((v) => !v.dead && v.owner === g.owner && v !== g && !isWaterT(G.terrain[gi(v.x, v.y)]) && UNITS[v.type].kind !== 'air');
+    if (!C.length) for (let r = 2; r < 12 && !C.length; r++) for (let a = -r; a <= r; a++) for (let d = -r; d <= r; d++) { const x = nrmX(g.x + a), y = g.y + d; if (Math.max(Math.abs(a), Math.abs(d)) === r && inB(x, y) && !isWaterT(G.terrain[gi(x, y)]) && G.terrain[gi(x, y)] !== T.MOUNTAIN && !G.cmap.has(gi(x, y)) && !unitsAt(gi(x, y)).length) C.push({ x, y }); }
+    if (!C.length) return null; const c = C.slice().sort((p, q) => dist(p, g) - dist(q, g))[0];
     const n = addUnit(g.owner, g.type, c.x, c.y); if (n) { for (const k of ['nm', 'lvl', 'xp']) if (g[k] != null) n[k] = g[k]; n.mp = 0; } return n && c;
   }
   // la entrega de la espada, solo cuando la ropa es la de la época
   if (typeof HIST_IMG !== 'undefined') { HIST_IMG.ev2_general_preso = 'arte/ev2_general_preso.webp'; if (typeof HIST_SCENES !== 'undefined') HIST_SCENES.add('ev2_general_preso'); }
-  const preso = () => { const y = turnYear(); return y >= 1750 && y < 1870 ? 'ev2_general_preso' : lam('general', 'ev2_pavia'); };
+  const preso = (o) => { const y = turnYear(), k = window.__generalImg && __generalImg(o); return y >= 1750 && y < 1870 && (!k || k === 'gf_uniforme_1850') ? 'ev2_general_preso' : k || lam('general', 'ev2_pavia'); };
+  { const _ss = stkStart; stkStart = function (a) { try { if (window.__generalImg) { for (const v of unitsAt(gi(nrmX(arguments[1]), arguments[2])).concat(a)) if (v) __generalImg(v.owner); } } catch (e) { } return _ss.apply(this, arguments); }; for (const k in _ss) stkStart[k] = _ss[k]; }   // se pide al empezar la batalla, para tenerla al acabar
   function apresado(B, S, V) {
     const g = S.lead, h = G.human, o = S.owner, v = V.owner, nm = UNITS[g.type].n + __nmU(g), en = G.cmap.get(gi(B.x, B.y)), donde = en ? L(' en ', ' at ') + en.name : '';
     if (!g.dead) removeUnit(g); g.dead = true;
     if (__cH(v)) {
       const r = Math.min(rescate(g), Math.max(0, Math.floor(G.fac[o].gold)));
-      evPush({ e32: 'p0', urgent: true, kind: 'ev_general', img: preso(), kicker: L('Prisionero', 'Prisoner'), title: L(`Capturas al ${nm.toLowerCase().replace(/ .*/, '')}${__nmU(g)}`, `You capture ${nm}`), x: B.x, y: B.y,
+      evPush({ e32: 'p0', urgent: true, kind: 'ev_general', img: preso(o), kicker: L('Prisionero', 'Prisoner'), title: L(`Capturas al ${nm.toLowerCase().replace(/ .*/, '')}${__nmU(g)}`, `You capture ${__nmU(g) ? "" : "the "}${nm}`), x: B.x, y: B.y,
         text: L(`Tus tropas lo han rodeado${donde}. ${FACTIONS[o].name} pregunta por él.`, `Your troops surrounded him${donde}. ${FACTIONS[o].name} asks after him.`),
         opts: [{ n: L('Pedir rescate', 'Ask for ransom'), d: L(`+${r} de oro. Vuelve a los suyos.`, `+${r} gold. He returns home.`) }, { n: L('Dejarlo libre', 'Set him free'), d: L('Relaciones +15. Vuelve a los suyos.', 'Relations +15. He returns home.') }, { n: L('Encerrarlo', 'Keep him captive'), d: L('Relaciones −10. No volverá a mandar.', 'Relations −10. He will never command again.') }],
         fns: [() => { const q = Math.min(r, Math.max(0, Math.floor(G.fac[o].gold))); G.fac[o].gold -= q; G.fac[h].gold += q; devuelve(g); }, () => { attAdj(o, 15); devuelve(g); }, () => attAdj(o, -10)] });
     } else {
       const r = rescate(g), hay = G.fac[h].gold >= r;
-      evPush({ e32: 'p0', urgent: true, kind: 'ev_general', img: preso(), kicker: L('Prisionero', 'Prisoner'), title: L(`Cae prisionero tu ${nm.toLowerCase().replace(/ .*/, '')}${__nmU(g)}`, `Your ${nm} is taken prisoner`), x: B.x, y: B.y,
+      evPush({ e32: 'p0', urgent: true, kind: 'ev_general', img: preso(o), kicker: L('Prisionero', 'Prisoner'), title: L(`Cae prisionero tu ${nm.toLowerCase().replace(/ .*/, '')}${__nmU(g)}`, `Your ${nm} is taken prisoner`), x: B.x, y: B.y,
         text: L(`${FACTIONS[v].name} lo ha capturado${donde} y pide ${r} de oro por él.`, `${FACTIONS[v].name} captured him${donde} and asks ${r} gold for him.`),
-        opts: (hay ? [{ n: L('Pagar el rescate', 'Pay the ransom'), d: L(`−${r} de oro. Vuelve a tu ciudad más cercana.`, `−${r} gold. He returns to your nearest city.`) }] : []).concat([{ n: L('No pagar', 'Do not pay'), d: hay ? L('Lo pierdes.', 'You lose him.') : L(`No tienes ${r} de oro: lo pierdes.`, `You do not have ${r} gold: you lose him.`) }]),
-        fns: (hay ? [() => { if (G.fac[h].gold < r) return; G.fac[h].gold -= r; G.fac[v].gold += r; const c = devuelve(g); if (c) note(h, L(`${nm} vuelve a ${c.name}.`, `${nm} returns to ${c.name}.`), c.x, c.y); }] : []).concat([() => { }]) });
+        opts: (hay ? [{ n: L('Pagar el rescate', 'Pay the ransom'), d: factionCities(h).length ? L(`−${r} de oro. Vuelve a tu ciudad más cercana.`, `−${r} gold. He returns to your nearest city.`) : L(`−${r} de oro. Vuelve con los tuyos.`, `−${r} gold. He rejoins your people.`) }] : []).concat([{ n: L('No pagar', 'Do not pay'), d: hay ? L('Lo pierdes.', 'You lose him.') : L(`No tienes ${r} de oro: lo pierdes.`, `You do not have ${r} gold: you lose him.`) }]),
+        fns: (hay ? [() => { if (G.fac[h].gold < r) return; G.fac[h].gold -= r; G.fac[v].gold += r; const c = devuelve(g); if (c) note(h, c.name ? L(`${nm} vuelve a ${c.name}.`, `${nm} returns to ${c.name}.`) : L(`${nm} vuelve con los suyos.`, `${nm} rejoins his people.`), c.x, c.y); }] : []).concat([() => { }]) });
     }
   }
   { const _ap = stkApply; stkApply = function (B) {
@@ -58322,7 +58347,7 @@ window.__rp78Fr = function (f) {
       let t = mm ? (ok ? T(`El rastro lleva a la embajada de ${nom(g.r)}. Lo sabe todo el mundo.`, `The trail leads to the embassy of ${nom(g.r)}. Everyone knows it.`) : T(`${nom(g.r)} se da cuenta y paga el doble.`, `${nom(g.r)} notices and pays double.`)) : pon(T(...(ok ? X.si : X.no)), c, g.r);
       if (d) out.push(T(`«${F.n}» ${d < 0 ? 'baja' : 'sube'} al ${Math.round(z.m[k])} %`, `“${F.n}” ${d < 0 ? 'falls' : 'rises'} to ${Math.round(z.m[k])}%`));
       if (ok) { if (mm) { for (const x of G.fac) if (x.id !== h && x.id !== g.r && x.alive && !isNeutral(x.id) && conoce(h, x.id)) act(x.id, g.r, -8); out.push(T(`las demás cortes miran peor a ${nom(g.r)}`, `the other courts think less of ${nom(g.r)}`)); } else if (g.m === 'oro') { G.fac[h].gold += P.co * 2; out.push(T(`+${P.co * 2} de oro`, `+${P.co * 2} gold`)); } else if (g.m) { c.size++; out.push(T(`${c.name} +1 de población`, `${c.name} +1 population`)); } }
-      else if (P.b === 'tropa') { const L = enC(c); for (const u of L) u.hp = Math.max(1, Math.ceil(u.hp / 2)); if (L.length) out.push(T(`las tropas de ${c.name}, a media vida`, `the troops in ${c.name} at half health`)); } else if (P.b === 'gente') { if (c.size > 1) { c.size--; out.push(T(`${c.name} −1 de población`, `${c.name} −1 population`)); } } else if (P.b === 'saber') { const q = Math.min(P.co, Math.max(0, Math.floor(G.fac[h].gold))); G.fac[h].gold -= q; if (q) out.push(T(`−${q} de oro`, `−${q} gold`)); } else { act(g.r, h, -10); out.push(T(`actitud de ${nom(g.r)}: −10`, `attitude of ${nom(g.r)}: −10`)); }
+      else if (P.b === 'tropa') { const L = enC(c); for (const u of L) { __RON.clima(u, Math.floor(u.hp / 2)); u.hp = Math.max(1, Math.ceil(u.hp / 2)); } if (L.length) out.push(T(`las tropas de ${c.name}, a media vida`, `the troops in ${c.name} at half health`)); } else if (P.b === 'gente') { if (c.size > 1) { c.size--; out.push(T(`${c.name} −1 de población`, `${c.name} −1 population`)); } } else if (P.b === 'saber') { const q = Math.min(P.co, Math.max(0, Math.floor(G.fac[h].gold))); G.fac[h].gold -= q; if (q) out.push(T(`−${q} de oro`, `−${q} gold`)); } else { act(g.r, h, -10); out.push(T(`actitud de ${nom(g.r)}: −10`, `attitude of ${nom(g.r)}: −10`)); }
       const tit = ok ? T('Ha salido bien', 'It worked') : T('Ha salido mal', 'It went wrong'), q = window.__cvCuando && d ? __cvCuando(F, h) : ''; if (out.length) { const s = out.join(', '); t += '\n\n' + s.charAt(0).toUpperCase() + s.slice(1) + '.'; } if (q) t += T(` Si no haces nada, llegará ${q}.`, ` If you do nothing, it will come ${q}.`);
       const hi = mm ? MANO(turnYear()) : X.h ? T(...X.h) : ''; logea(F, h, t.replace(/\n+/g, ' ')); try { updateTopbar(); } catch (e) { }
       evPush({ __cohOk: 1, __cvv: 'fin', e32: 'p0', urgent: true, kind: F.img, img: F.img, kicker: T('La Crónica · el desenlace', 'The Chronicle · the outcome'), title: `${tit} · ${mm ? T(`Oro de ${nom(g.r)} en ${c.name}`, `Gold from ${nom(g.r)} in ${c.name}`) : pon(T(...X.t), c, g.r)}`, text: t + (hi ? T('\n\nEn la historia: ', '\n\nIn history: ') + hi : ''), x: c.x, y: c.y });
@@ -58725,3 +58750,164 @@ window.__rp78Fr = function (f) {
   new MutationObserver(va).observe(document.getElementById('modal'), { childList: true, subtree: true });
 })();
 /* [/paneles80] */
+/* [clic82] mandar una unidad a una ciudad sin descubrir la lleva a la casilla de al lado, sin preguntar por la guerra ni decir que no hay ruta (1-ene) */
+(function () {
+  'use strict';
+  // casilla más cercana a la que puede ir la unidad; si no llega a ninguna, la primera sin ciudad, para que el juego conteste lo mismo que en cualquier otra
+  function junto(u, x, y) {
+    let otra = null;
+    for (let r = 1; r <= 3; r++) { let best = null, n = 1e9;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const X = nrmX(x + dx), Y = y + dy; if (!inB(X, Y)) continue; const i = gi(X, Y); if (G.cmap.get(i) || isVisible(i) && unitsAt(i).some((v) => v.owner !== u.owner)) continue;
+        if (!otra && !isWaterT(G.terrain[i])) otra = [X, Y, null];
+        if (X === u.x && Y === u.y) return [X, Y, []];
+        const P = findPath(u, X, Y); if (P && P.length && P.length < n) { n = P.length; best = [X, Y, P]; } }
+      if (best) return best; }
+    return otra;
+  }
+  const tapa = (u, x, y) => !!(u && !u.dead && __cH(u.owner) && inB(nrmX(x), y) && window.__vc81Tapa && __vc81Tapa(gi(nrmX(x), y)));
+  const desvia = (f) => function (x, y) {
+    const u = UI.sel; if (!tapa(u, x, y)) return f.apply(this, arguments);
+    const q = junto(u, nrmX(x), y); if (!q || q[0] === u.x && q[1] === u.y) return; return f.call(this, q[0], q[1]);
+  };
+  commandTo = desvia(commandTo);
+  const _rt = cmdRoadTo; cmdRoadTo = function (u, x, y) { if (!tapa(u, x, y)) return _rt.apply(this, arguments); const q = junto(u, nrmX(x), y); if (q) return _rt.call(this, u, q[0], q[1]); };
+  // la línea que se dibuja al arrastrar
+  window.__vc82Ruta = (u, x, y) => { if (!tapa(u, x, y)) return findPath(u, x, y); const q = junto(u, nrmX(x), y); return q && q[2] ? q[2].concat(gi(nrmX(x), y)) : null; };
+})();
+/* [/clic82] */
+/* [patrulla82] Orden «Patrullar» para las tropas de tierra (Hugo, 1-ene): como Vigilar, pero yendo y viniendo entre paradas.
+   1) Botón «Patrullar» (o la tecla O) y se pulsan las paradas en el mapa: casillas o ciudades propias. Clic derecho, Enter o repetir la última parada: empieza.
+      Una sola parada: va y vuelve entre donde está y ese punto. Varias: las recorre ida y vuelta. Pulsar la primera al final cierra un circuito.
+   2) Si aparece un enemigo en guerra a 3 casillas, o la hieren, se para, avisa y pide órdenes. Si no se le manda otra cosa, sigue de guardia mientras
+      el enemigo esté cerca y retoma la ruta cuando se va. Nunca ataca por su cuenta.
+   Los barcos tienen ya su orden, «Patrullar una ruta» ([piratas]).
+   Estado: u.order = { t: 'ronda', p: [[x, y]…], i: parada a la que va, d: sentido, c: circuito, seen: enemigos ya avisados, hp } · u.ron = la misma orden, en pausa por un aviso. */
+(function () {
+  'use strict';
+  if (window.__RON) return;
+  const EN = window.IMP_LANG === 'en', L = (es, en) => EN ? en : es, VE = 3, MAX = 8;
+  const U = (u) => UNITS[u.type], armada = (u) => { const K = U(u); return !!K && K.kind !== 'civil' && !K.leader && !K.envoy && !K.missile && !K.monk && !K.healer && K.a > 0; };
+  const puede = (u) => !!u && !u.dead && __cH(u.owner) && !isWaterT(G.terrain[gi(u.x, u.y)]) && (u.type === 'general' || U(u).kind === 'land' && !U(u).worker && !U(u).settler && armada(u));
+  const ronda = (u) => u && (u.order && u.order.t === 'ronda' ? u.order : u.ron) || null;
+
+  // ---------- enemigos a la vista ----------
+  const hostiles = (f) => G.units.filter((v) => !v.dead && v.owner !== f && armada(v) && atWar(f, v.owner) && !(isNeutral(v.owner) && G.cmap.has(gi(v.x, v.y))));
+  const cerca = (u, H) => H.filter((v) => !v.dead && cheb(u.x, u.y, v.x, v.y) <= VE && isVisible(gi(v.x, v.y)));
+  function avisa(u, o, N, caen) {
+    o.seen = N.map((v) => v.id); o.hp = u.hp; u.order = null; u.ron = o; u.wait = null; u.fort = false; u.sleep = false;
+    let b = null, bd = 12; for (const c of G.cities) if (c.owner === u.owner) { const d = cheb(c.x, c.y, u.x, u.y); if (d < bd) { bd = d; b = c; } }
+    const v = N[0], q = UNITS[u.type].n, z = b ? L(` cerca de ${b.name}`, ` near ${b.name}`) : '';
+    const e = v ? `${UNITS[v.type].n} (${(window.__PIR && __PIR.bando(v) || FACTIONS[v.owner]).name})` : '';
+    note(u.owner, caen ? L(`Tu patrulla de ${q} ha perdido tropas${z}.`, `Your ${q} patrol has lost troops${z}.`) : v ? L(`Tu patrulla de ${q} ve enemigos${z}: ${e}${N.length > 1 ? ' y ' + (N.length - 1) + ' más' : ''}.`, `Your ${q} patrol sights enemies${z}: ${e}${N.length > 1 ? ' and ' + (N.length - 1) + ' more' : ''}.`)
+      : L(`Atacan a tu patrulla de ${q}${z}.`, `Your ${q} patrol is under attack${z}.`), u.x, u.y);
+  }
+  // true = se queda donde está (avisa si hay algo nuevo)
+  function alto(u, o, H) {
+    const N = cerca(u, H), S = o.seen || [], her = o.hp != null && u.hp < o.hp; o.hp = u.hp;
+    const A = o.av || {}, hace = (v) => G.turn - (A[v.id] == null ? -99 : A[v.id]), nuevo = N.some((v) => !S.includes(v.id) && hace(v) > 5);
+    for (const k in A) if (G.turn - A[k] > 5) delete A[k]; for (const v of N) A[v.id] = G.turn; if (Object.keys(A).length) o.av = A; else delete o.av;
+    const E = u.type === 'general' ? armyOf(u).map((v) => v.id) : [], caen = (o.ej || []).some((id) => !G.units.some((v) => v.id === id && !v.dead)); if (E.length) o.ej = E; else delete o.ej;
+    if (her || nuevo || caen) { avisa(u, o, N, caen && !her && !nuevo); return true; }
+    if (N.length) o.seen = N.map((v) => v.id);
+    if (!N.length) delete o.seen;
+    return N.length > 0;
+  }
+
+  // ---------- el camino ----------
+  function sigue(o) { const n = o.p.length; if (o.c) { o.i = (o.i + 1) % n; return; } if (o.i + o.d < 0 || o.i + o.d >= n) o.d = -o.d; o.i += o.d; }
+  function anda(u) {
+    const o = u.order, H = hostiles(u.owner); let paradas = 0, mal = 0, R = null, guard = 0;
+    if (alto(u, o, H)) return;
+    while (u.mp > 0 && !u.dead && guard++ < 400) {
+      const [tx, ty] = o.p[o.i];
+      if (u.x === tx && u.y === ty) { R = null; sigue(o); if (++paradas >= o.p.length) return; continue; }
+      if (!R || !R.length) R = findPath(u, tx, ty);
+      if (!R || !R.length) { R = null; sigue(o); if (++mal < o.p.length) continue;   // ninguna parada a su alcance: espera dos turnos y lo deja
+        o.n = (o.n || 0) + 1; if (o.n === 3) { note(u.owner, L(`Tu patrulla de ${U(u).n} no puede seguir: tiene el paso cerrado.`, `Your ${U(u).n} patrol cannot go on: the way is closed.`), u.x, u.y); } return; }
+      const x = R[0] % MAP_W, y = (R[0] / MAP_W) | 0, k = canEnter(u, x, y);
+      if (!k.ok || k.attack || k.capture) { if (mal++) return; R = null; sigue(o); continue; }   // ni ataca ni toma ciudades por su cuenta
+      if (moveUnit(u, x, y) !== 'moved') return;
+      if (u.dead || u.order !== o) return;
+      if (u.x !== x || u.y !== y) R = null; else R = R.slice(1);
+      mal = 0; delete o.n; if (alto(u, o, H)) return;
+    }
+  }
+  { const _po = processOrders; processOrders = function (u) { if (u && !u.dead && u.order && u.order.t === 'ronda') { if (!__cH(u.owner)) { u.order = null; return; } return anda(u); } return _po.apply(this, arguments); }; }
+  // la que avisó y se quedó sin otra orden vuelve a su ruta
+  { const _et = endTurn; endTurn = __paso(function* () {
+    try { if (G && !G.over) for (const u of G.units) if (u.ron) { if (!u.dead && __cH(u.owner) && !u.order && !u.fort && !u.sleep) { u.order = u.ron; u.order.hp = u.hp; } delete u.ron; } } catch (e) { console.error('[patrulla82] turno', e); }
+    return (yield* __gi(_et, this, arguments)); }); }
+
+  // ---------- elegir las paradas ----------
+  let M = null, fin = 0;   // M = { u, p }
+  const cor = () => { if (M && (UI.mode !== 'ronda' || UI.sel !== M.u || M.u.dead)) { if (UI.mode === 'ronda') UI.mode = null; M = null; UI.dirty = true; } return M; };
+  const fuera = () => { M = null; if (UI.mode === 'ronda') UI.mode = null; UI.dirty = true; };
+  const guia = () => setStatus(M.p.length ? L('Otra parada, o clic derecho para empezar', 'Another stop, or right-click to start') : L('Pulsa las paradas: casillas o ciudades tuyas', 'Click the stops: tiles or your cities'));
+  function empieza() {
+    const { u, p } = M, o = { t: 'ronda', p: p.length === 1 ? [[u.x, u.y], p[0]] : p, i: p.length === 1 ? 1 : 0, d: 1, c: M.c ? 1 : 0, hp: u.hp };
+    let solo = ''; if (u.type === 'general' && !armyOf(u).length && unitsAt(gi(u.x, u.y)).some((v) => v !== u && v.owner === u.owner && U(v).kind === 'land' && U(v).a > 0 && v.type !== 'general')) { if (G.cmap.has(gi(u.x, u.y))) solo = L(' · va solo: con el estandarte lleva la tropa', ' · alone: use the banner to take the troops'); else cmdArmy(u); }
+    fin = Date.now(); fuera(); u.order = o; delete u.ron; u.fort = false; u.sleep = false; delete u.vig; u.wait = null; u.blk = null;
+    sfx('move'); processOrders(u); setStatus(texto(u) + solo); if (!u.dead) UI.selTile = { x: u.x, y: u.y }; afterAction();
+  }
+  function parada(x, y, ya) {
+    const u = M.u, P = M.p, no = (t) => { sfx('error'); setStatus(t); }; x = nrmX(x); if (!inB(x, y)) return;
+    let i = gi(x, y); const es = (q) => q && q[0] === x && q[1] === y;
+    if (P.length && es(P[P.length - 1]) || P.length === 2 && es(P[0])) return empieza();
+    if (P.length > 2 && es(P[0])) { M.c = 1; return empieza(); }
+    if (window.__vc81Tapa && __vc81Tapa(i)) { const r = __vc82Ruta && __vc82Ruta(u, x, y); if (!r || r.length < 2) return no(L('No hay paso hasta ahí.', 'There is no way there.')); i = r[r.length - 2]; x = i % MAP_W; y = (i / MAP_W) | 0; }   // ciudad sin descubrir: la casilla de al lado, sin decir por qué
+    else if (!isExplored(i)) return no(L('Territorio inexplorado', 'Unexplored territory'));
+    const c = G.cmap.get(i); if (c && c.owner !== u.owner && isExplored(i)) return no(L('Solo ciudades tuyas.', 'Only your own cities.'));
+    if (!(x === u.x && y === u.y)) { if (isWaterT(G.terrain[i]) && !c) return no(L('La patrulla va por tierra.', 'The patrol goes by land.')); const r = findPath(u, x, y); if (!r || !r.length) return no(L('No hay paso hasta ahí.', 'There is no way there.')); }
+    else if (!P.length && ya) return no(L('Ya está ahí.', 'It is already there.'));
+    if (es(P[P.length - 1])) { if (ya) empieza(); return; }
+    P.push([x, y]); UI.dirty = true; if (ya && !(P.length === 1 && x === u.x && y === u.y) || P.length >= MAX) return empieza(); sfx('click'); guia();
+  }
+  function cmdRonda(u) {
+    if (!puede(u)) { sfx('error'); return; }
+    if (cor()) { if (M.p.length) { if (M.p.length === 1 && M.p[0][0] === u.x && M.p[0][1] === u.y) fuera(); else return empieza(); } else fuera(); setStatus(''); refreshPanel(); return; }
+    if (ronda(u)) { u.order = null; delete u.ron; setStatus(L('Patrulla terminada.', 'Patrol ended.')); refreshPanel(); UI.dirty = true; return; }
+    UI.mode = 'ronda'; M = { u, p: [] }; guia(); refreshPanel(); UI.dirty = true;
+  }
+  { const _tc = onTileClick; onTileClick = function (x, y) { if (cor()) { fin = Date.now(); parada(x, y); return; } return _tc.apply(this, arguments); }; }
+  { const _ct = commandTo; commandTo = function (x, y) { if (cor()) { fin = Date.now(); parada(x, y, true); return; } return _ct.apply(this, arguments); }; }
+  window.addEventListener('dblclick', (e) => { if (Date.now() - fin < 700 && e.target && e.target.id === 'map') e.stopImmediatePropagation(); }, true);   // dos clics en una ciudad: última parada, no abrir la ciudad
+  window.addEventListener('keydown', (e) => {
+    if (typeof G === 'undefined' || !G || UI.modal || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test((e.target || {}).tagName || '') || BT.el) return;
+    if (cor()) { if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); if (M.p.length && !(M.p.length === 1 && M.p[0][0] === M.u.x && M.p[0][1] === M.u.y)) empieza(); else guia(); return; } if (e.key === 'Escape') { fuera(); setStatus(''); return; } }
+    if (e.key.toLowerCase() === 'o' && puede(UI.sel)) { e.stopImmediatePropagation(); cmdRonda(UI.sel); }
+  }, true);
+  { const _ap = attackPreview; attackPreview = function () { if (cor()) return ' · ' + (M.p.length ? L('otra parada, o clic derecho para empezar', 'another stop, or right-click to start') : L('primera parada', 'first stop')); return _ap.apply(this, arguments); }; }
+
+  // ---------- ficha ----------
+  function texto(u) {
+    const o = ronda(u); if (!o) return ''; if (o === u.ron || o.seen && o.seen.length) return L('Patrulla: enemigo a la vista', 'Patrol: enemy in sight');
+    const N = o.p.map(([x, y]) => { const c = G.cmap.get(gi(x, y)); return c && c.owner === u.owner ? c.name : null; });
+    return L('Patrulla', 'On patrol') + (N.length <= 3 && N.every(Boolean) ? ' · ' + N.join(o.c ? ' → ' : ' ⇄ ') : N.length > 2 ? L(` · ${N.length} paradas`, ` · ${N.length} stops`) : '');
+  }
+  { const _ot = orderText; orderText = function (u) { return u && !u.fort && !u.sleep && ronda(u) && (!u.order || u.order.t === 'ronda') ? texto(u) : _ot.apply(this, arguments); }; }
+  { const _rp = renderUnitPanel; renderUnitPanel = function (p, u) { const r = _rp.apply(this, arguments);
+    try { if (puede(u) && !p.querySelector('[data-ronda]')) { const s = [...p.querySelectorAll('.card.unit .ibtn')].find((b) => /^(Vigilar|Watch)$/.test(b.dataset.lb || '')); if (s) {
+      const b = ibtn('road', L('Patrullar', 'Patrol'), () => cmdRonda(u), ronda(u) || M && M.u === u && UI.mode === 'ronda' ? 'on' : '', '⇄', ronda(u) ? L('O · dejar la patrulla', 'O · end the patrol') : L('O · va y viene entre las paradas que pulses y avisa si ve enemigos', 'O · goes back and forth between the stops you click and warns if it sees enemies')); b.dataset.ronda = 1; s.after(b); } } } catch (e) { console.error('[patrulla82] ficha', e); } return r; }; }
+
+  // ---------- mapa: la ruta de la tropa elegida ----------
+  const TR = new Map();   // tramos ya calculados
+  function tramo(u, a, b) { const k = u.type + a + '|' + b + '|' + G.turn; if (!TR.has(k)) { if (TR.size > 60) TR.clear(); let r = null; try { r = findPath(Object.assign({}, u, { x: a[0], y: a[1] }), b[0], b[1]); } catch (e) { } TR.set(k, [a].concat((r || [gi(b[0], b[1])]).map((i) => [i % MAP_W, (i / MAP_W) | 0]))); } return TR.get(k); }
+  let num = null;   // los números van al final del dibujo, por encima de ciudades y tropas
+  { const _dw = draw; draw = function () { num = null; const r = _dw.apply(this, arguments); if (num) { const { ctx, t, ts, q } = num; num = null; try {
+    ctx.save(); ctx.setTransform(t); const r = Math.max(8, Math.min(15, ts * .24)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${Math.round(r * 1.25)}px Georgia,serif`;
+    q.forEach(([x, y], k) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#2a1e10'; ctx.fill(); ctx.lineWidth = Math.max(1.5, r * .16); ctx.strokeStyle = '#ffd66e'; ctx.stroke(); ctx.fillStyle = '#ffe9b0'; ctx.fillText(k + 1, x, y + r * .06); }); ctx.restore(); } catch (e) { console.error('[patrulla82] números', e); } } return r; }; }
+  { const _dm = drawProjectMarks; drawProjectMarks = function (ctx, sx, sy, ts) {
+    _dm.apply(this, arguments);
+    try {
+      const u = UI.sel; if (!u || u.dead || !__cH(u.owner)) return; const m = cor(), o = m ? null : ronda(u); if (!m && !o) return;
+      const P = m ? m.p.length === 1 ? [[u.x, u.y], m.p[0]] : m.p : o.p, c = !m && o.c; if (!P.length) return;
+      ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; const X = (q) => sx(q[0]) + ts / 2, Y = (q) => sy(q[1]) + ts / 2, lejos = ts * MAP_W / 2;
+      for (const [an, co, ra] of [[Math.max(3, ts * .1), 'rgba(20,14,8,.55)', 0], [Math.max(1.6, ts * .055), '#ffd66e', 1]]) { ctx.lineWidth = an; ctx.strokeStyle = co; ctx.setLineDash(ra ? [Math.max(5, ts * .2), Math.max(4, ts * .16)] : []);
+        ctx.beginPath(); for (let k = 0; k + 1 < P.length + (c ? 1 : 0); k++) { const T = tramo(u, P[k], P[(k + 1) % P.length]); let a = null; for (const q of T) { const x = X(q); if (a == null || Math.abs(x - a) > lejos) ctx.moveTo(x, Y(q)); else ctx.lineTo(x, Y(q)); a = x; } } ctx.stroke(); }
+      const ini = m && m.p.length === 1 ? 1 : 0; num = { ctx, t: ctx.getTransform(), ts, q: P.slice(ini).map((q) => [X(q), Y(q) - (G.cmap.has(gi(q[0], q[1])) ? ts * (ts < 50 ? .95 : 1.45) : 0)]) };
+      ctx.restore();
+    } catch (e) { console.error('[patrulla82] mapa', e); } }; }
+  window.cmdRonda = cmdRonda; window.__RON = { clima: (u, n) => { const o = ronda(u); if (o && o.hp != null) o.hp -= n; }, puede, ronda, texto, cerca: (u) => cerca(u, hostiles(u.owner)) };
+})();
+/* [/patrulla82] */
